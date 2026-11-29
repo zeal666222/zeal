@@ -5,6 +5,8 @@ import { PersonSchema, BreadcrumbSchema } from "@/components/seo/StructuredData"
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const SITE_URL = "https://zealer.co.in";
+
 interface AiConsultantRow {
   id: string;
   name: string;
@@ -27,22 +29,43 @@ export async function generateMetadata({
   const admin = createAdminClient();
   const { data } = await admin
     .from("AIConsultant")
-    .select("id, name, username, bio, category, rating, totalConsultations")
+    .select("id, name, username, bio, category, rating, totalConsultations, specialties")
     .eq("id", id)
     .maybeSingle();
 
   if (!data) return {};
 
-  const title = `${data.name} — Free ${data.category.replace(/_/g, " ")} AI Consultant`;
+  const cleanCategory = data.category.replace(/_/g, " ");
+  const slug = data.username || data.id || id;
+  const canonical = `${SITE_URL}/ai-astrologers/${slug}`;
+  const title = `${data.name} — Free 24/7 AI ${cleanCategory} & Spiritual Guide | Zeal`;
   const description =
     data.bio ||
-    `Chat with ${data.name}, a free AI ${data.category.replace(/_/g, " ")} consultant on Zeal. ${data.rating}-star rated with ${data.totalConsultations.toLocaleString()} sessions.`;
+    `Chat with ${data.name}, an expert AI ${cleanCategory} on Zeal. Instant answers for birth charts, tarot spreads, remedies, love & career. Free 24/7 online consultation.`;
+
+  const keywords = [
+    data.name.toLowerCase(),
+    `ai ${cleanCategory.toLowerCase()}`,
+    `chat with ${data.name.toLowerCase()}`,
+    "free ai astrologer",
+    "online spiritual guide",
+    ...(data.specialties || []).map((s: string) => s.toLowerCase()),
+  ];
 
   return {
     title,
     description,
-    openGraph: { title, description },
-    twitter: { card: "summary_large_image", title, description },
+    keywords: keywords.join(", "),
+    alternates: { canonical },
+    openGraph: {
+      title,
+      description,
+      url: canonical,
+      siteName: "Zeal",
+      type: "profile",
+      images: [{ url: `${SITE_URL}/og-image.png`, width: 1200, height: 630, alt: `${data.name} AI Consultant` }],
+    },
+    twitter: { card: "summary_large_image", title, description, images: [`${SITE_URL}/og-image.png`] },
   };
 }
 

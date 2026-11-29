@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
+import { GEO_TARGETS } from "@/lib/seo/geo-targets";
 
 // In production on zealer.co.in, ensure URLs ALWAYS resolve to canonical https://zealer.co.in
 // even if NEXT_PUBLIC_APP_URL in Vercel environment was temporarily set to preview URL.
@@ -64,6 +65,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.7,
     });
+  }
+
+  // Multi-Country & City Geo Pages (India, USA, UAE, Qatar, Japan, China, UK, etc.)
+  for (const [countryKey, geo] of Object.entries(GEO_TARGETS)) {
+    for (const city of geo.cities) {
+      entries.push({
+        url: `${SITE_URL}/astrology/${countryKey}/${city.slug}`,
+        lastModified: now,
+        changeFrequency: "weekly",
+        priority: 0.8,
+      });
+    }
   }
 
   const admin = getSupabaseAdmin();
