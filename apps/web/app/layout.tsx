@@ -42,9 +42,9 @@ export const metadata: Metadata = {
   },
   description:
     "Free astrology, tarot, kundali & spiritual guidance. Connect with 37+ verified astrologers, therapists & healers. AI-powered readings 24/7.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in"),
+  metadataBase: new URL("https://zealer.co.in"),
   alternates: {
-    canonical: process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in",
+    canonical: "https://zealer.co.in",
   },
   openGraph: {
     type: "website",

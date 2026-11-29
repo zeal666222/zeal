@@ -7,7 +7,8 @@
 export const dynamic = "force-static";
 export const revalidate = 3600;
 
-const SITE = (process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in").replace(/\/$/, "");
+// Enforce canonical zealer.co.in domain for AI crawl index
+const SITE = "https://zealer.co.in";
 
 const FREE_SERVICES: Array<[string, string, string]> = [
   ["Tarot Reading", "/services/tarot", "Three-card and Celtic cross spreads with AI-guided interpretation of major arcana, reversed cards and suit combinations."],

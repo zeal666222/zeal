@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
-const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in").replace(/\/$/, "");
+// Enforce canonical zealer.co.in domain for robots sitemap declaration
+const SITE_URL = "https://zealer.co.in";
 
 // Public, indexable surfaces. Anything not listed is user-private or API.
 const ALLOW = [

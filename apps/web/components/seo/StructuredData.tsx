@@ -11,7 +11,8 @@
 // between "a page about astrology" and "Zeal, the astrology platform".
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const SITE = (process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in").replace(/\/$/, "");
+// Enforce canonical zealer.co.in domain for schema.org graph nodes
+const SITE = "https://zealer.co.in";
 
 export const ORG_ID = `${SITE}/#organization`;
 export const SITE_ID = `${SITE}/#website`;

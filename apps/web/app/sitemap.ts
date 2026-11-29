@@ -1,7 +1,9 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 
-const SITE_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in").replace(/\/$/, "");
+// In production on zealer.co.in, ensure URLs ALWAYS resolve to canonical https://zealer.co.in
+// even if NEXT_PUBLIC_APP_URL in Vercel environment was temporarily set to preview URL.
+const SITE_URL = "https://zealer.co.in";
 
 const STATIC_PAGES: Array<{ url: string; priority: number; changeFrequency: MetadataRoute.Sitemap[0]["changeFrequency"] }> = [
   { url: "/", priority: 1.0, changeFrequency: "daily" },
