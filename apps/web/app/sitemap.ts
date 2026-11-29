@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { GEO_TARGETS } from "@/lib/seo/geo-targets";
 import { PROGRAMMATIC_GEO_MATRIX } from "@/lib/seo/programmatic-matrix";
 import { COMPETITORS } from "@/lib/seo/competitor-matrix";
+import { ASTROLOGY_LEADERS_100 } from "@/lib/seo/masters-directory";
 
 // In production on zealer.co.in, ensure URLs ALWAYS resolve to canonical https://zealer.co.in
 // even if NEXT_PUBLIC_APP_URL in Vercel environment was temporarily set to preview URL.
@@ -110,6 +111,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: now,
       changeFrequency: "weekly",
       priority: 0.9,
+    });
+  }
+
+  // 100 Astrology Masters & Historical Lineage Directory
+  for (const master of ASTROLOGY_LEADERS_100) {
+    entries.push({
+      url: `${SITE_URL}/masters/${master.slug}`,
+      lastModified: now,
+      changeFrequency: "monthly",
+      priority: 0.8,
     });
   }
 
