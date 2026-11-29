@@ -2,7 +2,8 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GEO_TARGETS } from "@/lib/seo/geo-targets";
-import { ArrowLeft, Globe, MapPin, Sparkles, Star, Users, MessageSquare } from "lucide-react";
+import { PROGRAMMATIC_GEO_MATRIX } from "@/lib/seo/programmatic-matrix";
+import { ArrowLeft, Globe, MapPin, Sparkles, Star, Users, CheckCircle2, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -14,18 +15,24 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { country, city } = await params;
-  const geo = GEO_TARGETS[country.toLowerCase()];
-  if (!geo) return { title: "Global Spiritual Consultations | Zeal" };
+  const cLower = country.toLowerCase();
+  const cityLower = city.toLowerCase();
 
-  const cityData = geo.cities.find((c) => c.slug === city.toLowerCase());
-  const cityName = cityData ? cityData.name : city;
-  const countryName = geo.country;
+  const progCountry = PROGRAMMATIC_GEO_MATRIX[cLower];
+  const geoFallback = GEO_TARGETS[cLower];
 
-  const title = `Top Astrologers, Tarot Readers & Spiritual Guides in ${cityName}, ${countryName} | Zeal`;
-  const description = `Consult verified Vedic Astrologers, Tarot Card Readers, Healers & AI Consultants in ${cityName}, ${countryName}. 24/7 instant birth chart calculations, relationship matching & psychic guidance.`;
-  const canonical = `${SITE_URL}/astrology/${country.toLowerCase()}/${city.toLowerCase()}`;
+  const countryName = progCountry?.country || geoFallback?.country || country;
+  const regionData = progCountry?.regions.find((r) => r.slug === cityLower);
+  const cityFallback = geoFallback?.cities.find((c) => c.slug === cityLower);
+
+  const cityName = regionData?.name || cityFallback?.name || city;
+  const canonical = `${SITE_URL}/astrology/${cLower}/${cityLower}`;
+
+  const title = `Best Astrologers, Tarot Readers & Spiritual Guides in ${cityName}, ${countryName} | Zeal`;
+  const description = `Consult verified Vedic Astrologers, Tarot Card Readers & 24/7 AI Consultants in ${cityName}, ${countryName}. Accurate Janam Kundali, Guna Milan, and psychic readings tailored for ${cityName}.`;
 
   const keywords = [
+    ...(regionData?.highIntentQueries || []),
     `astrologer in ${cityName}`,
     `best astrologer in ${cityName}`,
     `tarot reader ${cityName}`,
@@ -35,7 +42,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     `reiki healer ${cityName}`,
     `psychic reading ${cityName}`,
     `free ai astrologer ${cityName}`,
-    `fortune teller ${cityName}`,
   ];
 
   return {
@@ -62,15 +68,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function GeoCityPage({ params }: Props) {
   const { country, city } = await params;
-  const geo = GEO_TARGETS[country.toLowerCase()];
-  if (!geo) notFound();
+  const cLower = country.toLowerCase();
+  const cityLower = city.toLowerCase();
 
-  const cityData = geo.cities.find((c) => c.slug === city.toLowerCase());
-  if (!cityData) notFound();
+  const progCountry = PROGRAMMATIC_GEO_MATRIX[cLower];
+  const geoFallback = GEO_TARGETS[cLower];
 
-  const cityName = cityData.name;
-  const countryName = geo.country;
-  const canonical = `${SITE_URL}/astrology/${country.toLowerCase()}/${city.toLowerCase()}`;
+  if (!progCountry && !geoFallback) notFound();
+
+  const countryName = progCountry?.country || geoFallback?.country || country;
+  const countryCode = progCountry?.countryCode || geoFallback?.countryCode || "IN";
+  const currency = progCountry?.currency || geoFallback?.currency || "INR";
+  const currencySymbol = progCountry?.currencySymbol || "₹";
+  const languages = progCountry?.languages || geoFallback?.languages || ["English"];
+
+  const regionData = progCountry?.regions.find((r) => r.slug === cityLower);
+  const cityFallback = geoFallback?.cities.find((c) => c.slug === cityLower);
+
+  if (!regionData && !cityFallback) notFound();
+
+  const cityName = regionData?.name || cityFallback?.name || city;
+  const stateName = regionData?.state || cityFallback?.state || cityName;
+  const highIntentQueries = regionData?.highIntentQueries || [];
+  const canonical = `${SITE_URL}/astrology/${cLower}/${cityLower}`;
 
   const localBusinessSchema = {
     "@context": "https://schema.org",
@@ -78,12 +98,12 @@ export default async function GeoCityPage({ params }: Props) {
     name: `Zeal Spiritual & Astrology Consultations ${cityName}`,
     url: canonical,
     description: `Online verified spiritual consultations, Vedic astrology, tarot reading, and wellness guidance for residents of ${cityName}, ${countryName}.`,
-    priceRange: `${geo.currency} 0 - ${geo.currency} 5000`,
+    priceRange: `${currency} 0 - ${currency} 5000`,
     address: {
       "@type": "PostalAddress",
       addressLocality: cityName,
-      addressRegion: cityData.state || cityName,
-      addressCountry: geo.countryCode,
+      addressRegion: stateName,
+      addressCountry: countryCode,
     },
     geo: {
       "@type": "GeoCoordinates",
@@ -94,7 +114,7 @@ export default async function GeoCityPage({ params }: Props) {
       "@type": "City",
       name: cityName,
     },
-    availableLanguage: geo.languages,
+    availableLanguage: languages,
     aggregateRating: {
       "@type": "AggregateRating",
       ratingValue: "4.9",
@@ -136,7 +156,7 @@ export default async function GeoCityPage({ params }: Props) {
       {
         "@type": "Question",
         name: `What languages are supported for consultations in ${cityName}?`,
-        answer: `Consultants on Zeal support ${geo.languages.join(", ")}, ensuring you can communicate comfortably in your native tongue.`,
+        answer: `Consultants on Zeal support ${languages.join(", ")}, ensuring you can communicate comfortably in your native tongue.`,
       },
     ],
   };
@@ -162,7 +182,7 @@ export default async function GeoCityPage({ params }: Props) {
           Spiritual & Astrology Services in {cityName}
         </h1>
         <p className="text-base text-[var(--color-muted-foreground)] mt-3 max-w-3xl">
-          Connect with top-rated Vedic astrologers, intuitive tarot readers, Reiki healers, and 24/7 AI consultants tailored for seekers in {cityName}, {countryName}. Available in {geo.languages.join(", ")}.
+          Connect with top-rated Vedic astrologers, intuitive tarot readers, Reiki healers, and 24/7 AI consultants tailored for seekers in {cityName}, {countryName}. Available in {languages.join(", ")}.
         </p>
       </div>
 
@@ -210,17 +230,28 @@ export default async function GeoCityPage({ params }: Props) {
 
       {/* Popular Consultation Focus Areas */}
       <div className="mb-12">
-        <h2 className="text-2xl font-bold tracking-tight mb-4">Trending Spiritual Focus in {cityName}</h2>
+        <h2 className="text-2xl font-bold tracking-tight mb-4">High-Intent Spiritual Consultations in {cityName}</h2>
         <div className="flex flex-wrap gap-2">
-          {cityData.popularServices.map((serviceSlug) => (
-            <Link
-              key={serviceSlug}
-              href={`/services/${serviceSlug}`}
-              className="px-4 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-sm font-medium transition-colors"
+          {highIntentQueries.map((query) => (
+            <span
+              key={query}
+              className="px-4 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] text-xs font-semibold text-[var(--color-foreground)]"
             >
-              {serviceSlug.replace(/-/g, " ").toUpperCase()} in {cityName}
-            </Link>
+              ✓ {query}
+            </span>
           ))}
+          <Link
+            href="/services/kundali"
+            className="px-4 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-sm font-medium transition-colors"
+          >
+            Vedic Kundali Matching
+          </Link>
+          <Link
+            href="/services/tarot"
+            className="px-4 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-sm font-medium transition-colors"
+          >
+            Tarot Card Reading
+          </Link>
           <Link
             href="/ai-astrologers"
             className="px-4 py-2 rounded-xl border border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-primary)] text-sm font-medium"
@@ -236,27 +267,27 @@ export default async function GeoCityPage({ params }: Props) {
           <Globe size={16} /> Consultations in Other Major Cities ({countryName} & Global)
         </h2>
         <div className="flex flex-wrap gap-2 text-xs text-[var(--color-muted-foreground)]">
-          {geo.cities.map((c) => (
+          {progCountry?.regions.map((r) => (
             <Link
-              key={c.slug}
-              href={`/astrology/${country.toLowerCase()}/${c.slug}`}
-              className={`px-3 py-1 rounded-md border ${c.slug === city.toLowerCase() ? "border-[var(--color-primary)] text-[var(--color-primary)]" : "border-[var(--color-border)] hover:border-[var(--color-primary)]"}`}
+              key={r.slug}
+              href={`/astrology/${cLower}/${r.slug}`}
+              className={`px-3 py-1 rounded-md border ${r.slug === cityLower ? "border-[var(--color-primary)] text-[var(--color-primary)]" : "border-[var(--color-border)] hover:border-[var(--color-primary)]"}`}
             >
-              {c.name}
+              {r.name}
             </Link>
           ))}
-          {Object.entries(GEO_TARGETS)
-            .filter(([k, target]) => k !== country.toLowerCase() && target.cities.length > 0)
+          {Object.entries(PROGRAMMATIC_GEO_MATRIX)
+            .filter(([k, target]) => k !== cLower && target.regions.length > 0)
             .map(([cCode, cTarget]) => {
-              const firstCity = cTarget.cities[0];
-              if (!firstCity) return null;
+              const firstRegion = cTarget.regions[0];
+              if (!firstRegion) return null;
               return (
                 <Link
                   key={cCode}
-                  href={`/astrology/${cCode}/${firstCity.slug}`}
+                  href={`/astrology/${cCode}/${firstRegion.slug}`}
                   className="px-3 py-1 rounded-md border border-[var(--color-border)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
                 >
-                  {cTarget.country} ({firstCity.name})
+                  {cTarget.country} ({firstRegion.name})
                 </Link>
               );
             })}

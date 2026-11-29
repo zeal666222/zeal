@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { GEO_TARGETS } from "@/lib/seo/geo-targets";
+import { PROGRAMMATIC_GEO_MATRIX } from "@/lib/seo/programmatic-matrix";
 
 // In production on zealer.co.in, ensure URLs ALWAYS resolve to canonical https://zealer.co.in
 // even if NEXT_PUBLIC_APP_URL in Vercel environment was temporarily set to preview URL.
@@ -68,14 +69,36 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Multi-Country & City Geo Pages (India, USA, UAE, Qatar, Japan, China, UK, etc.)
+  const seenGeoUrls = new Set<string>();
+
   for (const [countryKey, geo] of Object.entries(GEO_TARGETS)) {
     for (const city of geo.cities) {
-      entries.push({
-        url: `${SITE_URL}/astrology/${countryKey}/${city.slug}`,
-        lastModified: now,
-        changeFrequency: "weekly",
-        priority: 0.8,
-      });
+      const url = `${SITE_URL}/astrology/${countryKey}/${city.slug}`;
+      if (!seenGeoUrls.has(url)) {
+        seenGeoUrls.add(url);
+        entries.push({
+          url,
+          lastModified: now,
+          changeFrequency: "weekly",
+          priority: 0.8,
+        });
+      }
+    }
+  }
+
+  // Deep Programmatic Geo Expansion
+  for (const [countryKey, countryData] of Object.entries(PROGRAMMATIC_GEO_MATRIX)) {
+    for (const region of countryData.regions) {
+      const url = `${SITE_URL}/astrology/${countryKey}/${region.slug}`;
+      if (!seenGeoUrls.has(url)) {
+        seenGeoUrls.add(url);
+        entries.push({
+          url,
+          lastModified: now,
+          changeFrequency: "weekly",
+          priority: 0.85,
+        });
+      }
     }
   }
 

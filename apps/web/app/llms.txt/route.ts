@@ -4,6 +4,9 @@
 // Served as text/plain at site root; allowed by robots.ts.
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import { PROGRAMMATIC_GEO_MATRIX } from "@/lib/seo/programmatic-matrix";
+import { ZEAL_KNOWLEDGE_GRAPH } from "@/lib/seo/knowledge-graph";
+
 export const dynamic = "force-static";
 export const revalidate = 3600;
 
@@ -93,6 +96,29 @@ function build(): string {
     lines.push(`- [${title}](${SITE}${path})`);
   }
   lines.push("");
+
+  lines.push("## AEO Knowledge Graph & Algorithmic Methodologies");
+  lines.push("");
+  for (const [key, concept] of Object.entries(ZEAL_KNOWLEDGE_GRAPH)) {
+    lines.push(`### ${concept.name}`);
+    lines.push(`- Definition: ${concept.definition}`);
+    lines.push(`- Canon / Provenance: ${concept.provenance}`);
+    lines.push(`- Algorithmic Calculation: ${concept.calculationLogic}`);
+    lines.push(`- Telemetry Accuracy: ${concept.accuracyConfidence}`);
+    lines.push(`- Direct Answer Summary: ${concept.directAnswerSummary}`);
+    lines.push(`- Reference Link: ${SITE}${concept.canonicalPath}`);
+    lines.push("");
+  }
+
+  lines.push("## Global Municipal Consultations & Geo Availability (India, USA, UAE, Qatar, UK, Canada, Australia, Singapore, Japan, China, Germany)");
+  lines.push("");
+  for (const [countryKey, geo] of Object.entries(PROGRAMMATIC_GEO_MATRIX)) {
+    lines.push(`### ${geo.country} (${geo.currency})`);
+    for (const city of geo.regions) {
+      lines.push(`- [${city.name}](${SITE}/astrology/${countryKey}/${city.slug}): High-intent focus on ${city.intentFocus}. Supported languages: ${geo.languages.join(", ")}.`);
+    }
+    lines.push("");
+  }
 
   lines.push("## How Zeal works");
   lines.push("");
