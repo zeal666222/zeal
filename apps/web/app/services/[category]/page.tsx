@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, Flame, Radio, Sparkles, Star } from "lucide-react";
 import { CATEGORY_ID_TO_NAME, CATEGORY_ID_TO_PRISMA } from "@/lib/services/slug";
 import { CategoryHubClient } from "./CategoryHubClient";
-import { SEO } from "@/lib/seo/metadata";
+import { SEO, SERVICE_FAQS } from "@/lib/seo/metadata";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -119,11 +119,23 @@ export default async function CategoryPage({ params }: Props) {
     ],
   };
 
+  const faqs = SERVICE_FAQS[category];
+  const faqSchema = faqs && faqs.length > 0 ? {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({
+      "@type": "Question",
+      name: f.question,
+      acceptedAnswer: { "@type": "Answer", text: f.answer },
+    })),
+  } : null;
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       {/* Structured Data */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
+      {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />}
 
       <Link
         href="/services"
