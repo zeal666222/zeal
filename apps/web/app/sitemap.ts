@@ -20,6 +20,14 @@ const STATIC_PAGES: Array<{ url: string; priority: number; changeFrequency: Meta
   { url: "/services/dream", priority: 0.8, changeFrequency: "weekly" },
   { url: "/astrology", priority: 0.8, changeFrequency: "weekly" },
   { url: "/sparks", priority: 0.6, changeFrequency: "daily" },
+  // Legal & informational pages
+  { url: "/about", priority: 0.5, changeFrequency: "monthly" },
+  { url: "/contact", priority: 0.5, changeFrequency: "monthly" },
+  { url: "/careers", priority: 0.4, changeFrequency: "monthly" },
+  { url: "/blog", priority: 0.6, changeFrequency: "weekly" },
+  { url: "/privacy", priority: 0.3, changeFrequency: "yearly" },
+  { url: "/terms", priority: 0.3, changeFrequency: "yearly" },
+  { url: "/refund", priority: 0.3, changeFrequency: "yearly" },
 ];
 
 const SERVICE_CATEGORIES = [

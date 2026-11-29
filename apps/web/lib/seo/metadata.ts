@@ -145,6 +145,352 @@ export const SEO = {
       "dream dictionary", "recurring dream meaning",
     ],
   },
+  // ── Human Consultant Category Hub Pages (all 37 categories) ─────────
+  // High-intent keywords researched across AstroSage, Ganeshaspeaks, Vedicfeed,
+  // Myastrology, ProKerala, TherapistDirectory, PsychologyToday India, YogaJournal.
+  psychic: {
+    title: "Psychic Mediumship Reading Online — Connect with Verified Psychics | Zeal",
+    description:
+      "Connect with verified psychic mediums online. Get psychic readings for love, career & spirit communication. AI-powered psychic insights available 24/7. Trusted by thousands in India & worldwide.",
+    keywords: [
+      "psychic reading online", "psychic medium", "online psychic", "psychic reading free",
+      "psychic consultant India", "phone psychic reading", "best psychic online",
+      "psychic love reading", "spirit communication", "medium reading",
+    ],
+  },
+  clairvoyance: {
+    title: "Clairvoyance & Intuitive Reading — Online Clairvoyant Consultation | Zeal",
+    description:
+      "Consult verified clairvoyants online. Clairvoyant readings reveal hidden truths about love, relationships, career & life path using intuitive sight. Instant AI + human readings available.",
+    keywords: [
+      "clairvoyant reading online", "clairvoyance consultation", "intuitive reading",
+      "online clairvoyant", "psychic vision reading", "clairvoyant medium",
+      "clairvoyant astrologer India", "intuitive healer",
+    ],
+  },
+  dreams: {
+    title: "Dream Analysis & Interpretation — Talk to a Dream Reader Online | Zeal",
+    description:
+      "Consult a dream analyst or dream reader online. Expert interpretation of recurring dreams, nightmares, lucid dreams & prophetic dreams using psychology & spiritual symbolism.",
+    keywords: [
+      "dream analyst online", "dream reader", "dream interpretation consultation",
+      "recurring dream meaning", "nightmare interpretation", "lucid dream guidance",
+      "dream psychic reading", "prophetic dream analysis",
+    ],
+  },
+  angels: {
+    title: "Angel & Spirit Guide Reading — Online Angel Card Reader | Zeal",
+    description:
+      "Connect with verified angel readers and spirit guide channels online. Angel card readings, Archangel guidance, spirit messages & divine guidance for love, healing & life purpose.",
+    keywords: [
+      "angel reading online", "angel card reader", "spirit guide reading", "archangel guidance",
+      "angelic message reading", "divine guidance consultation", "angel number meaning",
+      "oracle angel reading", "spirit medium online India",
+    ],
+  },
+  aura: {
+    title: "Aura Reading & Cleansing Online — Chakra Balancing Consultation | Zeal",
+    description:
+      "Get your aura read and cleansed online by verified aura readers. Identify chakra imbalances, negative energy blockages & aura colors. Distance healing & chakra balancing available.",
+    keywords: [
+      "aura reading online", "aura cleansing", "chakra balancing online", "chakra healing",
+      "aura colors meaning", "energy field reading", "aura healer India",
+      "distance aura cleansing", "chakra assessment",
+    ],
+  },
+  cartomancy: {
+    title: "Cartomancy & Card Divination — Playing Card & Oracle Reading Online | Zeal",
+    description:
+      "Consult verified cartomancy experts online. Playing card readings, oracle card spreads & Lenormand divination for love, career & life guidance. AI + human readings available.",
+    keywords: [
+      "cartomancy reading", "playing card divination", "oracle card reading",
+      "lenormand card reading", "card divination online", "cartomancy online India",
+      "divination reading", "cartomancy love reading",
+    ],
+  },
+  "past-life": {
+    title: "Past Life Reading & Soul Purpose — Online Past Life Regression | Zeal",
+    description:
+      "Discover your past lives and soul contracts online. Past life readings, Akashic Records access & soul purpose guidance. Understand karmic patterns, soul mate connections & life mission.",
+    keywords: [
+      "past life reading", "akashic records reading", "past life regression online",
+      "soul purpose reading", "karmic reading", "soul contract", "past life karma",
+      "reincarnation reading", "akashic records India",
+    ],
+  },
+  "shadow-work": {
+    title: "Shadow Work & Ancestral Healing — Online Jungian & Trauma Therapy | Zeal",
+    description:
+      "Work with certified shadow work facilitators online. Jungian shadow integration, ancestral trauma healing, inner child work & subconscious pattern releasing. Transformational healing sessions.",
+    keywords: [
+      "shadow work online", "ancestral healing", "inner child healing", "jungian therapy online",
+      "trauma healing session", "shadow integration", "subconscious healing",
+      "ancestral karma healing", "inner work therapy India",
+    ],
+  },
+  therapy: {
+    title: "Online Therapy & Counselling — Verified Therapists & Psychologists | Zeal",
+    description:
+      "Connect with verified therapists, counsellors & psychologists online. Cognitive Behavioural Therapy (CBT), anxiety counselling, depression support, relationship therapy & mental wellness sessions.",
+    keywords: [
+      "online therapy India", "online counselling", "therapist online", "CBT online",
+      "anxiety counselling online", "depression therapy", "mental health consultation",
+      "relationship counselling", "psychologist online India", "therapy session online",
+    ],
+  },
+  psychiatry: {
+    title: "Online Psychiatry Consultation — Mental Health Expert | Zeal",
+    description:
+      "Consult verified psychiatrists online for mental health concerns. Expert assessment for anxiety, depression, OCD, ADHD, bipolar disorder & more. Prescription support & therapy referrals.",
+    keywords: [
+      "online psychiatry", "psychiatrist online India", "mental health consultation",
+      "anxiety psychiatrist", "depression psychiatrist online", "ADHD assessment online",
+      "bipolar disorder consultation", "OCD treatment online", "psychiatric consultation India",
+    ],
+  },
+  "life-coaching": {
+    title: "Life & Career Coaching Online — Certified Life Coach Consultation | Zeal",
+    description:
+      "Work with certified life coaches & career coaches online. Goal setting, career transition, confidence building, work-life balance & personal development coaching for professionals.",
+    keywords: [
+      "life coach online", "career coach India", "online life coaching", "career coaching session",
+      "personal development coach", "confidence coach online", "goal setting coach",
+      "work life balance coaching", "certified life coach consultation",
+    ],
+  },
+  wellness: {
+    title: "Holistic Wellness Consultation — Online Wellness Coach & Healer | Zeal",
+    description:
+      "Connect with holistic wellness experts online. Integrative health coaching, mind-body wellness, stress management, detox guidance & natural health consultations. Book your wellness session.",
+    keywords: [
+      "holistic wellness online", "wellness coach India", "integrative health coaching",
+      "mind body wellness", "stress management consultation", "natural health consultant",
+      "online wellness session", "holistic health India",
+    ],
+  },
+  "energy-healing": {
+    title: "Energy Healing & Reiki Online — Distance Healing Sessions | Zeal",
+    description:
+      "Connect with certified Reiki masters & energy healers online. Distance Reiki healing, pranic healing, chakra clearing & aura cleansing. Book a session for stress relief, pain & emotional healing.",
+    keywords: [
+      "reiki healing online", "distance reiki session", "energy healing online",
+      "reiki master India", "pranic healing online", "chakra healing session",
+      "distant energy healing", "reiki therapy", "online energy healer",
+    ],
+  },
+  "professional-advice": {
+    title: "Expert Professional Advice Online — Legal, Finance & Business Consultation | Zeal",
+    description:
+      "Get expert professional advice online. Career guidance, legal advice, financial planning, business strategy & professional development. Connect with verified experts on Zeal.",
+    keywords: [
+      "professional advice online", "expert consultation India", "career guidance online",
+      "business advice", "financial consultation", "legal advice online India",
+      "professional mentor", "expert advisor online",
+    ],
+  },
+  "spiritual-commerce": {
+    title: "Spiritual Commerce & Sacred Items — Crystals, Yantras & Healing Tools | Zeal",
+    description:
+      "Connect with spiritual commerce experts on Zeal. Guidance on crystals, yantras, rudraksha, gemstones, healing tools & sacred items. Authentic recommendations from verified spiritual guides.",
+    keywords: [
+      "crystals online India", "yantra recommendation", "rudraksha guidance",
+      "gemstone astrology", "spiritual items online", "crystal healing guide",
+      "sacred tools consultation", "gemstone recommendation astrology",
+    ],
+  },
+  "sound-healing": {
+    title: "Sound Healing & Vibrational Medicine Online — Singing Bowl & Binaural | Zeal",
+    description:
+      "Experience sound healing sessions online. Tibetan singing bowl therapy, binaural beats, nada yoga, mantra healing & vibrational medicine for stress, anxiety & deep relaxation.",
+    keywords: [
+      "sound healing online", "singing bowl therapy", "binaural beats healing",
+      "nada yoga online", "sound bath session", "vibrational medicine",
+      "mantra healing session", "sound therapy India", "tibetan bowl meditation",
+    ],
+  },
+  yoga: {
+    title: "Online Yoga Classes & Therapy — Private Yoga Sessions with Certified Teachers | Zeal",
+    description:
+      "Book private online yoga sessions with certified yoga therapists. Hatha, Vinyasa, Kundalini, Restorative & therapeutic yoga for stress, back pain, anxiety & spiritual growth.",
+    keywords: [
+      "online yoga classes", "private yoga session", "yoga therapy online",
+      "kundalini yoga online", "yoga teacher India", "hatha yoga session",
+      "vinyasa yoga online", "restorative yoga", "yoga for back pain",
+      "yoga for anxiety", "certified yoga instructor",
+    ],
+  },
+  meditation: {
+    title: "Online Meditation & Mindfulness Sessions — Guided Meditation Classes | Zeal",
+    description:
+      "Learn meditation with certified mindfulness teachers online. Guided meditation, Vipassana, Transcendental, body scan & breathwork sessions for stress relief, focus & spiritual awakening.",
+    keywords: [
+      "online meditation classes", "guided meditation session", "mindfulness teacher India",
+      "vipassana meditation online", "transcendental meditation", "breathwork session",
+      "meditation for anxiety", "sleep meditation online", "mindfulness consultation",
+      "body scan meditation", "meditation coaching",
+    ],
+  },
+  hypnotherapy: {
+    title: "Hypnotherapy Online — Certified Hypnotherapist for Anxiety & Habit Change | Zeal",
+    description:
+      "Book online hypnotherapy sessions with certified hypnotherapists. Hypnosis for anxiety, phobias, smoking cessation, weight loss, confidence & past trauma. Safe, evidence-based sessions.",
+    keywords: [
+      "hypnotherapy online", "hypnotherapist India", "online hypnosis session",
+      "hypnotherapy anxiety", "hypnosis phobia", "stop smoking hypnotherapy",
+      "weight loss hypnosis", "past trauma hypnotherapy", "certified hypnotherapist",
+      "clinical hypnosis online",
+    ],
+  },
+  "feng-shui": {
+    title: "Feng Shui & Vastu Consultation Online — Space Harmony Expert | Zeal",
+    description:
+      "Get Feng Shui and Vastu Shastra consultations online. Home & office energy optimization, Vastu remedies, Feng Shui cures, wealth corner activation & directional alignment guidance.",
+    keywords: [
+      "vastu consultation online", "feng shui consultant India", "vastu shastra online",
+      "home vastu", "office feng shui", "vastu remedies", "feng shui cures",
+      "vastu for new home", "feng shui wealth corner", "vastu expert online",
+    ],
+  },
+  "pet-psychic": {
+    title: "Pet Psychic & Animal Communication Online — Talk to Your Pet | Zeal",
+    description:
+      "Connect with verified pet psychics and animal communicators online. Understand your pet's emotions, behavior problems, health concerns & unspoken messages through intuitive animal communication.",
+    keywords: [
+      "pet psychic online", "animal communicator", "pet reading online",
+      "animal intuitive", "pet psychic India", "dog behavior consultation",
+      "cat psychic reading", "animal communication session", "pet medium",
+    ],
+  },
+  oracle: {
+    title: "Oracle Card Reading & Divination Online — Guidance for Love & Life | Zeal",
+    description:
+      "Get oracle card readings online from verified oracle readers. Guidance using Angel Oracle, Goddess Oracle, Wild Unknown, Sacred Forest & more. AI + human oracle readings available.",
+    keywords: [
+      "oracle card reading online", "oracle reading", "oracle card guidance",
+      "angel oracle reading", "goddess oracle", "wild unknown oracle",
+      "online oracle reader", "daily oracle card", "oracle divination India",
+    ],
+  },
+  "face-reading": {
+    title: "Face Reading & Physiognomy Online — Mian Xiang & Vedic Face Analysis | Zeal",
+    description:
+      "Get your face read online by expert physiognomists. Mian Xiang (Chinese face reading), Vedic Samudrika Shastra & personality analysis from facial features, eyes, nose & jawline.",
+    keywords: [
+      "face reading online", "physiognomy reading", "mian xiang online",
+      "vedic face reading", "face analysis personality", "samudrika face reading",
+      "chinese face reading", "online face reader India",
+    ],
+  },
+  "business-coaching": {
+    title: "Business & Entrepreneurship Coaching Online — Startup Mentor | Zeal",
+    description:
+      "Work with certified business coaches & startup mentors online. Business strategy, entrepreneurship, funding guidance, marketing strategy, leadership & growth coaching for founders & CEOs.",
+    keywords: [
+      "business coach online India", "startup mentor", "entrepreneurship coaching",
+      "business strategy consultation", "startup guidance", "CEO coaching online",
+      "business growth coach", "founder mentor India", "leadership coaching",
+    ],
+  },
+  "health-coaching": {
+    title: "Health & Nutrition Coaching Online — Certified Wellness Coach | Zeal",
+    description:
+      "Connect with certified health & nutrition coaches online. Personalized nutrition plans, lifestyle coaching, weight management, gut health, hormone balance & preventive wellness consultation.",
+    keywords: [
+      "health coach online India", "nutrition coach online", "wellness coach",
+      "weight management coaching", "gut health consultation", "hormone balance coach",
+      "healthy lifestyle coaching", "certified nutrition coach", "preventive health",
+    ],
+  },
+  "relationship-coaching": {
+    title: "Relationship & Dating Coach Online — Love & Marriage Expert | Zeal",
+    description:
+      "Connect with certified relationship coaches online. Expert guidance for dating, marriage problems, communication, breakups, divorce recovery & building healthy relationships.",
+    keywords: [
+      "relationship coach online", "dating coach India", "marriage counselling online",
+      "relationship expert", "breakup recovery coach", "communication coach",
+      "divorce recovery coaching", "love coach online", "couples coaching",
+    ],
+  },
+  "spiritual-coaching": {
+    title: "Spiritual Coaching & Awakening — Online Spiritual Mentor | Zeal",
+    description:
+      "Work with spiritual coaches & awakening mentors online. Spiritual growth, purpose discovery, consciousness expansion, energy clearing & soul alignment sessions on Zeal.",
+    keywords: [
+      "spiritual coach online", "spiritual mentor India", "spiritual awakening guidance",
+      "soul alignment coach", "spiritual growth session", "consciousness expansion",
+      "purpose discovery coaching", "spiritual life coach", "online spiritual guide",
+    ],
+  },
+  "functional-medicine": {
+    title: "Functional Medicine Consultation Online — Root Cause Health Expert | Zeal",
+    description:
+      "Consult functional medicine practitioners online. Root cause analysis, integrative health, hormone testing, gut microbiome, chronic disease reversal & personalized wellness protocols.",
+    keywords: [
+      "functional medicine online", "integrative medicine consultation",
+      "root cause health", "functional medicine India", "gut health specialist online",
+      "hormone specialist", "chronic disease reversal", "functional medicine doctor",
+    ],
+  },
+  tantra: {
+    title: "Tantra & Sacred Sexuality Guidance — Online Tantric Teacher | Zeal",
+    description:
+      "Learn Tantra from verified tantric teachers online. Sacred sexuality, Tantra meditation, kundalini awakening, intimacy coaching & spiritual transformation through authentic Tantric practices.",
+    keywords: [
+      "tantra online", "tantric teacher India", "sacred sexuality coaching",
+      "tantra meditation", "kundalini tantra", "intimacy coaching online",
+      "tantric healing", "spiritual tantra", "tantra workshop online",
+    ],
+  },
+  aromatherapy: {
+    title: "Aromatherapy & Herbal Therapy Online — Essential Oil Consultation | Zeal",
+    description:
+      "Consult certified aromatherapists online. Personalized essential oil blends, herbal therapy protocols, plant medicine guidance & aromatic healing for stress, sleep, immunity & wellbeing.",
+    keywords: [
+      "aromatherapy online", "essential oil consultation", "aromatherapist India",
+      "herbal therapy online", "plant medicine guide", "essential oil blends",
+      "natural healing aromatherapy", "online aromatherapy session",
+    ],
+  },
+  naturopathy: {
+    title: "Naturopathy Consultation Online — Natural Medicine & Holistic Health | Zeal",
+    description:
+      "Consult certified naturopaths online. Natural medicine protocols, diet therapy, hydrotherapy, herbal medicine & holistic disease prevention. Book your naturopathy consultation.",
+    keywords: [
+      "naturopath online India", "naturopathy consultation", "natural medicine online",
+      "diet therapy naturopath", "herbal medicine consultation", "holistic disease prevention",
+      "naturopathic doctor online", "natural healing consultation",
+    ],
+  },
+  acupuncture: {
+    title: "Acupuncture & Traditional Chinese Medicine Online Consultation | Zeal",
+    description:
+      "Consult TCM practitioners & acupuncturists online. Traditional Chinese Medicine diagnosis, acupressure points, herbal formulas & meridian analysis for pain, stress & chronic conditions.",
+    keywords: [
+      "acupuncture consultation online", "TCM online India", "traditional chinese medicine",
+      "acupressure online", "meridian therapy", "chinese herbal medicine online",
+      "TCM diagnosis online", "acupuncture for pain relief",
+    ],
+  },
+  chiropractic: {
+    title: "Chiropractic & Physical Health Consultation Online | Zeal",
+    description:
+      "Consult chiropractors & physical health experts online. Spinal health assessment, posture correction, back pain guidance, neck pain relief & musculoskeletal health consultations.",
+    keywords: [
+      "chiropractor online India", "chiropractic consultation online",
+      "back pain consultation", "posture correction online", "spinal health",
+      "neck pain relief consultation", "musculoskeletal health", "chiropractic advice",
+    ],
+  },
+  massage: {
+    title: "Massage Therapy Consultation Online — Book a Massage Therapist | Zeal",
+    description:
+      "Connect with certified massage therapists online. Swedish, deep tissue, Thai, Ayurvedic & sports massage consultations. Learn self-massage techniques & find therapists near you.",
+    keywords: [
+      "massage therapist online", "massage therapy consultation India",
+      "swedish massage", "deep tissue massage", "thai massage online",
+      "ayurvedic massage", "sports massage consultation", "self massage techniques",
+    ],
+  },
   // ── Auth Pages ──────────────────────────────────────────────────────
   login: {
     title: "Log In to Zeal — Access Your Astrology Readings & Consultations",
