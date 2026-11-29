@@ -246,16 +246,20 @@ export default async function GeoCityPage({ params }: Props) {
             </Link>
           ))}
           {Object.entries(GEO_TARGETS)
-            .filter(([k]) => k !== country.toLowerCase())
-            .map(([cCode, cTarget]) => (
-              <Link
-                key={cCode}
-                href={`/astrology/${cCode}/${cTarget.cities[0].slug}`}
-                className="px-3 py-1 rounded-md border border-[var(--color-border)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
-              >
-                {cTarget.country} ({cTarget.cities[0].name})
-              </Link>
-            ))}
+            .filter(([k, target]) => k !== country.toLowerCase() && target.cities.length > 0)
+            .map(([cCode, cTarget]) => {
+              const firstCity = cTarget.cities[0];
+              if (!firstCity) return null;
+              return (
+                <Link
+                  key={cCode}
+                  href={`/astrology/${cCode}/${firstCity.slug}`}
+                  className="px-3 py-1 rounded-md border border-[var(--color-border)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
+                >
+                  {cTarget.country} ({firstCity.name})
+                </Link>
+              );
+            })}
         </div>
       </div>
     </div>
