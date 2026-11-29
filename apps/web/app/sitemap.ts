@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { GEO_TARGETS } from "@/lib/seo/geo-targets";
 import { PROGRAMMATIC_GEO_MATRIX } from "@/lib/seo/programmatic-matrix";
+import { COMPETITORS } from "@/lib/seo/competitor-matrix";
 
 // In production on zealer.co.in, ensure URLs ALWAYS resolve to canonical https://zealer.co.in
 // even if NEXT_PUBLIC_APP_URL in Vercel environment was temporarily set to preview URL.
@@ -100,6 +101,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         });
       }
     }
+  }
+
+  // Competitor Alternative Comparison Landing Pages (AstroTalk, Arun Pandit, etc.)
+  for (const competitor of Object.values(COMPETITORS)) {
+    entries.push({
+      url: `${SITE_URL}/compare/${competitor.slug}`,
+      lastModified: now,
+      changeFrequency: "weekly",
+      priority: 0.9,
+    });
   }
 
   const admin = getSupabaseAdmin();
