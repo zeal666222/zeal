@@ -12,6 +12,8 @@ import { serverPublish } from "@/lib/realtime/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { isAiConversationId, readMessages } from "@/lib/chat/worker";
 
+import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage } from "@/lib/chat/read-rpc";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -21,14 +23,17 @@ export async function GET(
 ) {
   const { id: conversationId } = await params;
   const url = new URL(req.url);
-  const limit = Math.min(
-    Math.max(parseInt(url.searchParams.get("limit") || "50", 10), 1),
-    200,
-  );
+  const limit = parseChatHistoryLimit(url.searchParams.get("limit"));
+
+  const before = url.searchParams.get("before");
+  const validCursor = before === null || isChatHistoryCursor(before);
 
   if (isAiConversationId(conversationId)) {
     const auth = await resolveWorkerAuth();
     if (!auth.userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isChatRoomUuid(conversationId.slice(3)) || limit === null || !validCursor) {
+      return NextResponse.json({ error: "Invalid history parameters" }, { status: 400 });
+    }
     if (!auth.accessToken) {
       return NextResponse.json(
         { error: "Session is warming up — please try again in a moment." },
@@ -51,36 +56,19 @@ export async function GET(
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: participant } = await supabase
-    .from("ConversationParticipant")
-    .select("userId")
-    .eq("conversationId", conversationId)
-    .eq("userId", user.id)
-    .maybeSingle();
-  if (!participant)
-    return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  if (!isChatRoomUuid(conversationId) || limit === null || !validCursor) {
+    return NextResponse.json({ error: "Invalid history parameters" }, { status: 400 });
+  }
 
-  // `before` is an ISO cursor for load-older pagination: fetch the page strictly
-  // older than the oldest message the client already holds.
-  const before = url.searchParams.get("before");
-  let query = supabase
-    .from("Message")
-    .select(
-      "id, conversationId, senderId, content, type, createdAt, editedAt, deletedAt",
-    )
-    .eq("conversationId", conversationId)
-    .order("createdAt", { ascending: false })
-    .limit(limit);
-  if (before) query = query.lt("createdAt", before);
-
-  const { data: messages, error } = await query;
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const rows = messages ?? [];
-  return NextResponse.json({
-    messages: rows.slice().reverse(),
-    hasMore: rows.length === limit,
+  const { data, error } = await supabase.rpc("chat_read_history", {
+    p_conversation_id: conversationId, p_before: before, p_limit: limit,
   });
+  const page = error ? null : readChatHistoryPage(data);
+  if (!page) return NextResponse.json({ error: "Failed to load messages" }, { status: 500 });
+  if (!page.isParticipant) {
+    return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  }
+  return NextResponse.json({ messages: page.messages, hasMore: page.messages.length === limit });
 }
 
 export async function POST(

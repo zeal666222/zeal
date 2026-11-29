@@ -156,18 +156,14 @@ const nextConfig = {
           { key: "CDN-Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
-      // Static, non-user-specific marketing / service catalog pages. Cached
-      // at Cloudflare's edge with soft-revalidation so first paint is instant
-      // but content never goes stale by more than ~10 min. Kept PRIVATE-safe:
-      // NO `public` on anything under the authed dashboard / account surface.
-      // (Next 16 headers sources don't support `(a|b)` alternations — list each.)
+      // These routes share the root layout, which can render a signed-in profile
+      // and wallet balance. Keep both HTML and RSC responses out of shared caches.
       ...["/services", "/astrology", "/ai-astrologers", "/explore", "/sparks"].map(
         (source) => ({
           source,
           headers: [
-            { key: "Cache-Control", value: "public, max-age=0, s-maxage=120, stale-while-revalidate=600" },
-            { key: "CDN-Cache-Control", value: "public, s-maxage=120, stale-while-revalidate=600" },
-            { key: "Vary", value: "Accept-Language, Cookie" },
+            { key: "Cache-Control", value: "private, no-store, max-age=0, must-revalidate" },
+            { key: "CDN-Cache-Control", value: "private, no-store" },
           ],
         }),
       ),

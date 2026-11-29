@@ -62,6 +62,7 @@ import { startChatFlow, type LowBalanceInfo } from "@/lib/chat/start-chat-flow";
 import { toast as pushToast } from "@/components/ui/toaster";
 import { WalletGateDialog } from "@/components/billing/WalletGateDialog";
 import type { ConsultantProfile } from "@zeal/types";
+import { useAmbientAnimations } from "@/hooks/useAmbientAnimations";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -115,6 +116,7 @@ interface Post {
 }
 
 interface HomeProps {
+  footer: React.ReactNode;
   aiConsultants: AIConsultant[];
   experts: Expert[];
   posts: Post[];
@@ -374,10 +376,11 @@ function ServicesMarquee() {
     <div
       className="relative overflow-hidden border-y border-[color-mix(in_srgb,var(--zeal-gold)_25%,transparent)] bg-[color-mix(in_srgb,var(--zeal-g1)_8%,transparent)]"
       aria-label="All Zeal services"
+      data-ambient="paused"
     >
       <div className="pointer-events-none absolute inset-y-0 left-0 w-24 z-10 bg-gradient-to-r from-background to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 w-24 z-10 bg-gradient-to-l from-background to-transparent" />
-      <div className="services-marquee__track">
+      <div className="ambient-animation services-marquee__track">
         {doubled.map((s, i) => (
           <Link
             key={`${s.id}-${i}`}
@@ -386,7 +389,7 @@ function ServicesMarquee() {
             aria-hidden={i >= ALL_SERVICES.length}
             className="services-chip"
           >
-            <span className="services-chip__dot" aria-hidden />
+            <span className="ambient-animation services-chip__dot" aria-hidden />
             {s.label}
           </Link>
         ))}
@@ -398,24 +401,20 @@ function ServicesMarquee() {
 function LiveTicker({ items }: { items: string[] }) {
   const doubled = useMemo(() => [...items, ...items], [items]);
   return (
-    <div className="relative overflow-hidden border-y border-border/60 bg-surface/50">
+    <div className="relative overflow-hidden border-y border-border/60 bg-surface/50" data-ambient="paused">
       <div className="pointer-events-none absolute inset-y-0 left-0 w-24 z-10 bg-gradient-to-r from-background to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 w-24 z-10 bg-gradient-to-l from-background to-transparent" />
-      <motion.div
-        className="flex gap-10 py-3 whitespace-nowrap will-change-transform"
-        animate={{ x: ["0%", "-50%"] }}
-        transition={{ duration: 32, repeat: Infinity, ease: "linear" }}
-      >
+      <div className="ambient-animation home-live-ticker flex gap-10 py-3 whitespace-nowrap">
         {doubled.map((item, i) => (
           <div
             key={i}
             className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-muted-foreground"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="ambient-animation w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             {item}
           </div>
         ))}
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -970,107 +969,6 @@ function TrustBadges() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SECTION — premium footer
-// ═══════════════════════════════════════════════════════════════════════════════
-
-function PremiumFooter() {
-  const columns = [
-    {
-      title: "Platform",
-      links: [
-        { label: "Explore Guides", href: "/explore" },
-        { label: "AI Consultants", href: "/ai-astrologers" },
-        { label: "Services", href: "/services" },
-        { label: "Pricing", href: "/services" },
-      ],
-    },
-    {
-      title: "Company",
-      links: [
-        { label: "About", href: "/about" },
-        { label: "Blog", href: "/blog" },
-        { label: "Careers", href: "/careers" },
-        { label: "Contact", href: "/contact" },
-      ],
-    },
-    {
-      title: "Legal",
-      links: [
-        { label: "Privacy Policy", href: "/privacy" },
-        { label: "Terms of Service", href: "/terms" },
-        { label: "Refund Policy", href: "/refund" },
-        { label: "Cookie Policy", href: "/cookies" },
-      ],
-    },
-  ];
-
-  return (
-    <footer className="border-t border-[var(--color-luxury-glass-border)] bg-surface/50">
-      <div className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 py-16">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-12">
-          {/* Brand column */}
-          <div className="col-span-2">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-hover)] flex items-center justify-center">
-                <Sparkles size={14} className="text-white" />
-              </div>
-              <span className="text-lg font-black text-foreground">Zeal</span>
-            </div>
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-xs mb-4">
-              Free astrology, tarot & spiritual consultations. Verified astrologers, AI readers & therapists — all in one place.
-            </p>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                All systems operational
-              </span>
-            </div>
-          </div>
-
-          {/* Link columns */}
-          {columns.map((col) => (
-            <div key={col.title}>
-              <p className="text-[10px] uppercase tracking-[0.25em] text-[var(--color-luxury-gold)] font-black mb-4">
-                {col.title}
-              </p>
-              <ul className="space-y-2.5">
-                {col.links.map((link) => (
-                  <li key={link.label}>
-                    <Link
-                      href={link.href}
-                      className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-
-        {/* Bottom bar */}
-        <div className="pt-8 border-t border-border flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} Zeal. All rights reserved.
-          </p>
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck size={12} className="text-emerald-400" />
-              SOC 2 Compliant
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Heart size={12} className="text-rose-400" />
-              Made with care
-            </span>
-          </div>
-        </div>
-      </div>
-    </footer>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
 // MAIN
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1078,9 +976,11 @@ export function HomeClient({
   aiConsultants,
   experts: initialExperts,
   posts: initialPosts,
+  footer,
   stats,
 }: HomeProps) {
   const router = useRouter();
+  const ambientRegion = useAmbientAnimations<HTMLDivElement>();
 
   const [experts, setExperts] = useState<Expert[]>(initialExperts);
   const [posts, setPosts] = useState<Post[]>(initialPosts);
@@ -1237,7 +1137,7 @@ export function HomeClient({
   };
 
   return (
-    <div className="relative">
+    <div ref={ambientRegion} className="relative">
       <ScrollProgress />
       <CursorGlow />
 
@@ -1271,8 +1171,8 @@ export function HomeClient({
               Consultations.
             </h1>
 
-            <div className="mt-6 h-8 overflow-hidden animate-fade-in-up-d2">
-              <div className="animate-[spin-text_12s_ease-in-out_infinite]">
+            <div className="mt-6 h-8 overflow-hidden animate-fade-in-up-d2" data-ambient="paused">
+              <div className="ambient-animation home-hero-rotation">
                 <p className="h-8 flex items-center text-base md:text-lg text-muted-foreground font-medium">
                   Kundali · Numerology · Palmistry · Dream Analysis
                 </p>
@@ -1408,10 +1308,11 @@ export function HomeClient({
 
       <LiveTicker items={tickerItems} />
 
+      {/* Use real section heights to keep the CTA stable as sections enter view. */}
       {/* AI CONSULTANTS */}
       <section
         aria-labelledby="ai-heading"
-        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 py-20 cv-auto"
+        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 py-20"
       >
         <SectionHeader
           eyebrow="Instant answers · Always on"
@@ -1437,7 +1338,7 @@ export function HomeClient({
       {spotlight && (
         <section
           aria-labelledby="spotlight-heading"
-          className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20 cv-auto"
+          className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20"
         >
           <div className="mb-8">
             <p className="text-[10px] uppercase tracking-[0.25em] text-[var(--color-luxury-gold)] font-bold mb-2 flex items-center gap-2">
@@ -1485,7 +1386,7 @@ export function HomeClient({
       {/* FREE AI SERVICES */}
       <section
         aria-labelledby="free-services-heading"
-        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20 cv-auto"
+        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20"
       >
         <FreeServicesGrid />
       </section>
@@ -1493,7 +1394,7 @@ export function HomeClient({
       {/* CATEGORY RAIL */}
       <section
         aria-labelledby="categories-heading"
-        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20 cv-auto"
+        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20"
       >
         <SectionHeader
           eyebrow="Explore by tradition"
@@ -1506,7 +1407,7 @@ export function HomeClient({
       {/* EXPERTS */}
       <section
         aria-labelledby="experts-heading"
-        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20 cv-auto"
+        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20"
       >
         <SectionHeader
           eyebrow="Real humans · Verified · Realtime presence"
@@ -1553,7 +1454,7 @@ export function HomeClient({
       {/* HOW IT WORKS */}
       <section
         aria-labelledby="how-heading"
-        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20 cv-auto"
+        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20"
       >
         <SectionHeader
           eyebrow="Three steps"
@@ -1565,7 +1466,7 @@ export function HomeClient({
       {/* TESTIMONIALS */}
       <section
         aria-labelledby="testimonials-heading"
-        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20 cv-auto"
+        className="max-w-7xl mx-auto px-6 md:px-10 lg:px-16 pb-20"
       >
         <SectionHeader
           eyebrow="Loved by seekers"
@@ -1577,7 +1478,7 @@ export function HomeClient({
       {/* FEED */}
       <section
         aria-labelledby="feed-heading"
-        className="max-w-4xl mx-auto px-6 md:px-10 lg:px-16 pb-20 cv-auto"
+        className="max-w-4xl mx-auto px-6 md:px-10 lg:px-16 pb-20"
       >
         <div className="flex items-center justify-between mb-8">
           <div>
@@ -1660,7 +1561,7 @@ export function HomeClient({
         </div>
       </section>
 
-      <PremiumFooter />
+      {footer}
 
       <WalletGateDialog
         open={gateOpen}

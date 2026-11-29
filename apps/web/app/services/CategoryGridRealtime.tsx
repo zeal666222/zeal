@@ -10,6 +10,7 @@ import { motion } from "framer-motion";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
 import { fadeUp, staggerContainer } from "@zeal/ui/motion";
+import { useAmbientAnimations } from "@/hooks/useAmbientAnimations";
 
 interface CategoryCard {
   id: string;
@@ -18,15 +19,25 @@ interface CategoryCard {
   onlineCount: number;
 }
 
-export function CategoryGridRealtime({ initial }: { initial: CategoryCard[] }) {
+export function CategoryGridRealtime({
+  initial,
+  hasServerCounts = false,
+}: {
+  initial: CategoryCard[];
+  hasServerCounts?: boolean;
+}) {
   const [categories, setCategories] = useState(initial);
+  const ambientRegion = useAmbientAnimations<HTMLDivElement>();
 
   const { refetch } = useQuery({
     queryKey: ["category-counts"],
-    queryFn: async () => {
-      const res = await fetch("/api/services/counts", { cache: "no-store" });
+    initialData: hasServerCounts ? { categories: initial } : undefined,
+    refetchOnMount: hasServerCounts ? false : "always",
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/services/counts", { cache: "no-store", signal });
       if (!res.ok) throw new Error("counts fetch failed");
       const data = (await res.json()) as { categories: CategoryCard[] };
+      signal.throwIfAborted();
       setCategories((prev) =>
         prev.map((c) => {
           const fresh = data.categories.find((x) => x.id === c.id);
@@ -58,6 +69,7 @@ export function CategoryGridRealtime({ initial }: { initial: CategoryCard[] }) {
 
   return (
     <motion.div
+      ref={ambientRegion}
       variants={staggerContainer}
       initial="hidden"
       whileInView="show"
@@ -77,6 +89,7 @@ function BubbleCard({ category }: { category: CategoryCard }) {
   return (
     <Link
       href={`/services/${category.id}`}
+      data-ambient="paused"
       className="group relative block aspect-square overflow-hidden rounded-[2rem] glass-luxury transition-all duration-500"
     >
       {/* Ambient hover glow */}
@@ -86,11 +99,9 @@ function BubbleCard({ category }: { category: CategoryCard }) {
       />
 
       {/* Morphing bubble blob */}
-      <motion.span
+      <span
         aria-hidden
-        className="absolute -top-20 -right-20 w-48 h-48 rounded-full bg-[var(--color-primary)]/[0.18] blur-[60px] pointer-events-none"
-        animate={{ scale: [1, 1.25, 1], x: [0, -8, 0] }}
-        transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+        className="ambient-animation service-card-drift absolute -top-20 -right-20 w-48 h-48 rounded-full bg-[var(--color-primary)]/[0.18] blur-[60px] pointer-events-none"
       />
 
       <div className="relative z-10 flex h-full flex-col items-center justify-center text-center px-5">
@@ -112,7 +123,7 @@ function BubbleCard({ category }: { category: CategoryCard }) {
           </span>
           {category.onlineCount > 0 && (
             <span className="flex items-center gap-1 text-emerald-400 font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="ambient-animation w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               {category.onlineCount}
             </span>
           )}

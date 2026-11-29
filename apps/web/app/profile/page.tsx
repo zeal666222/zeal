@@ -17,6 +17,7 @@ import { PostGrid } from "@/components/profile/PostGrid";
 import { signOutAction } from "@/actions/auth";
 import { cn } from "@zeal/ui";
 import { getImageUrl } from "@/lib/storage/r2";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { useAppStore } from "@/lib/store/appStore";
 
 interface SelfProfile {
@@ -46,6 +47,12 @@ interface Stats {
 type Tab = "posts" | "about" | "security";
 
 export default function ProfilePage() {
+  const { user } = useAuth();
+  return <ProfileContent key={user?.id ?? "signed-out"} />;
+}
+
+function ProfileContent() {
+  const { isLoading: authLoading, requestSelfProfile } = useAuth();
   const router = useRouter();
   const [profile, setProfile] = useState<SelfProfile | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -70,38 +77,43 @@ export default function ProfilePage() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     (async () => {
       try {
-        const meRes = await fetch("/api/users/me/profile", { cache: "no-store" });
-        if (meRes.status === 401) {
+        const result = await requestSelfProfile<{
+          user: SelfProfile;
+          canPost: { canPost: boolean; limit: number; current: number; remaining: number };
+        }>();
+        if (signal.aborted) return;
+        if (result.status === 401) {
           setProfile(null);
           return;
         }
-        if (!meRes.ok) {
-          setLoadError(`Could not load your profile (HTTP ${meRes.status}).`);
+        if (!result.ok) {
+          setLoadError(`Could not load your profile (HTTP ${result.status}).`);
           return;
         }
-        const data = (await meRes.json()) as {
-          user: SelfProfile;
-          canPost: { canPost: boolean; limit: number; current: number; remaining: number };
-        };
+        const { data } = result;
         setProfile(data.user);
         setCanPost(data.canPost);
 
         if (data.user?.id) {
-          const sRes = await fetch(`/api/users/${data.user.id}/profile`, { cache: "no-store" });
+          const sRes = await fetch(`/api/users/${data.user.id}/profile`, { cache: "no-store", signal });
           if (sRes.ok) {
             const sd = (await sRes.json()) as { stats?: Stats };
-            if (sd.stats) setStats(sd.stats);
+            if (!signal.aborted && sd.stats) setStats(sd.stats);
           }
         }
       } catch {
-        setLoadError("Network error while loading your profile.");
+        if (!signal.aborted) setLoadError("Network error while loading your profile.");
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     })();
-  }, [retryKey]);
+    return () => controller.abort();
+  }, [authLoading, requestSelfProfile, retryKey]);
 
   // Live-sync the hero with anything the store knows (realtime broadcast from
   // the trg_broadcast_user_avatar trigger, or the optimistic patch the edit

@@ -8,18 +8,15 @@ import { AppShell } from "@/components/admin/consultant/AppShell";
 export const dynamic = "force-dynamic";
 
 interface ProfileRow {
-  id: string;
   name: string | null;
   email: string | null;
   avatar: string | null;
-  role: string;
   is_online: boolean | null;
 }
 interface ConsultantRow {
   id: string;
   status: string;
   subdomain: string | null;
-  isActive: boolean;
   bio: string | null;
   perMinuteRate: number | null;
   specialties: string[] | null;
@@ -51,43 +48,46 @@ export default async function ConsultantLayout({
   if (!user) redirect("/admin/login?redirectedFrom=/admin/consultant/dashboard");
   if (role !== "CLIENT_ADMIN") redirect("/admin/login?error=wrong_portal");
 
-  const [profileRes, consultantRes] = await Promise.all([
-    supabase
-      .from("User")
-      .select("id, name, email, avatar, role, is_online")
-      .eq("id", user.id)
-      .maybeSingle(),
-    supabase
-      .from("Consultant")
-      .select(
-        "id, status, subdomain, isActive, bio, perMinuteRate, specialties, languages, availability, category",
-      )
-      .eq("userId", user.id)
-      .maybeSingle(),
-  ]);
+  const userId = user.id;
+  const readConsultant = () => supabase
+    .from("Consultant")
+    .select(
+      "id, status, subdomain, bio, perMinuteRate, specialties, languages, availability, category",
+    )
+    .eq("userId", userId)
+    .maybeSingle();
 
-  const profile = profileRes.data as ProfileRow | null;
-  let consultant = consultantRes.data as ConsultantRow | null;
+  async function loadConsultantAndPending() {
+    const { data } = await readConsultant();
+    let consultant = data as ConsultantRow | null;
+    if (!consultant) {
+      await supabase.rpc("self_heal_user");
+      const retry = await readConsultant();
+      consultant = retry.data as ConsultantRow | null;
+    }
+    if (!consultant) return null;
 
-  if (!consultant) {
-    await supabase.rpc("self_heal_user");
-    const retry = await supabase
-      .from("Consultant")
-      .select(
-        "id, status, subdomain, isActive, bio, perMinuteRate, specialties, languages, availability, category",
-      )
-      .eq("userId", user.id)
-      .maybeSingle();
-    consultant = retry.data as ConsultantRow | null;
+    const pending = await supabase
+      .from("Booking")
+      .select("*", { count: "exact", head: true })
+      .eq("consultantId", consultant.id)
+      .eq("status", "PENDING");
+    return { consultant, pendingBookings: pending.count ?? 0 };
   }
 
-  if (!consultant) redirect("/admin/login");
+  const [profileRes, consultantData] = await Promise.all([
+    supabase
+      .from("User")
+      .select("name, email, avatar, is_online")
+      .eq("id", userId)
+      .maybeSingle(),
+    loadConsultantAndPending(),
+  ]);
 
-  const pending = await supabase
-    .from("Booking")
-    .select("*", { count: "exact", head: true })
-    .eq("consultantId", consultant.id)
-    .eq("status", "PENDING");
+  if (!consultantData) redirect("/admin/login");
+
+  const profile = profileRes.data as ProfileRow | null;
+  const { consultant, pendingBookings } = consultantData;
 
   const score = evaluateCompleteness(consultant);
 
@@ -102,7 +102,7 @@ export default async function ConsultantLayout({
       subdomain={consultant.subdomain}
       completeness={score}
       isLive={score >= 60 && consultant.status === "VERIFIED"}
-      pendingBookings={pending.count ?? 0}
+      pendingBookings={pendingBookings}
       online={Boolean(profile?.is_online)}
     >
       {children}

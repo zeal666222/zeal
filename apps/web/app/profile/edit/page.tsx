@@ -13,6 +13,7 @@ import {
 import { updateProfileAction, type ProfileActionState } from "@/actions/profile";
 import { AvatarUpload } from "@/components/shared/AvatarUpload";
 import { toast } from "@/components/ui/toaster";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { useAppStore, type User as StoreUser } from "@/lib/store/appStore";
 
 interface Initial {
@@ -25,6 +26,12 @@ interface Initial {
 }
 
 export default function ProfileEditPage() {
+  const { user } = useAuth();
+  return <ProfileEditContent key={user?.id ?? "signed-out"} />;
+}
+
+function ProfileEditContent() {
+  const { isLoading: authLoading, requestSelfProfile } = useAuth();
   const router = useRouter();
   const [initial, setInitial] = useState<Initial | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,12 +63,15 @@ export default function ProfileEditPage() {
   );
 
   useEffect(() => {
+    if (authLoading) return;
+    let active = true;
     (async () => {
       try {
-        const res = await fetch("/api/users/me/profile", { cache: "no-store" });
-        if (res.status === 401) { setError("signedout"); return; }
-        if (!res.ok) { setError("load"); return; }
-        const data = (await res.json()) as { user: Initial };
+        const result = await requestSelfProfile<{ user: Initial }>();
+        if (!active) return;
+        if (result.status === 401) { setError("signedout"); return; }
+        if (!result.ok) { setError("load"); return; }
+        const { data } = result;
         setInitial(data.user);
         setUsername(data.user.username ?? "");
         setName(data.user.name ?? "");
@@ -70,12 +80,13 @@ export default function ProfileEditPage() {
         setLocation(data.user.location ?? "");
         setAvatar(data.user.avatar ?? null);
       } catch {
-        setError("load");
+        if (active) setError("load");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
-  }, [retryKey]);
+    return () => { active = false; };
+  }, [authLoading, requestSelfProfile, retryKey]);
 
   const dirty = !!initial && (
     name !== (initial.name ?? "") ||

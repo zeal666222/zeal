@@ -6,6 +6,8 @@ import {isAiConversationId} from "@/lib/chat/conversation-id";
 import {resolveWorkerAuth} from "@/lib/auth/access-token";
 import {WORKER_URL} from "@/lib/chat/worker";
 
+import { isChatRoomUuid, type ChatInboxRoom } from "@/lib/chat/read-rpc";
+
 export const dynamic = "force-dynamic";
 
 export const GET = withErrorHandler(
@@ -16,24 +18,18 @@ export const GET = withErrorHandler(
 
     const supabase = await createServerClientFromCookies();
 
-    // New unified chat: participants-based
-    const { data: participant } = await supabase
-      .from("ConversationParticipant")
-      .select("conversationId, userId")
-      .eq("conversationId", id)
-      .eq("userId", userId)
-      .maybeSingle();
+    if (!isChatRoomUuid(id)) {
+      throw new AppError("Conversation not found", 404, ErrorCode.NOT_FOUND);
+    }
 
-    if (!participant) throw new AppError("Conversation not found", 404, ErrorCode.NOT_FOUND);
+    const { data, error } = await supabase.rpc("chat_read_inbox", { p_conversation_id: id });
+    if (error || !Array.isArray(data)) {
+      throw new AppError("Failed to load conversation", 500, ErrorCode.INTERNAL_SERVER);
+    }
+    const room = (data as ChatInboxRoom[]).find((row) => row.id === id.toLowerCase());
+    if (!room) throw new AppError("Conversation not found", 404, ErrorCode.NOT_FOUND);
 
-    const { data: partners } = await supabase
-      .from("ConversationParticipant")
-      .select("userId")
-      .eq("conversationId", id)
-      .neq("userId", userId)
-      .limit(1);
-
-    const partnerId = partners?.[0]?.userId ?? null;
+    const partnerId = room.partners[0]?.userId;
     let otherUser = null;
     if (partnerId) {
       const { data: u } = await supabase
@@ -44,12 +40,12 @@ export const GET = withErrorHandler(
       otherUser = u;
     }
 
-    const { data: conversation } = await supabase
-      .from("Conversation")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-
+    const { id: roomId, metadata, lastMessageAt, lastMessageText, isGroup, title, createdAt, updatedAt } = room;
+    const aiConsultantId = metadata?.aiConsultantId;
+    const conversation = {
+      id: roomId, lastMessageAt, lastMessageText, isGroup, createdAt, updatedAt, title,
+      metadata: typeof aiConsultantId === "string" && aiConsultantId ? { aiConsultantId } : null,
+    };
     return NextResponse.json({ conversation, otherUser });
   },
 );

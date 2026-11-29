@@ -2,13 +2,44 @@
 import { createAdminClient } from "@zeal/database/server";
 import { normalizeMediaUrl } from "@/lib/storage";
 import { HomeClient } from "./HomeClient";
+import { HomeFooter } from "./HomeFooter";
 
 export const revalidate = 60;
 
 async function fetchHomeData() {
   const admin = createAdminClient();
 
-  const [aiRes, expertsRes, postsRes, catCountRes, consultantCountRes] =
+  const expertRows = (withCount: boolean) => admin
+    .from("Consultant")
+    .select(`
+      id, category, rating, "sparkScore", "perMinuteRate", specialties,
+      languages, "totalConsultations",
+      user:User!userId(id, name, username, avatar, is_online)
+    `, withCount ? { count: "exact" } : undefined)
+    .eq("status", "VERIFIED")
+    .eq("isActive", true)
+    .order("sparkScore", { ascending: false })
+    .limit(24);
+
+  const countExperts = () => admin.from("Consultant")
+    .select("*", { count: "exact", head: true })
+    .eq("status", "VERIFIED")
+    .eq("isActive", true);
+
+  async function loadExperts() {
+    const result = await expertRows(true);
+    if (!result.error && result.count !== null) return result;
+
+    // Keep the rows and total independently recoverable when the combined
+    // request fails or does not return a total.
+    const [rows, total] = await Promise.all([
+      result.error ? expertRows(false) : result,
+      countExperts(),
+    ]);
+    return { data: rows.data, count: total.count };
+  }
+
+  const [aiRes, expertsRes, postsRes, catCountRes] =
     await Promise.all([
       admin
         .from("AIConsultant")
@@ -17,17 +48,7 @@ async function fetchHomeData() {
         .order("isFeatured", { ascending: false })
         .order("rating", { ascending: false })
         .limit(6),
-      admin
-        .from("Consultant")
-        .select(`
-          id, category, rating, "sparkScore", "perMinuteRate", specialties,
-          languages, "totalConsultations",
-          user:User!userId(id, name, username, avatar, is_online)
-        `)
-        .eq("status", "VERIFIED")
-        .eq("isActive", true)
-        .order("sparkScore", { ascending: false })
-        .limit(24),
+      loadExperts(),
       admin
         .from("Post")
         .select(`
@@ -41,11 +62,6 @@ async function fetchHomeData() {
         .from("Category")
         .select("*", { count: "exact", head: true })
         .eq("is_active", true),
-      admin
-        .from("Consultant")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "VERIFIED")
-        .eq("isActive", true),
     ]);
 
   const aiConsultants = aiRes.data ?? [];
@@ -64,7 +80,7 @@ async function fetchHomeData() {
     posts,
     stats: {
       traditions: catCountRes.count ?? 0,
-      consultants: consultantCountRes.count ?? 0,
+      consultants: expertsRes.count ?? 0,
       aiConsultants: aiConsultants.length,
     },
   };
@@ -72,5 +88,5 @@ async function fetchHomeData() {
 
 export default async function HomePage() {
   const data = await fetchHomeData();
-  return <HomeClient {...data} />;
+  return <HomeClient {...data} footer={<HomeFooter />} />;
 }

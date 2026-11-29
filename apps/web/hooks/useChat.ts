@@ -25,6 +25,7 @@ export interface ChatMessage {
   deletedAt?: string | null;
   metadata?: Record<string, unknown> | null;
   _optimistic?: boolean;
+  _clientKey?: string;
 }
 
 /** Result of auto_start_chat_billing, surfaced by send()/sendToAI(). */
@@ -123,17 +124,29 @@ export function useChat({
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const seenIds = useRef<Set<string>>(new Set());
+  const olderRequest = useRef<AbortController | null>(null);
 
   const mergeIncoming = useCallback((incoming: ChatMessage) => {
     if (seenIds.current.has(incoming.id)) return;
     seenIds.current.add(incoming.id);
     setMessages((prev) => {
-      const cleaned = prev.filter(
+      const optimistic = prev.find(
+        (m) => m._optimistic && m.content === incoming.content && m.senderId === incoming.senderId,
+      );
+      const confirmed = optimistic ? { ...incoming, _clientKey: optimistic._clientKey ?? optimistic.id } : incoming;
+      const cleaned = optimistic ? prev.filter(
         (m) => !(m._optimistic && m.content === incoming.content && m.senderId === incoming.senderId),
-      );
-      return [...cleaned, incoming].sort(
-        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-      );
+      ) : prev;
+      const timestamps = new Map<string, number>();
+      const timestamp = (value: string) => {
+        let time = timestamps.get(value);
+        if (time === undefined) {
+          time = Date.parse(value);
+          timestamps.set(value, time);
+        }
+        return time;
+      };
+      return [...cleaned, confirmed].sort((a, b) => timestamp(a.createdAt) - timestamp(b.createdAt));
     });
   }, []);
 
@@ -144,15 +157,15 @@ export function useChat({
       setIsLoading(false);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setIsLoading(true);
     setError(null);
     seenIds.current = new Set();
 
-    fetch(`/api/chat/${conversationId}/messages?limit=${pageSize}`, { cache: "no-store" })
+    fetch(`/api/chat/${conversationId}/messages?limit=${pageSize}`, { cache: "no-store", signal: controller.signal })
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((data: { messages?: ChatMessage[]; hasMore?: boolean }) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const list = data.messages ?? [];
         list.forEach((m) => seenIds.current.add(m.id));
         setMessages(list);
@@ -172,11 +185,11 @@ export function useChat({
         })();
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load");
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Failed to load");
       })
-      .finally(() => { if (!cancelled) setIsLoading(false); });
+      .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
 
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [conversationId, pageSize, reloadKey]);
 
   // ─── Realtime broadcast (human rooms) ─────────────────────────────────────
@@ -231,20 +244,24 @@ export function useChat({
   useEffect(() => {
     if (!conversationId || pollMs <= 0) return;
     if (aiRoom ? roomLive : connection === "connected") return;
-    let cancelled = false;
+    const controller = new AbortController();
+    let inFlight = false;
     const tick = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const r = await fetch(`/api/chat/${conversationId}/messages?limit=${pageSize}`, { cache: "no-store" });
-        if (!r.ok || cancelled) return;
+        const r = await fetch(`/api/chat/${conversationId}/messages?limit=${pageSize}`, { cache: "no-store", signal: controller.signal });
+        if (!r.ok || controller.signal.aborted) return;
         const data = (await r.json()) as { messages?: ChatMessage[] };
         for (const m of data.messages ?? []) {
-          if (!cancelled && m.id && !seenIds.current.has(m.id)) mergeIncoming(m);
+          if (!controller.signal.aborted && m.id && !seenIds.current.has(m.id)) mergeIncoming(m);
         }
       } catch { /* transient — retry on next tick */ }
+      finally { inFlight = false; }
     };
     void tick();
     const id = setInterval(() => { void tick(); }, pollMs);
-    return () => { cancelled = true; clearInterval(id); };
+    return () => { controller.abort(); clearInterval(id); };
   }, [conversationId, pageSize, pollMs, mergeIncoming, connection, aiRoom, roomLive]);
 
   // ─── send (user-to-user) ──────────────────────────────────────────────────
@@ -298,7 +315,7 @@ export function useChat({
         };
         if (message?.id) {
           seenIds.current.add(message.id);
-          setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...message, _optimistic: false } : m)));
+          setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...message, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m)));
         }
         return { billing };
       } catch (err) {
@@ -337,14 +354,6 @@ export function useChat({
     onTarotSpread?: (spread: TarotSpreadEvent) => void;
   }
 
-  // Typewriter pacing: burst provider chunks (Groq/CF AI can drop a whole
-  // paragraph in one frame) are buffered and released at a steady cadence so
-  // the bubble "types" instead of jumping. Reveal speed adapts to queue depth
-  // so a long tail never lags more than ~1.2s behind the raw stream.
-  const TYPED_INTERVAL_MS = 28;
-  const TYPED_MIN_CHARS_PER_TICK = 2;
-  const TYPED_QUEUE_TARGET_MS = 900;
-
   const sendToAI = useCallback(
     async (consultantId: string, content: string, handlers: SendToAIHandlers | ((acc: string) => void), retryCount = 0, isOpener = false) => {
       const onDelta = typeof handlers === "function" ? handlers : handlers.onDelta;
@@ -379,31 +388,28 @@ export function useChat({
       const MAX_RETRIES = 2;
       const abortCtrl = new AbortController();
 
-      // ─── Typewriter pacing ─────────────────────────────────────────────
-      // Providers emit chunky bursts (Groq can drop a whole sentence in one
-      // frame). We buffer deltas and reveal them at a fixed cadence so the
-      // bubble "types" instead of teleporting. Adaptive drain keeps lag under
-      // ~1.2s even on long outputs. Everything is flushed synchronously before
-      // `sendToAI` resolves so callers never see a half-typed tail.
-      const queue: string[] = [];
+      // Publish the first text immediately, then batch chunks. The timer only
+      // runs while text is pending, and completion always flushes the tail.
+      const updateInterval = 64;
+      let pending = "";
       let revealed = "";
-      let revealTimer: ReturnType<typeof setInterval> | null = null;
-      const startReveal = () => {
-        if (revealTimer) return;
-        revealTimer = setInterval(() => {
-          if (queue.length === 0) return;
-          const drain = queue.length > 8 ? Math.ceil(queue.length / 4) : 1;
-          for (let i = 0; i < drain && queue.length; i++) revealed += queue.shift();
-          onDelta(revealed);
-        }, 24);
-      };
+      let lastPublished = -Infinity;
+      let revealTimer: ReturnType<typeof setTimeout> | null = null;
       const flushReveal = () => {
-        if (revealTimer) { clearInterval(revealTimer); revealTimer = null; }
-        if (queue.length) {
-          for (const c of queue) revealed += c;
-          queue.length = 0;
-          onDelta(revealed);
-        }
+        if (revealTimer !== null) clearTimeout(revealTimer);
+        revealTimer = null;
+        if (!pending) return;
+        revealed += pending;
+        pending = "";
+        lastPublished = performance.now();
+        onDelta(revealed);
+      };
+      const publishDelta = (delta: string) => {
+        pending += delta;
+        if (revealTimer !== null) return;
+        const remaining = updateInterval - (performance.now() - lastPublished);
+        if (remaining <= 0) flushReveal();
+        else revealTimer = setTimeout(flushReveal, remaining);
       };
 
       try {
@@ -445,8 +451,7 @@ export function useChat({
           let wasTruncated = false;
           while (true) {
             const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
+            buffer += done ? decoder.decode() + "\n" : decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() ?? "";
             for (const line of lines) {
@@ -489,7 +494,7 @@ export function useChat({
                   progressed = true;
                   seenIds.current.add(parsed.userMessageId);
                   setMessages((prev) => prev.map((m) =>
-                    m.id === tempId ? { ...m, id: parsed.userMessageId!, _optimistic: false } : m,
+                    m.id === tempId ? { ...m, id: parsed.userMessageId!, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m,
                   ));
                 }
                 if (parsed.billing && onBilling) onBilling(parsed.billing);
@@ -500,8 +505,7 @@ export function useChat({
                 if (parsed.delta) {
                   progressed = true;
                   acc += parsed.delta;
-                  queue.push(parsed.delta);
-                  startReveal();
+                  publishDelta(parsed.delta);
                 }
                 if (parsed.done) {
                   gotDoneEvent = true;
@@ -513,6 +517,7 @@ export function useChat({
                 }
               } catch { /* malformed chunk — skip */ }
             }
+            if (done) break;
           }
           flushReveal();
 
@@ -544,6 +549,7 @@ export function useChat({
               continue;
             }
             if (progressed) {
+              flushReveal();
               setTimeout(() => setReloadKey((k) => k + 1), 500);
               break;
             }
@@ -564,7 +570,8 @@ export function useChat({
               await new Promise((r) => setTimeout(r, 400));
               progressed = false;
               revealed = "";
-              queue.length = 0;
+              pending = "";
+              lastPublished = -Infinity;
               continue;
             }
           }
@@ -574,7 +581,7 @@ export function useChat({
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
         setError(err instanceof Error ? err.message : "AI chat failed");
       } finally {
-        if (revealTimer) { clearInterval(revealTimer); revealTimer = null; }
+        if (revealTimer !== null) clearTimeout(revealTimer);
         setIsSending(false);
       }
     },
@@ -584,18 +591,29 @@ export function useChat({
   // ─── Load-older pagination (human rooms) ──────────────────────────────────
   // Fetches the page strictly older than the oldest held message and prepends
   // it. The caller restores scroll offset so history scrolls in place.
+  useEffect(() => {
+    setIsLoadingOlder(false);
+    return () => {
+      olderRequest.current?.abort();
+      olderRequest.current = null;
+    };
+  }, [conversationId, currentUserId, pageSize, reloadKey]);
+
   const loadOlder = useCallback(async (): Promise<boolean> => {
-    if (!conversationId || isLoadingOlder || messages.length === 0) return false;
+    if (!conversationId || olderRequest.current || messages.length === 0) return false;
     const oldest = messages[0];
     if (!oldest || oldest._optimistic) return false;
+    const controller = new AbortController();
+    olderRequest.current = controller;
     setIsLoadingOlder(true);
     try {
       const r = await fetch(
         `/api/chat/${conversationId}/messages?limit=${pageSize}&before=${encodeURIComponent(oldest.createdAt)}`,
-        { cache: "no-store" },
+        { cache: "no-store", signal: controller.signal },
       );
-      if (!r.ok) return false;
+      if (!r.ok || controller.signal.aborted) return false;
       const data = (await r.json()) as { messages?: ChatMessage[]; hasMore?: boolean };
+      if (controller.signal.aborted) return false;
       const older = (data.messages ?? []).filter((m) => m.id && !seenIds.current.has(m.id));
       older.forEach((m) => seenIds.current.add(m.id));
       if (older.length > 0) {
@@ -606,9 +624,12 @@ export function useChat({
     } catch {
       return false;
     } finally {
-      setIsLoadingOlder(false);
+      if (olderRequest.current === controller) {
+        olderRequest.current = null;
+        setIsLoadingOlder(false);
+      }
     }
-  }, [conversationId, isLoadingOlder, messages, pageSize]);
+  }, [conversationId, messages, pageSize]);
 
   const retry = useCallback(() => setReloadKey((k) => k + 1), []);
   return { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry };

@@ -3,7 +3,6 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "@zeal/ui/tokens.css";
 import { ThemeProvider } from "@zeal/ui/theme";
-import { MotionProvider, SmoothScroll } from "@zeal/ui/motion";
 import { GlobalCallListener } from "@/components/global/GlobalCallListener";
 import { GlobalLoader } from "@/components/global/GlobalLoader";
 import { VisitorPresence } from "@/components/global/VisitorPresence";
@@ -23,7 +22,7 @@ const inter = Inter({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-inter",
-  preload: true,
+  preload: false,
   fallback: ["system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
 });
 
@@ -170,17 +169,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <ImpersonationProvider />
             <SupabaseAuthProvider>
               <RealtimeProvider>
-                <MotionProvider>
-                  <SmoothScroll>
-
-                  {user && <GlobalCallListener userId={user.id} />}
-                  <VisitorPresence profile={profile} />
-                  <AppLayout user={user} profile={profile}>
-                    {children}
-                  </AppLayout>
-
-                  </SmoothScroll>
-                </MotionProvider>
+                {user && <GlobalCallListener userId={user.id} />}
+                <VisitorPresence profile={profile} />
+                <AppLayout user={user} profile={profile}>
+                  {children}
+                </AppLayout>
               </RealtimeProvider>
             </SupabaseAuthProvider>
           </QueryProvider>
