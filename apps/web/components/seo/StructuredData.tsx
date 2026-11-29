@@ -81,7 +81,10 @@ export function OrganizationSchema() {
           "Birth Chart Analysis",
           "Horoscope",
         ],
-        sameAs: [],
+        sameAs: [
+          "https://business.google.com/n/4083700226606222147/searchprofile",
+          "https://github.com/zeal666222/zeal",
+        ],
       }}
     />
   );
