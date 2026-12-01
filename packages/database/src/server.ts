@@ -101,7 +101,22 @@ const ADMIN_ROLES: readonly AppRole[] = [
   "SUPPORT", "ADMIN", "SUPER_ADMIN", "VIEWER",
 ] as const;
 
-const PRIVILEGED: readonly AppRole[] = ["CLIENT_ADMIN", ...ADMIN_ROLES] as const;
+export function isStaffRole(role: unknown): role is AppRole {
+  return ADMIN_ROLES.some((staff) => staff === role);
+}
+
+export function resolveProfileRole(profileRole: unknown, authRole: unknown): AppRole {
+  const role = typeof profileRole === "string" ? profileRole.toUpperCase() : "";
+  if (isStaffRole(role)) return role === authRole ? role : "USER";
+  if (role === "CLIENT_ADMIN" || role === "AI") return role;
+  return "USER";
+}
+
+export async function readVerifiedProfileRole(user: SupaUserShape): Promise<AppRole> {
+  const { data, error } = await identityClient()
+    .from("User").select("role").eq("id", user.id).maybeSingle();
+  return error ? "USER" : resolveProfileRole(data?.role, user.app_metadata?.role);
+}
 
 // ─── Identity client (service role, eager error on missing env) ───────────────
 export interface SupaUserShape {
@@ -231,19 +246,14 @@ export async function ensureUserRow(
     await ensureWallet(u.id);
 
     return {
-      role: (patch.role as AppRole) ?? ((existing.role as AppRole) ?? "USER"),
+      role: resolveProfileRole(patch.role ?? existing.role, appMeta.role),
       isNew: false,
       userId: u.id,
     };
   }
 
   // ── Fresh row path ───────────────────────────────────────────────────────
-  const appRole = String(appMeta.role ?? "").toUpperCase() as AppRole;
-  const seedRole: AppRole = opts.promoteTo
-    ? opts.promoteTo
-    : PRIVILEGED.includes(appRole)
-      ? appRole
-      : "USER";
+  const seedRole: AppRole = opts.promoteTo ?? "USER";
 
   const base = buildUsernameBase(email);
   const stable = shortId(u.id, 6);
@@ -274,7 +284,7 @@ export async function ensureUserRow(
     if (!error && data) {
       await ensureWallet(u.id);
       return {
-        role: (data.role as AppRole) ?? "USER",
+        role: resolveProfileRole(data.role, appMeta.role),
         isNew: true,
         userId: u.id,
       };
@@ -290,7 +300,7 @@ export async function ensureUserRow(
       if (race) {
         await ensureWallet(u.id);
         return {
-          role: (race.role as AppRole) ?? "USER",
+          role: resolveProfileRole(race.role, appMeta.role),
           isNew: false,
           userId: u.id,
         };

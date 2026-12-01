@@ -18,7 +18,7 @@ export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const guard = await requireAdminAPI("SUPPORT");
+  const guard = await requireAdminAPI("ADMIN");
   if (!guard.ok) return guard.response;
   const { admin, userId: adminId } = guard;
 

@@ -25,7 +25,7 @@ export function PendingRequests({ count, loading }: PendingRequestsProps) {
  <div className="h-16 rounded-xl bg-[var(--color-surface-sunken)] animate-pulse" />
  ) : count === 0 ? (
  <p className="text-sm text-[var(--color-subtle-foreground)] dark:text-gray-400 text-center py-6">
- You're all caught up ✨
+ You&apos;re all caught up ✨
  </p>
  ) : (
  <>

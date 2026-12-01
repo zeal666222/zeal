@@ -1,3 +1,4 @@
+import { isStaffRole, resolveProfileRole } from "@zeal/database/server";
 import {createClient} from "@zeal/database/server";
 
 /**
@@ -120,7 +121,8 @@ export async function syncAuthUser(): Promise<SyncResult> {
         name: name ?? undefined,
 
       }).eq("id", user.id);
-      role = (existingUser.role as AuthRole) ?? "USER";
+      const resolved = resolveProfileRole(existingUser.role, user.app_metadata?.role);
+      role = resolved === "AI" ? "USER" : resolved;
     }
 
     const { data: existingWallet } = await admin
@@ -132,7 +134,7 @@ export async function syncAuthUser(): Promise<SyncResult> {
     }
 
     const metaRole = (user.app_metadata?.role as string | undefined) ?? "";
-    if (metaRole !== role) {
+    if (metaRole !== role && !isStaffRole(metaRole) && !isStaffRole(existingUser?.role)) {
       try {
         await admin.auth.admin.updateUserById(user.id, {
           app_metadata: { ...(user.app_metadata ?? {}), role },

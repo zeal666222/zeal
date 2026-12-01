@@ -13,6 +13,7 @@
 import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { fetchUserConversations } from "@/lib/chat/fetch-conversations";
+import { isHumanConversationId, readHumanConversationId } from "@/lib/chat/conversation-id";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import {
   createConversation,
@@ -23,8 +24,6 @@ import {
 import type { ConversationItem } from "@/hooks/useConversations";
 
 export const dynamic = "force-dynamic";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function workerItem(c: WorkerConversationSummary): ConversationItem {
   return {
@@ -84,21 +83,24 @@ export async function POST(req: Request) {
   }
   const userId = auth.userId;
 
-  let body: { partnerId?: string; isAI?: boolean };
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const partnerId = typeof body.partnerId === "string" ? body.partnerId : "";
-  if (!partnerId || partnerId === userId) {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+  const { partnerId, isAI: requestedAI } = body as { partnerId?: unknown; isAI?: unknown };
+  if (typeof partnerId !== "string" || !partnerId.trim() || partnerId.toLowerCase() === userId.toLowerCase()) {
     return NextResponse.json({ error: "Invalid partnerId" }, { status: 400 });
   }
 
   // A non-uuid partner can only be an AI consultant slug — the human RPC is
   // declared (uuid, uuid) and would reject it at the database.
-  const isAI = body.isAI === true || !UUID_RE.test(partnerId);
+  const isAI = requestedAI === true || !isHumanConversationId(partnerId);
 
   if (isAI) {
     if (!auth.accessToken) {
@@ -118,9 +120,6 @@ export async function POST(req: Request) {
     }
   }
 
-  // Human-to-human conversation. The RPC RETURNS jsonb, so `data` is the
-  // {success, conversationId, isAI} envelope — reading it as the id sent
-  // every chat page to /chat/[object Object].
   const supabase = await createServerClientFromCookies();
   const { data, error } = await supabase.rpc("get_or_create_conversation", {
     p_user_a: userId,
@@ -128,11 +127,11 @@ export async function POST(req: Request) {
   });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[chat/conversations] human create failed:", error.code);
+    return NextResponse.json({ error: "Conversation could not be created. Please try again." }, { status: 503 });
   }
 
-  const envelope = (data ?? {}) as { conversationId?: string };
-  const conversationId = envelope.conversationId;
+  const conversationId = readHumanConversationId(data);
   if (!conversationId) {
     return NextResponse.json({ error: "Conversation could not be created" }, { status: 500 });
   }

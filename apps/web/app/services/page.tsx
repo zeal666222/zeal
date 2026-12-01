@@ -70,7 +70,7 @@ export default function ServicesPage() {
             <span className="text-luxury-gradient">find your guide.</span>
           </h1>
           <p className="mt-6 text-base md:text-lg text-muted-foreground max-w-2xl leading-relaxed">
-            Describe what you're looking for. Zeal reads the entire directory —
+            Describe what you&apos;re looking for. Zeal reads the entire directory —
             human and AI — and connects you with the right match.
           </p>
         </div>

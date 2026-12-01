@@ -10,7 +10,6 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { publishWalletBalance } from "@/lib/realtime/wallet";
 
 async function getSupabaseServerClient() {
   const cookieStore = await cookies();
@@ -266,35 +265,4 @@ export async function updateProfileName(formData: FormData) {
 
   revalidatePath("/profile");
   return { success: true, message: "Name updated." };
-}
-
-export async function processWalletRecharge(amount: number) {
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000) {
-    return { success: false, error: "Amount must be between 1 and 100000" };
-  }
-
-  const supabase = await getSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { success: false, error: "Unauthorized" };
-
-  const refId = `topup:${user.id}:${Date.now()}`;
-  const { data, error } = await supabase.rpc("credit_funds_safe", {
-    p_user_id: user.id,
-    p_amount: amount,
-    p_description: `Wallet top-up ₹${amount}`,
-    p_reference_id: refId,
-  });
-
-  if (error) return { success: false, error: error.message };
-
-  const result = data as { success?: boolean; error?: string; balance?: number } | null;
-  if (result && result.success === false) {
-    return { success: false, error: result.error || "Top-up failed" };
-  }
-
-  void publishWalletBalance(user.id, Number(result?.balance ?? NaN) || undefined);
-
-  revalidatePath("/profile");
-  revalidatePath("/wallet");
-  return { success: true, newBalance: result?.balance };
 }

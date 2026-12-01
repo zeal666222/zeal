@@ -143,8 +143,8 @@ export function safePublish(
   event: string,
   payload: unknown,
 ): void {
-  import("@zeal/realtime")
-    .then(({ publish }) => publish(channel, event, payload))
+  import("@/lib/realtime/server")
+    .then(({ serverPublish }) => serverPublish(channel, event, payload))
     .catch((err) => {
       console.warn(`[Realtime] Publish failed on ${channel}:`, err instanceof Error ? err.message : err);
     });

@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {createServerClient} from "@supabase/ssr";
 import {cookies} from "next/headers";
-import {ensureUserRow, ensureConsultantRow, syncAppMetadata} from "@zeal/database/server";
+import {ensureUserRow} from "@zeal/database/server";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +35,11 @@ export async function GET(request: Request) {
 
   const { role } = await ensureUserRow(data.user);
 
-  if (role === "CLIENT_ADMIN" || data.user.user_metadata?.account_type === "consultant") {
-    await ensureConsultantRow(data.user, { category: "ASTROLOGER", rate: 50 });
-    await syncAppMetadata(data.user.id, "CLIENT_ADMIN", data.user.app_metadata);
+  if (role === "CLIENT_ADMIN") {
     return NextResponse.redirect(`${origin}/admin/consultant/dashboard`);
+  }
+  if (role === "USER" && data.user.user_metadata?.account_type === "consultant") {
+    return NextResponse.redirect(`${origin}/consultant/onboarding`);
   }
 
   if (["SUPPORT", "ADMIN", "SUPER_ADMIN", "VIEWER"].includes(role)) {

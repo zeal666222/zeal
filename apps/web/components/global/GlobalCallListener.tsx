@@ -35,7 +35,7 @@ export function GlobalCallListener({ userId }: { userId: string }) {
     }
 
     const channel = supabase
-      .channel(`user:${userId}:alerts`)
+      .channel(`user:${userId}:alerts`, { config: { private: true } })
       .on("broadcast", { event: "incoming_alert" }, (payload: any) => {
         const data = payload.payload as IncomingAlert;
         if (data?.id && data?.message) setAlert(data);

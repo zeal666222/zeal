@@ -17,10 +17,6 @@
       "types": "./src/server.ts",
       "default": "./src/server.ts"
     },
-    "./auth-handoff": {
-      "types": "./src/auth-handoff.ts",
-      "default": "./src/auth-handoff.ts"
-    },
     "./ai-chat-handler": {
       "types": "./src/ai-chat-handler.ts",
       "default": "./src/ai-chat-handler.ts"

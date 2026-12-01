@@ -46,28 +46,33 @@ export async function POST(req: Request) {
     if (!ok) return NextResponse.json({ error: "Bad signature" }, { status: 400 });
 
     const admin = createAdminClient();
-    const { data: orderRow } = await admin
+    const { data: orderRow, error: orderError } = await admin
       .from("RazorpayPayment")
       .select('"orderId", amount, "userId"')
       .eq("orderId", parsed.data.razorpay_order_id)
+      .eq("purpose", "wallet_topup")
       .maybeSingle();
+    if (orderError) {
+      return NextResponse.json({ error: "Could not load the payment order. Please retry." }, { status: 503 });
+    }
     const row = orderRow as { orderId: string; amount: number; userId: string } | null;
     if (!row || row.userId !== user.id) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    const { error: creditErr } = await admin.rpc("credit_funds_safe", {
+    const { data: creditResult, error: creditErr } = await admin.rpc("credit_funds_safe", {
       p_user_id: user.id,
       p_amount: row.amount / 100,
       p_description: `Wallet top-up ${parsed.data.razorpay_payment_id}`,
       p_reference_id: parsed.data.razorpay_payment_id,
     });
-    if (creditErr) {
-      console.error("[wallet/topup] credit_funds_safe failed:", creditErr.message);
+    const credit = creditResult as { success?: boolean } | null;
+    if (creditErr || credit?.success !== true) {
+      console.error("[wallet/topup] credit_funds_safe failed:", creditErr?.code);
       return NextResponse.json({ error: "Payment verified but wallet credit failed — contact support" }, { status: 500 });
     }
     void publishWalletBalance(user.id);
-    await admin
+    const { error: updateError } = await admin
       .from("RazorpayPayment")
       .update({
         paymentId: parsed.data.razorpay_payment_id,
@@ -75,7 +80,12 @@ export async function POST(req: Request) {
         status: "captured",
         updatedAt: new Date().toISOString(),
       } as never)
-      .eq("orderId", parsed.data.razorpay_order_id);
+      .eq("orderId", parsed.data.razorpay_order_id)
+      .eq("userId", user.id)
+      .eq("purpose", "wallet_topup");
+    if (updateError) {
+      return NextResponse.json({ error: "Could not confirm the payment record. Please retry verification." }, { status: 503 });
+    }
 
     return NextResponse.json({ ok: true });
   }

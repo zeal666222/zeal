@@ -2,15 +2,16 @@
 // @zeal/database/session — ONE source of truth for auth
 // ═══════════════════════════════════════════════════════════════════════════════
 // • Reads Supabase session from cookies
-// • Reads role from the User table (single indexed SELECT)
+// • Confirms current staff role against server-managed Auth metadata
 // • Memoized per request via React cache()
-// • No JWT claims, no app_metadata, no middleware, no races.
+// • Uses identity verified by Supabase Auth.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { readVerifiedProfileRole } from "./server";
 
 export type AppRole =
   | "USER"
@@ -32,7 +33,6 @@ export const ROLE_LEVEL: Record<AppRole, number> = {
 };
 
 export const ADMIN_PORTAL_ROLES: ReadonlySet<AppRole> = new Set([
-  "CLIENT_ADMIN",
   "SUPPORT",
   "ADMIN",
   "SUPER_ADMIN",
@@ -77,17 +77,7 @@ async function readSession(): Promise<SessionResult> {
     return { user: null, role: null, supabase };
   }
 
-  // Single source of truth: the database. Indexed on primary key.
-  const { data: profile } = await supabase
-    .from("User")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  // Normalise casing: adminLoginAction uppercases the role before admitting, so
-  // the gate must read it the same way or a role stored as "super_admin" would
-  // pass login yet fail every uppercase comparison and bounce to the seeker site.
-  const role = String(profile?.role ?? "USER").toUpperCase() as AppRole;
+  const role = await readVerifiedProfileRole(user);
 
   return { user, role, supabase };
 }

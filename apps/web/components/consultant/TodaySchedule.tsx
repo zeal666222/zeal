@@ -38,7 +38,7 @@ export function TodaySchedule({ bookings, loading }: TodayScheduleProps) {
  >
  <div className="flex items-center justify-between mb-4">
  <h2 className="text-base md:text-lg font-semibold text-muted-foreground flex items-center gap-2">
- <Calendar className="w-4 h-4 text-[var(--color-primary)]" /> Today's Schedule
+ <Calendar className="w-4 h-4 text-[var(--color-primary)]" /> Today&apos;s Schedule
  </h2>
  <Link
  href="/consultant/bookings"

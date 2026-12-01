@@ -15,6 +15,7 @@ import { headers } from "next/headers";
 import {
   createServerClientFromCookies,
   createAdminClient,
+  readVerifiedProfileRole,
 } from "@zeal/database/server";
 
 export type Role =
@@ -85,17 +86,7 @@ async function verifyAccessToken(token: string): Promise<Verified | null> {
     if (error || !data?.user) return null;
 
     const user = data.user;
-    let role = (user.app_metadata?.role as string) || "";
-
-    // Stale token fallback — read canonical role from DB
-    if (!role) {
-      const { data: profile } = await admin
-        .from("User")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-      role = (profile?.role as string) || "USER";
-    }
+    const role = await readVerifiedProfileRole(user);
 
     return {
       userId: user.id,
@@ -303,18 +294,7 @@ export async function requireAdminAPI(
       if (!error && user) {
         resolvedUserId = user.id;
         resolvedEmail = user.email ?? null;
-        const metaRole = (user.app_metadata?.role as string) || "";
-
-        if (metaRole) {
-          resolvedRole = metaRole as Role;
-        } else {
-          const { data: profile } = await supabase
-            .from("User")
-            .select("role")
-            .eq("id", user.id)
-            .maybeSingle();
-          resolvedRole = ((profile?.role as string) ?? "USER") as Role;
-        }
+        resolvedRole = await readVerifiedProfileRole(user) as Role;
       }
     }
 
@@ -324,18 +304,14 @@ export async function requireAdminAPI(
       const rawKey = authHeader.slice(7).trim();
       const keyInfo = await verifyAPIKey(rawKey);
       if (keyInfo) {
-        resolvedUserId = keyInfo.adminId;
-        resolvedRole = "SUPER_ADMIN"; // API keys are SUPER_ADMIN only
-        apiKeyScopes = keyInfo.scopes;
-
-        // Fetch email for the admin
-        const admin = createAdminClient();
-        const { data: adminUser } = await admin
-          .from("User")
-          .select("email")
-          .eq("id", keyInfo.adminId)
-          .maybeSingle();
-        resolvedEmail = (adminUser?.email as string) ?? null;
+        const { data, error } = await createAdminClient().auth.admin.getUserById(keyInfo.adminId);
+        const currentRole = !error && data?.user ? await readVerifiedProfileRole(data.user) : "USER";
+        if (currentRole === "ADMIN" || currentRole === "SUPER_ADMIN") {
+          resolvedUserId = keyInfo.adminId;
+          resolvedRole = currentRole;
+          apiKeyScopes = keyInfo.scopes;
+          resolvedEmail = data.user.email ?? null;
+        }
       }
     }
 
@@ -360,7 +336,7 @@ export async function requireAdminAPI(
     let impersonatorId: string | null = null;
 
     const actAsUserId = await safeGetHeader("x-act-as-user-id");
-    if (actAsUserId) {
+    if (actAsUserId && apiKeyScopes === null) {
       const impersonation = await resolveImpersonation(
         actAsUserId,
         authenticatedUserId,
@@ -377,7 +353,7 @@ export async function requireAdminAPI(
     // ─── AI Impersonation ────────────────────────────────────────────────
     let aiConsultantId: string | null = null;
     const actAsAIId = await safeGetHeader("x-act-as-ai-id");
-    if (actAsAIId) {
+    if (actAsAIId && apiKeyScopes === null) {
       const aiImpersonation = await resolveAIImpersonation(
         actAsAIId,
         authenticatedUserId,

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const GET = withErrorHandler(async (req: Request) => {
   const auth = req.headers.get("authorization");
   const secret = process.env.CRON_SECRET;
-  if (secret && auth !== "Bearer " + secret) {
+  if (!secret?.trim() || auth !== "Bearer " + secret) {
     throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
   }
 

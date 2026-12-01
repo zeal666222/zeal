@@ -1,0 +1,233 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const { test } = require("node:test");
+const { createElement } = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+const { transpileModule, ModuleKind, ScriptTarget, JsxEmit } = require("typescript");
+
+const source = resolve(__dirname, "..");
+const userId = "00000000-0000-0000-0000-000000000001";
+const partnerId = "00000000-0000-0000-0000-000000000002";
+const roomId = "00000000-0000-0000-0000-000000000003";
+
+function load(file, stubs = {}, env = {}, fetch = assert.fail) {
+  const loaded = { exports: {} };
+  const { outputText } = transpileModule(readFileSync(resolve(source, file), "utf8"), {
+    compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, jsx: JsxEmit.ReactJSX },
+  });
+  new Function("require", "module", "exports", "process", "fetch", outputText)((key) => {
+    if (key === "@/lib/errors") return load("lib/errors.ts");
+    if (key === "@/lib/chat/conversation-id") return load("lib/chat/conversation-id.ts");
+    return Object.hasOwn(stubs, key) ? stubs[key] : require(key);
+  }, loaded, loaded.exports, { env }, fetch);
+  return loaded.exports;
+}
+
+function chatFixture(result, authenticated = true) {
+  const calls = [];
+  const supabase = {
+    auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
+    rpc: async (name, args) => {
+      assert.equal(name, "get_or_create_conversation");
+      assert.deepEqual(args, { p_user_a: userId, p_user_b: partnerId });
+      calls.push("human");
+      return result;
+    },
+    from: () => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: { is_online: true, is_ai: false } }),
+      };
+      return query;
+    },
+  };
+  const stubs = {
+    "next/headers": { cookies: async () => ({}) },
+    "@supabase/ssr": { createServerClient: () => supabase },
+    "@zeal/database/server": {
+      createServerClientFromCookies: async () => supabase,
+      createAdminClient: () => ({
+        from(table) {
+          const query = {
+            select: () => query,
+            eq: () => query,
+            maybeSingle: async () => ({ data: table === "Consultant" ? { userId: partnerId } : null }),
+          };
+          return query;
+        },
+      }),
+    },
+    "@/lib/chat/fetch-conversations": {},
+    "@/lib/auth/access-token": { resolveWorkerAuth: async () => authenticated
+      ? { userId, accessToken: "fixture" }
+      : { userId: null, accessToken: null } },
+    "@/lib/chat/worker": { createConversation: async (_token, slug) => {
+      assert.equal(slug, "fixture-ai");
+      calls.push("ai");
+      return { conversationId: `ai-${roomId}` };
+    } },
+    "next/navigation": { redirect: (url) => { throw new Error(url); } },
+  };
+  return {
+    calls,
+    load: (file) => load(file, stubs),
+    post: (body) => load("app/api/chat/conversations/route.ts", stubs).POST(
+      new Request("http://fixture.invalid/api/chat/conversations", { method: "POST", body: JSON.stringify(body) }),
+    ),
+  };
+}
+
+for (const [name, data] of [["UUID", roomId], ["JSON", { success: true, conversationId: roomId }]]) {
+  test(`human chat entry points accept the ${name} RPC contract`, async () => {
+    const fixture = chatFixture({ data });
+    const response = await fixture.post({ partnerId });
+    assert.deepEqual(await response.json(), { conversationId: roomId, isAI: false });
+    const ChatIndexPage = fixture.load("app/chat/page.tsx").default;
+    await assert.rejects(ChatIndexPage({ searchParams: Promise.resolve({ consultantId: partnerId }) }),
+      { message: `/chat/${roomId}` });
+    const discovery = fixture.load("actions/discovery.ts");
+    assert.deepEqual(await discovery.requestConsultationSession(partnerId), { success: true, sessionId: roomId });
+    const signaling = fixture.load("actions/signaling.ts");
+    assert.deepEqual(await signaling.initiateSessionAction(partnerId), { success: true, sessionId: roomId, status: "ringing" });
+    assert.deepEqual(fixture.calls, ["human", "human", "human", "human"]);
+  });
+}
+
+test("human chat rejects missing auth, invalid requests and failed room creation", async () => {
+  const anonymous = chatFixture({}, false);
+  assert.equal((await anonymous.post({ partnerId })).status, 401);
+  assert.deepEqual(anonymous.calls, []);
+  const fixture = chatFixture({ data: { success: false, conversationId: roomId } });
+  assert.equal((await fixture.post(null)).status, 400);
+  assert.equal((await fixture.post({ partnerId: userId })).status, 400);
+  assert.deepEqual(fixture.calls, []);
+  assert.equal((await fixture.post({ partnerId })).status, 500);
+  assert.equal((await fixture.load("actions/discovery.ts").requestConsultationSession(partnerId)).success, false);
+  const retry = chatFixture({ error: { code: "08000", message: "fixture detail" } });
+  const response = await retry.post({ partnerId });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /try again/);
+});
+
+test("AI chat creation still uses the authenticated Worker stub", async () => {
+  const fixture = chatFixture({});
+  const response = await fixture.post({ partnerId: "fixture-ai" });
+  assert.deepEqual(await response.json(), { conversationId: `ai-${roomId}`, isAI: true });
+  assert.deepEqual(fixture.calls, ["ai"]);
+});
+
+for (const route of ["reminders", "alerting"]) {
+  test(`${route} cron denies absent and invalid scheduler credentials before side effects`, async () => {
+    let effects = 0;
+    const query = {
+      select: () => query, eq: () => query, gte: () => query, lte: async () => ({ data: [] }),
+    };
+    const stubs = {
+      "@zeal/database/server": { createAdminClient: () => {
+        effects++;
+        return { rpc: async () => ({}), from: () => query };
+      } },
+      "@/lib/notifications/service": {},
+    };
+    const request = (bearer) => new Request("http://fixture.invalid", {
+      headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
+    });
+    const cron = (secret) => load(`app/api/cron/${route}/route.ts`, stubs, {
+      CRON_SECRET: secret,
+    }, async () => {
+      effects++;
+      return Response.json({ status: "ok" });
+    });
+    assert.equal((await cron(undefined).GET(request())).status, 401);
+    assert.equal((await cron("   ").GET(request())).status, 401);
+    assert.equal((await cron("fixture").GET(request("incorrect"))).status, 401);
+    assert.equal((await cron("fixture").GET(request())).status, 401);
+    assert.equal(effects, 0);
+    assert.equal((await cron("fixture").GET(request("fixture"))).status, 200);
+    assert.ok(effects > 0);
+  });
+}
+
+test("public profile JSON-LD encodes HTML-sensitive text and preserves metadata", () => {
+  const { PersonSchema } = load("components/seo/StructuredData.tsx");
+  const description = 'Biography with <strong>text</strong>, an ampersand & and a quote "';
+  const html = renderToStaticMarkup(createElement(PersonSchema, {
+    name: "Synthetic astrologer", url: "/u/synthetic", description,
+  }));
+  const script = /^<script type="application\/ld\+json">([^<]*)<\/script>$/.exec(html);
+  assert.ok(script);
+  assert.equal(JSON.parse(script[1]).description, description);
+});
+
+function walletFixture({ owner = userId, purpose = "wallet_topup", credit = { success: true },
+  verified = true, updateError = null } = {}) {
+  const calls = [];
+  const client = {
+    from(table) {
+      assert.equal(table, "RazorpayPayment");
+      const filters = {};
+      const query = {
+        select: () => query,
+        eq: (field, value) => { filters[field] = value; return query; },
+        maybeSingle: async () => {
+          assert.equal(filters.orderId, "fixture-order");
+          return { data: filters.purpose === purpose ? { userId: owner, amount: 2000 } : null };
+        },
+        update: () => { calls.push("update"); return query; },
+        then: (resolve) => resolve({ error: updateError }),
+      };
+      return query;
+    },
+    rpc: async (name, args) => {
+      assert.equal(name, "credit_funds_safe");
+      calls.push(args);
+      return { data: credit };
+    },
+  };
+  const route = load("app/api/wallet/topup/route.ts", {
+    "@zeal/database/server": {
+      createAdminClient: () => client,
+      createServerClientFromCookies: async () => ({
+        auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
+      }),
+    },
+    "@/lib/wallet/instamojo": { verifyPaymentSignature: () => verified },
+    "@/lib/realtime/wallet": { publishWalletBalance: () => calls.push("publish") },
+  });
+  return {
+    calls,
+    verify: () => route.POST(new Request("http://fixture.invalid?action=verify", {
+      method: "POST",
+      body: JSON.stringify({
+        razorpay_order_id: "fixture-order", razorpay_payment_id: "fixture-payment", razorpay_signature: "fixture",
+      }),
+    })),
+  };
+}
+
+test("payment verification never credits wrong-purpose, foreign, or unverified orders", async () => {
+  for (const [options, status] of [[{ purpose: "booking" }, 404], [{ owner: partnerId }, 404], [{ verified: false }, 400]]) {
+    const fixture = walletFixture(options);
+    assert.equal((await fixture.verify()).status, status);
+    assert.deepEqual(fixture.calls, []);
+  }
+});
+
+test("wallet verification uses persisted amount and reference and reports incomplete effects", async () => {
+  const failed = walletFixture({ credit: { success: false } });
+  assert.equal((await failed.verify()).status, 500);
+  assert.equal(failed.calls.length, 1);
+
+  const pending = walletFixture({ updateError: { message: "fixture" } });
+  assert.equal((await pending.verify()).status, 503);
+  const retry = walletFixture({ credit: { success: true, idempotent: true } });
+  assert.equal((await retry.verify()).status, 200);
+  assert.deepEqual(retry.calls, [{
+    p_user_id: userId,
+    p_amount: 20,
+    p_description: "Wallet top-up fixture-payment",
+    p_reference_id: "fixture-payment",
+  }, "publish", "update"]);
+});

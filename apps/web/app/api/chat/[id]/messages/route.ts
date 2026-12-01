@@ -90,31 +90,40 @@ export async function POST(
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  let body: { content?: string };
+  if (!isChatRoomUuid(conversationId)) {
+    return NextResponse.json({ error: "Invalid conversation ID" }, { status: 400 });
+  }
+
+  let body: unknown;
   try { body = await req.json(); } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-
-  const content = (body.content || "").trim();
+  const content = typeof body === "object" && body !== null && "content" in body
+    && typeof body.content === "string" ? body.content.trim() : "";
   if (!content) return NextResponse.json({ error: "Empty content" }, { status: 400 });
   if (content.length > 4000) return NextResponse.json({ error: "Too long" }, { status: 400 });
+
+  const { data: isParticipant, error: membershipError } = await supabase.rpc(
+    "user_is_in_conversation", { p_conversation_id: conversationId },
+  );
+  if (membershipError) {
+    return NextResponse.json({ error: "Could not check room access. Please retry." }, { status: 503 });
+  }
+  if (isParticipant !== true) {
+    return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  }
 
   // ─── Billing gate ─────────────────────────────────────────────────────────
   // Resolve the per-minute session BEFORE persisting. A paid human chat with an
   // unfunded wallet must not be delivered for free: `auto_start_chat_billing`
-  // returns a definitive `insufficient_balance` in that case, so reject (402)
-  // without inserting. Everything else — reused session, free/no-billable
-  // partner, or a transient RPC fault — proceeds.
-  let billing: Record<string, unknown> | null = null;
-  try {
-    const { data: billingData, error: billingErr } = await supabase.rpc(
-      "auto_start_chat_billing",
-      { p_conversation_id: conversationId, p_user_id: user.id },
-    );
-    if (billingErr) console.warn("[messages] auto_start_chat_billing:", billingErr.message);
-    billing = (billingData ?? null) as Record<string, unknown> | null;
-  } catch (err) {
-    console.warn("[messages] auto_start_chat_billing failed:", err);
+  // returns a definitive insufficient balance. Infrastructure errors are
+  // retryable and must be resolved before persisting the message.
+  const { data: billingData, error: billingError } = await supabase.rpc(
+    "auto_start_chat_billing", { p_conversation_id: conversationId, p_user_id: user.id },
+  );
+  const billing = billingData as Record<string, unknown> | null;
+  if (billingError || !billing || (billing.success !== true && billing.error !== "insufficient_balance")) {
+    return NextResponse.json({ error: "Chat is temporarily unavailable. Please retry." }, { status: 503 });
   }
 
   if (billing && billing.success === false && billing.error === "insufficient_balance") {
