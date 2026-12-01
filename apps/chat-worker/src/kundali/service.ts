@@ -19,8 +19,8 @@ import {
   formatKundaliBrief,
   lookupGazetteerPlace,
   normalizeBirthTime,
-  timezoneFromLng,
 } from "@zeal/astrology";
+import { resolveLocalBirthTime } from "../domain/astrology";
 import type { BirthData } from "@zeal/astrology";
 import type { Env } from "../env";
 import {
@@ -29,15 +29,15 @@ import {
   saveSeekerProfile,
   type SeekerProfileRow,
 } from "../seeker-profile";
-import { validateWithLiveAPIs, getConsensusPosition } from "./live-api";
 
 interface ResolvedBirth {
   birthData: BirthData;
+  resolvedUtc: Date;
   place: string;
   name?: string;
 }
 
-const memo = new Map<string, { summary: string; at: number; validation?: { validated: boolean; confidence: number; sources: string[] } }>();
+const memo = new Map<string, { summary: string; at: number }>();
 const MEMO_TTL_MS = 15 * 60 * 1000; // Extended from 10min to 15min for better cache hit rate
 const MEMO_MAX = 300; // Increased from 200 to handle more concurrent users
 
@@ -45,96 +45,63 @@ function memoKey(userId: string, signature: string): string {
   return `${userId}|${signature}`;
 }
 
-function memoGet(key: string): { summary: string; validation?: { validated: boolean; confidence: number; sources: string[] } } | null {
+function memoGet(key: string): { summary: string } | null {
   const hit = memo.get(key);
   if (!hit) return null;
   if (Date.now() - hit.at > MEMO_TTL_MS) {
     memo.delete(key);
     return null;
   }
-  return { summary: hit.summary, validation: hit.validation };
+  return { summary: hit.summary };
 }
 
-function memoSet(key: string, summary: string, validation?: { validated: boolean; confidence: number; sources: string[] }): void {
+function memoSet(key: string, summary: string): void {
   if (memo.size >= MEMO_MAX) {
     // Drop the oldest entry (Map iteration order is insertion order).
     const oldest = memo.keys().next().value;
     if (oldest) memo.delete(oldest);
   }
-  memo.set(key, { summary, at: Date.now(), validation });
+  memo.set(key, { summary, at: Date.now() });
 }
 
-/**
- * Resolve a birth place string to coordinates + timezone. Gazetteer first
- * (offline, exact IANA zone), then the longitude heuristic (civil approx).
- */
-function resolvePlace(pob: string, lat: number | null, lng: number | null, tz: string | null): {
-  lat: number;
-  lng: number;
-  timezone: string;
-  place: string;
-} | null {
-  // Prefer stored coords if finite.
-  if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
-    const gaz = lookupGazetteerPlace(pob);
-    const timezone = tz && isValidTimezone(tz) ? tz : gaz?.timezone ?? timezoneFromLng(lng);
-    return { lat, lng, timezone, place: gaz?.canonicalName ?? pob };
-  }
-  // Fall back to gazetteer lookup.
-  const gaz = lookupGazetteerPlace(pob);
-  if (gaz) {
-    return { lat: gaz.lat, lng: gaz.lng, timezone: tz && isValidTimezone(tz) ? tz : gaz.timezone, place: gaz.canonicalName };
-  }
-  return null;
-}
-
-function isValidTimezone(tz: string): boolean {
+/** Resolve the private stored input only when civil time and coordinates are known. */
+export function resolvePrivateBirth(row: SeekerProfileRow): ResolvedBirth | null {
+  if (!row.dob || !row.tob || !row.pob) return null;
+  const gazetteer = lookupGazetteerPlace(row.pob);
+  const latitude = row.latitude ?? gazetteer?.lat;
+  const longitude = row.longitude ?? gazetteer?.lng;
+  const zone = row.timezone ?? gazetteer?.timezone;
+  if (latitude === undefined || longitude === undefined || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || Math.abs(latitude) >= 66 || Math.abs(longitude) > 180) return null;
+  let time: string;
   try {
-    Intl.DateTimeFormat(undefined, { timeZone: tz });
-    return true;
+    const clock = row.tob.trim();
+    time = /^\d{2}:\d{2}:\d{2}$/u.test(clock) ? clock : normalizeBirthTime(clock);
   } catch {
-    return false;
+    return null;
   }
-}
-
-/**
- * Build a BirthData from the stored profile row. Returns null if the row lacks
- * the minimum (dob + pob, or dob + lat/lng).
- */
-function birthDataFrom(row: SeekerProfileRow): ResolvedBirth | null {
-  if (!row.dob || !row.pob) return null;
-  const resolved = resolvePlace(row.pob, row?.latitude ?? null, row?.longitude ?? null, row?.timezone ?? null);
-  if (!resolved) return null;
-  const tob = row.tob ?? "12:00";
-  let normalizedTob: string;
-  try {
-    normalizedTob = normalizeBirthTime(tob);
-  } catch {
-    normalizedTob = "12:00";
-  }
-  const birthData: BirthData = {
-    birthDate: row.dob,
-    birthTime: normalizedTob,
-    birthPlace: { lat: resolved.lat, lng: resolved.lng },
-    timezone: resolved.timezone,
+  const instant = resolveLocalBirthTime({ date: row.dob, time, zone });
+  if (instant.status !== "verified" || instant.value.utc < "1900-" || instant.value.utc >= "2101-") return null;
+  return {
+    birthData: { birthDate: row.dob, birthTime: time, birthPlace: { lat: latitude, lng: longitude }, timezone: instant.value.zone },
+    resolvedUtc: new Date(instant.value.utc), place: gazetteer?.canonicalName ?? row.pob,
+    name: row.name ?? undefined,
   };
-  return { birthData, place: resolved.place, name: row.name ?? undefined };
 }
 
 /**
  * Ensure the seeker has a chart summary. If the stored chart matches the
- * current birth signature, return it; otherwise recompute, validate against
- * live APIs, persist, and return the fresh summary. Returns null if the
+ * current birth signature, return it; otherwise compute locally, persist, and return the fresh summary. Returns null if the
  * profile lacks enough to chart.
  */
 export async function ensureChart(
   env: Env,
   userId: string,
   row: SeekerProfileRow | null,
-): Promise<{ summary: string; stale: boolean; validation?: { validated: boolean; confidence: number; sources: string[] } | null } | null> {
+): Promise<{ summary: string; stale: boolean } | null> {
   const currentRow = row ?? (await readSeekerProfile(env, userId));
   if (!currentRow) return null;
-  const resolved = birthDataFrom(currentRow);
+  const resolved = resolvePrivateBirth(currentRow);
   if (!resolved) return null;
 
   const signature = chartSignatureOf(currentRow);
@@ -147,64 +114,33 @@ export async function ensureChart(
     currentRow.chart_summary === cached.summary &&
     currentRow.chart_key === signature
   ) {
-    return { summary: cached.summary, stale: false, validation: cached.validation };
+    return { summary: cached.summary, stale: false };
   }
 
   // Compute.
   let summary: string;
-  let validationInfo: { validated: boolean; confidence: number; sources: string[] } | null = null;
   try {
     const brief = computeKundaliBrief(resolved.birthData, {
       name: resolved.name,
       place: resolved.place,
+      resolvedUtc: resolved.resolvedUtc,
     });
 
-    // Validate against live APIs for industry-grade accuracy
-    if (brief.planets && brief.planets.length > 0) {
-      try {
-        const validation = await validateWithLiveAPIs(brief.planets, resolved.birthData, {
-          tolerance: 0.3, // Tightened from 0.5° for higher accuracy
-          timeout: 4000,
-          requiredSources: 2,
-        });
-        validationInfo = {
-          validated: validation.validated,
-          confidence: validation.confidence,
-          sources: validation.sources,
-        };
-
-        if (!validation.validated && validation.discrepancies.length > 0) {
-          console.warn(
-            `[kundali] Live API validation found ${validation.discrepancies.length} discrepancies`,
-            validation.discrepancies.slice(0, 3)
-          );
-        } else if (validation.validated) {
-          console.log(
-            `[kundali] Chart validated with ${(validation.confidence * 100).toFixed(1)}% confidence`,
-            `across ${validation.sources.length} sources`
-          );
-        }
-      } catch (valErr) {
-        console.warn("[kundali] Live API validation failed (non-fatal):", valErr instanceof Error ? valErr.message : valErr);
-        // Continue with local computation - validation is optional enhancement
-      }
-    }
-
     summary = formatKundaliBrief(brief);
-  } catch (err) {
-    console.warn("[kundali] compute failed:", err instanceof Error ? err.message : err);
+  } catch {
+    console.warn("[kundali] Chart computation failed");
     return null;
   }
 
   // Persist.
   const updated = await saveSeekerProfile(env, userId, { chartSummary: summary });
   if (updated) {
-    memoSet(key, summary, validationInfo ?? undefined);
-    return { summary, stale: false, validation: validationInfo };
+    memoSet(key, summary);
+    return { summary, stale: false };
   }
   // Persist failed (shouldn't happen, but don't lose the chart).
-  memoSet(key, summary, validationInfo ?? undefined);
-  return { summary, stale: true, validation: validationInfo };
+  memoSet(key, summary);
+  return { summary, stale: true };
 }
 
 /**
@@ -241,7 +177,7 @@ export async function recomputeChart(
     chart_key: null,
     updated_at: new Date().toISOString(),
   };
-  const resolved = birthDataFrom(synthetic);
+  const resolved = resolvePrivateBirth(synthetic);
   if (!resolved) return null;
 
   let summary: string;
@@ -249,35 +185,12 @@ export async function recomputeChart(
     const brief = computeKundaliBrief(resolved.birthData, {
       name: resolved.name,
       place: resolved.place,
+      resolvedUtc: resolved.resolvedUtc,
     });
 
-    // Validate against live APIs for industry-grade accuracy
-    if (brief.planets && brief.planets.length > 0) {
-      try {
-        const validation = await validateWithLiveAPIs(brief.planets, resolved.birthData, {
-          tolerance: 0.3, // Tightened from 0.5° for higher accuracy
-          timeout: 4000,
-          requiredSources: 2,
-        });
-
-        if (!validation.validated && validation.discrepancies.length > 0) {
-          console.warn(
-            `[kundali] Live API validation found ${validation.discrepancies.length} discrepancies`,
-            validation.discrepancies.slice(0, 3)
-          );
-        } else if (validation.validated) {
-          console.log(
-            `[kundali] Recomputed chart validated with ${(validation.confidence * 100).toFixed(1)}% confidence`
-          );
-        }
-      } catch (valErr) {
-        console.warn("[kundali] Live API validation failed (non-fatal):", valErr instanceof Error ? valErr.message : valErr);
-      }
-    }
-
     summary = formatKundaliBrief(brief);
-  } catch (err) {
-    console.warn("[kundali] recompute failed:", err instanceof Error ? err.message : err);
+  } catch {
+    console.warn("[kundali] Chart computation failed");
     return null;
   }
 
@@ -295,7 +208,7 @@ export async function recomputeChart(
 
   // Memoize.
   const signature = chartSignatureOf(synthetic);
-  memoSet(memoKey(userId, signature), summary, undefined); // No validation info cached for recomputes
+  memoSet(memoKey(userId, signature), summary);
 
   return summary;
 }

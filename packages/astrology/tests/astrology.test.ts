@@ -564,6 +564,14 @@ describe("Divisional (varga) counting rules", () => {
     }
   });
 
+  it("D4 changes at exact quarter boundaries and wraps from Pisces to Aries", () => {
+    for (const [longitude, expectedSign] of [
+      [37.499999, 1], [37.5, 4], [44.999999, 4], [45, 7], [52.499999, 7], [52.5, 10],
+      [60, 2], [67.5, 5], [75, 8], [82.5, 11],
+      [359.999999, 8], [360, 0], [-0.000001, 8],
+    ]) expect(signOf(computeDivisionalLongitude(longitude!, 4))).toBe(expectedSign);
+  });
+
   it("Hora (D2): every sign splits into the Cancer/Leo pair", () => {
     for (let sign = 0; sign < 12; sign++) {
       const first = signOf(computeDivisionalLongitude(sign * 30 + 1, 2));

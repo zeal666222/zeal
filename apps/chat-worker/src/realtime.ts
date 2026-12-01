@@ -14,7 +14,7 @@ export async function publishToRoom(env: Env, conversationId: string, event: unk
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(event),
     }));
-  } catch (e) {
-    console.warn("[realtime] room publish failed:", e instanceof Error ? e.message : e);
+  } catch {
+    console.warn("[realtime] Room publish failed");
   }
 }

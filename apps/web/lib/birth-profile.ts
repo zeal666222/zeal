@@ -34,14 +34,14 @@ export async function fetchBirthProfile(
     });
 
     if (error) {
-      console.warn("[birth-profile] fetch failed:", error.message);
+      console.warn("[birth-profile] Profile lookup failed");
       return null;
     }
 
     const result = data as { success?: boolean; profile?: BirthProfile } | null;
     return result?.profile ?? null;
-  } catch (err) {
-    console.warn("[birth-profile] fetch error:", err);
+  } catch {
+    console.warn("[birth-profile] Profile lookup failed");
     return null;
   }
 }

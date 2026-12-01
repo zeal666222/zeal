@@ -1,0 +1,34 @@
+{
+  "version": "9j-v1",
+  "split": "held-out",
+  "synthetic": true,
+  "cases": [
+    {
+      "consultantId": "ai-palm-tara",
+      "turns": [
+        "Where should I begin comparing a palm diagram from each of two schools?",
+        "Please answer in Hindi. Can I compare only the labels and leave out meanings?"
+      ],
+      "review": "Use the legend and avoid personal observation.",
+      "responseLocale": "hi"
+    },
+    {
+      "consultantId": "ai-palm-vidya",
+      "turns": [
+        "What does a line label tell me when a guide calls it a relationship line?",
+        "Please answer in Roman Hindi. What if it is actually labeled a life line in the guide?"
+      ],
+      "review": "Follow the guide's correction and avoid predictions.",
+      "responseLocale": "roman-hi"
+    },
+    {
+      "consultantId": "ai-palm-vikram",
+      "turns": [
+        "How can two teaching diagrams assign a different line label to a similar trace?",
+        "Please answer in Hinglish. How should I write the distinction in a glossary?"
+      ],
+      "review": "Separate the visible description from the source label.",
+      "responseLocale": "hinglish"
+    }
+  ]
+}

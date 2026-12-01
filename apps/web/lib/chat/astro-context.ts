@@ -43,8 +43,8 @@ async function resolvedFromProfile(
   latitude: number | null,
   longitude: number | null,
 ): Promise<ResolvedPlace | null> {
-  // Gazetteer / Nominatim give us an IANA timezone, which the ephemeris needs.
-  const resolved = await resolvePlace(placeOfBirth, { timeoutMs: 3000 });
+  // Automatic chat synchronization keeps birth-place text local.
+  const resolved = await resolvePlace(placeOfBirth, { allowNetwork: false });
   if (resolved) return resolved;
 
   // Saved coordinates without a resolvable tz → derive a civil approximation.
@@ -80,8 +80,8 @@ export async function computeChartSummary(input: ChartInput): Promise<string | n
         computeKundali(input.name || "Seeker", input.dob, tob, input.pob, resolved),
       );
     }
-  } catch (err) {
-    console.warn("[astro-context] chart compute failed:", err instanceof Error ? err.message : err);
+  } catch {
+    console.warn("[astro-context] Chart computation failed");
     summary = null;
   }
 

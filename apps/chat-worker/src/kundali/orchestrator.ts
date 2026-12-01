@@ -14,29 +14,22 @@
 // ============================================================================
 
 import type { Env } from "../env";
-import { detectBirthData, type DetectedBirthData } from "../support/birth-data-detector";
+import { resolveLocalBirthTime } from "../domain/astrology";
+import type { DetectedBirthData } from "../support/birth-data-detector";
 import {
   describeProfile,
   readSeekerProfile,
   saveSeekerProfile,
   type SeekerProfileRow,
 } from "../seeker-profile";
-import { ensureChart } from "./service";
-import { PersonaEngine } from "../persona-engine";
-import type { PersonaContext } from "../persona-loader";
+import { ensureChart, resolvePrivateBirth } from "./service";
 import {
   computeRashiChart,
   computeDivisionalChart,
   computeVimshottariDasha,
   computeNavamsaChart,
-  parseBirthDateTime,
-  getAstroTime,
-  getAyanamsa,
-  getVedicPlanetPositions,
-  degreesToSignDeg,
   getNakshatra,
 } from "@zeal/astrology";
-import type { BirthData, PlanetPosition, DivisionalChart } from "@zeal/astrology";
 
 /** SSE event payload sent to client for SVG chart rendering */
 export interface KundaliChartEvent {
@@ -146,33 +139,16 @@ export interface ProfileUpdateEvent {
   };
 }
 
-/** Result of orchestrating birth data disclosure */
-export interface OrchestratedBirthResult {
-  /** SSE events to emit BEFORE AI text streaming */
-  events: Array<KundaliChartEvent | ProfileUpdateEvent>;
-  /** Rebuilt system prompt with chartBlock instructing denial (not interpretation) */
-  rebuiltSystemPrompt: string;
-  /** Whether birth data was actually detected and processed */
-  processed: boolean;
-}
-
-/**
- * Orchestrate the full birth-data disclosure flow.
- *
- * Call this when detectBirthData() returns a confident match. It handles:
- * - Persisting birth data to seeker_profile
- * - Computing the kundali chart
- * - Building SSE events for client rendering
- * - Rebuilding the AI system prompt with denial instruction
- *
- * Returns events to emit and the rebuilt system prompt.
- */
+/** Persist birth details and return private room events. No model prompt is built. */
 export async function orchestrateBirthDisclosure(
   env: Env,
   userId: string,
   detected: DetectedBirthData,
-  persona: PersonaContext,
-): Promise<OrchestratedBirthResult> {
+): Promise<Array<KundaliChartEvent | ProfileUpdateEvent>> {
+  const instant = resolveLocalBirthTime({ date: detected.birthDate, time: detected.birthTime, zone: detected.timezone, precision: detected.timePrecision });
+  if (instant.status !== "verified" || instant.value.utc < "1900-" || instant.value.utc >= "2101-"
+    || !Number.isFinite(detected.birthPlace.lat) || !Number.isFinite(detected.birthPlace.lng)
+    || Math.abs(detected.birthPlace.lat) >= 66 || Math.abs(detected.birthPlace.lng) > 180) return [];
   // Step 1: Persist birth data to seeker profile
   const stored = await saveSeekerProfile(env, userId, {
     dob: detected.birthDate,
@@ -185,7 +161,7 @@ export async function orchestrateBirthDisclosure(
 
   if (!stored) {
     // Profile save failed — return empty result, AI continues normally
-    return { events: [], rebuiltSystemPrompt: persona.systemPrompt, processed: false };
+    return [];
   }
 
   // Step 2: Compute the chart (server-side, authoritative)
@@ -195,7 +171,7 @@ export async function orchestrateBirthDisclosure(
   const refreshed = await readSeekerProfile(env, userId);
   if (!refreshed?.dob || !refreshed?.tob || !refreshed?.pob) {
     // Chart computation requires all three — abort gracefully
-    return { events: [], rebuiltSystemPrompt: persona.systemPrompt, processed: false };
+    return [];
   }
 
   // Step 4: Build SSE events
@@ -219,6 +195,7 @@ export async function orchestrateBirthDisclosure(
 
   // Compute extended chart data
   const extendedData = await computeExtendedChartData(refreshed);
+  if (!extendedData.chart) return events;
 
   // Kundali chart event (triggers SVG rendering)
   events.push({
@@ -235,43 +212,7 @@ export async function orchestrateBirthDisclosure(
     ...extendedData,
   });
 
-  // Step 5: Rebuild system prompt with birthDataJustDetected=true
-  // This makes the chartBlock instruct DENIAL instead of interpretation
-  const seekerCtx = {
-    name: refreshed.name ?? undefined,
-    dob: refreshed.dob ?? undefined,
-    tob: refreshed.tob ?? undefined,
-    pob: refreshed.pob ?? undefined,
-    concern: refreshed.concern ?? undefined,
-    chartSummary: refreshed.chart_summary ?? undefined,
-  };
-
-  const rebuilt = PersonaEngine.build({
-    id: persona.id,
-    name: persona.name,
-    category: persona.category,
-    bio: persona.bio,
-    specialties: persona.specialties,
-    languages: persona.languages,
-    persona: persona.persona,
-    systemPrompt: persona.systemPrompt,
-    location: persona.location,
-    country: persona.country,
-    religion: persona.religion,
-    lineage: persona.lineage,
-    nativeLanguage: persona.nativeLanguage,
-    gender: persona.gender,
-    safetyLevel: persona.safetyLevel,
-    bannedPatterns: persona.bannedPatterns,
-    seekerContext: seekerCtx,
-    birthDataJustDetected: true,
-  });
-
-  return {
-    events,
-    rebuiltSystemPrompt: rebuilt.systemPrompt,
-    processed: true,
-  };
+  return events;
 }
 
 /**
@@ -299,6 +240,7 @@ export async function buildOpenerChartEvent(
 
   // Compute extended chart data
   const extendedData = await computeExtendedChartData(seekerRow);
+  if (!extendedData.chart) return null;
 
   return {
     type: "kundali_chart",
@@ -311,24 +253,17 @@ export async function buildOpenerChartEvent(
  * Compute all extended chart data (divisional charts, dashas, planetary positions)
  */
 async function computeExtendedChartData(seekerRow: SeekerProfileRow): Promise<Partial<KundaliChartEvent>> {
-  if (!seekerRow.dob || !seekerRow.tob || !seekerRow.pob) {
-    return {};
-  }
-
+  const resolved = resolvePrivateBirth(seekerRow);
+  if (!resolved) return {};
+  const { birthData, resolvedUtc } = resolved;
   try {
-    const birthData: BirthData = {
-      birthDate: seekerRow.dob,
-      birthTime: seekerRow.tob,
-      birthPlace: {
-        lat: seekerRow.latitude ?? 28.6139,
-        lng: seekerRow.longitude ?? 77.2090,
-      },
-      timezone: seekerRow.timezone ?? "Asia/Kolkata",
-    };
+    const rashiChart = computeRashiChart(birthData, resolvedUtc);
+    const dasha = computeVimshottariDasha(birthData, resolvedUtc).allMahardashas;
+    const today = new Date().toISOString().slice(0, 10);
+    const currentMD = dasha.find((period) => period.startDate <= today && today < period.endDate);
+    const currentAD = currentMD?.subPeriods?.find((period) => period.startDate <= today && today < period.endDate);
+    if (!currentMD || !currentAD || rashiChart.ayanamsa === undefined) return {};
 
-    // Compute D1 (Rashi) chart
-    const rashiChart = computeRashiChart(birthData);
-    
     // Build basic chart data
     const chart = {
       ascendantSign: rashiChart.ascendant.sign,
@@ -343,48 +278,21 @@ async function computeExtendedChartData(seekerRow: SeekerProfileRow): Promise<Pa
       })),
       nakshatra: rashiChart.planets.find((p) => p.planet === "Moon")?.nakshatra ?? "Unknown",
       dasha: {
-        mahadasha: "Sun", // Placeholder - will compute below
-        antardasha: "Sun",
-        remaining: 0,
+        mahadasha: currentMD.planet, antardasha: currentAD.planet,
+        remaining: (Date.parse(currentMD.endDate) - Date.now()) / (365.25 * 86_400_000),
       },
-    };
-
-    // Compute Vimshottari Dasha
-    const dashaResult = computeVimshottariDasha(birthData);
-    const dasha = dashaResult.allMahardashas;
-    const currentDasha = dashaResult.currentDasha;
-    
-    // Find current mahadasha and antardasha
-    const now = new Date();
-    let currentMD = dasha[0];
-    let currentAD = currentMD?.subPeriods?.[0];
-    
-    for (const md of dasha) {
-      if (new Date(md.startDate) <= now && new Date(md.endDate) > now) {
-        currentMD = md;
-        for (const ad of md.subPeriods ?? []) {
-          if (new Date(ad.startDate) <= now && new Date(ad.endDate) > now) {
-            currentAD = ad;
-            break;
-          }
-        }
-        break;
-      }
-    }
-
-    chart.dasha = {
-      mahadasha: currentMD?.planet ?? "Sun",
-      antardasha: currentAD?.planet ?? "Sun",
-      remaining: currentMD ? (new Date(currentMD.endDate).getTime() - now.getTime()) / (365.25 * 24 * 60 * 60 * 1000) : 0,
     };
 
     // Compute divisional charts (D1-D12)
     const divisionalCharts = [];
     for (let div = 1; div <= 12; div++) {
+      // The repository's D4 implementation and convention fixture disagree.
+      // Leave it unavailable here until an independent method is reviewed.
+      if (div === 4) continue;
       try {
         const divChart = div === 9 
-          ? computeNavamsaChart(birthData)
-          : computeDivisionalChart(birthData, div);
+          ? computeNavamsaChart(birthData, resolvedUtc)
+          : computeDivisionalChart(birthData, div, resolvedUtc);
         
         divisionalCharts.push({
           division: div,
@@ -401,7 +309,7 @@ async function computeExtendedChartData(seekerRow: SeekerProfileRow): Promise<Pa
           })),
         });
       } catch (err) {
-        console.warn(`[orchestrator] Failed to compute D${div}:`, err instanceof Error ? err.message : err);
+        console.warn("[orchestrator] Divisional chart computation failed");
       }
     }
 
@@ -439,10 +347,6 @@ async function computeExtendedChartData(seekerRow: SeekerProfileRow): Promise<Pa
         nakshatraPada: p.nakshatraPada ?? 1,
         nakshatraLord: p.nakshatraLord ?? "Unknown",
         isRetrograde: p.isRetrograde,
-        isCombust: false, // TODO: Compute combustion
-        isExalted: false, // TODO: Compute exaltation
-        isDebilitated: false, // TODO: Compute debilitation
-        isOwnSign: false, // TODO: Compute own sign
       })),
       ascendant: {
         sign: rashiChart.ascendant.sign,
@@ -451,7 +355,7 @@ async function computeExtendedChartData(seekerRow: SeekerProfileRow): Promise<Pa
         nakshatra: getNakshatra(rashiChart.ascendant.degree).name,
         nakshatraPada: getNakshatra(rashiChart.ascendant.degree).pada,
       },
-      ayanamsa: rashiChart.ayanamsa ?? 0,
+      ayanamsa: rashiChart.ayanamsa,
     };
 
     return {
@@ -461,7 +365,7 @@ async function computeExtendedChartData(seekerRow: SeekerProfileRow): Promise<Pa
       planetaryPositions,
     };
   } catch (err) {
-    console.warn("[orchestrator] Failed to compute extended chart data:", err instanceof Error ? err.message : err);
+    console.warn("[orchestrator] Extended chart computation failed");
     return {};
   }
 }

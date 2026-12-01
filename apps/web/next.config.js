@@ -47,7 +47,16 @@ const IS_PROD = process.env.NODE_ENV === "production";
 const imageHosts = ["https://imagedelivery.net"];
 try {
   const r2Public = process.env.R2_PUBLIC_URL;
-  if (r2Public) imageHosts.push(new URL(r2Public).origin);
+  if (r2Public) {
+  const url = new URL(r2Public);
+  if (
+    url.protocol === "https:" &&
+    url.hostname &&
+    !url.hostname.includes("..")
+  ) {
+    imageHosts.push(url.origin);
+  }
+}
 } catch {
   /* ignore malformed R2_PUBLIC_URL */
 }

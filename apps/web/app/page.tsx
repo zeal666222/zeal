@@ -43,7 +43,7 @@ async function fetchHomeData() {
     await Promise.all([
       admin
         .from("AIConsultant")
-        .select("*")
+        .select("*", { count: "exact" })
         .eq("isActive", true)
         .order("isFeatured", { ascending: false })
         .order("rating", { ascending: false })
@@ -81,7 +81,7 @@ async function fetchHomeData() {
     stats: {
       traditions: catCountRes.count ?? 0,
       consultants: expertsRes.count ?? 0,
-      aiConsultants: aiConsultants.length,
+      aiConsultants: aiRes.count ?? aiConsultants.length,
     },
   };
 }

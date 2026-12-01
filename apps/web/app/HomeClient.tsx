@@ -28,7 +28,6 @@ import {
   useSpring,
   AnimatePresence,
 } from "framer-motion";
-import { useInView } from "react-intersection-observer";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -242,36 +241,14 @@ function relTime(iso: string): string {
 // ═══════════════════════════════════════════════════════════════════════════════
 // PRIMITIVE — count-up
 // ═══════════════════════════════════════════════════════════════════════════════
-
 function Counter({ to, suffix = "" }: { to: number; suffix?: string }) {
-  const [n, setN] = useState(0);
-  const { ref, inView } = useInView({ triggerOnce: true, rootMargin: "-40px" });
-  const rafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!inView) return;
-    const duration = 1200;
-    const start = performance.now();
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / duration);
-      const eased = 1 - Math.pow(1 - p, 3);
-      setN(Math.round(eased * to));
-      if (p < 1) rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    };
-  }, [inView, to]);
-
   return (
-    <span ref={ref}>
-      {n.toLocaleString("en-IN")}
+    <span>
+      {to.toLocaleString("en-IN")}
       {suffix}
     </span>
   );
 }
-
 // ═══════════════════════════════════════════════════════════════════════════════
 // PRIMITIVE — scroll progress
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -682,9 +659,8 @@ function CategoryRail() {
         {FEATURED_CATEGORIES.map(({ id, label, Icon }, i) => (
           <motion.div
             key={id}
-            initial={{ opacity: 0, y: 8 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
+            initial={false}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: i * 0.03 }}
           >
             <Link

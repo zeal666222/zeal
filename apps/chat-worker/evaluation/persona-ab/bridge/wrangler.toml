@@ -1,0 +1,29 @@
+name = "zeal-ai-evaluation-dev"
+main = "worker.ts"
+compatibility_date = "2026-10-13"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+send_metrics = false
+
+[observability]
+enabled = false
+[observability.logs]
+enabled = false
+[observability.traces]
+enabled = false
+
+[ai]
+binding = "AI"
+
+[vars]
+EVAL_INFERENCE_ENABLED = "false"
+EVAL_PUBLICATION_ENABLED = "false"
+
+[[durable_objects.bindings]]
+name = "ADMISSION"
+class_name = "EvaluationAdmission"
+
+[[migrations]]
+tag = "evaluation-admission-v1"
+new_sqlite_classes = ["EvaluationAdmission"]

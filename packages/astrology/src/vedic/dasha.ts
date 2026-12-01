@@ -106,11 +106,11 @@ function buildSubPeriods(
  * Compute the full Vimshottari Dasha sequence from birth, and where the seeker
  * stands in it right now (Mahadasha / Antardasha / Pratyantardasha).
  */
-export function computeVimshottariDasha(birthData: BirthData): {
+export function computeVimshottariDasha(birthData: BirthData, resolvedUtc?: Date): {
   allMahardashas: DashaPeriod[];
   currentDasha: VimshottariDasha;
 } {
-  const chart = computeRashiChart(birthData);
+  const chart = computeRashiChart(birthData, resolvedUtc);
   const moon = chart.planets.find((p) => p.planet === "Moon");
   if (!moon || !moon.nakshatra) {
     throw new Error("Could not determine the Moon's nakshatra for the Dasha calculation");
@@ -125,7 +125,7 @@ export function computeVimshottariDasha(birthData: BirthData): {
   const fullYearsOfStart = YEARS_BY_PLANET[startingLord] ?? 7;
   const balanceYears = fullYearsOfStart * (1 - elapsedFraction);
 
-  const birthMs = parseBirthDateTime(birthData).getTime();
+  const birthMs = (resolvedUtc ?? parseBirthDateTime(birthData)).getTime();
   const startIndex = orderIndexOf(startingLord);
   const allMahardashas: DashaPeriod[] = [];
   let cursor = birthMs;

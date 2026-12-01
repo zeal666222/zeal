@@ -4,21 +4,11 @@ import { getLimiter } from "./token-bucket";
 import { getBreaker } from "./circuit-breaker";
 import { getCFModel, workersAiChatUrl, workersAiKey } from "./cloudflare-workers-ai";
 import { contentToText, hasStructuredContent } from "./types";
-import { buildHardcodedJsonResponse, buildHardcodedStreamResponse } from "./hardcoded-oracle";
 import type { AIMessage, CallAIOptions, EngineEvent, EngineEventHandler, ProviderDef, ProviderName } from "./types";
 
 function buildProviders(env: Env): Record<ProviderName, ProviderDef> {
   const ZHIPU_MODEL = "glm-4v-flash";
   const map: Record<ProviderName, ProviderDef> = {
-    // Local deterministic fallback — never goes into FALLBACK_CHAIN, used
-    // only as the last-resort response builder in callAI.
-    hardcoded: {
-      name: "hardcoded", label: "Zeal Local Oracle",
-      url: "local://hardcoded", key: () => null,
-      model: "zeal-hardcoded-oracle",
-      maxConcurrent: 1_000_000, rpm: 1_000_000, tpm: 1_000_000, weight: 0,
-      keyless: true,
-    },
     groqPro: {
       name: "groqPro", label: "Groq 70B",
       url: "https://api.groq.com/openai/v1/chat/completions",
@@ -77,82 +67,33 @@ function buildProviders(env: Env): Record<ProviderName, ProviderDef> {
         });
       } : undefined,
     },
-    ovh: {
-      name: "ovh", label: "OVHcloud Qwen",
-      url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
-      key: () => null,
-      model: "qwen3-32b",
-      maxConcurrent: 12, rpm: 20, tpm: 20_000, weight: 30,
-      keyless: true,
-    },
-    kilo: {
-      name: "kilo", label: "Kilo Free",
-      url: "https://api.kilo.ai/api/gateway",
-      key: () => null,
-      model: "kilo-auto/free",
-      maxConcurrent: 12, rpm: 20, tpm: 20_000, weight: 25,
-      keyless: true,
-    },
-    llm7: {
-      name: "llm7", label: "LLM7 Free",
-      url: "https://api.llm7.io/v1/chat/completions",
-      key: () => null,
-      model: "gpt-oss",
-      maxConcurrent: 12, rpm: 25, tpm: 20_000, weight: 22,
-      keyless: true,
-    },
-    duckduckgo: {
-      name: "duckduckgo", label: "DuckDuckGo AI",
-      url: "https://duckduckgo.com/duckchat/v1/chat",
-      key: () => null,
-      model: "gpt-4o-mini",
-      maxConcurrent: 10, rpm: 15, tpm: 15_000, weight: 18,
-      keyless: true,
-      extraHeaders: () => ({ "x-vqd-accept": "1", "Content-Type": "application/json" }),
-    },
-    freegpt: {
-      name: "freegpt", label: "FreeGPT API",
-      url: "https://api.freegpt4.cc/v1/chat/completions",
-      key: () => null,
-      model: "gpt-4",
-      maxConcurrent: 10, rpm: 15, tpm: 15_000, weight: 15,
-      keyless: true,
-    },
-    pollinations: {
-      name: "pollinations", label: "Pollinations Free",
-      url: "https://text.pollinations.ai/openai",
-      key: () => null,
-      model: "openai-fast",
-      maxConcurrent: 40, rpm: 120, tpm: 60_000, weight: 55,
-      keyless: true,
-    },
   };
   return map;
 }
 
-// Cloudflare first, always. `cfBinding` is the free Workers AI binding (no key,
-// no egress), `cloudflareAi` is the same models over the REST API with
-// CF_AI_TOKEN. Groq/Zhipu sit behind them as capacity overflow, the keyless pool
-// behind that, and the local oracle last. Weights encode that order because
-// healthWeightedChain re-sorts per request by circuit-breaker health.
-const FALLBACK_CHAIN: ProviderName[] = [
-  "cfBinding", "cloudflareAi", "groqPro", "groqFast", "zhipu",
-  "pollinations", "ovh", "kilo", "llm7", "duckduckgo", "freegpt",
-];
-
+const FALLBACK_CHAIN: ProviderName[] = ["cfBinding", "cloudflareAi", "groqPro", "groqFast", "zhipu"];
 const TOTAL_WALL_MS = 45_000;
 
+export function approvedChatProviders(env: Env): ProviderName[] {
+  return approvedChain(env, buildProviders(env));
+}
+
+function approvedChain(env: Env, providers: Record<ProviderName, ProviderDef>): ProviderName[] {
+  const approved = new Set(env.AI_CHAT_APPROVED_PROVIDERS?.split(",").map((entry) => entry.trim()));
+  return FALLBACK_CHAIN.filter((key) =>
+    approved.has(key + ":" + providers[key].model) && (key !== "cfBinding" || Boolean(providers[key].callFn)),
+  );
+}
+
 export class AIUnavailableError extends Error {
-  constructor(public readonly userMessage: string, public readonly internalReason: string) {
-    super(internalReason);
+  constructor(public readonly attempts: CallAIResult["attempts"], public readonly policyRejected = false) {
+    super("No approved AI provider returned a response");
     this.name = "AIUnavailableError";
   }
 }
 
-const HUMAN_UNAVAILABLE = "I'm taking a brief pause — give me a moment and try again.";
-
-function healthWeightedChain(providers: Record<ProviderName, ProviderDef>): ProviderName[] {
-  return [...FALLBACK_CHAIN].sort((a, b) => {
+function healthWeightedChain(chain: ProviderName[], providers: Record<ProviderName, ProviderDef>): ProviderName[] {
+  return chain.sort((a, b) => {
     const ha = getBreaker(a).health();
     const hb = getBreaker(b).health();
     const tA = ha.successCount + ha.failureCount;
@@ -174,20 +115,7 @@ async function callProviderOnce(
   provider: ProviderDef,
   opts: CallAIOptions,
 ): Promise<Response> {
-  // Use custom callFn if provided (e.g. for env.AI binding)
-  if (provider.callFn) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 40_000);
-    if (opts.signal) {
-      if (opts.signal.aborted) { clearTimeout(timer); throw new Error("aborted"); }
-      opts.signal.addEventListener("abort", () => ctrl.abort(), { once: true });
-    }
-    try {
-      return await provider.callFn({ ...opts, signal: ctrl.signal });
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  if (provider.callFn) return provider.callFn(opts);
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (!provider.keyless) {
@@ -211,17 +139,15 @@ async function callProviderOnce(
   };
   if (opts.stream) body.stream = true;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 40_000);
-  if (opts.signal) {
-    if (opts.signal.aborted) { clearTimeout(timer); throw new Error("aborted"); }
-    opts.signal.addEventListener("abort", () => ctrl.abort(), { once: true });
-  }
-  try {
-    return await fetch(provider.url, { method: "POST", signal: ctrl.signal, headers, body: JSON.stringify(body) });
-  } finally {
-    clearTimeout(timer);
-  }
+  const timeout = AbortSignal.timeout(40_000);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+  return fetch(provider.url, {
+    method: "POST",
+    redirect: "error",
+    signal,
+    headers,
+    body: JSON.stringify(body),
+  });
 }
 
 export interface CallAIResult {
@@ -237,13 +163,13 @@ export async function callAI(
   const emit = opts.onEvent ?? (() => {});
   const maxRetries = opts.maxRetriesPerProvider ?? 3;
   const providers = buildProviders(env);
-  const chain = healthWeightedChain(providers);
+  const chain = healthWeightedChain(approvedChain(env, providers), providers);
   const attempts: Array<{ provider: ProviderName; reason: string }> = [];
-  let lastInternal = "all providers failed";
   const start = Date.now();
   const totalWallMs = opts.totalWallMs ?? TOTAL_WALL_MS;
 
   for (const key of chain) {
+    opts.signal?.throwIfAborted();
     if (Date.now() - start > totalWallMs) {
       attempts.push({ provider: key, reason: "budget-exceeded" });
       break;
@@ -255,7 +181,6 @@ export async function callAI(
 
     if (!breaker.isAvailable()) {
       emit({ type: "provider:circuit-open", provider: key, cooldownMs: 30_000 });
-      lastInternal = `${provider.label}: circuit open`;
       attempts.push({ provider: key, reason: "circuit-open" });
       continue;
     }
@@ -263,7 +188,6 @@ export async function callAI(
     const limit = limiter.check(opts.messages, opts.maxTokens ?? 1200);
     if (!limit.ok) {
       attempts.push({ provider: key, reason: `rate-limited:${limit.reason}` });
-      lastInternal = `${provider.label}: ${limit.reason} exhausted`;
       continue;
     }
 
@@ -274,6 +198,8 @@ export async function callAI(
     }
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      opts.signal?.throwIfAborted();
+      if (Date.now() - start > totalWallMs) break;
       let release: (() => void) | null = null;
       try { release = await gate.acquire(); } catch {
         attempts.push({ provider: key, reason: "gate-timeout" });
@@ -282,18 +208,30 @@ export async function callAI(
       emit({ type: "provider:attempt", provider: key, attempt });
       const t0 = Date.now();
       try {
+        opts.signal?.throwIfAborted();
         const res = await callProviderOnce(provider, opts);
+        if (opts.signal?.aborted) {
+          void res.body?.cancel().catch(() => {});
+          opts.signal.throwIfAborted();
+        }
         const latency = Date.now() - t0;
         if (res.ok) {
           breaker.recordSuccess(latency);
           emit({ type: "provider:success", provider: key, latencyMs: latency });
           return { response: res, provider: key, attempts };
         }
+        void res.body?.cancel().catch(() => {});
+        // These statuses may be policy refusals. Keep the content off all
+        // other providers instead of treating the rejection as a retry hint.
+        if ([400, 403, 422, 451].includes(res.status)) {
+          attempts.push({ provider: key, reason: "request-rejected" });
+          throw new AIUnavailableError(attempts, true);
+        }
         if (res.status === 429) {
           breaker.recordFailure();
           limiter.refund();
           if (attempt < maxRetries) {
-            const delay = Number(res.headers.get("retry-after") ?? "0") * 1000 || backoffMs(attempt);
+            const delay = Math.min(2_000, Number(res.headers.get("retry-after") ?? "0") * 1000 || backoffMs(attempt));
             emit({ type: "provider:retry", provider: key, attempt: attempt + 1, delayMs: delay });
             await sleep(delay);
             continue;
@@ -317,60 +255,28 @@ export async function callAI(
         attempts.push({ provider: key, reason: `http-${res.status}` });
         break;
       } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        breaker.recordFailure();
+        opts.signal?.throwIfAborted();
         limiter.refund();
+        if (e instanceof AIUnavailableError) throw e;
+        // A binding exception has no verified transport status. It may be an
+        // upstream policy rejection, so do not forward the same text again.
+        if (provider.callFn && !(e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))) {
+          attempts.push({ provider: key, reason: "binding-rejected" });
+          throw new AIUnavailableError(attempts, true);
+        }
+        breaker.recordFailure();
         if (attempt < maxRetries) {
           await sleep(backoffMs(attempt));
           continue;
         }
-        attempts.push({ provider: key, reason: /abort|timeout/i.test(msg) ? "timeout" : "network" });
+        attempts.push({ provider: key, reason: e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError") ? "timeout" : "network" });
       } finally {
         if (release) release();
       }
     }
   }
 
-  // ─── Last resort: local hardcoded oracle ────────────────────────────────
-  // Guarantees the user always gets a rich, on-brand reply instead of an
-  // empty error bubble. Never throws past this point.
-  emit({ type: "provider:attempt", provider: "hardcoded", attempt: 0 });
-  const hard = hardcodedResponse(opts);
-  emit({ type: "provider:success", provider: "hardcoded", latencyMs: 1 });
-  return { response: hard, provider: "hardcoded", attempts: [...attempts, { provider: "hardcoded", reason: "last-resort" }] };
-}
-
-function hardcodedResponse(opts: CallAIOptions): Response {
-  // Extract persona context from the system message and last user message.
-  const sys = opts.messages.find((m) => m.role === "system");
-  const sysText = typeof sys?.content === "string" ? sys.content : contentToText(sys?.content ?? "");
-  const lastUser = [...opts.messages].reverse().find((m) => m.role === "user");
-  const userText = typeof lastUser?.content === "string" ? lastUser.content : contentToText(lastUser?.content ?? "");
-
-  const nameMatch = sysText.match(/(?:I am|my name is|You are|\bname:)\s*([A-Z][\p{L}'’\- ]{1,30}?)(?=[\n,.;:!?]|$)/u);
-  const catMatch = sysText.match(/\b(category|speciality|specialty)\s*[:\-]\s*([a-zA-Z\- ]{3,40})/i);
-
-  const input = {
-    personaName: nameMatch?.[1]?.trim(),
-    personaCategory: catMatch?.[2]?.trim()?.toLowerCase(),
-    systemPrompt: sysText.slice(0, 3000),
-    userMessage: userText.trim() || "Tell me something.",
-  };
-
-  return opts.stream
-    ? buildHardcodedStreamResponse(input)
-    : buildHardcodedJsonResponse(input);
-}
-
-export async function callAIJson(env: Env, opts: CallAIOptions & { onEvent?: EngineEventHandler }): Promise<string> {
-  const { response } = await callAI(env, { ...opts, stream: false });
-  const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-  const content = data?.choices?.[0]?.message?.content;
-  if (content) return content as string;
-  // Empty upstream — return hardcoded deterministic reply.
-  const hardRes = hardcodedResponse(opts);
-  const hardData = await hardRes.json() as { choices?: Array<{ message?: { content?: string } }> };
-  return (hardData?.choices?.[0]?.message?.content as string) ?? "";
+  throw new AIUnavailableError(attempts);
 }
 
 export { allGateStats } from "./concurrency-gate";
