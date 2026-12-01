@@ -38,7 +38,7 @@ export async function POST(
 
   const auth = await resolveWorkerAuth();
   if (!auth.userId) {
-    console.warn("[chat-proxy] no user", { consultantId });
+    console.warn("[chat-proxy] Unauthorized chat request");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { userId, accessToken } = auth;
@@ -47,11 +47,7 @@ export async function POST(
     // Identity is valid but we have nothing to hand the worker. The chat
     // surface has already gated this user; treat this as a transient
     // infrastructure issue rather than a "please sign in" dead-end.
-    console.error("[chat-proxy] signed-in user without access token", {
-      consultantId,
-      userId,
-      authError: "authError" in auth ? auth.authError ?? null : null,
-    });
+    console.error("[chat-proxy] Signed-in user without worker access token");
     return NextResponse.json(
       { error: "Session is warming up — please try again in a moment." },
       { status: 503 },
@@ -72,8 +68,8 @@ export async function POST(
   // Failure is non-fatal: the chat degrades to a persona-only reply, not a 500.
   try {
     await refreshSeekerState(userId, accessToken, { seed: true });
-  } catch (e) {
-    console.warn("[chat-proxy] seeker sync failed:", e instanceof Error ? e.message : e);
+  } catch {
+    console.warn("[chat-proxy] Seeker sync failed");
   }
 
   const forwardBody = JSON.stringify({
@@ -95,12 +91,7 @@ export async function POST(
 
     if (!workerRes.ok) {
       const errText = await workerRes.text().catch(() => "");
-      console.error("[chat-proxy] worker error:", workerRes.status, errText.slice(0, 200), {
-        consultantId,
-        userId,
-        hasToken: Boolean(accessToken),
-        tokenPrefix: accessToken ? `${accessToken.slice(0, 12)}…` : null,
-      });
+      console.error("[chat-proxy] Worker request failed", workerRes.status);
       // Surface worker diagnostics verbatim for the statuses where the cause is
       // actionable (auth, forbidden room, unknown consultant, paid consultant,
       // concurrency) — a generic message here hides the true reason.
@@ -121,13 +112,13 @@ export async function POST(
       status: 200,
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
+        "Cache-Control": "private, no-store, no-transform",
         "X-Accel-Buffering": "no",
         Connection: "keep-alive",
       },
     });
-  } catch (err) {
-    console.error("[chat-proxy] fetch failed:", err instanceof Error ? err.message : err);
+  } catch {
+    console.error("[chat-proxy] Worker fetch failed");
     recordAi({
       consultantId,
       provider: "worker",
@@ -136,7 +127,7 @@ export async function POST(
       tokens: 0,
       retries: 0,
       ok: false,
-      err: err instanceof Error ? err.message : String(err),
+      err: "worker-fetch-failed",
     });
     return NextResponse.json(
       { error: "AI chat is momentarily unavailable — please try again." },

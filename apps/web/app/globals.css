@@ -161,7 +161,7 @@ body {
     0 0 26px -10px color-mix(in srgb, var(--appdock-accent) 85%, transparent);
 }
 
-.app-bar {
+.top-nav[data-scrolled] {
   background-image: linear-gradient(180deg, var(--appbar-1), var(--appbar-2));
   -webkit-backdrop-filter: blur(20px) saturate(165%);
   backdrop-filter: blur(20px) saturate(165%);
@@ -429,7 +429,6 @@ body {
   padding: 12px 0;
   width: max-content;
   animation: services-marquee-scroll 48s linear infinite;
-  will-change: transform;
 }
 .services-marquee__track:hover { animation-play-state: paused; }
 
@@ -486,7 +485,37 @@ body {
   0%, 100% { opacity: 0.7; transform: scale(1); }
   50%      { opacity: 1;   transform: scale(1.28); }
 }
+.home-hero-rotation { animation: spin-text 12s ease-in-out infinite; }
+.home-live-ticker { animation: home-live-ticker 32s linear infinite; }
+.guide-card-drift { animation: guide-card-drift 10s ease-in-out infinite; }
+.service-card-drift { animation: service-card-drift 8s ease-in-out infinite; }
+.dock-edge-sweep { animation: dock-edge-sweep 5s ease-in-out infinite; }
+
+@keyframes home-live-ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@keyframes service-card-drift {
+  0%, 100% { transform: translateX(0) scale(1); }
+  50% { transform: translateX(-8px) scale(1.25); }
+}
+
+@keyframes guide-card-drift {
+  0%, 100% { transform: translateX(0) scale(1); }
+  50% { transform: translateX(6px) scale(1.2); }
+}
+
+@keyframes dock-edge-sweep {
+  0% { transform: translateX(-140%); }
+  68%, 100% { transform: translateX(360%); }
+}
+
+[data-ambient="paused"] .ambient-animation {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .services-marquee__track { animation: none; }
-  .services-chip__dot { animation: none; }
+  [data-ambient] .ambient-animation { animation: none; }
+  .dock-edge-sweep { display: none; }
 }

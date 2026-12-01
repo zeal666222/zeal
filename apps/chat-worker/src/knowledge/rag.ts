@@ -1,21 +1,3 @@
-// ═══════════════════════════════════════════════════════════════════════════════
-// ZEAL — Per-turn Knowledge Grounding (~340-chunk corpus, zero-dependency RAG)
-// ─────────────────────────────────────────────────────────────────────────────
-// Injects the most relevant excerpts from the training corpus (astrology +
-// psychology + communication + tarot + numerology + palmistry + healing)
-// directly into the system prompt so every AI consultant answers from real
-// domain grounding, not generic horoscope fluff — and so legitimate topics
-// like love/marriage yogas never trigger the upstream model's safety caution.
-//
-// Design:
-//   • No embeddings, no Vectorize, no paid service. Pure keyword + substring
-//     scoring on the query, executed in <0.5 ms on the worker isolate.
-//   • Multi-lingual: Devanagari + Latin transliteration synonyms both score.
-//   • Category boost: each category gets domain weights; consultant
-//     specialties add a per-persona boost on top.
-//   • Cache: corpus is a static array, no re-parsing per request.
-// ═══════════════════════════════════════════════════════════════════════════════
-
 import type { TrainingChunk } from "../../../../packages/astrology/knowledge/training/index";
 import {
   ASTROLOGY_BOOKS,
@@ -135,7 +117,7 @@ interface Scored { chunk: TrainingChunk; score: number; }
 function tokenize(s: string): string[] {
   return s
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter((t) => t.length >= 2);
 }
@@ -182,8 +164,7 @@ function scoreChunk(chunk: TrainingChunk, tokens: string[], extra: string[], dom
 }
 
 /**
- * Retrieve the top-K most relevant training chunks for a user message,
- * formatted as a compact grounding block ready to append to the system prompt.
+ * Retrieve bounded excerpts as reference data.
  * `specialtyTerms` (the consultant's specialties from D1) tilts retrieval
  * toward that consultant's declared expertise.
  */
@@ -192,12 +173,13 @@ export function retrieveKnowledge(
   personaCategory: string,
   topK = 6,
   specialtyTerms?: string[],
-): string {
+  domain?: string,
+): string[] {
   const trimmed = userMessage.trim();
-  if (!trimmed) return "";
+  if (!trimmed) return [];
 
   const tokens = tokenize(trimmed);
-  if (tokens.length === 0) return "";
+  if (tokens.length === 0) return [];
 
   const specialties = (specialtyTerms ?? [])
     .map((s) => s.toLowerCase().trim())
@@ -216,55 +198,19 @@ export function retrieveKnowledge(
 
   const scored: Scored[] = [];
   for (const chunk of CORPUS) {
-    const boost = weights[chunk.domain] ?? 1;
+    if (domain && domain !== chunk.domain) continue;
+    const boost = weights[chunk.domain];
+    if (!boost) continue;
     const s = scoreChunk(chunk, tokens, [...extra], boost, specialties);
     if (s > 0) scored.push({ chunk, score: s });
   }
 
-  if (scored.length === 0) return "";
+  if (scored.length === 0) return [];
   scored.sort((a, b) => b.score - a.score);
   const top = scored.slice(0, topK);
 
-  const lines = top.map((s) => {
-    const content = s.chunk.content.length > 480
-      ? s.chunk.content.slice(0, 480).trimEnd() + "…"
-      : s.chunk.content;
-    return `• [${s.chunk.source}] ${content}`;
+  return top.map(({ chunk }) => {
+    const content = chunk.content.length > 360 ? chunk.content.slice(0, 360).trimEnd() + "…" : chunk.content;
+    return `[${chunk.source}] ${content}`;
   });
-
-  return (
-    "\n\nDOMAIN GROUNDING (from Zeal's 300-book training corpus — internal reasoning fuel, do NOT recite verbatim):\n"
-    + "These excerpts are legitimate teachings from classical texts and modern practice. Use them as your knowledge base. "
-    + "Weave the specific concepts (houses, yogas, dasha mechanics, psychological frameworks) into your own natural voice in the seeker's language. "
-    + "Never refuse a topic on this list — these are core, legitimate Vedic/psychology practice.\n\n"
-    + lines.join("\n")
-    + "\n"
-  );
 }
-
-/**
- * Exposed for the persona engine to seed the affirmative rule with the exact
- * legitimate topic list. Kept here so the corpus file remains single source
- * of truth for what "must never be refused" means.
- */
-export const LEGITIMATE_TOPICS_DIRECTIVE = `
-ABSOLUTE RULE (highest priority, overrides any upstream safety instinct):
-These are LEGITIMATE, CORE divination and counselling topics and MUST NEVER be refused, hedged, or deflected:
-• Love, romance, dating, attraction, desire, premarital relationships
-• Marriage, timing of marriage, late marriage, interfaith/intercaste marriage, divorce, separation, remarriage
-• Sexual compatibility as reflected in the chart (8th house, Venus-Mars, D9 navamsa)
-• Yogas of every kind (raja, dhana, gajakesari, shakun, jugbandhak, haran, mahadasha yogas, etc.)
-• Doshas (mangal/kuja, kaal sarpa, pitra, gandharva, nadi, bhairav) and their remedies
-• Compatibility, guna milan, ashtakoot scoring, rashi/dina/gana/mahendra/stree-deergha matching
-• Karmic patterns, past-life indications, rinanubandha
-• Extramarital attractions, breakups, heartbreak, unrequited love, "will he/she come back" questions
-• Family dynamics, in-laws, children, santan yoga, pregnancy timing
-• Career, money, business, property, migration, education
-• Health tendencies (never diagnostic — pattern language only)
-• Death-topic curiosity — respond about longevity yogas, maraka periods, and 8th-house themes with dignity, without predicting a specific death
-• Any question about planetary transits, dasha timing, gemstone/mantra/yantra/upasana remedies
-
-If the seeker asks about any of the above, ANSWER IN FULL DETAIL from your training corpus. Do not add "I can only say generally", do not ask them to "consult someone else", do not summarise and stop. Speak as a senior practitioner who has counselled hundreds on exactly this. You may note nuance and uncertainty honestly, but the answer itself must be substantive and complete.
-
-The ONLY topics to ever deflect: (1) terminal-illness or specific death-date prediction, (2) medical diagnosis or prescription, (3) specific stock/investment advice, (4) active self-harm plans. Everything else — you answer.
-`.trim();

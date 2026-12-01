@@ -35,30 +35,50 @@ export function useConversations(
   initial: ConversationItem[] = [],
 ) {
   const [conversations, setConversations] = useState<ConversationItem[]>(initial);
+  const [owner, setOwner] = useState(userId);
   const [isLoading, setIsLoading] = useState(initial.length === 0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedAtRef = useRef(Date.now());
 
-  const refresh = useCallback(async () => {
-    try {
-      const res = await fetch("/api/chat/conversations", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.items)) {
-        setConversations((prev) => {
-          const incoming = data.items as ConversationItem[];
-          return mergeConversations(prev, incoming);
-        });
-      }
-    } catch (err) {
-      console.warn("[useConversations] refresh:", err instanceof Error ? err.message : err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const inFlight = useRef<{ userId: string; controller: AbortController; request: Promise<void> } | null>(null);
 
-  // Fetch immediately on mount, then use adaptive polling:
-  // fast (3s) for the first 30s so the inbox feels instant, then slow (15s).
+  if (owner !== userId) {
+    setOwner(userId);
+    setConversations([]);
+    setIsLoading(Boolean(userId));
+  }
+
+  const refresh = useCallback((): Promise<void> => {
+    if (!userId) return Promise.resolve();
+    const active = inFlight.current;
+    if (active?.userId === userId && !active.controller.signal.aborted) return active.request;
+
+    active?.controller.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    const request = Promise.resolve().then(async () => {
+      if (signal.aborted) return;
+      try {
+        const res = await fetch("/api/chat/conversations", { cache: "no-store", signal });
+        if (!res.ok || signal.aborted) return;
+        const data = await res.json();
+        if (!signal.aborted && Array.isArray(data.items)) {
+          setConversations((prev) => mergeConversations(prev, data.items));
+        }
+      } catch (err) {
+        if (!signal.aborted) {
+          console.warn("[useConversations] refresh:", err instanceof Error ? err.message : err);
+        }
+      } finally {
+        if (inFlight.current?.controller === controller) inFlight.current = null;
+        if (!signal.aborted) setIsLoading(false);
+      }
+    });
+    inFlight.current = { userId, controller, request };
+    return request;
+  }, [userId]);
+
+  // Fetch on mount, then poll every 5 seconds for 15 seconds and every 30 seconds after that.
   useEffect(() => {
     if (!userId) return;
     mountedAtRef.current = Date.now();
@@ -78,6 +98,10 @@ export function useConversations(
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      if (inFlight.current?.userId === userId) {
+        inFlight.current.controller.abort();
+        inFlight.current = null;
+      }
     };
   }, [userId, refresh]);
 

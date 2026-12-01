@@ -1,191 +1,89 @@
-// Zeal Service Worker v3 — optimized shell cache + stale-while-revalidate for API + prefetch
-const CACHE_VERSION = "zeal-sw-v3";
-const SHELL_CACHE = `zeal-shell-${CACHE_VERSION}`;
-const API_CACHE = `zeal-api-${CACHE_VERSION}`;
-const FONT_CACHE = `zeal-font-${CACHE_VERSION}`;
+// Cache only public static resources. Personalized pages always go to the network.
+const CACHE_VERSION = "zeal-sw-v4";
+const STATIC_CACHE = `zeal-static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `zeal-img-${CACHE_VERSION}`;
-
-const SHELL_URLS = [
-  "/",
-  "/offline",
-  "/chat",
-  "/explore",
-  "/services",
-];
-
-// Prefetch likely navigation targets on idle
-const PREFETCH_URLS = [
-  "/services/tarot",
-  "/services/kundali",
-  "/services/horoscope",
-  "/services/numerology",
-];
-
-const MAX_API_CACHE = 80;
-const API_CACHE_TTL = 10 * 60 * 1000;
-const MAX_FONT_CACHE = 20;
 const MAX_IMAGE_CACHE = 100;
 
 self.addEventListener("install", (event) => {
-  self.skipWaiting();
-  event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_URLS)).catch(() => {})
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k.startsWith("zeal-") && k !== SHELL_CACHE && k !== API_CACHE && k !== FONT_CACHE && k !== IMAGE_CACHE)
-          .map((k) => caches.delete(k))
-      )
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names
+      .filter((name) => /^zeal-(shell|api|font|img|static)-zeal-sw-/.test(name)
+        && name !== STATIC_CACHE && name !== IMAGE_CACHE)
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
-// Prefetch on idle after load
 self.addEventListener("message", (event) => {
-  if (event.data === "PREFETCH") {
-    event.waitUntil(
-      (async () => {
-        const cache = await caches.open(SHELL_CACHE);
-        for (const url of PREFETCH_URLS) {
-          try {
-            const existing = await cache.match(url);
-            if (!existing) {
-              await cache.add(url);
-            }
-          } catch { /* prefetch failure is non-critical */ }
-        }
-      })()
-    );
-  }
-  if (event.data === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
+  if (event.data === "SKIP_WAITING") event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  if (request.method !== "GET") return;
-  if (url.origin !== self.location.origin) return;
-
-  // Immutable static assets — cache first
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/media/")) {
-    event.respondWith(cacheFirstImmutable(request, SHELL_CACHE));
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response(
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · Zeal</title><main><h1>You are offline</h1><p>Check your connection and try again.</p><form><button>Try again</button></form></main></html>',
+      { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+    )));
     return;
   }
 
-  // Fonts — cache first with separate cache
-  if (url.pathname.startsWith("/_next/font/") || url.pathname.endsWith(".woff2") || url.pathname.endsWith(".woff")) {
-    event.respondWith(cacheFirstImmutable(request, FONT_CACHE));
-    return;
-  }
+  // Let API and RSC requests proceed without any Cache Storage interception.
+  if (request.headers.has("RSC") || url.searchParams.has("_rsc") || request.headers.has("Authorization")
+      || /\b(private|no-store|no-cache)\b/i.test(request.headers.get("Cache-Control") ?? "")
+      || request.cache === "no-store" || request.cache === "no-cache" || request.cache === "reload") return;
 
-  // Images — cache first with separate cache + size limit
-  if (url.pathname.match(/\.(webp|jpg|jpeg|png|gif|svg|avif)$/i) || url.pathname.startsWith("/_next/image")) {
-    event.respondWith(cacheFirstImmutable(request, IMAGE_CACHE));
-    return;
-  }
+  const path = url.pathname;
+  const nextStatic = path.startsWith("/_next/static/") && ["script", "style", "font", "image"].includes(request.destination);
+  const publicImage = request.destination === "image"
+    && (/^\/(consultants|services|tarot-cards)\/[\w.-]+\.(webp|jpg|jpeg|png|gif|svg|avif)$/i.test(path)
+      || ["/favicon.svg", "/icon-192.png", "/icon-512.png", "/og-image.png"].includes(path));
+  if (!nextStatic && !publicImage) return;
 
-  // API calls — network first with cache fallback
-  if (url.pathname.startsWith("/api/")) {
-    event.respondWith(networkThenCache(request));
-    return;
-  }
-
-  // HTML pages — network first with offline fallback
-  if (request.headers.get("accept")?.includes("text/html")) {
-    event.respondWith(networkFirstHTML(request));
-    return;
-  }
-
-  // Everything else — stale while revalidate
-  event.respondWith(staleWhileRevalidate(request));
+  const cacheName = request.destination === "image" ? IMAGE_CACHE : STATIC_CACHE;
+  const pending = readPublicAsset(request, cacheName);
+  event.respondWith(pending.then(({ response }) => response));
+  event.waitUntil(pending.then(({ cache, copy }) => {
+    if (cache && copy) return storePublicAsset(cache, request, copy, cacheName);
+  }).catch(() => {}));
 });
 
-async function networkFirstHTML(request) {
+async function readPublicAsset(request, cacheName) {
+  let cache;
   try {
-    const fresh = await fetch(request);
-    if (fresh.ok) {
-      const cache = await caches.open(SHELL_CACHE);
-      cache.put(request, fresh.clone());
-    }
-    return fresh;
-  } catch {
-    const cached = await caches.match(request);
-    if (cached) return cached;
-    const offline = await caches.match("/offline");
-    if (offline) return offline;
-    return new Response("Offline — Zeal", { status: 503, headers: { "Content-Type": "text/plain" } });
-  }
+    cache = await caches.open(cacheName);
+    const cached = await cache.match(request);
+    if (cached) return { response: cached };
+  } catch { /* Keep assets available if Cache Storage is unavailable. */ }
+
+  const response = await fetch(request, { credentials: "omit", redirect: "error" });
+  const control = response.headers.get("Cache-Control") ?? "";
+  const vary = response.headers.get("Vary") ?? "";
+  const contentType = response.headers.get("Content-Type") ?? "";
+  const expectedType = {
+    script: /javascript|ecmascript/i,
+    style: /^text\/css\b/i,
+    font: /^(font\/|application\/(font-|octet-stream|x-font-))/i,
+    image: /^image\//i,
+  }[request.destination];
+  const cacheable = response.status === 200 && !response.redirected
+    && !/\b(private|no-store|no-cache)\b/i.test(control)
+    && !/(^|,)\s*(cookie|authorization|\*)\s*(,|$)/i.test(vary)
+    && expectedType.test(contentType);
+  return { response, cache, copy: cache && cacheable ? response.clone() : undefined };
 }
 
-async function networkThenCache(request) {
-  try {
-    const fresh = await fetch(request);
-    if (fresh.ok) {
-      const cache = await caches.open(API_CACHE);
-      await trimCache(cache, MAX_API_CACHE);
-      cache.put(request, fresh.clone());
-    }
-    return fresh;
-  } catch {
-    const cached = await caches.match(request);
-    if (cached) {
-      const cachedTime = await getCacheTimestamp(cached);
-      if (cachedTime && Date.now() - cachedTime < API_CACHE_TTL) {
-        return cached;
-      }
-    }
-    return new Response(JSON.stringify({ error: "offline", message: "You are offline. Some features may be unavailable." }), {
-      status: 503,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-}
-
-async function cacheFirstImmutable(request, cacheName) {
-  const cached = await caches.match(request);
-  if (cached) return cached;
-  try {
-    const fresh = await fetch(request);
-    if (fresh.ok) {
-      const cache = await caches.open(cacheName);
-      if (cacheName === IMAGE_CACHE) {
-        await trimCache(cache, MAX_IMAGE_CACHE);
-      }
-      cache.put(request, fresh.clone());
-    }
-    return fresh;
-  } catch {
-    return new Response("", { status: 503 });
-  }
-}
-
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(SHELL_CACHE);
-  const cached = await cache.match(request);
-  const fetchPromise = fetch(request).then((response) => {
-    if (response.ok) cache.put(request, response.clone());
-    return response;
-  }).catch(() => null);
-  return cached || (await fetchPromise) || new Response("", { status: 503 });
-}
-
-async function trimCache(cache, max) {
+async function storePublicAsset(cache, request, response, cacheName) {
+  await cache.put(request, response);
+  if (cacheName !== IMAGE_CACHE) return;
   const keys = await cache.keys();
-  if (keys.length > max) {
-    await cache.delete(keys[0]);
-  }
-}
-
-async function getCacheTimestamp(response) {
-  const date = response.headers.get("date");
-  return date ? new Date(date).getTime() : null;
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_IMAGE_CACHE)).map((key) => cache.delete(key)));
 }

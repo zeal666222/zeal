@@ -1,7 +1,8 @@
 "use client";
 
-import {createContext, useContext, type ReactNode} from "react";
+import {createContext, useContext, useMemo, type ReactNode} from "react";
 import {useChannel, useConnection, channels, type BroadcastChange, type ConnectionState} from "@zeal/realtime";
+import {useAuth} from "./SupabaseAuthProvider";
 import {useAppStore} from "@/lib/store/appStore";
 
 interface Ctx { connectionState: ConnectionState; isConnected: boolean; }
@@ -23,17 +24,16 @@ interface ProfileRow {
   role?: string;
 }
 
-export function RealtimeProvider({ children }: { children: ReactNode }) {
-  const connectionState = useConnection();
-  const user = useAppStore((s) => s.user);
+function AccountRealtimeSubscriptions({ userId }: { userId: string }) {
   const setWallet = useAppStore((s) => s.setWallet);
   const updateUser = useAppStore((s) => s.updateUser);
   const addNotification = useAppStore((s) => s.addNotification);
 
   useChannel<BroadcastChange<WalletRow>>({
-    channel: user?.id ? channels.userWallet(user.id) : null,
+    channel: channels.userWallet(userId),
     event: "*",
     onMessage: (payload) => {
+      if (useAppStore.getState().user?.id !== userId) return;
       const balance = payload?.record?.balance;
       if (typeof balance === "number") setWallet({ balance } as never);
     },
@@ -43,9 +43,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   // user edits their profile from any tab or from the admin panel.
   // Mirrors the trg_broadcast_user_avatar trigger fired on public."User" UPDATE.
   useChannel<BroadcastChange<ProfileRow>>({
-    channel: user?.id ? channels.userProfile(user.id) : null,
+    channel: channels.userProfile(userId),
     event: "*",
     onMessage: (payload) => {
+      if (useAppStore.getState().user?.id !== userId) return;
       const rec = payload?.record;
       if (!rec) return;
       const updates: Parameters<typeof updateUser>[0] = {};
@@ -60,9 +61,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   });
 
   useChannel<BroadcastChange<NotificationRow>>({
-    channel: user?.id ? channels.userNotifications(user.id) : null,
+    channel: channels.userNotifications(userId),
     event: "*",
     onMessage: (payload) => {
+      if (useAppStore.getState().user?.id !== userId) return;
       const row = payload?.record;
       if (!row?.message) return;
       addNotification({
@@ -78,8 +80,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     },
   });
 
+  return null;
+}
+
+export function RealtimeProvider({ children }: { children: ReactNode }) {
+  const connectionState = useConnection();
+  const { user } = useAuth();
+  const connection = useMemo(() => ({ connectionState, isConnected: connectionState === "connected" }), [connectionState]);
   return (
-    <RealtimeContext.Provider value={{ connectionState, isConnected: connectionState === "connected" }}>
+    <RealtimeContext.Provider value={connection}>
+      {user && <AccountRealtimeSubscriptions key={user.id} userId={user.id} />}
       {children}
     </RealtimeContext.Provider>
   );

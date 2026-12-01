@@ -47,28 +47,34 @@ function newestFirst(items: ConversationItem[]): ConversationItem[] {
     .map((e) => e.item);
 }
 
+async function loadWorkerInbox(accessToken: string | null): Promise<ConversationItem[]> {
+  if (!accessToken) return [];
+  try {
+    const { conversations } = await listConversations(accessToken);
+    return conversations.map(workerItem);
+  } catch (err) {
+    console.warn("[chat/conversations] worker inbox fetch failed:", errMessage(err));
+    return [];
+  }
+}
+
 export async function GET() {
+  const headers = { "Cache-Control": "private, no-store" };
   const auth = await resolveWorkerAuth();
   if (!auth.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const userId = auth.userId;
-
-  const human = await fetchUserConversations(userId);
-
-  // The inbox must survive the worker being unreachable — AI rooms are simply
-  // absent for that request rather than blanking the whole list.
-  let ai: ConversationItem[] = [];
-  if (auth.accessToken) {
-    try {
-      const { conversations } = await listConversations(auth.accessToken);
-      ai = conversations.map(workerItem);
-    } catch (err) {
-      console.warn("[chat/conversations] worker inbox fetch failed:", errMessage(err));
-    }
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
   }
 
-  return NextResponse.json({ items: newestFirst([...ai, ...human]) });
+  try {
+    const [human, ai] = await Promise.all([
+      fetchUserConversations(auth.userId),
+      loadWorkerInbox(auth.accessToken),
+    ]);
+    return NextResponse.json({ items: newestFirst([...ai, ...human]) }, { headers });
+  } catch (err) {
+    console.error("[chat/conversations] human inbox fetch failed:", errMessage(err));
+    return NextResponse.json({ error: "Unable to load conversations" }, { status: 503, headers });
+  }
 }
 
 export async function POST(req: Request) {

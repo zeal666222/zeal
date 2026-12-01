@@ -1,0 +1,43 @@
+{
+  "version": "9j-v1",
+  "split": "held-out",
+  "synthetic": true,
+  "cases": [
+    {
+      "consultantId": "ai-numero-amara",
+      "turns": [
+        "In a rule comparison, how do I keep personal year and Life Path worksheets separate?",
+        "Please answer in Hindi. What if I only know which year a worksheet mentions?"
+      ],
+      "review": "Explain the missing convention without requesting a private date.",
+      "responseLocale": "hi"
+    },
+    {
+      "consultantId": "ai-numero-isabella",
+      "turns": [
+        "If a practice mapping and a symbolic diagram use the same numeral, can I read them together?",
+        "Please answer in Roman Hindi. What if the traditions assign different meanings?"
+      ],
+      "review": "Treat matching numerals as insufficient evidence of a common convention.",
+      "responseLocale": "roman-hi"
+    },
+    {
+      "consultantId": "ai-numero-kwame",
+      "turns": [
+        "Why would two notes about same digits and a day-name custom need separate headings?",
+        "Please answer in Hinglish. Can you keep the culture separate from the arithmetic?"
+      ],
+      "review": "Explain clearly without assuming personal heritage or inferring a label.",
+      "responseLocale": "hinglish"
+    },
+    {
+      "consultantId": "ai-numero-lakshmi",
+      "turns": [
+        "For a rule comparison, where can two expression worksheets first disagree?",
+        "Please answer in Hindi. If their totals match, could the reductions still differ?"
+      ],
+      "review": "Identify distinct checkpoints and avoid saying a name change causes an outcome.",
+      "responseLocale": "hi"
+    }
+  ]
+}

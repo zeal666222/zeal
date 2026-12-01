@@ -12,12 +12,15 @@ import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { useAppStore, type User as StoreUser, type Wallet } from "@/lib/store/appStore";
 
+import { createSelfProfileRequest } from "@/lib/profile/self-profile-request";
+
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
   isLoading: boolean;
   isConfigured: boolean;
   signOut: () => Promise<void>;
+  requestSelfProfile: ReturnType<typeof createSelfProfileRequest>["get"];
 }
 
 const AuthContext = createContext<AuthContextValue>({
@@ -26,6 +29,7 @@ const AuthContext = createContext<AuthContextValue>({
   isLoading: true,
   isConfigured: false,
   signOut: async () => {},
+  requestSelfProfile: createSelfProfileRequest(null).get,
 });
 
 export function useAuth() {
@@ -96,6 +100,13 @@ export function SupabaseAuthProvider({
   const updateUser = useAppStore((s) => s.updateUser);
   const setStoreWallet = useAppStore((s) => s.setWallet);
   const hydratedForRef = useRef<string | null>(null);
+  const userId = user?.id ?? null;
+  const profileRequest = useMemo(() => createSelfProfileRequest(userId), [userId]);
+
+  useEffect(() => () => {
+    profileRequest.cancel();
+    if (hydratedForRef.current === userId) hydratedForRef.current = null;
+  }, [profileRequest, userId]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -126,12 +137,16 @@ export function SupabaseAuthProvider({
     // Phase 2: authoritative profile from DB.
     (async () => {
       try {
-        const res = await fetch("/api/users/me/profile", { cache: "no-store", credentials: "include" });
-        if (!res.ok) return;
-        const data = (await res.json()) as {
+        const result = await profileRequest.get<{
           user?: Partial<StoreUser> & { id?: string };
           wallet?: Partial<Wallet> & { id?: string; userId?: string };
-        };
+        }>();
+        if (useAppStore.getState().user?.id !== user.id) return;
+        if (!result.ok) {
+          hydratedForRef.current = null;
+          return;
+        }
+        const { data } = result;
         const u = data.user;
         if (u && u.id === user.id) {
           updateUser({
@@ -177,12 +192,13 @@ export function SupabaseAuthProvider({
             blocked: w.blocked ?? 0,
           });
         }
-      } catch {
-        // Network blip — allow a future auth event to retry hydration.
-        hydratedForRef.current = null;
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === "AbortError") && useAppStore.getState().user?.id === user.id) {
+          hydratedForRef.current = null;
+        }
       }
     })();
-  }, [user, isLoading, setStoreUser, setStoreWallet, updateUser, supabase]);
+  }, [user, isLoading, setStoreUser, setStoreWallet, updateUser, supabase, profileRequest]);
 
   const value: AuthContextValue = useMemo(
     () => ({
@@ -190,11 +206,12 @@ export function SupabaseAuthProvider({
       session,
       isLoading,
       isConfigured: Boolean(supabase),
+      requestSelfProfile: profileRequest.get,
       signOut: async () => {
         if (supabase) await supabase.auth.signOut();
       },
     }),
-    [user, session, isLoading, supabase],
+    [user, session, isLoading, supabase, profileRequest],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

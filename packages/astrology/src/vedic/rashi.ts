@@ -101,8 +101,8 @@ export function degreesToSignDeg(absoluteDegree: number): {
 /**
  * Compute the Rashi (D1) chart for a given birth data.
  */
-export function computeRashiChart(birthData: BirthData): NatalChart {
-  const dateTime = parseBirthDateTime(birthData);
+export function computeRashiChart(birthData: BirthData, resolvedUtc?: Date): NatalChart {
+  const dateTime = resolvedUtc ?? parseBirthDateTime(birthData);
   const time = getAstroTime(dateTime);
   const ayanamsa = getAyanamsa(time, "lahiri");
 

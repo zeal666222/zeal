@@ -13,7 +13,7 @@
 //      known event name (from KNOWN_EVENTS below).
 //   2. On receipt, `dispatch` fans out to listeners registered under the exact
 //      event name AND to listeners registered under "*".
-//   3. A per-channel `subscribePromise` ensures the channel subscribes once.
+//   3. Each active topic owns one SDK channel and lets the SDK manage rejoins.
 //
 // Nothing here is React-specific — this module can be imported from any
 // "use client" boundary.
@@ -62,11 +62,9 @@ interface Listener {
 }
 
 interface ChannelEntry {
-  readonly channel: RealtimeChannel;
+  channel?: RealtimeChannel;
   readonly listeners: Map<string, Map<string, Listener>>;
-  subscribePromise?: Promise<void>;
-  subscribedAt?: number;
-  status: "pending" | "subscribed" | "error";
+  status: "pending" | "subscribed" | "error" | "closed";
 }
 
 interface QueuedEvent {
@@ -131,6 +129,7 @@ type KnownEvent = (typeof KNOWN_EVENTS)[number];
 
 let client: SupabaseClient | null = null;
 const channels = new Map<string, ChannelEntry>();
+const retiringChannels = new Map<string, Promise<void>>();
 const stateListeners = new Set<(s: ConnectionState) => void>();
 const qualityListeners = new Set<(s: ConnectionQualityStats) => void>();
 const clientSeen = new Map<string, number>();
@@ -153,13 +152,6 @@ const MAX_SEEN = 500;
 const TRIM_TO = 250;
 
 let currentState: ConnectionState = "disconnected";
-let reconnectAttempt = 0;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
-const BASE_BACKOFF_MS = 500;
-const MAX_BACKOFF_MS = 30_000;
-const MAX_ATTEMPTS = 10;
-
 let listenerCounter = 0;
 const nextListenerId = (): string =>
   `l-${++listenerCounter}-${Date.now().toString(36)}`;
@@ -355,99 +347,76 @@ export function getRealtimeClient(): SupabaseClient | null {
   return client;
 }
 
-// ─── Reconnect with exponential backoff + jitter ──────────────────────────────
-
-function scheduleReconnect(): void {
-  if (reconnectTimer) return;
-  if (reconnectAttempt >= MAX_ATTEMPTS) {
+// The SDK owns socket reconnects and failed-channel rejoins. Repeating
+// subscribe() on an already joined SDK channel does not restart its join.
+function updateBroadcastState(): void {
+  const entries = [...channels.values()];
+  if (entries.length === 0 || entries.some((entry) => entry.status === "closed")) {
     setState("disconnected");
-    return;
-  }
-  reconnectAttempt++;
-  totalReconnects++;
-  const base = Math.min(
-    BASE_BACKOFF_MS * 2 ** (reconnectAttempt - 1),
-    MAX_BACKOFF_MS,
-  );
-  const jitter = base * 0.3 * (Math.random() * 2 - 1);
-  const delay = Math.max(100, Math.round(base + jitter));
-
-  setState("reconnecting");
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    if (!client) return;
-    for (const entry of channels.values()) {
-      try {
-        entry.channel.subscribe();
-      } catch {
-        /* ignore — subscribe is best-effort */
-      }
-    }
-  }, delay);
-}
-
-// ─── Network recovery ─────────────────────────────────────────────────────────
-// After MAX_ATTEMPTS the backoff loop gives up permanently. A browser
-// "online" event (or tab returning to foreground after a long offline spell)
-// resets the budget and re-subscribes every live channel.
-
-function resubscribeAll(): void {
-  if (!client || channels.size === 0) return;
-  reconnectAttempt = 0;
-  if (currentState !== "connected") setState("connecting");
-  for (const entry of channels.values()) {
-    if (entry.status !== "subscribed") {
-      try {
-        entry.channel.subscribe();
-      } catch {
-        /* best-effort */
-      }
-    }
+  } else if (entries.some((entry) => entry.status === "error")) {
+    setState("reconnecting");
+  } else if (entries.some((entry) => entry.status === "pending")) {
+    setState("connecting");
+  } else {
+    setState("connected");
   }
 }
 
-let networkRecoveryInstalled = false;
-function installNetworkRecovery(): void {
-  if (networkRecoveryInstalled) return;
-  if (typeof window === "undefined") return;
-  networkRecoveryInstalled = true;
-  window.addEventListener("online", resubscribeAll);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && navigator.onLine && currentState === "disconnected") {
-      resubscribeAll();
-    }
+function retireChannel(topic: string, channel: RealtimeChannel): void {
+  const sb = client;
+  if (!sb) return;
+  const retiring = sb.removeChannel(channel).then(() => {}, (err: unknown) => {
+    console.warn("[realtime] channel removal failed:", err);
+  });
+  retiringChannels.set(topic, retiring);
+  void retiring.then(() => {
+    if (retiringChannels.get(topic) === retiring) retiringChannels.delete(topic);
   });
 }
 
-// ─── Channel management ───────────────────────────────────────────────────────
+function afterChannelRetires(topic: string, start: () => void): void {
+  const retiring = retiringChannels.get(topic);
+  if (retiring) void retiring.then(start);
+  else start();
+}
 
-function getOrCreateChannel(topic: string): ChannelEntry | null {
-  const sb = getRealtimeClient();
-  if (!sb) return null;
+function startBroadcastChannel(topic: string, entry: ChannelEntry, sb: SupabaseClient): void {
+  afterChannelRetires(topic, () => {
+    if (channels.get(topic) !== entry) return;
+    const channel = sb.channel(topic, {
+      config: {
+        broadcast: { self: false, ack: false },
+        presence: { key: "" },
+        private: !isPublicChannel(topic),
+      },
+    });
+    entry.channel = channel;
+    for (const name of KNOWN_EVENTS) {
+      channel.on("broadcast", { event: name }, makeDispatcher(entry, topic, name));
+    }
 
-  installNetworkRecovery();
-
-  const existing = channels.get(topic);
-  if (existing) return existing;
-
-  const isPublic = isPublicChannel(topic);
-  const channel = sb.channel(topic, {
-    config: {
-      broadcast: { self: false, ack: false },
-      presence: { key: "" },
-      // Supabase Realtime Authorization: private channels enforce
-      // RLS on realtime.messages. Public channels are allow-listed.
-      private: !isPublic,
-    },
+    const subscribeStart = Date.now();
+    try {
+      channel.subscribe((status) => {
+        if (channels.get(topic) !== entry) return;
+        if (status === "SUBSCRIBED") {
+          if (entry.status === "error") totalReconnects++;
+          if (entry.status === "pending") recordLatency(Date.now() - subscribeStart);
+          entry.status = "subscribed";
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          entry.status = "error";
+        } else if (status === "CLOSED") {
+          entry.status = "closed";
+        }
+        updateBroadcastState();
+        if (currentState === "connected") void flushOfflineQueue();
+      });
+    } catch (err) {
+      entry.status = "closed";
+      updateBroadcastState();
+      console.warn("[realtime] channel subscription failed:", err);
+    }
   });
-
-  const entry: ChannelEntry = {
-    channel,
-    listeners: new Map(),
-    status: "pending",
-  };
-  channels.set(topic, entry);
-  return entry;
 }
 
 function makeDispatcher(
@@ -456,6 +425,7 @@ function makeDispatcher(
   eventName: KnownEvent,
 ): (message: unknown) => void {
   return (message: unknown) => {
+    if (channels.get(topic) !== entry) return;
     const payload = (message as { payload?: unknown } | null)?.payload;
     eventsReceivedCount++;
     lastEventTimestamp = Date.now();
@@ -470,7 +440,7 @@ function makeDispatcher(
         : undefined;
 
     if (typeof id === "string") {
-      if (isDuplicateEvent(`${eventName}:${id}`)) return;
+      if (isDuplicateEvent(`${topic}:${eventName}:${id}`)) return;
     }
 
     // Exact-event listeners
@@ -506,8 +476,11 @@ export function subscribe<T = unknown>(
   event: string,
   handler: (payload: T) => void,
 ): () => void {
-  const entry = getOrCreateChannel(topic);
-  if (!entry) return () => {};
+  const sb = getRealtimeClient();
+  if (!sb) return () => {};
+  const existing = channels.get(topic);
+  const entry: ChannelEntry = existing ?? { listeners: new Map(), status: "pending" };
+  if (!existing) channels.set(topic, entry);
 
   let eventMap = entry.listeners.get(event);
   if (!eventMap) {
@@ -520,49 +493,20 @@ export function subscribe<T = unknown>(
   };
   eventMap.set(listener.id, listener);
 
-  if (!entry.subscribePromise) {
-    const subscribeStart = Date.now();
-    entry.subscribePromise = new Promise<void>((resolve) => {
-      for (const name of KNOWN_EVENTS) {
-        entry.channel.on(
-          "broadcast",
-          { event: name },
-          makeDispatcher(entry, topic, name),
-        );
-      }
-      entry.channel.subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          entry.status = "subscribed";
-          entry.subscribedAt = Date.now();
-          recordLatency(Date.now() - subscribeStart);
-          reconnectAttempt = 0;
-          setState("connected");
-          flushOfflineQueue();
-          resolve();
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          entry.status = "error";
-          setState("reconnecting");
-          scheduleReconnect();
-        }
-      });
-    });
+  if (!existing) {
+    updateBroadcastState();
+    startBroadcastChannel(topic, entry, sb);
   }
 
   return () => {
-    const e = channels.get(topic);
-    if (!e) return;
-    const map = e.listeners.get(event);
-    if (map) {
-      map.delete(listener.id);
-      if (map.size === 0) e.listeners.delete(event);
-    }
-    if (e.listeners.size === 0) {
-      try {
-        e.channel.unsubscribe();
-      } catch {
-        /* ignore */
-      }
+    if (channels.get(topic) !== entry) return;
+    const map = entry.listeners.get(event);
+    if (!map?.delete(listener.id)) return;
+    if (map.size === 0) entry.listeners.delete(event);
+    if (entry.listeners.size === 0) {
       channels.delete(topic);
+      if (entry.channel) retireChannel(topic, entry.channel);
+      updateBroadcastState();
     }
   };
 }
@@ -576,54 +520,13 @@ export interface PresenceHandle<T> {
 }
 
 interface PresenceEntry {
-  readonly channel: RealtimeChannel;
+  channel?: RealtimeChannel;
   readonly syncListeners: Map<string, (state: Record<string, unknown[]>) => void>;
+  readonly pendingTrack: Set<() => void>;
   subscribed: boolean;
-  refCount: number;
 }
 
 const presenceChannels = new Map<string, PresenceEntry>();
-
-function getOrCreatePresenceChannel(topic: string, key: string): PresenceEntry {
-  const fullTopic = `presence:${topic}`;
-  const existing = presenceChannels.get(fullTopic);
-  if (existing) {
-    existing.refCount++;
-    return existing;
-  }
-
-  const sb = getRealtimeClient()!;
-  const channel = sb.channel(fullTopic, {
-    config: { presence: { key } },
-  });
-
-  const entry: PresenceEntry = {
-    channel,
-    syncListeners: new Map(),
-    subscribed: false,
-    refCount: 1,
-  };
-
-  channel.on("presence", { event: "sync" }, () => {
-    const state = channel.presenceState();
-    for (const fn of entry.syncListeners.values()) {
-      try {
-        fn(state as Record<string, unknown[]>);
-      } catch (err) {
-        console.error("[realtime] presence sync threw:", err);
-      }
-    }
-  });
-
-  channel.subscribe((status) => {
-    if (status === "SUBSCRIBED") {
-      entry.subscribed = true;
-    }
-  });
-
-  presenceChannels.set(fullTopic, entry);
-  return entry;
-}
 
 export function subscribePresence<T extends Record<string, unknown>>(
   topic: string,
@@ -636,49 +539,74 @@ export function subscribePresence<T extends Record<string, unknown>>(
   }
 
   const fullTopic = `presence:${topic}`;
-  const entry = getOrCreatePresenceChannel(topic, key);
+  const existing = presenceChannels.get(fullTopic);
+  const entry: PresenceEntry = existing ?? {
+    syncListeners: new Map(), pendingTrack: new Set(), subscribed: false,
+  };
+  if (!existing) presenceChannels.set(fullTopic, entry);
   const listenerId = `ps-${++listenerCounter}-${Date.now().toString(36)}`;
-
   entry.syncListeners.set(listenerId, onSync as (state: Record<string, unknown[]>) => void);
 
-  let tracked = false;
-  const tryTrack = () => {
-    if (entry.subscribed && !tracked) {
-      tracked = true;
-      try {
-        entry.channel.track({ online_at: new Date().toISOString() });
-      } catch { /* ignore */ }
-    }
+  const autoTrack = () => {
+    entry.pendingTrack.delete(autoTrack);
+    void entry.channel?.track({ online_at: new Date().toISOString() }).catch(() => {});
   };
-  tryTrack();
-  const checkInterval = setInterval(() => {
-    tryTrack();
-    if (tracked || entry.refCount <= 0) clearInterval(checkInterval);
-  }, 200);
+  if (entry.subscribed) autoTrack();
+  else entry.pendingTrack.add(autoTrack);
+
+  if (!existing) {
+    afterChannelRetires(fullTopic, () => {
+      if (presenceChannels.get(fullTopic) !== entry) return;
+      const channel = sb.channel(fullTopic, { config: { presence: { key } } });
+      entry.channel = channel;
+      channel.on("presence", { event: "sync" }, () => {
+        if (presenceChannels.get(fullTopic) !== entry) return;
+        const state = channel.presenceState() as Record<string, unknown[]>;
+        for (const fn of entry.syncListeners.values()) {
+          try { fn(state); }
+          catch (err) { console.error("[realtime] presence sync threw:", err); }
+        }
+      });
+      channel.subscribe((status) => {
+        if (presenceChannels.get(fullTopic) !== entry) return;
+        entry.subscribed = status === "SUBSCRIBED";
+        if (entry.subscribed) for (const track of entry.pendingTrack) track();
+      });
+    });
+  }
+
+  let queuedState: T | undefined;
+  const trackQueued = () => {
+    entry.pendingTrack.delete(trackQueued);
+    if (queuedState) void entry.channel?.track(queuedState).catch(() => {});
+    queuedState = undefined;
+  };
 
   return {
     track: (state: T) => {
-      try {
-        entry.channel.track(state);
-      } catch { /* ignore */ }
+      if (!entry.syncListeners.has(listenerId)) return;
+      entry.pendingTrack.delete(autoTrack);
+      if (entry.subscribed) void entry.channel?.track(state).catch(() => {});
+      else {
+        queuedState = state;
+        entry.pendingTrack.add(trackQueued);
+      }
     },
     untrack: () => {
-      try {
-        entry.channel.untrack();
-      } catch { /* ignore */ }
+      if (!entry.syncListeners.has(listenerId)) return;
+      queuedState = undefined;
+      entry.pendingTrack.delete(autoTrack);
+      entry.pendingTrack.delete(trackQueued);
+      if (entry.subscribed) void entry.channel?.untrack().catch(() => {});
     },
     unsubscribe: () => {
-      clearInterval(checkInterval);
-      entry.syncListeners.delete(listenerId);
-      try {
-        entry.channel.untrack();
-      } catch { /* ignore */ }
-      entry.refCount--;
-      if (entry.refCount <= 0 && entry.syncListeners.size === 0) {
-        try {
-          sb.removeChannel(entry.channel);
-        } catch { /* ignore */ }
+      if (!entry.syncListeners.delete(listenerId)) return;
+      entry.pendingTrack.delete(autoTrack);
+      entry.pendingTrack.delete(trackQueued);
+      queuedState = undefined;
+      if (entry.syncListeners.size === 0) {
         presenceChannels.delete(fullTopic);
+        if (entry.channel) retireChannel(fullTopic, entry.channel);
       }
     },
   };
@@ -734,22 +662,23 @@ export async function publish<T = unknown>(
 // ─── Teardown ─────────────────────────────────────────────────────────────────
 
 export function disconnectAll(): void {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  for (const entry of channels.values()) {
-    try {
-      entry.channel.unsubscribe();
-    } catch {
-      /* ignore */
-    }
-  }
+  const broadcastEntries = [...channels];
   channels.clear();
+  for (const [topic, entry] of broadcastEntries) {
+    entry.listeners.clear();
+    if (entry.channel) retireChannel(topic, entry.channel);
+  }
+  const presenceEntries = [...presenceChannels];
+  presenceChannels.clear();
+  for (const [topic, entry] of presenceEntries) {
+    entry.syncListeners.clear();
+    entry.pendingTrack.clear();
+    if (entry.channel) retireChannel(topic, entry.channel);
+  }
   clientSeen.clear();
   offlineQueue.length = 0;
   connectedAt = null;

@@ -53,8 +53,8 @@ async function seedFromAppProfile(userId: string, accessToken: string): Promise<
       gender: bp.gender ?? undefined,
       concern: bp.primaryConcern || undefined,
     })
-    .catch((err) => {
-      console.warn("[seeker-sync] seed failed:", err instanceof Error ? err.message : err);
+    .catch(() => {
+      console.warn("[seeker-sync] Seed write failed");
       return null;
     });
 }
@@ -72,8 +72,8 @@ export async function refreshSeekerState(
   let state: worker.WorkerIntakeState;
   try {
     state = await worker.getIntake(accessToken);
-  } catch (err) {
-    console.warn("[seeker-sync] intake read failed:", err instanceof Error ? err.message : err);
+  } catch {
+    console.warn("[seeker-sync] Intake read failed");
     return EMPTY_INTAKE;
   }
 
@@ -96,8 +96,8 @@ export async function refreshSeekerState(
     if (summary) {
       try {
         state = await worker.putIntake(accessToken, { ...patch, chartSummary: summary });
-      } catch (err) {
-        console.warn("[seeker-sync] chart store failed:", err instanceof Error ? err.message : err);
+      } catch {
+        console.warn("[seeker-sync] Chart store failed");
       }
     }
   }

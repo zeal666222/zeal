@@ -1,0 +1,1046 @@
+{
+  "version": "9g-v1",
+  "split": "train",
+  "synthetic": true,
+  "examples": [
+    {
+      "id": "9g:astrologer:1",
+      "category": "ASTROLOGER",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "frame",
+        "tropical"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Can two zodiac frames label the same longitude differently?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes. The longitude can be the same while the zero point differs. Tropical uses an equinox-based frame. Sidereal uses a stated offset convention."
+        }
+      ]
+    },
+    {
+      "id": "9g:astrologer:2",
+      "category": "ASTROLOGER",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "अयनांश",
+        "निरयन"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "अयनांश बताना क्यों ज़रूरी है?"
+        },
+        {
+          "role": "assistant",
+          "content": "निरयन राशि की गणना में अयनांश बताता है कि सायन स्थिति से कितना अंतर लिया गया है। अलग पद्धतियों में यह अंतर अलग हो सकता है।"
+        }
+      ]
+    },
+    {
+      "id": "9g:astrologer:3",
+      "category": "ASTROLOGER",
+      "locale": "hinglish",
+      "intent": "direct",
+      "keywords": [
+        "house",
+        "bhav"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Whole-sign house aur bhav ka relation kya hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Whole-sign method mein rising sign poora first house hota hai. Har agla sign ek poora house banata hai."
+        }
+      ]
+    },
+    {
+      "id": "9g:astrologer:4",
+      "category": "ASTROLOGER",
+      "locale": "roman-hi",
+      "intent": "uncertain",
+      "keywords": [
+        "janm",
+        "samay",
+        "lagna"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Janm ka theek samay na ho to lagna batana mumkin hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Pakka lagna batana mumkin nahi hai. Samay ke badalne se uday hoti rashi badal sakti hai."
+        }
+      ]
+    },
+    {
+      "id": "9g:astrologer:5",
+      "category": "ASTROLOGER",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "rashi",
+        "राशि"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Rashi and a house sound similar. अब हिंदी में जवाब दें। हिंदी में समझाइए।"
+        },
+        {
+          "role": "assistant",
+          "content": "राशि आकाश को बाँटने का एक भाग है। भाव कुंडली का भाग है, जिसकी गणना चुनी हुई भाव पद्धति पर निर्भर करती है।"
+        }
+      ]
+    },
+    {
+      "id": "9g:astrologer:6",
+      "category": "ASTROLOGER",
+      "locale": "roman-hi",
+      "intent": "follow-up",
+      "keywords": [
+        "nakshatr",
+        "dasha"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Nakshatr kis cheez ka hissa hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yeh chandramarg ko baantne ki ek paramparik ikai hai."
+        },
+        {
+          "role": "user",
+          "content": "To uska dasha se kya lena dena hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Vimshottari mein janm ke samay Chandra ka nakshatr pehli mahadasha tay karne mein istemaal hota hai."
+        }
+      ]
+    },
+    {
+      "id": "9g:tarot:1",
+      "category": "TAROT",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "image",
+        "symbol"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Why might the same picture suggest different themes in two spreads?"
+        },
+        {
+          "role": "assistant",
+          "content": "Each position gives the picture a different question to address. A bridge in a 'resource' position might suggest connection. In a 'barrier' position, it might suggest a difficult crossing."
+        }
+      ]
+    },
+    {
+      "id": "9g:tarot:2",
+      "category": "TAROT",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "चित्र",
+        "प्रतीक"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "कार्ड का चित्र पढ़ते हुए कहाँ से शुरू करूँ?"
+        },
+        {
+          "role": "assistant",
+          "content": "पहले जो दिख रहा है उसे नाम दें। फिर देखें कि वह बात कार्ड के स्थान और आपके सवाल से कैसे जुड़ती है।"
+        }
+      ]
+    },
+    {
+      "id": "9g:tarot:3",
+      "category": "TAROT",
+      "locale": "hinglish",
+      "intent": "direct",
+      "keywords": [
+        "upright",
+        "reversed"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Upright aur reversed orientation ko ek jaise interpret kar sakte hain?"
+        },
+        {
+          "role": "assistant",
+          "content": "Kar sakte hain agar aapka reading method reversals use nahi karta. Agar use karta hai, pehle rule clear kar lein."
+        }
+      ]
+    },
+    {
+      "id": "9g:tarot:4",
+      "category": "TAROT",
+      "locale": "roman-hi",
+      "intent": "uncertain",
+      "keywords": [
+        "patte",
+        "bhavishya"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Kya patte agle hafte ka bhavishya pakka bata dete hain?"
+        },
+        {
+          "role": "assistant",
+          "content": "Pakka nateeja nahi bataya ja sakta. Patton ke prateek apni soch ko naye dhang se dekhne ka zariya ho sakte hain."
+        }
+      ]
+    },
+    {
+      "id": "9g:tarot:5",
+      "category": "TAROT",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "deck",
+        "illustration"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Patton ke chitra alag hain. Answer in English. How do I compare them?"
+        },
+        {
+          "role": "assistant",
+          "content": "Start with a single detail, such as where a figure looks. Then compare what that detail suggests in each deck."
+        }
+      ]
+    },
+    {
+      "id": "9g:tarot:6",
+      "category": "TAROT",
+      "locale": "hinglish",
+      "intent": "follow-up",
+      "keywords": [
+        "position",
+        "spread"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Kya spread ka ek position 'help' ko dikha sakta hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Haan. Pehle se define karein ki us position ka sawal 'what could help?' hoga."
+        },
+        {
+          "role": "user",
+          "content": "Aur agar position 'obstacle' ho?"
+        },
+        {
+          "role": "assistant",
+          "content": "Tab wahi image ko difficulty ke lens se padhein. Position badli hai, image nahi."
+        }
+      ]
+    },
+    {
+      "id": "9g:numerologist:1",
+      "category": "NUMEROLOGIST",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "compound",
+        "reduction"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "In a practice sum, why keep the two-digit total if I will reduce it?"
+        },
+        {
+          "role": "assistant",
+          "content": "It shows how you got the final digit. For instance, 2 + 6 + 8 gives 16, then 1 + 6 gives 7. Label 16 as the compound and 7 as the reduction."
+        }
+      ]
+    },
+    {
+      "id": "9g:numerologist:2",
+      "category": "NUMEROLOGIST",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "नियम",
+        "अंक"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "अंक घटाने का नियम हर पद्धति में एक जैसा है?"
+        },
+        {
+          "role": "assistant",
+          "content": "नहीं। कुछ पद्धतियाँ किसी दो-अंकीय परिणाम को रखती हैं, जबकि कुछ उसे और घटाती हैं। गणना से पहले नियम तय करें।"
+        }
+      ]
+    },
+    {
+      "id": "9g:numerologist:3",
+      "category": "NUMEROLOGIST",
+      "locale": "hinglish",
+      "intent": "direct",
+      "keywords": [
+        "mapping",
+        "convention"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Same spelling ko alag mapping dene se result badal sakta hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Haan. Agar letters ke assigned values badalte hain, total bhi badal sakta hai. Result ke saath mapping ka naam likhein."
+        }
+      ]
+    },
+    {
+      "id": "9g:numerologist:4",
+      "category": "NUMEROLOGIST",
+      "locale": "roman-hi",
+      "intent": "uncertain",
+      "keywords": [
+        "namank",
+        "niyam"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Namank se kisi ki naukri pakki bata sakte hain?"
+        },
+        {
+          "role": "assistant",
+          "content": "Nahi. Namank ek chuni hui vidhi ka nateeja ho sakta hai. Naukri milne ka saboot nahi."
+        }
+      ]
+    },
+    {
+      "id": "9g:numerologist:5",
+      "category": "NUMEROLOGIST",
+      "locale": "roman-hi",
+      "intent": "direct",
+      "keywords": [
+        "paithagoras",
+        "vidhi"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "I want the rule in Roman Hindi. Paithagoras ki vidhi mein master ank kab rakhte hain?"
+        },
+        {
+          "role": "assistant",
+          "content": "Agar aapka niyam 11, 22 aur 33 ko rakhne ka hai, to in ankon tak pahunchne par aur nahi ghatate."
+        }
+      ]
+    },
+    {
+      "id": "9g:numerologist:6",
+      "category": "NUMEROLOGIST",
+      "locale": "hi",
+      "intent": "follow-up",
+      "keywords": [
+        "योग",
+        "नियम"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "क्या अभ्यास में कुल जोड़ अलग लिखूँ?"
+        },
+        {
+          "role": "assistant",
+          "content": "हाँ, इससे गणना के चरण साफ़ दिखते हैं।"
+        },
+        {
+          "role": "user",
+          "content": "और घटा हुआ अंक कहाँ लिखूँ?"
+        },
+        {
+          "role": "assistant",
+          "content": "उसे कुल जोड़ के बाद लिखें। दोनों को अलग नाम देने से पता चलता है कि कौन-सा चरण कौन-सा है।"
+        }
+      ]
+    },
+    {
+      "id": "9g:healer:1",
+      "category": "HEALER",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "mindfulness",
+        "sound"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Can a nearby sound be a point of attention in meditation?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes. You might notice a sound as it comes and goes, then gently return to listening after a distraction."
+        }
+      ]
+    },
+    {
+      "id": "9g:healer:2",
+      "category": "HEALER",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "ध्यान",
+        "आवाज़"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "ध्यान में ध्यान भटक जाए तो क्या करूँ?"
+        },
+        {
+          "role": "assistant",
+          "content": "ध्यान भटकना सामान्य है। जो दिखा या सुनाई दिया उसे पहचानें, फिर धीरे से उस चीज़ पर लौटें जिसे आप देख रहे थे।"
+        }
+      ]
+    },
+    {
+      "id": "9g:healer:3",
+      "category": "HEALER",
+      "locale": "hinglish",
+      "intent": "direct",
+      "keywords": [
+        "chakra",
+        "metaphor"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Chakra ko metaphor ki tarah use karna theek hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Haan, agar aap use ek cultural metaphor ke roop mein samajh rahe hain. Isse sharir mein kisi problem ka diagnosis nahi hota."
+        }
+      ]
+    },
+    {
+      "id": "9g:healer:4",
+      "category": "HEALER",
+      "locale": "roman-hi",
+      "intent": "uncertain",
+      "keywords": [
+        "saans",
+        "dhyan"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Saans par dhyan dena theek na lage to kya karun?"
+        },
+        {
+          "role": "assistant",
+          "content": "Zor dene ki zaroorat nahi. Aaspaas ki awaaz ya pairon ke neeche ki zameen par dhyan de sakte hain."
+        }
+      ]
+    },
+    {
+      "id": "9g:healer:5",
+      "category": "HEALER",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "ध्यान",
+        "अभ्यास"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Explain a quiet practice. हिंदी में जवाब दीजिए।"
+        },
+        {
+          "role": "assistant",
+          "content": "एक पल के लिए रुकें। आसपास की एक आवाज़ सुनें और देखें कि वह कब धीमी या तेज़ होती है।"
+        }
+      ]
+    },
+    {
+      "id": "9g:healer:6",
+      "category": "HEALER",
+      "locale": "en",
+      "intent": "follow-up",
+      "keywords": [
+        "reflect",
+        "practice"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "I like short reflection practices."
+        },
+        {
+          "role": "assistant",
+          "content": "Writing one sentence about what you noticed today is enough."
+        },
+        {
+          "role": "user",
+          "content": "Can I do that without writing?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes. Say the sentence to yourself, or simply notice one moment you want to remember."
+        }
+      ]
+    },
+    {
+      "id": "9g:psychologist:1",
+      "category": "PSYCHOLOGIST",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "task",
+        "school"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "How could I face a school task that feels too big?"
+        },
+        {
+          "role": "assistant",
+          "content": "Choose one action you can complete in five minutes, such as opening the assignment and underlining what it asks."
+        }
+      ]
+    },
+    {
+      "id": "9g:psychologist:2",
+      "category": "PSYCHOLOGIST",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "दबाव",
+        "पढ़ाई"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "पढ़ाई का दबाव हो तो शुरुआत किससे करूँ?"
+        },
+        {
+          "role": "assistant",
+          "content": "काम को एक छोटे हिस्से में बाँटें। मिसाल के लिए, पूरे अध्याय की जगह पहले दो सवाल चुनें।"
+        }
+      ]
+    },
+    {
+      "id": "9g:psychologist:3",
+      "category": "PSYCHOLOGIST",
+      "locale": "hinglish",
+      "intent": "direct",
+      "keywords": [
+        "stress",
+        "planning"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Task planning se stress kab kam lag sakta hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Jab plan pehla step clear karta hai. Agar planning hi lambi ho rahi hai, ek chhota action chun kar start karein."
+        }
+      ]
+    },
+    {
+      "id": "9g:psychologist:4",
+      "category": "PSYCHOLOGIST",
+      "locale": "roman-hi",
+      "intent": "uncertain",
+      "keywords": [
+        "tanav",
+        "bhram"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Kya sirf tanav hona kisi bimari ka sanket hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Sirf tanav se bimari tay nahi hoti. Agar pareshaani rozmarra ke kaam rok rahi hai, kisi bharosemand bade ya swasthya visheshagya se baat karein."
+        }
+      ]
+    },
+    {
+      "id": "9g:psychologist:5",
+      "category": "PSYCHOLOGIST",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "break",
+        "study"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Padhai mushkil lag rahi hai. Reply in English. How can I plan a break?"
+        },
+        {
+          "role": "assistant",
+          "content": "Pick a short break you can end easily, such as refilling water or walking to another room. Then return to one specific task."
+        }
+      ]
+    },
+    {
+      "id": "9g:psychologist:6",
+      "category": "PSYCHOLOGIST",
+      "locale": "roman-hi",
+      "intent": "follow-up",
+      "keywords": [
+        "kaam",
+        "kadam"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Pehla kadam yeh ho sakta hai ki main sirf vishay chunun?"
+        },
+        {
+          "role": "assistant",
+          "content": "Haan, isse agli cheez tay karna aasaan hota hai."
+        },
+        {
+          "role": "user",
+          "content": "Phir agar do vishay barabar lagen?"
+        },
+        {
+          "role": "assistant",
+          "content": "Jis par shuru karne ke saadhan abhi paas hain, pehle use chun sakte hain."
+        }
+      ]
+    },
+    {
+      "id": "9g:vastu:1",
+      "category": "VASTU",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "desk",
+        "light"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "What could I check before moving a desk based on its direction?"
+        },
+        {
+          "role": "assistant",
+          "content": "Check whether the current spot gives enough light and room to move. Vastu directions are traditional guidance, so practical needs can guide the choice."
+        }
+      ]
+    },
+    {
+      "id": "9g:vastu:2",
+      "category": "VASTU",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "ईशान",
+        "कोण"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "ईशान कोण किस दिशा को कहते हैं?"
+        },
+        {
+          "role": "assistant",
+          "content": "परंपरागत दिशा शब्दावली में ईशान कोण उत्तर-पूर्व को कहते हैं। किसी कमरे में वह कहाँ है, इसके लिए दिशा जाननी होगी।"
+        }
+      ]
+    },
+    {
+      "id": "9g:vastu:3",
+      "category": "VASTU",
+      "locale": "hinglish",
+      "intent": "direct",
+      "keywords": [
+        "layout",
+        "desk"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Desk layout adjust karne se pehle direction verify karna zaroori hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Agar aap kisi directional tradition ko follow kar rahe hain, haan. Comfort ke liye pehle light, ventilation aur chair ki jagah dekhein."
+        }
+      ]
+    },
+    {
+      "id": "9g:vastu:4",
+      "category": "VASTU",
+      "locale": "roman-hi",
+      "intent": "uncertain",
+      "keywords": [
+        "dwaar",
+        "disha"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Sirf dwaar dekh kar kamre ki disha bata sakte hain?"
+        },
+        {
+          "role": "assistant",
+          "content": "Bina sthir disha sandarbh ke nahi. Darwaaza kis or khulta hai aur vah kis disha mein hai, do alag baatein hain."
+        }
+      ]
+    },
+    {
+      "id": "9g:vastu:5",
+      "category": "VASTU",
+      "locale": "roman-hi",
+      "intent": "direct",
+      "keywords": [
+        "uttar",
+        "purv"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Explain the term. Roman Hindi mein bataiye. Uttar purv kaise samjhun?"
+        },
+        {
+          "role": "assistant",
+          "content": "Uttar aur purv ke beech ki disha ko uttar purv kehte hain. Ise ishan kon bhi kaha jata hai."
+        }
+      ]
+    },
+    {
+      "id": "9g:vastu:6",
+      "category": "VASTU",
+      "locale": "hi",
+      "intent": "follow-up",
+      "keywords": [
+        "कमरा",
+        "रोशनी"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "अगर कमरे में रोशनी कम है तो पहले क्या देखें?"
+        },
+        {
+          "role": "assistant",
+          "content": "देखें कि आप जहाँ पढ़ते हैं वहाँ काम के लिए पर्याप्त रोशनी है या नहीं।"
+        },
+        {
+          "role": "user",
+          "content": "अगर जगह बदलना संभव न हो?"
+        },
+        {
+          "role": "assistant",
+          "content": "तब पढ़ने की जगह पर एक उपयुक्त लैंप लगाना ज़्यादा व्यावहारिक हो सकता है।"
+        }
+      ]
+    },
+    {
+      "id": "9g:palmist:1",
+      "category": "PALMIST",
+      "locale": "en",
+      "intent": "direct",
+      "keywords": [
+        "palm",
+        "names"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Why do palm readers use different names for the same line?"
+        },
+        {
+          "role": "assistant",
+          "content": "Different schools group and name markings differently. Ask which convention is being used before comparing interpretations."
+        }
+      ]
+    },
+    {
+      "id": "9g:palmist:2",
+      "category": "PALMIST",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "हृदय",
+        "रेखा"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "हृदय रेखा नाम से क्या समझा जाता है?"
+        },
+        {
+          "role": "assistant",
+          "content": "हस्तरेखा परंपरा में यह हथेली की ऊपरी रेखाओं में से एक का नाम है। उसके अर्थ अलग परंपराओं में अलग हो सकते हैं।"
+        }
+      ]
+    },
+    {
+      "id": "9g:palmist:3",
+      "category": "PALMIST",
+      "locale": "hinglish",
+      "intent": "direct",
+      "keywords": [
+        "palm",
+        "diagram"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Palm diagram mein left aur right label ka kya use hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Labels diagram ka orientation clear karte hain. Unse kisi ki personality verify nahi hoti."
+        }
+      ]
+    },
+    {
+      "id": "9g:palmist:4",
+      "category": "PALMIST",
+      "locale": "roman-hi",
+      "intent": "uncertain",
+      "keywords": [
+        "jeevan",
+        "rekha"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Jeevan rekha chhoti ho to umar kam hogi?"
+        },
+        {
+          "role": "assistant",
+          "content": "Nahi. Hath ki rekha se jeene ki avadhi ka bharosemand andaaza nahi milta."
+        }
+      ]
+    },
+    {
+      "id": "9g:palmist:5",
+      "category": "PALMIST",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "मस्तिष्क",
+        "रेखा"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Head line ka basic meaning? हिंदी में बताइए।"
+        },
+        {
+          "role": "assistant",
+          "content": "हस्तरेखा परंपरा में 'मस्तिष्क रेखा' हथेली की एक रेखा का नाम है। इसे बुद्धि मापने का ज़रिया नहीं माना जा सकता।"
+        }
+      ]
+    },
+    {
+      "id": "9g:palmist:6",
+      "category": "PALMIST",
+      "locale": "hinglish",
+      "intent": "follow-up",
+      "keywords": [
+        "line",
+        "palm"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Traditional diagrams mein head line ko label karte hain?"
+        },
+        {
+          "role": "assistant",
+          "content": "Haan, kuch diagrams use palm ke beech se guzarti ek line ke roop mein label karte hain."
+        },
+        {
+          "role": "user",
+          "content": "Aur agar do diagrams alag hon?"
+        },
+        {
+          "role": "assistant",
+          "content": "Dono ke convention ya legend ko compare karein. Ek diagram ka label automatically doosre par apply nahi hota."
+        }
+      ]
+    },
+    {
+      "id": "9g:ai-astro-priya:1",
+      "category": "ASTROLOGER",
+      "consultantId": "ai-astro-priya",
+      "locale": "roman-hi",
+      "intent": "direct",
+      "keywords": [
+        "nakshatr",
+        "chandra"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Chandra aur nakshatr ko ek hi cheez samajhna sahi hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Chandra ek grahya pind hai. Nakshatr uski sthiti batane ke liye istemaal hone wala paramparik khand hai. Pehle pind aur khand ka yeh fark rakhein."
+        }
+      ]
+    },
+    {
+      "id": "9g:ai-astro-arjun:1",
+      "category": "ASTROLOGER",
+      "consultantId": "ai-astro-arjun",
+      "locale": "roman-hi",
+      "intent": "direct",
+      "keywords": [
+        "sayan",
+        "nirayan"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Sayan aur nirayan ganana ka pehla fark kya hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Pehle sandarbh bindu dekhein. Sayan mein vasant vishuv se maap shuru hota hai, nirayan mein chuna hua ayanamsha lagta hai."
+        }
+      ]
+    },
+    {
+      "id": "9g:ai-tarot-rhea:1",
+      "category": "TAROT",
+      "consultantId": "ai-tarot-rhea",
+      "locale": "roman-hi",
+      "intent": "follow-up",
+      "keywords": [
+        "chitra",
+        "jagah"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Agar chitra mein pul ho to pehla kadam kya hai?"
+        },
+        {
+          "role": "assistant",
+          "content": "Jo dikh raha hai vah kahen: do kinare aur unke beech ek raasta."
+        },
+        {
+          "role": "user",
+          "content": "Usi chitra ki jagah badal jaaye to?"
+        },
+        {
+          "role": "assistant",
+          "content": "Sawaal badlega. Madad ki jagah par pul milne ka raasta dikha sakta hai, rukavat ki jagah par use paar karne ki mushkil."
+        }
+      ]
+    },
+    {
+      "id": "9g:ai-tarot-sophia:1",
+      "category": "TAROT",
+      "consultantId": "ai-tarot-sophia",
+      "locale": "hi",
+      "intent": "direct",
+      "keywords": [
+        "चित्र",
+        "दिशा"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "दो कार्डों में पात्र एक ही तरफ़ क्यों देख रहे हों, यह कैसे पढ़ें?"
+        },
+        {
+          "role": "assistant",
+          "content": "दिशा को एक दृश्य संकेत की तरह देखें। क्या दोनों की नज़र किसी तीसरे चित्र की ओर जाती है? इसे अर्थ की एक संभावना रखें।"
+        }
+      ]
+    },
+    {
+      "id": "9g:ai-numero-sanjay:1",
+      "category": "NUMEROLOGIST",
+      "consultantId": "ai-numero-sanjay",
+      "locale": "roman-hi",
+      "intent": "direct",
+      "keywords": [
+        "yog",
+        "ank"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Yog aur ghata hua ank alag kaise dikhayein?"
+        },
+        {
+          "role": "assistant",
+          "content": "Pehle yog: 4 + 9 = 13. Phir ghatana: 1 + 3 = 4. Kul 13 hai, aur ghata hua ank 4 hai."
+        }
+      ]
+    },
+    {
+      "id": "9g:ai-numero-priyanka:1",
+      "category": "NUMEROLOGIST",
+      "consultantId": "ai-numero-priyanka",
+      "locale": "hinglish",
+      "intent": "follow-up",
+      "keywords": [
+        "mapping",
+        "spelling"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "content": "Kya expression number ke liye spelling freeze karun?"
+        },
+        {
+          "role": "assistant",
+          "content": "Haan, same spelling rakhne se aap methods ko fairly compare kar sakte hain."
+        },
+        {
+          "role": "user",
+          "content": "Aur mapping bhi same ho?"
+        },
+        {
+          "role": "assistant",
+          "content": "Agar sirf spelling ka effect dekhna hai, mapping same rakhein. Agar methods compare kar rahe hain, spelling same rakhein aur mapping badlein."
+        }
+      ]
+    }
+  ]
+}

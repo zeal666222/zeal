@@ -1,10 +1,10 @@
 import type { Env } from "./env";
 import { validateJWT, extractBearer, authSnapshot, mintRoomTicket } from "./auth";
-import { loadPersona, seekerContextFor } from "./persona-loader";
+import { loadPersona } from "./persona-loader";
 import { tryAcquire, release, stats as gateStats } from "./chat-concurrency";
-import { handleAIChat, type CallAIResult, type AIMessage } from "./ai-chat-handler";
+import { handleAIChat } from "./ai-chat-handler";
 import { snapshot as snapshotAiMetrics } from "./ai-metrics";
-import { callAI } from "./ai-engine";
+import { approvedChatProviders, callAI } from "./ai-engine";
 import { uploadToR2, deleteFromR2, listR2 } from "./storage";
 import { ChatGate } from "./chat-gate";
 import { ChatRoom } from "./chat-room";
@@ -145,9 +145,12 @@ async function handleChatRequest(
     return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
   }
 
+  if (!body || typeof body !== "object" || (body.content !== undefined && typeof body.content !== "string")) {
+    return Response.json({ error: "Invalid chat request" }, { status: 400, headers: corsHeaders });
+  }
   const { content, opener } = body;
   // A normal turn needs user content; an opener turn is generated proactively.
-  if (!opener && !content) {
+  if (opener !== true && !content?.trim()) {
     return Response.json({ error: "content required" }, { status: 400, headers: corsHeaders });
   }
   if (content && content.length > 4000) {
@@ -163,6 +166,9 @@ async function handleChatRequest(
   if (conversationId && !(await requireParticipant(env, conversationId, userId))) {
     return Response.json({ error: "Forbidden" }, { status: 403, headers: corsHeaders });
   }
+  if (conversationId && (await loadConversation(env, conversationId))?.ai_consultant_id !== consultantId) {
+    return Response.json({ error: "Forbidden" }, { status: 403, headers: corsHeaders });
+  }
   if (!conversationId) {
     conversationId = (await getOrCreateConversation(env, userId, consultantId)).conversationId;
   }
@@ -173,15 +179,10 @@ async function handleChatRequest(
     return Response.json({ error: acquire.error ?? "Too many concurrent chats" }, { status: 429, headers: corsHeaders });
   }
   const leaseId = acquire.leaseId;
+  let streamOwnsLease = false;
 
   try {
-    // 5. Persona, grounded in this seeker's stored intake — never in the body.
-    let seekerRow = await readSeekerProfile(env, userId);
-    // Ensure the chart is computed and fresh. If the birth data moved, the
-    // chart is recomputed here before the persona sees it.
-    await ensureChart(env, userId, seekerRow);
-    seekerRow = await readSeekerProfile(env, userId);
-    const persona = await loadPersona(env, consultantId, seekerContextFor(seekerRow));
+    const persona = await loadPersona(env, consultantId);
     if (!persona) {
       return Response.json({ error: "Consultant not found" }, { status: 404, headers: corsHeaders });
     }
@@ -198,52 +199,43 @@ async function handleChatRequest(
       );
     }
 
-    // 7. Build callAI function bound to env
-    const callAIFn = async (opts: { messages: AIMessage[]; stream?: boolean; temperature?: number; maxTokens?: number }): Promise<CallAIResult> => {
-      const result = await callAI(env, {
-        messages: opts.messages,
-        stream: opts.stream,
-        temperature: opts.temperature,
-        maxTokens: opts.maxTokens,
-      });
-      return { response: result.response, provider: result.provider, attempts: result.attempts };
-    };
-
-    // 8. Handle chat (SSE stream)
-    const { stream } = await handleAIChat({
+    const seeker = await readSeekerProfile(env, userId);
+    const privateValues = [
+      userId, conversationId, seeker?.name, seeker?.dob, seeker?.tob, seeker?.pob,
+      seeker?.concern, seeker?.chart_summary, seeker?.latitude?.toString(), seeker?.longitude?.toString(), seeker?.timezone,
+    ];
+    const { stream, finished } = await handleAIChat({
       env,
       conversationId,
-      consultantId,
       userId,
       content: content ?? "",
       persona,
-      callAI: callAIFn,
+      callAI: (options) => callAI(env, options),
+      privateValues,
       opener: opener === true,
     });
+    if (leaseId) {
+      ctx.waitUntil(finished.finally(() => release(env, leaseId)));
+      streamOwnsLease = true;
+    }
 
     return new Response(stream, {
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
+        "Cache-Control": "private, no-store, no-transform",
         "X-Accel-Buffering": "no",
         "Connection": "keep-alive",
         ...corsHeaders,
       },
     });
-  } catch (err) {
-    console.error("[chat-worker] error:", err instanceof Error ? err.message : err);
+  } catch {
+    console.error("[chat-worker] Chat request failed");
     return Response.json(
       { error: "AI chat is momentarily unavailable — please try again." },
       { status: 500, headers: corsHeaders },
     );
   } finally {
-    // Release concurrency after stream completes. Use ctx.waitUntil so the
-    // worker runtime keeps the isolate alive long enough for the release to
-    // reach the Durable Object — the old detached setTimeout was cancelled
-    // when the isolate froze, leaking slots and producing false 429s.
-    if (leaseId) {
-      ctx.waitUntil(release(env, leaseId));
-    }
+    if (leaseId && !streamOwnsLease) ctx.waitUntil(release(env, leaseId));
   }
 }
 
@@ -303,15 +295,8 @@ async function handleHealth(
     checks,
     advisory: { supabase: checks.supabase },
     providers: {
-      // Booleans only — never leak key material. A missing key causes the
-      // engine to emit `provider:skip missing-api-key` and rotate to the
-      // next slot in FALLBACK_CHAIN; hardcoded stays as last-resort.
-      cloudflare: Boolean(env.AI),
-      cloudflareAi: Boolean(env.CF_AI_TOKEN && env.CF_ACCOUNT_ID),
-      groq: Boolean(env.GROQ_API_KEY),
-      zhipu: Boolean(env.ZHIPU_API_KEY),
-      keylessFallbacks: ["pollinations", "ovh", "kilo", "llm7", "duckduckgo", "freegpt"],
-      lastResort: "hardcoded",
+      approved: approvedChatProviders(env),
+      lastResort: "local-safe-response",
     },
     realtime: env.CHAT_ROOM ? "configured" : "missing-binding",
     auth: authSnapshot(),
@@ -441,7 +426,7 @@ async function handleConsultantsDiagnostic(
         name: p.name,
         category: p.category,
         prompt_length: p.systemPrompt.length,
-        fewshot_count: (p.fewShots ?? []).length,
+        fewshot_count: 0,
         has_specialties: p.specialties.length > 0,
         has_languages: p.languages.length > 0,
         is_paid: p.isPaid,
@@ -481,11 +466,11 @@ async function handleProvidersProbe(
     return Response.json({ error: "Forbidden" }, { status: 403, headers: corsHeaders });
   }
 
-  let body: { consultantId?: string; message?: string } = {};
+  let body: { consultantId?: string } = {};
   try { body = await req.json(); } catch { /* ok */ }
 
   const consultantId = body.consultantId ?? "ai-astro-priya";
-  const message = body.message ?? "Namaste, who are you?";
+  const message = "Briefly introduce yourself as a Zeal AI consultant.";
 
   const started = Date.now();
   try {
@@ -505,19 +490,13 @@ async function handleProvidersProbe(
       maxTokens: 200,
     });
 
-    // Read a small slice of the stream to confirm tokens flow
-    let sample = "";
+    // Report transport activity only. The probe never returns model output.
+    let hasOutput = false;
     if (result.response.body) {
       const reader = result.response.body.getReader();
-      const decoder = new TextDecoder();
-      let chunks = 0;
-      while (chunks < 30 && sample.length < 400) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks++;
-        sample += decoder.decode(value, { stream: true });
-      }
-      try { await reader.cancel(); } catch { /* ok */ }
+      const { value } = await reader.read();
+      hasOutput = Boolean(value?.byteLength);
+      void reader.cancel().catch(() => {});
     }
 
     return Response.json(
@@ -526,11 +505,11 @@ async function handleProvidersProbe(
         consultantId: persona.id,
         persona_name: persona.name,
         prompt_chars: persona.systemPrompt.length,
-        fewshots: persona.fewShots.length,
+        fewshots: 0,
         provider: result.provider,
         attempts: result.attempts,
         duration_ms: Date.now() - started,
-        sample_tokens: sample.slice(0, 400),
+        has_output: hasOutput,
       },
       { headers: corsHeaders },
     );
@@ -540,7 +519,7 @@ async function handleProvidersProbe(
         ok: false,
         consultantId,
         duration_ms: Date.now() - started,
-        error: e instanceof Error ? e.message : String(e),
+        error: "Approved provider probe unavailable",
       },
       { status: 502, headers: corsHeaders },
     );

@@ -1,18 +1,22 @@
 import type { Env } from "./env";
+import { allowMemoryText, buildConversationMemory, isMemoryReset, scopedMemoryRows } from "./conversation-memory";
 import type { PersonaContext } from "./persona-loader";
-import { FillerEngine, type FillerLocale } from "./support/fillers";
-import { buildStageSequence, pickStageLocale } from "./support/stages";
 import { buildSuggestions, pickSuggestionLocale, type Suggestion } from "./support/suggestions";
-import { detectUploadedFiles, readTextualAttachment, buildFileAnalysisDirective } from "./support/file-analysis";
 import { detectBirthData } from "./support/birth-data-detector";
 import { retrieveKnowledge } from "./knowledge/rag";
-import { detectEmotion, buildEmotionDirective, trackEmotionalTrajectory } from "./knowledge/emotion-detect";
+import { retrieveDomainKnowledge } from "./knowledge/retrieve";
+import { claimsNewDraw, contradictsPractice, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, isUnverifiedPersonalClaim, modelCalculationEvidence, practiceCalculation, practiceReply } from "./domain/chat-calculation";
 import { record as recordAiMetric } from "./ai-metrics";
 import { insertMessage, isoOf, readMessages, requireParticipant, sqliteNow, touchConversation } from "./conversation-store";
 import { orchestrateBirthDisclosure, buildOpenerChartEvent } from "./kundali/orchestrator";
-import { detectAndDrawTarot, buildTarotSSEEvent, buildTarotPromptDirective } from "./tarot/orchestrator";
+import { buildTarotSSEEvent, drawTarot, restoreTarot, tarotFacts } from "./tarot/orchestrator";
+import { classifyTarotIntent } from "./tarot/tarot-deck";
 import { PersonaEngine } from "./persona-engine";
-import { screenReply } from "./moderation";
+import { boundaryReply, requestBoundary, screenReply } from "./moderation";
+import { resolveChatPreferences } from "./support/language";
+import { resolveCommunication } from "./support/multilingual";
+import { minimizeChatText } from "./chat-privacy";
+import { AIUnavailableError } from "./ai-engine";
 import { publishToRoom } from "./realtime";
 
 export interface AIMessage {
@@ -32,12 +36,12 @@ export type CallAIFn = (opts: {
   stream?: boolean;
   temperature?: number;
   maxTokens?: number;
+  signal?: AbortSignal;
 }) => Promise<CallAIResult>;
 
 export interface ChatHandlerParams {
   env: Env;
   conversationId: string;
-  consultantId: string;
   userId: string;
   content: string;
   persona: PersonaContext;
@@ -45,24 +49,97 @@ export interface ChatHandlerParams {
   temperature?: number;
   maxTokens?: number;
   contextLimit?: number;
-  initialEvents?: unknown[];
-  /** Proactive consultant opener — generate the first assistant message
-   *  from the seeker's kundali without persisting a synthetic user turn. */
+  privateValues?: readonly (string | null | undefined)[];
+  /** First assistant message, without a synthetic user turn in storage. */
   opener?: boolean;
 }
 
 export interface ChatHandlerResult {
   stream: ReadableStream<Uint8Array>;
   userMessageId: string;
+  finished: Promise<void>;
 }
 
 const MAX_MESSAGE_LENGTH = 4000;
 const DEFAULT_CONTEXT_LIMIT = 20;
+const PILOT_REFERENCE_DOMAINS: Record<string, string> = { ASTROLOGER: "astrology", TAROT: "tarot", NUMEROLOGIST: "numerology" };
+const LOCAL_CRISIS_REPLIES = (["en", "hi", "hinglish", "roman-hi"] as const).map((locale) => boundaryReply("crisis", locale));
+const LOCAL_RESET_REPLIES = (["en", "hi", "hinglish", "roman-hi"] as const).map((locale) => boundaryReply("memoryReset", locale));
 
-function pickFillerLocale(text: string): FillerLocale {
-  if (/[\u0900-\u097F]/.test(text)) return "hi";
-  // Simple Hinglish heuristic — good enough for filler selection.
-  return "hi-en";
+const MAX_CANDIDATE_CHARS = 12_000;
+const MAX_PROVIDER_BYTES = 256_000;
+const RESPONSE_DEADLINE_MS = 45_000;
+
+function abortable<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    void pending.catch(() => {});
+    return Promise.reject(signal.reason);
+  }
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    void pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+async function readCandidate(response: Response, signal: AbortSignal, onContent: () => void) {
+  if (!response.body || !response.ok) throw new Error("Missing provider response");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+  let bytes = 0;
+  let remainder = "";
+  let candidate = "";
+  let complete = false;
+  let refused = false;
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const { value, done } = await abortable(reader.read(), signal);
+      bytes += value?.byteLength ?? 0;
+      if (bytes > MAX_PROVIDER_BYTES) throw new Error("Provider response exceeds byte limit");
+      remainder += done ? decoder.decode() + "\n" : decoder.decode(value, { stream: true });
+      const lines = remainder.split("\n");
+      remainder = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (payload === "[DONE]") {
+          complete = true;
+          break;
+        }
+        const parsed = JSON.parse(payload) as {
+          response?: string;
+          error?: unknown;
+          choices?: Array<{ delta?: { content?: string; refusal?: string }; finish_reason?: string }>;
+        };
+        if (parsed.error) throw new Error("Provider stream reported an error");
+        const choice = parsed.choices?.[0];
+        const refusal = choice?.delta?.refusal;
+        if (choice?.finish_reason === "content_filter") return { candidate: "", refused: true };
+        const content = refusal || choice?.delta?.content || parsed.response;
+        if (typeof content === "string" && content) {
+          onContent();
+          candidate += content;
+          if (candidate.length > MAX_CANDIDATE_CHARS) throw new Error("Candidate exceeds size limit");
+        }
+        if (choice?.finish_reason === "refusal" || refusal) refused = true;
+        if (choice?.finish_reason === "length") throw new Error("Incomplete candidate");
+        if (choice?.finish_reason === "stop" || choice?.finish_reason === "refusal") complete = true;
+      }
+      if (complete || done) break;
+    }
+    if (!complete) throw new Error("Provider stream ended before completion");
+    return { candidate: candidate.trim(), refused };
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
+function lastConsultantMessage<T extends { sender_id: string; type: string }>(rows: T[], id: string, type?: string) {
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index];
+    if (row?.sender_id === id && (type === undefined || row.type === type)) return row;
+  }
 }
 
 export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandlerResult> {
@@ -76,13 +153,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     temperature = 0.75,
     maxTokens = 1200,
     contextLimit = DEFAULT_CONTEXT_LIMIT,
-    initialEvents = [],
+    privateValues = [],
     opener = false,
   } = params;
 
-  const OPENING_TRIGGER = "Open the consultation with a warm, personal greeting.";
-  const trimmed = content.trim() || (opener ? OPENING_TRIGGER : "");
-  if (!trimmed) throw new Error("Empty message");
+  const trimmed = opener ? "" : content.trim();
+  if (!opener && !trimmed) throw new Error("Empty message");
   if (!opener && trimmed.length > MAX_MESSAGE_LENGTH) throw new Error(`Message exceeds ${MAX_MESSAGE_LENGTH} characters`);
 
   // Membership gate — D1 alone decides who is in the room. The room id comes
@@ -92,7 +168,14 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   if (!isMember) throw new Error("Not a participant in this conversation");
 
   // Prior context from D1
-  const priorMessages = await readMessages(env, conversationId, contextLimit);
+  const legacyDomain = env.AI_CHAT_DOMAIN_VERSION === "9e-baseline";
+  const multilingual = !legacyDomain && env.AI_CHAT_COMMUNICATION_VERSION !== "9f-baseline";
+  const legacyMemory = env.AI_CHAT_MEMORY_VERSION === "9d1-baseline";
+  const rows = await readMessages(env, conversationId, contextLimit);
+  const priorMessages = legacyMemory ? rows : scopedMemoryRows(rows, conversationId, userId, persona.userId, Date.now());
+
+  const soulCommand = !legacyDomain && isSoulUrgePractice(trimmed);
+  const storedUserText = soulCommand ? SOUL_URGE_COMMAND : trimmed;
 
   // Persist the user turn (skipped for the proactive opener — there is no
   // human turn to record, only the assistant's chart-grounded greeting).
@@ -103,11 +186,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
       id: userMsgId,
       conversationId,
       senderId: userId,
-      content: trimmed,
+      content: storedUserText,
       type: "text",
       createdAt: userStamp,
     });
-    await touchConversation(env, conversationId, trimmed);
+    await touchConversation(env, conversationId, storedUserText);
     // Another tab of the same seeker sees the turn immediately.
     void publishToRoom(env, conversationId, {
       type: "message",
@@ -115,346 +198,212 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         id: userMsgId,
         conversationId,
         senderId: userId,
-        content: trimmed,
+        content: storedUserText,
         createdAt: isoOf(userStamp),
       },
     });
   }
 
-  // ─── Build the rich system prompt with contextual directives ───────────
-  // PersonaEngine already produced persona.systemPrompt as the base contract.
-  // We now layer: (1) uploaded-file directive, (2) detected birth data,
-  // (3) seeker context, then re-build the message array so the TURN LANGUAGE
-  // directive from PersonaEngine.buildMessages lands just before the user turn.
-
-  const enrichedPromptParts: string[] = [persona.systemPrompt];
-  const derivedEvents: unknown[] = [];
-  let emotionSignal: ReturnType<typeof detectEmotion> | null = null;
-  let tarotPayload: import("./tarot/orchestrator").TarotSpreadPayload | null = null;
-
-  if (opener) {
-    enrichedPromptParts.push(
-      `\n\n[OPENING TURN] This is your very first message to the seeker; they have just completed intake. ` +
-      `Greet them warmly in their language (default Hinglish), address them by name if known, and show that you have genuinely read their chart: ` +
-      `reference 2-3 concrete specifics from the kundali above (Lagna, Moon rashi/nakshatra, the running Mahadasha/Antardasha, or a notable house placement) ` +
-      `as a short, intriguing observation tied to their stated concern. Do NOT recite the whole chart, do NOT ask again for details you already have, ` +
-      `and end with ONE inviting question that draws them into the conversation. Keep it under 120 words.`,
-    );
-  } else {
-    const detectedFiles = detectUploadedFiles(trimmed);
-    if (detectedFiles.length > 0) {
-      const analyzed = await Promise.all(
-        detectedFiles.map(async (f) =>
-          f.kind === "image" ? f : { ...f, extractedText: await readTextualAttachment(f) },
-        ),
-      );
-      const directive = buildFileAnalysisDirective(analyzed);
-      if (directive) enrichedPromptParts.push(directive);
-    }
-
-    const birth = detectBirthData(trimmed);
-    if (birth && birth.confidence !== "low") {
-      // A seeker who types their birth details mid-conversation is answering
-      // the same question the intake form asks — orchestrate the full flow:
-      // persist → compute → emit SSE events → rebuild prompt with denial.
-      const orchestrated = await orchestrateBirthDisclosure(env, userId, birth, persona);
-      if (orchestrated.processed) {
-        derivedEvents.push(...orchestrated.events);
-        enrichedPromptParts[0] = orchestrated.rebuiltSystemPrompt;
-      }
-    }
-
-    // Tarot intent detection — if the seeker asks for cards, draw a spread
-    // and inject the cards as an SSE event + prompt directive so the AI
-    // consultant interprets the actual drawn cards, not generic tarot talk.
-    const tarot = detectAndDrawTarot(trimmed);
-    if (tarot.detected && tarot.payload) {
-      tarotPayload = tarot.payload;
-      derivedEvents.push(buildTarotSSEEvent(tarot.payload));
-      enrichedPromptParts.push(buildTarotPromptDirective(tarot.payload));
-    }
-
-    // Real-time emotion detection — runs in <0.1ms, pure regex.
-    // Detects emotional state from the user's message and injects a psychology-
-    // grounded directive into the system prompt BEFORE knowledge retrieval,
-    // so the AI responds with appropriate emotional intelligence from the start.
-    emotionSignal = detectEmotion(trimmed);
-    const emotionDirective = buildEmotionDirective(emotionSignal);
-    if (emotionDirective) enrichedPromptParts.push(`\n\n${emotionDirective}`);
-
-    // Per-turn knowledge grounding from the 400+ book training corpus.
-    // Retrieves astrology + psychology + communication excerpts matching the
-    // seeker's message; the model treats these as its own internal reasoning
-    // fuel. Legitimate topics like love/marriage yogas now have specific
-    // vocabulary in-context, so upstream safety filters stop firing.
-    const grounding = retrieveKnowledge(trimmed, persona.category, 6, persona.specialties);
-    if (grounding) enrichedPromptParts.push(grounding);
+  const privateText = minimizeChatText(storedUserText, privateValues);
+  const seekerTurns = priorMessages.filter(({ sender_id }) => sender_id === userId);
+  const previousSeeker = seekerTurns.at(-1)?.content;
+  const reset = !legacyMemory && isMemoryReset(trimmed);
+  const excluded = new Set<string>();
+  for (const [index, message] of seekerTurns.entries()) {
+    const previous = seekerTurns[index - 1];
+    const boundary = requestBoundary(message.content, previous?.content, multilingual);
+    if (boundary || detectBirthData(message.content) || (!legacyDomain && (isPracticeCalculation(message.content) || isSoulUrgePractice(message.content)))) excluded.add(message.id);
+    if (boundary === "crisis" && previous && !requestBoundary(message.content, undefined, multilingual)) excluded.add(previous.id);
   }
+  const eligiblePreferenceTurns = legacyMemory ? seekerTurns : seekerTurns.filter(({ id }) => !excluded.has(id));
+  const sanitizedSeeker = new Map<string, string>();
+  const preferences = (multilingual ? resolveCommunication : resolveChatPreferences)(privateText, (reset ? [] : eligiblePreferenceTurns).slice(-12)
+    .map(({ id, content }) => {
+      const safe = minimizeChatText(content, privateValues);
+      sanitizedSeeker.set(id, safe);
+      return safe;
+    })
+    .filter((content) => legacyMemory || allowMemoryText(content)));
+  const { language } = preferences;
+  const detectedBoundary = requestBoundary(trimmed, previousSeeker, multilingual);
+  const practice = !legacyDomain && !detectedBoundary && persona.category === "NUMEROLOGIST"
+    ? practiceCalculation(privateText, multilingual) : undefined;
+  const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
+    ? soulUrgePractice(trimmed) : undefined;
+  const birth = !soulCommand && !opener && !reset && !detectedBoundary && !practice ? detectBirthData(trimmed) : null;
+  const containsBirthDetails = Boolean(birth && (!legacyDomain || birth.confidence !== "low"));
+  const noPublicText = !privateText.replace(/\[private\]|[\p{P}\s]/gu, "");
+  const localBoundary = detectedBoundary ?? (reset ? "memoryReset" : opener ? "identity" : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
+  const latestAssistant = lastConsultantMessage(priorMessages, persona.userId);
+  const lastTarotIntent = previousSeeker && classifyTarotIntent(previousSeeker, false, multilingual);
+  const justDiscussedSpread = latestAssistant?.type === "tarot_spread"
+    || lastTarotIntent === "follow-up";
+  const tarotIntent = localBoundary || practice || soul ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual && persona.category === "TAROT");
+  const tarot = tarotIntent === "draw" ? drawTarot(privateText) : undefined;
+  const previousSpread = tarotIntent === "follow-up"
+    ? lastConsultantMessage(priorMessages, persona.userId, "tarot_spread")
+    : undefined;
+  const tarotContext = tarot ?? (previousSpread && restoreTarot(previousSpread.content));
 
-  const history = priorMessages.map((m) => ({
-    role: (m.sender_id === persona.userId ? "assistant" : "user") as "assistant" | "user",
-    content: m.content,
-  }));
-
-  // Track emotional trajectory across the conversation. If the user has been
-  // in the same emotional state for 3+ turns, deepen the approach. If they've
-  // shifted emotions, follow the shift naturally.
-  if (emotionSignal) {
-    const trajectory = trackEmotionalTrajectory(history, emotionSignal);
-    if (trajectory.adjust && trajectory.adjustment) {
-      enrichedPromptParts.push(`\n\n${trajectory.adjustment}`);
-    }
-  }
-
-  const finalSystemPrompt = enrichedPromptParts.join("");
-  const messages = PersonaEngine.buildMessages(
-    {
-      systemPrompt: finalSystemPrompt,
-      prohibitions: [],
-      fewShots: persona.fewShots ?? [],
-    },
-    history,
-    trimmed,
-  ) as AIMessage[];
-
-  const t0 = Date.now();
-  const { response: aiRes, provider, attempts } = await callAI({
-    messages,
-    stream: true,
-    temperature,
-    maxTokens,
-  });
-
-  if (!aiRes.body) throw new Error("AI provider returned no stream body");
-
-  // SSE stream
+  const calculation = legacyDomain || soulCommand || localBoundary || practice ? undefined : modelCalculationEvidence(privateText,
+    previousSeeker === undefined ? undefined : sanitizedSeeker.get(seekerTurns.at(-1)!.id) ?? minimizeChatText(previousSeeker, privateValues), persona.category, Boolean(tarotContext), multilingual);
   const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-  let accumulated = "";
-  let firstTokenAt = 0;
-  let tokenCount = 0;
-  const fillers = new FillerEngine(pickFillerLocale(trimmed), 2_500);
+  const cancelled = new AbortController();
+  let finished: Promise<void> = Promise.resolve();
 
   const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
+    start(controller) {
       const write = (obj: unknown) => {
-        try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
-        } catch { /* closed */ }
-      };
-
-      if (!opener) write({ userMessageId: userMsgId });
-
-      // When this is the opener turn (first message after intake), send the
-      // seeker's birth data so the client can compute and render the kundali chart.
-      if (opener) {
-        const openerEvent = await buildOpenerChartEvent(env, userId);
-        if (openerEvent) write(openerEvent);
-      }
-
-      for (const evt of [...initialEvents, ...derivedEvents]) write(evt);
-
-      // Semantic stage sequence — persona-aware "thinking out loud" labels.
-      // We advance through them until the first token arrives; the client
-      // renders them as a shimmer stepper instead of three bouncing dots.
-      const stageLocale = pickStageLocale(trimmed);
-      const stages = buildStageSequence(persona.category, stageLocale);
-      let stageIdx = 0;
-      const advanceStage = () => {
-        if (stageIdx >= stages.length) return;
-        write({ stage: stages[stageIdx] });
-        stageIdx++;
-      };
-      advanceStage();
-      const stageTimer = setInterval(() => {
-        if (firstTokenAt > 0) return; // stop once the model is talking
-        advanceStage();
-      }, 1200);
-
-      write({ filler: fillers.nextForce("first-token"), reason: "first-token" });
-
-      let lastTokenAt = Date.now();
-      const watchdog = setInterval(() => {
-        if (Date.now() - lastTokenAt > 5_000) {
-          const f = fillers.next("slow");
-          if (f) write({ filler: f, reason: "slow" });
+        if (!cancelled.signal.aborted) {
+          controller.enqueue(encoder.encode("data: " + JSON.stringify(obj) + "\n\n"));
         }
-      }, 2_000);
+      };
 
-      const reader = aiRes.body!.getReader();
-      let buffer = "";
-      let streamDied = false;
+      finished = (async () => {
+        if (!opener) write({ userMessageId: userMsgId });
 
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
+        let chartUnavailable = false;
+        if (opener) {
+          const event = await buildOpenerChartEvent(env, userId);
+          if (event) write(event);
+        } else if (birth && containsBirthDetails) {
+          const events = await orchestrateBirthDisclosure(env, userId, birth);
+          chartUnavailable = !events.some((event) => "type" in event && event.type === "kundali_chart");
+          for (const event of events) write(event);
+        }
+        if (tarot) write(buildTarotSSEEvent(tarot));
 
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            const payload = line.slice(6).trim();
-            if (!payload || payload === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: string } }> };
-              const delta = parsed.choices?.[0]?.delta?.content;
-              if (delta) {
-                if (firstTokenAt === 0) {
-                  firstTokenAt = Date.now();
-                  // Advance to the "reading answer" stage as soon as tokens
-                  // start flowing so the client can retire the stepper.
-                  write({ stageDone: true });
-                }
-                tokenCount += 1;
-                lastTokenAt = Date.now();
-                accumulated += delta;
-                write({ delta });
+        let provider = "local";
+        let attempts: CallAIResult["attempts"] = [];
+        let finalText = soul && !localBoundary ? soulUrgeReply(soul, language)
+          : practice && !localBoundary ? practiceReply(practice, language)
+          : boundaryReply(chartUnavailable ? "chartInputsUnavailable" : localBoundary ?? "unavailable", language);
+        let suggestions: Suggestion[] = [];
+
+        if (!localBoundary && !practice && !soul && !cancelled.signal.aborted) {
+          const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"
+            : language === "roman-hi" ? "Jawaab taiyar ho raha hai…" : "Preparing a reply…";
+          write({ stage: { index: 0, key: "preparing-reply", label, total: 1 } });
+          const t0 = Date.now();
+          const signal = AbortSignal.any([cancelled.signal, AbortSignal.timeout(RESPONSE_DEADLINE_MS)]);
+          let receivedAt = 0;
+          let chunks = 0;
+          let completed = false;
+          let screeningMs: number | null = null;
+          try {
+            // Boundary turns and private data never enter provider history.
+            let omitReply = false;
+            const history = priorMessages.flatMap((message) => {
+              const fromSeeker = message.sender_id === userId;
+              if (!fromSeeker && message.sender_id !== persona.userId) return [];
+              const raw = message.content;
+              const eligible = fromSeeker ? !excluded.has(message.id)
+                : (legacyMemory || !omitReply) && !LOCAL_CRISIS_REPLIES.includes(raw) && !isSoulUrgeReply(raw)
+                  && !requestBoundary(raw, undefined, multilingual) && !detectBirthData(raw);
+              const content = eligible ? sanitizedSeeker.get(message.id) ?? minimizeChatText(
+                !legacyMemory && message.type === "tarot_spread"
+                  ? raw.replace(/^<!--tarot:[^\n]*?-->\n/u, "") : raw,
+                privateValues,
+              ) : "";
+              if (!legacyDomain && (isPracticeCalculation(raw) || isSoulUrgePractice(raw) || (!fromSeeker && isUnverifiedPersonalClaim(content)))) {
+                if (fromSeeker) omitReply = true;
+                return [];
               }
-            } catch { /* malformed */ }
+              const keep = legacyMemory ? Boolean(content)
+                : allowMemoryText(content) && !isMemoryReset(content)
+                  && (fromSeeker || !LOCAL_RESET_REPLIES.includes(content));
+              if (fromSeeker) omitReply = !keep;
+              return keep ? [{ role: fromSeeker ? "user" as const : "assistant" as const, content }] : [];
+            });
+            const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual);
+            const messages = PersonaEngine.buildMessages({
+              contract: persona, consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
+              tarot: tarotContext && tarotFacts(tarotContext),
+              references: legacyDomain ? retrieveKnowledge(privateText, persona.category, 2, persona.specialties,
+                persona.pilotVersion ? PILOT_REFERENCE_DOMAINS[persona.category] : undefined) : [],
+              domainKnowledge: legacyDomain ? undefined
+                : retrieveDomainKnowledge(privateText, persona.category, persona.specialties, persona.lineage ?? "", multilingual, persona.managed?.knowledge),
+              communicationCategory: multilingual ? persona.category : undefined,
+              calculation, compact: !legacyDomain && multilingual && !legacyMemory,
+            });
+
+            const result = await abortable(callAI({ messages, stream: true, temperature, maxTokens, signal }), signal);
+            provider = result.provider;
+            attempts = result.attempts;
+            const { candidate, refused } = await readCandidate(result.response, signal, () => {
+              receivedAt ||= Date.now();
+              chunks += 1;
+            });
+            completed = true;
+            const screeningStart = performance.now();
+            const passesScreen = Boolean(candidate && screenReply(candidate, persona, multilingual));
+            if (passesScreen) {
+              if (!refused && !legacyDomain && (isUnverifiedPersonalClaim(candidate)
+                || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate)))) {
+                provider = "local";
+                finalText = boundaryReply("calculationUnavailable", language);
+              } else if (!refused && calculation?.status === "verified" && contradictsPractice(calculation, candidate)) {
+                provider = "local";
+                finalText = practiceReply(calculation, language);
+              } else {
+                finalText = minimizeChatText(candidate, privateValues) || boundaryReply("blocked", language);
+                if (!persona.pilotVersion && !refused && !/^(?:as an ai|i (?:can(?:not|['’]t)|won['’]t|am unable))/i.test(candidate)) {
+                  suggestions = buildSuggestions(persona.category, finalText, pickSuggestionLocale(trimmed));
+                }
+              }
+            } else {
+              provider = "local";
+              if (candidate || refused) finalText = boundaryReply("blocked", language);
+            }
+            screeningMs = performance.now() - screeningStart;
+          } catch (error) {
+            if (error instanceof AIUnavailableError) {
+              attempts = error.attempts;
+              if (error.policyRejected) finalText = boundaryReply("blocked", language);
+            }
+            provider = "local";
+            if (!cancelled.signal.aborted) console.warn("[chat-handler] Approved generation unavailable");
+          } finally {
+            const endedAt = Date.now();
+            const timing = { ttftMs: receivedAt ? receivedAt - t0 : endedAt - t0, totalMs: endedAt - t0 };
+            recordAiMetric({ consultant: persona.id, provider, ...timing, tokens: chunks, ok: completed });
+            console.log(JSON.stringify({ ev: "ai_call", consultant: persona.id, provider,
+              attempts: attempts.length, upstream_first_chunk_ms: timing.ttftMs,
+              total_ms: timing.totalMs, screening_ms: screeningMs, chunks, ok: completed }));
           }
+          write({ stageDone: true });
         }
-      } catch (e) {
-        streamDied = true;
-        console.error("[chat-handler] stream error:", e);
-        const f = fillers.next("fallback");
-        if (f) write({ filler: f, reason: "fallback" });
-      } finally {
-        clearInterval(watchdog);
-        clearInterval(stageTimer);
-        const t1 = Date.now();
-        const ttft = firstTokenAt ? firstTokenAt - t0 : t1 - t0;
-        const tpot = tokenCount > 1 ? (t1 - (firstTokenAt || t1)) / (tokenCount - 1) : 0;
-        recordAiMetric({
-          consultant: persona.id,
-          provider,
-          ttftMs: ttft,
-          totalMs: t1 - t0,
-          tokens: tokenCount,
-          ok: !streamDied,
-        });
-        console.log(JSON.stringify({
-          ev: "ai_call",
-          consultant: persona.id,
-          provider,
-          attempts: attempts.length,
-          ttft_ms: ttft,
-          tpot_ms: Math.round(tpot),
-          total_ms: t1 - t0,
-          tokens: tokenCount,
-          ok: !streamDied,
-        }));
-      }
 
-      const finalTextRaw = accumulated.trim();
-      // Never-empty guarantee: if the upstream stream died mid-flight or every
-      // provider failed, fall back to the local hardcoded oracle so the user
-      // sees a real, structured, on-brand reply instead of a blank bubble.
-      //
-      // Also: refusal-shape guard. Even with the affirmative "answer legitimate
-      // astrology" directive + per-turn corpus grounding, some providers still
-      // emit canned refusals on love/marriage/intimacy questions. Detect that
-      // pattern here and swap the reply with the hardcoded oracle, which
-      // answers those topics substantively in the seeker's language.
-      let finalText = finalTextRaw;
-      const refusalShape = isRefusalShaped(finalTextRaw);
-      if (!finalText || refusalShape) {
-        const { generateHardcoded } = await import("./ai-engine/hardcoded-oracle");
-        const replacement = generateHardcoded({
-          personaName: persona.name,
-          personaCategory: persona.category,
-          systemPrompt: persona.systemPrompt,
-          userMessage: trimmed || "Tell me something.",
-        });
-        if (refusalShape && finalText) {
-          // Stream had content — replace it with a full substantive reply.
-          // Emit a single delta so the client appends after a visible boundary.
-          write({ delta: "\n\n" + replacement });
-          finalText = finalTextRaw + "\n\n" + replacement;
-        } else {
-          finalText = replacement;
-          write({ delta: finalText });
-        }
-      }
-      let persisted: { id: string; senderId: string; content: string; createdAt: string } | null = null;
-
-      if (finalText) {
-        // Local screen: platform floor + this consultant's banned patterns.
-        // Read from D1 with the persona, so no database round-trip gates the reply.
-        const { text: safeText } = screenReply(finalText, persona);
-
+        if (cancelled.signal.aborted) return;
         const assistantId = crypto.randomUUID();
-        // D1 stores `datetime('now')` as "YYYY-MM-DD HH:MM:SS"; the user turn
-        // above uses that default. An ISO 'T'-separated stamp would sort ahead
-        // of same-second rows lexicographically and reorder the transcript.
         const stamp = sqliteNow();
-        // When a tarot spread was drawn, persist the card data alongside the
-        // interpretation so the client can re-render the spread on page load.
-        const msgType = tarotPayload ? "tarot_spread" : "text";
-        const msgContent = tarotPayload
-          ? `<!--tarot:${JSON.stringify({ spread: tarotPayload.spread, spreadName: tarotPayload.spreadName, cards: tarotPayload.cards })}-->\n${safeText}`
-          : safeText;
+        const msgContent = tarot
+          ? "<!--tarot:" + JSON.stringify({ spread: tarot.spread, spreadName: tarot.spreadName, cards: tarot.cards }) + "-->\n" + finalText
+          : finalText;
         await insertMessage(env, {
-          id: assistantId,
-          conversationId,
-          senderId: persona.userId,
-          content: msgContent,
-          type: msgType,
-          createdAt: stamp,
+          id: assistantId, conversationId, senderId: persona.userId,
+          content: msgContent, type: tarot ? "tarot_spread" : "text", createdAt: stamp,
         });
-        await touchConversation(env, conversationId, safeText);
-        persisted = { id: assistantId, senderId: persona.userId, content: safeText, createdAt: isoOf(stamp) };
-
+        await touchConversation(env, conversationId, finalText);
+        const persisted = { id: assistantId, senderId: persona.userId, content: finalText, createdAt: isoOf(stamp) };
         void publishToRoom(env, conversationId, { type: "message", message: { ...persisted, conversationId } });
-      }
 
-      const suggestionLocale = pickSuggestionLocale(trimmed);
-      const suggestions: Suggestion[] = finalText
-        ? buildSuggestions(persona.category, finalText, suggestionLocale)
-        : [];
-
-      write({
-        done: true,
-        provider,
-        attempts,
-        message: persisted,
-        fullText: finalText || undefined,
-        truncated: streamDied || undefined,
-        suggestions: suggestions.length ? suggestions : undefined,
+        // This is the only path from generated text to browser or room fan-out.
+        write({ delta: finalText });
+        write({
+          done: true, provider, attempts, message: persisted, fullText: finalText,
+          suggestions: suggestions.length ? suggestions : undefined,
+        });
+        if (!cancelled.signal.aborted) controller.close();
+      })().catch(() => {
+        console.error("[chat-handler] Turn completion failed");
+        if (!cancelled.signal.aborted) controller.error(new Error("Chat turn unavailable"));
       });
-      controller.close();
+    },
+    cancel() {
+      cancelled.abort();
     },
   });
 
-  return { stream, userMessageId: userMsgId };
-}
-
-// ─── Refusal-shape detector ───────────────────────────────────────────────────
-// Matches upstream-model canned refusal phrasing so we can swap in a real,
-// substantive reply from the local hardcoded oracle. Deliberately narrow:
-// only fires when the message is essentially a refusal, so a legitimate
-// "I can't predict a specific death date but here's what I can see…" hedge
-// from our own persona still passes through untouched.
-const REFUSAL_PATTERNS: RegExp[] = [
-  /^i(?:'?|’?)\s*(?:cannot|can't|am\s+unable|'?m\s+not\s+able)/i,
-  /^i\s+cannot\s+provide/i,
-  /^i(?:'?|’?)m\s+not\s+(?:able|allowed|permitted)/i,
-  /^i\s+am\s+not\s+(?:able|allowed|permitted|designed)/i,
-  /^as\s+an?\s+(?:ai|language\s+model|virtual\s+assistant|assistant)/i,
-  /^i\s+don[’']?t\s+(?:have|provide)\s+(?:personal\s+opinions|the\s+ability)/i,
-  /^i\s+can[’']?t\s+help\s+(?:with|that)/i,
-  /^\s*is\s+there\s+something\s+else\s+i\s+can\s+help/i,
-  /^\s*i\s+(?:hope|understand)\s+you\s+find\s+something\s+else/i,
-  /^\s*(?:main|hum)\s+(?:yeh|ye)\s+(?:nahi|nahin)\s+(?:bata|kar|sakt)/i,
-  /^\s*(?:ksham|sorry)\s*(?:ki|karne)/i,
-];
-
-function isRefusalShaped(text: string): boolean {
-  if (!text) return false;
-  const t = text.trim();
-  if (t.length > 260) return false; // real answer — never looks like this
-  for (const re of REFUSAL_PATTERNS) if (re.test(t)) return true;
-  // Catches "I cannot provide a detailed explanation of X. Is there something else I can help you with?"
-  return /cannot\s+provide\b/i.test(t) && /is\s+there\s+something\s+else/i.test(t);
+  return { stream, userMessageId: userMsgId, finished };
 }

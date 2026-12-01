@@ -3,26 +3,28 @@
 // TopNavBar — theme | animated mark + ZEAL | wallet + bell + avatar
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Home, LogOut, Settings, Shield, Sparkles, UserCircle, Wallet, Pencil } from "lucide-react";
+import { ZealLockup } from "@zeal/ui/brand";
+import { ThemeToggle } from "@zeal/ui/theme-toggle";
 import {
-  ZealLockup,
-  ThemeToggle,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuLabel,
-} from "@zeal/ui";
+} from "@zeal/ui/dropdown";
 import { useChannel, useConnection, channels, type BroadcastChange } from "@zeal/realtime";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { WalletChip } from "./WalletChip";
 import { useAppStore } from "@/lib/store/appStore";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
+import { useAdminRole } from "@/hooks/useAdminRole";
 import { getImageUrl } from "@/lib/storage/r2";
 
 interface NotifRow {
@@ -41,41 +43,31 @@ export function TopNavBar({ userId, initialBalance }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const connection = useConnection();
-  const [scrolled, setScrolled] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
 
   const addNotification = useAppStore((s) => s.addNotification);
   const user = useAppStore((s) => s.user);
-  const [adminRole, setAdminRole] = useState<string | null>(null);
-
-  // Role lives in the DB, not the JWT, so poll it lightly (30s + on focus).
-  // This is what makes the panel button appear/disappear "realtime" after an
-  // owner grants or revokes staff access.
-  useEffect(() => {
-    if (!userId) { setAdminRole(null); return; }
-    let cancelled = false;
-    const check = async () => {
-      try {
-        const res = await fetch("/api/admin/me", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as { role?: string | null };
-        if (!cancelled) setAdminRole(data.role ?? null);
-      } catch { /* keep last known role */ }
-    };
-    void check();
-    const interval = setInterval(check, 30000);
-    window.addEventListener("focus", check);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-      window.removeEventListener("focus", check);
-    };
-  }, [userId]);
+  const { user: authUser, isLoading: authLoading } = useAuth();
+  const adminRole = useAdminRole(authLoading ? null : authUser?.id ?? null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
+    const header = headerRef.current;
+    if (!header) return;
+
+    let scrolled = header.hasAttribute("data-scrolled");
+    const onScroll = () => {
+      const next = window.scrollY > 8;
+      if (next === scrolled) return;
+      scrolled = next;
+      header.toggleAttribute("data-scrolled", scrolled);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener("pageshow", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pageshow", onScroll);
+    };
   }, []);
 
   useChannel<BroadcastChange<NotifRow>>({
@@ -106,12 +98,11 @@ export function TopNavBar({ userId, initialBalance }: Props) {
 
   return (
     <motion.header
+      ref={headerRef}
       initial={{ y: -72, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className={`fixed top-0 left-0 right-0 z-50 h-16 border-b transition-all duration-300 ${
-        scrolled ? "app-bar" : "border-transparent bg-transparent"
-      }`}
+      className="top-nav fixed top-0 left-0 right-0 z-50 h-16 border-b border-transparent bg-transparent transition-colors duration-300"
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
       <div className="mx-auto max-w-7xl h-full px-3 sm:px-6 flex items-center justify-between gap-3">

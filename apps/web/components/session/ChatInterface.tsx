@@ -3,7 +3,7 @@
 // ChatInterface — Ultra-premium astrology chat with DG-beating design
 // Features: Birth card, info cards, moon phase, chart toggles, premium bubbles
 // ═══════════════════════════════════════════════════════════════════════════════
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -70,10 +70,9 @@ function stripTarotPrefix(content: string): string {
   return content.replace(/^<!--tarot:.+?-->\n?/, "");
 }
 
-function MessageContent({ content }: { content: string }) {
+const MarkdownBlock = memo(function MarkdownBlock({ content }: { content: string }) {
   const lines = content.split("\n");
   const elements: React.ReactNode[] = [];
-  let inList = false;
   let listItems: React.ReactNode[] = [];
 
   const flushList = () => {
@@ -85,7 +84,6 @@ function MessageContent({ content }: { content: string }) {
       );
       listItems = [];
     }
-    inList = false;
   };
 
   const parseInline = (text: string, keyPrefix: string): React.ReactNode => {
@@ -173,7 +171,6 @@ function MessageContent({ content }: { content: string }) {
     }
 
     if (trimmed.match(/^[-*]\s+/)) {
-      inList = true;
       listItems.push(
         <li key={`li-${idx}`} className="text-sm">
           {parseInline(trimmed.replace(/^[-*]\s+/, ""), `li-${idx}`)}
@@ -203,8 +200,147 @@ function MessageContent({ content }: { content: string }) {
 
   flushList();
 
-  return <div className="space-y-0.5">{elements}</div>;
+  return <>{elements}</>;
+});
+
+function MessageContent({ content, streaming = false }: { content: string; streaming?: boolean }) {
+  // Blank lines already terminate lists, so completed blocks can be reused
+  // while the last block grows. Preserve each blank line for the renderer.
+  const blocks = streaming ? content.split(/\n(?=[^\S\n]*\n)/) : [content];
+  return (
+    <div className="space-y-0.5">
+      {blocks.map((block, index) => <MarkdownBlock key={index} content={block} />)}
+    </div>
+  );
 }
+
+const TranscriptMessage = memo(function TranscriptMessage({
+  msg, isMe, newDay, seen, delay, partnerAvatar, partnerName,
+}: {
+  msg: ChatMessage;
+  isMe: boolean;
+  newDay: boolean;
+  seen: boolean;
+  delay: number;
+  partnerAvatar?: string | null;
+  partnerName: string;
+}) {
+  const tarotData = msg.type === "tarot_spread" ? parseTarotFromContent(msg.content) : null;
+  const displayContent = tarotData ? stripTarotPrefix(msg.content) : msg.content;
+  return (
+    <div data-chat-message-id={msg.id}>
+      {newDay && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="flex justify-center pb-1"
+        >
+          <span className="px-3 py-1 rounded-full bg-white/5 border border-amber-500/10 text-[10px] font-bold text-amber-100/50">
+            {dayLabel(msg.createdAt)}
+          </span>
+        </motion.div>
+      )}
+      <motion.div
+        initial={{ opacity: 0, y: 12, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{
+          type: "spring",
+          stiffness: 500,
+          damping: isMe ? 35 : 30,
+          delay,
+        }}
+        className={cn("flex gap-2", isMe ? "flex-row-reverse" : "flex-row")}
+      >
+        {/* Avatar */}
+        {!isMe && (
+          <div className="shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-amber-400/20 to-purple-500/20 flex items-center justify-center ring-1 ring-amber-400/30">
+            {partnerAvatar ? (
+              <Image src={partnerAvatar} alt={partnerName} width={32} height={32} className="rounded-full object-cover" />
+            ) : (
+              <span className="text-xs font-bold text-amber-100">{partnerName.charAt(0)}</span>
+            )}
+          </div>
+        )}
+        <div className={cn("flex flex-col max-w-[85%]", isMe ? "items-end" : "items-start")}>
+          {/* Tarot spread — interactive card picker */}
+          {tarotData && !isMe && (
+            <div className="w-full px-3 py-2 rounded-2xl rounded-bl-sm bg-[#1a1a2e] border border-amber-500/10 mb-1">
+              <TarotCardPicker
+                spreadName={tarotData.spreadName}
+                cards={tarotData.cards}
+              />
+            </div>
+          )}
+          {/* Message bubble — for tarot, this is the interpretation text */}
+          {(displayContent.trim() || !tarotData) && (
+            <div className={cn(
+              "px-4 py-3 rounded-2xl text-sm leading-relaxed break-words",
+              isMe
+                ? "bg-gradient-to-br from-amber-100 to-amber-50 text-[#1a1a2e] rounded-br-sm shadow-lg shadow-amber-500/10"
+                : "bg-[#1a1a2e] text-amber-50 border border-amber-500/10 rounded-bl-sm"
+            )}>
+              <MessageContent content={displayContent} />
+            </div>
+          )}
+          <span className="flex items-center gap-1.5 text-[10px] text-amber-100/40 mt-1 px-1">
+            {isMe && msg._optimistic && <PendingDot />}
+            {formatTime(msg.createdAt)}
+            {isMe && msg._optimistic && <span className="opacity-70">sending…</span>}
+            {isMe && !msg._optimistic && seen && (
+              <CheckCheck size={12} className="text-sky-400" />
+            )}
+          </span>
+        </div>
+      </motion.div>
+    </div>
+  );
+});
+
+const ChatTranscript = memo(function ChatTranscript({
+  messages, currentUserId, partnerName, partnerAvatar, partnerReadAt,
+}: {
+  messages: ChatMessage[];
+  currentUserId: string;
+  partnerName: string;
+  partnerAvatar?: string | null;
+  partnerReadAt: string | null;
+}) {
+  let lastMine: ChatMessage | undefined;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message && message.senderId === currentUserId && !message._optimistic) {
+      lastMine = message;
+      break;
+    }
+  }
+  const seenId = lastMine && partnerReadAt && Date.parse(partnerReadAt) >= Date.parse(lastMine.createdAt)
+    ? lastMine.id
+    : null;
+  let previousDay = "";
+  return (
+    <AnimatePresence initial={false}>
+      {messages.map((msg, index) => {
+        const day = new Date(msg.createdAt).toDateString();
+        const newDay = day !== previousDay;
+        previousDay = day;
+        return (
+          <TranscriptMessage
+            key={msg._clientKey ?? msg.id}
+            msg={msg}
+            isMe={msg.senderId === currentUserId}
+            newDay={newDay}
+            seen={msg.id === seenId}
+            delay={Math.min(index, 8) * 0.03}
+            partnerAvatar={partnerAvatar}
+            partnerName={partnerName}
+          />
+        );
+      })}
+    </AnimatePresence>
+  );
+});
+
+
 
 const AI_QUICK_REPLIES = [
   "What is my Sun sign?",
@@ -338,7 +474,6 @@ export function ChatInterface({
   }, [messages, tarotSpread]);
   const [terminationReason, setTerminationReason] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<File[]>([]);
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [sendError, setSendError] = useState<string | null>(null);
   const [failedText, setFailedText] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -348,10 +483,11 @@ export function ChatInterface({
   const [kundaliBarExpanded, setKundaliBarExpanded] = useState(false);
   const [showEditIntake, setShowEditIntake] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
-  const prevHeightRef = useRef(0);
+  const scrollTopRef = useRef(0);
+  const prependAnchor = useRef<{ node: HTMLElement; id: string; top: number } | null>(null);
   const inFlightRef = useRef(false);
   const openerFiredRef = useRef(false);
   const [kundaliChart, setKundaliChart] = useState<ChatKundaliData | null>(null);
@@ -361,33 +497,55 @@ export function ChatInterface({
   const [nakshatra, setNakshatra] = useState<string>("");
   const [lagna, setLagna] = useState<string>("");
 
-  // Smart autoscroll
-  useEffect(() => {
-    const last = messages[messages.length - 1];
-    const mine = last?.senderId === currentUserId;
-    if (nearBottomRef.current || mine || streamingText !== null || fillerText !== null) {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
-  }, [messages.length, streamingText, fillerText, typingUsers.size, currentUserId, messages, kundaliChart]);
+  useLayoutEffect(() => {
+    nearBottomRef.current = true;
+    scrollTopRef.current = 0;
+    prependAnchor.current = null;
+  }, [conversationId]);
 
-  // Load-older scroll restore
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || isLoadingOlder || !prevHeightRef.current) return;
-    el.scrollTop += el.scrollHeight - prevHeightRef.current;
-    prevHeightRef.current = 0;
-  }, [messages.length, isLoadingOlder]);
+    if (!el) return;
+    const anchor = prependAnchor.current;
+    if (anchor) {
+      if (messages[0]?.id === anchor.id) return;
+      prependAnchor.current = null;
+      // Use the original row rather than the total height, which can also
+      // change when a new message arrives. Native anchoring may have run already.
+      if (el.contains(anchor.node)) {
+        el.scrollTop += anchor.node.getBoundingClientRect().top - anchor.top;
+      }
+    } else if (nearBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+    scrollTopRef.current = el.scrollTop;
+  }, [messages, streamingText, fillerText, streamingStage, typingUsers.size, kundaliChart, suggestions, tarotSpread]);
+
+  useLayoutEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input]);
 
   const handleLoadOlder = async () => {
-    const el = scrollRef.current;
-    prevHeightRef.current = el?.scrollHeight ?? 0;
-    await loadOlder();
+    if (isLoadingOlder || prependAnchor.current) return;
+    const node = scrollRef.current?.querySelector<HTMLElement>("[data-chat-message-id]");
+    if (node && messages[0]) {
+      prependAnchor.current = { node, id: messages[0].id, top: node.getBoundingClientRect().top };
+    }
+    if (!await loadOlder()) prependAnchor.current = null;
   };
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    const movement = el.scrollTop - scrollTopRef.current;
+    scrollTopRef.current = el.scrollTop;
+    if (prependAnchor.current) prependAnchor.current.top -= movement;
+    if (movement !== 0) {
+      nearBottomRef.current = movement > 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+    }
   };
 
   // Seen receipts
@@ -437,7 +595,10 @@ export function ChatInterface({
       document.documentElement.style.setProperty("--kb-offset", `${offsetBottom}px`);
     };
     vv.addEventListener("resize", handler);
-    return () => vv.removeEventListener("resize", handler);
+    return () => {
+      vv.removeEventListener("resize", handler);
+      document.documentElement.style.removeProperty("--kb-offset");
+    };
   }, []);
 
   // AI chat: fetch birth profile and compute kundali chart + info cards
@@ -720,21 +881,10 @@ export function ChatInterface({
     if (!files.length) return;
     const next = [...attachments, ...files].slice(0, 5);
     setAttachments(next);
-    const urls = next.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : ""));
-    setPreviewUrls(urls);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const removeAttachment = (idx: number) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== idx));
-    setPreviewUrls((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const clearAttachments = () => {
-    previewUrls.filter(Boolean).forEach((url) => URL.revokeObjectURL(url));
-    setAttachments([]);
-    setPreviewUrls([]);
-  };
+  const clearAttachments = () => setAttachments([]);
 
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes}B`;
@@ -806,11 +956,6 @@ export function ChatInterface({
 
   const showTyping = !isAI && typingUsers.size > 0;
   const showStreaming = isAI && streamingText !== null;
-  const lastMine = [...messages].reverse().find((m) => m.senderId === currentUserId && !m._optimistic);
-  const isSeen = !isAI
-    && !!partnerReadAt
-    && !!lastMine
-    && new Date(partnerReadAt).getTime() >= new Date(lastMine.createdAt).getTime();
   const streamDisplay = showStreaming
     ? streamingText || (fillerText ? `${fillerText}` : "")
     : "";
@@ -1096,83 +1241,13 @@ export function ChatInterface({
         ) : messages.length === 0 ? (
           <ChatWelcomeSuggestions isAI={isAI} />
         ) : (
-          <AnimatePresence initial={false}>
-            {messages.map((msg: ChatMessage, idx: number) => {
-              const isMe = msg.senderId === currentUserId;
-              const prev = idx > 0 ? messages[idx - 1] : null;
-              const newDay = !prev
-                || new Date(prev.createdAt).toDateString() !== new Date(msg.createdAt).toDateString();
-              const tarotData = msg.type === "tarot_spread" ? parseTarotFromContent(msg.content) : null;
-              const displayContent = tarotData ? stripTarotPrefix(msg.content) : msg.content;
-              return (
-                <div key={msg.id}>
-                  {newDay && (
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="flex justify-center pb-1"
-                    >
-                      <span className="px-3 py-1 rounded-full bg-white/5 border border-amber-500/10 text-[10px] font-bold text-amber-100/50">
-                        {dayLabel(msg.createdAt)}
-                      </span>
-                    </motion.div>
-                  )}
-                  <motion.div
-                    initial={{ opacity: 0, y: 12, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 500,
-                      damping: isMe ? 35 : 30,
-                      delay: idx * 0.03,
-                    }}
-                    className={cn("flex gap-2", isMe ? "flex-row-reverse" : "flex-row")}
-                  >
-                    {/* Avatar */}
-                    {!isMe && (
-                      <div className="shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-amber-400/20 to-purple-500/20 flex items-center justify-center ring-1 ring-amber-400/30">
-                        {partnerAvatar ? (
-                          <Image src={partnerAvatar} alt={partnerName} width={32} height={32} className="rounded-full object-cover" />
-                        ) : (
-                          <span className="text-xs font-bold text-amber-100">{partnerName.charAt(0)}</span>
-                        )}
-                      </div>
-                    )}
-                    <div className={cn("flex flex-col max-w-[85%]", isMe ? "items-end" : "items-start")}>
-                      {/* Tarot spread — interactive card picker */}
-                      {tarotData && !isMe && (
-                        <div className="w-full px-3 py-2 rounded-2xl rounded-bl-sm bg-[#1a1a2e] border border-amber-500/10 mb-1">
-                          <TarotCardPicker
-                            spreadName={tarotData.spreadName}
-                            cards={tarotData.cards}
-                          />
-                        </div>
-                      )}
-                      {/* Message bubble — for tarot, this is the interpretation text */}
-                      {(displayContent.trim() || !tarotData) && (
-                        <div className={cn(
-                          "px-4 py-3 rounded-2xl text-sm leading-relaxed break-words",
-                          isMe
-                            ? "bg-gradient-to-br from-amber-100 to-amber-50 text-[#1a1a2e] rounded-br-sm shadow-lg shadow-amber-500/10"
-                            : "bg-[#1a1a2e] text-amber-50 border border-amber-500/10 rounded-bl-sm"
-                        )}>
-                          <MessageContent content={displayContent} />
-                        </div>
-                      )}
-                      <span className="flex items-center gap-1.5 text-[10px] text-amber-100/40 mt-1 px-1">
-                        {isMe && msg._optimistic && <PendingDot />}
-                        {formatTime(msg.createdAt)}
-                        {isMe && msg._optimistic && <span className="opacity-70">sending…</span>}
-                        {isMe && !msg._optimistic && isSeen && msg.id === lastMine?.id && (
-                          <CheckCheck size={12} className="text-sky-400" />
-                        )}
-                      </span>
-                    </div>
-                  </motion.div>
-                </div>
-              );
-            })}
-          </AnimatePresence>
+          <ChatTranscript
+            messages={messages}
+            currentUserId={currentUserId}
+            partnerName={partnerName}
+            partnerAvatar={partnerAvatar}
+            partnerReadAt={isAI ? null : partnerReadAt}
+          />
         )}
 
         {/* Tarot spread — rendered as a consultant message when the worker draws cards */}
@@ -1235,7 +1310,7 @@ export function ChatInterface({
                     {!streamingText && fillerText && (
                       <span className="italic text-amber-100/50">{streamDisplay}</span>
                     )}
-                    {streamingText && <MessageContent content={streamingText} />}
+                    {streamingText && <MessageContent content={streamingText} streaming />}
                   </>
                 ) : !streamingStage ? (
                   <StreamingIndicator />
@@ -1309,7 +1384,7 @@ export function ChatInterface({
           </motion.div>
         )}
 
-        <div ref={bottomRef} />
+        <div aria-hidden="true" />
       </div>
 
       {/* Input */}
@@ -1336,12 +1411,7 @@ export function ChatInterface({
               rows={1}
               className="flex-1 bg-white/5 border border-amber-500/20 rounded-2xl px-4 py-3 text-sm text-amber-50 placeholder:text-amber-100/30 resize-none overflow-hidden min-h-[48px] max-h-[120px] leading-snug focus:outline-none focus:border-amber-500/40 transition-all"
               style={{ height: "auto" }}
-              ref={(el) => {
-                if (el) {
-                  el.style.height = "auto";
-                  el.style.height = Math.min(el.scrollHeight, 120) + "px";
-                }
-              }}
+              ref={composerRef}
             />
             <button
               type="submit"

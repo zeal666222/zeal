@@ -3,7 +3,7 @@
 // ConsultantDirectory — search + bubble filter rail + realtime grid
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUpDown, Flame, Grid3x3, List, Loader2, MessageCircle, Search, SlidersHorizontal, Sparkles, Star, X } from "lucide-react";
@@ -16,6 +16,8 @@ import type { ConsultantProfile } from "@zeal/types";
 import { cn } from "@zeal/ui";
 import { getImageUrl } from "@/lib/storage/r2";
 import Link from "next/link";
+import { getSeededAvatarThumbnail } from "@/lib/storage/seeded-avatar-thumbnails";
+import { useAmbientAnimations } from "@/hooks/useAmbientAnimations";
 
 interface MvRow {
   id: string; userId: string; name: string | null; username: string | null;
@@ -72,23 +74,29 @@ export function ConsultantDirectory({
   const [toast, setToast] = useState<string | null>(null);
   const [sort, setSort] = useState<"relevance" | "rating" | "price-asc" | "price-desc" | "consultations" | "sparks">("relevance");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pageRequest = useRef<AbortController | null>(null);
+  const searchRequest = useRef<AbortController | null>(null);
   // Skip the first client fetch only when the SSR data is usable as-is (no
   // seeded query, no server error). Otherwise run the mount fetch so results
   // actually match `?q` and a failed SSR load can be retried.
-  const firstRef = useRef(!(initialQuery ?? "") && !initialError);
+  const useInitialResults = useRef(!(initialQuery ?? "") && !initialError);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 3200);
+    if (toastTimer.current !== null) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimer.current !== null) clearTimeout(toastTimer.current);
   }, []);
 
   const chatBusyRef = useRef(false);
-  const handleChat = useCallback(async (consultantId: string, consultantName?: string) => {
+  const handleChat = useCallback(async (consultantId: string, name: string) => {
     if (chatBusyRef.current) return; // prevent double-tap starting two sessions
     chatBusyRef.current = true;
     try {
-      const name = consultantName ?? consultants.find((c) => c.id === consultantId)?.name ?? "Consultant";
       await startChatFlow(consultantId, {
         router,
         onLowBalance: (info) => { setGateInfo(info); setGateOpen(true); },
@@ -98,22 +106,23 @@ export function ConsultantDirectory({
     } finally {
       chatBusyRef.current = false;
     }
-  }, [router, consultants, showToast]);
+  }, [router, showToast]);
+  const handleBook = useCallback((id: string) => router.push(`/booking?consultantId=${id}`), [router]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await fetch("/api/consultants/catalog", { cache: "no-store" });
+        const res = await fetch("/api/consultants/catalog", { cache: "no-store", signal: controller.signal });
         if (!res.ok) return;
         const d = (await res.json()) as { categories?: Category[] };
-        if (!cancelled) setCategories(d.categories ?? []);
+        if (!controller.signal.aborted) setCategories(d.categories ?? []);
       } catch { /* non-fatal */ }
     })();
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, []);
 
-  const fetchPage = useCallback(async (offset: number, append: boolean) => {
+  const fetchPage = useCallback(async (offset: number, signal: AbortSignal) => {
     const p = new URLSearchParams();
     if (query.trim()) p.set("q", query.trim());
     if (category !== "all") p.set("category", category);
@@ -121,7 +130,7 @@ export function ConsultantDirectory({
     p.set("limit", String(PAGE_SIZE));
     p.set("offset", String(offset));
 
-    const res = await fetch(`/api/explore/consultants?${p}`, { cache: "no-store" });
+    const res = await fetch(`/api/explore/consultants?${p}`, { cache: "no-store", signal });
     const body = (await res.json().catch(() => ({}))) as {
       consultants?: MvRow[]; total?: number; error?: string;
     };
@@ -129,37 +138,71 @@ export function ConsultantDirectory({
       throw new Error(body.error ?? `HTTP ${res.status}`);
     }
     const rows = body.consultants ?? [];
-    setTotal(body.total ?? rows.length);
-    setConsultants((prev) => (append ? [...prev, ...rows] : rows));
+    return { rows, total: body.total ?? rows.length };
   }, [query, category, onlineOnly]);
 
   useEffect(() => {
-    if (firstRef.current) { firstRef.current = false; return; }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const run = async () => {
-      setLoading(true); setFetchError(null);
+    if (useInitialResults.current && !query && category === "all" && !onlineOnly && reloadKey === 0) return;
+    useInitialResults.current = false;
+    const controller = new AbortController();
+    searchRequest.current = controller;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setFetchError(null);
       try {
-        await fetchPage(0, false);
+        const result = await fetchPage(0, controller.signal);
+        if (!controller.signal.aborted) {
+          setConsultants(result.rows);
+          setTotal(result.total);
+        }
       } catch (e) {
-        setFetchError(e instanceof Error ? e.message : "Failed to load");
-      } finally { setLoading(false); }
+        if (!controller.signal.aborted) setFetchError(e instanceof Error ? e.message : "Failed to load");
+      } finally {
+        if (searchRequest.current === controller) {
+          searchRequest.current = null;
+          setLoading(false);
+        }
+      }
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      if (searchRequest.current === controller) searchRequest.current = null;
     };
-    debounceRef.current = setTimeout(run, 300);
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [query, category, onlineOnly, reloadKey, fetchPage]);
 
-  const loadMoreRef = useRef(false);
-  const loadMore = useCallback(async () => {
-    if (loadMoreRef.current) return;
-    loadMoreRef.current = true;
-    setLoadingMore(true); setMoreError(null);
+  useEffect(() => {
+    setLoadingMore(false);
+    setMoreError(null);
+    return () => {
+      pageRequest.current?.abort();
+      pageRequest.current = null;
+    };
+  }, [fetchPage, reloadKey]);
+
+  const loadMore = async () => {
+    if (pageRequest.current || searchRequest.current) return;
+    const controller = new AbortController();
+    pageRequest.current = controller;
+    setLoadingMore(true);
+    setMoreError(null);
     try {
-      await fetchPage(consultants.length, true);
+      const result = await fetchPage(consultants.length, controller.signal);
+      if (!controller.signal.aborted) {
+        setConsultants((previous) => [...previous, ...result.rows]);
+        setTotal(result.total);
+      }
     } catch (e) {
-      // Keep the loaded grid; surface the failure inline with a retry path.
-      setMoreError(e instanceof Error ? e.message : "Something went wrong while loading more");
-    } finally { setLoadingMore(false); loadMoreRef.current = false; }
-  }, [fetchPage, consultants.length]);
+      if (!controller.signal.aborted) {
+        setMoreError(e instanceof Error ? e.message : "Something went wrong while loading more");
+      }
+    } finally {
+      if (pageRequest.current === controller) {
+        pageRequest.current = null;
+        setLoadingMore(false);
+      }
+    }
+  };
 
   useChannel<BroadcastChange<{ consultantId?: string; is_online?: boolean; userId?: string }>>({
     channel: channels.consultantsLive(),
@@ -174,15 +217,17 @@ export function ConsultantDirectory({
       const id = pl.consultantId ?? pl.record?.consultantId ?? pl.record?.userId;
       const st = pl.is_online ?? pl.record?.is_online;
       if (typeof id === "string" && typeof st === "boolean") {
-        setConsultants((prev) => prev.map((c) =>
-          c.userId === id ? { ...c, is_online: st } : c));
+        setConsultants((prev) => {
+          if (!prev.some((c) => c.userId === id && c.is_online !== st)) return prev;
+          return prev.map((c) => c.userId === id && c.is_online !== st ? { ...c, is_online: st } : c);
+        });
       }
     }, []),
   });
 
   const isFiltered = query.trim() !== "" || category !== "all" || onlineOnly;
 
-  const sortedConsultants = [...consultants].sort((a, b) => {
+  const sortedConsultants = useMemo(() => [...consultants].sort((a, b) => {
     switch (sort) {
       case "rating": return (b.rating ?? 0) - (a.rating ?? 0);
       case "price-asc": return (a.perMinuteRate ?? 0) - (b.perMinuteRate ?? 0);
@@ -191,7 +236,14 @@ export function ConsultantDirectory({
       case "sparks": return (b.sparkScore ?? 0) - (a.sparkScore ?? 0);
       default: return (b.sparkScore ?? 0) - (a.sparkScore ?? 0);
     }
-  });
+  }), [consultants, sort]);
+  const ambientKey = useMemo(
+    () => viewMode === "grid" && !loading && !fetchError
+      ? JSON.stringify(consultants.map((consultant) => consultant.id))
+      : null,
+    [consultants, viewMode, loading, fetchError],
+  );
+  const ambientRegion = useAmbientAnimations<HTMLDivElement>(ambientKey);
 
   const clearFilters = useCallback(() => {
     setQuery(""); setCategory("all"); setOnlineOnly(false);
@@ -382,41 +434,18 @@ export function ConsultantDirectory({
         </motion.div>
       ) : (
         <>
-          {viewMode === "grid" ? (
-            <motion.div
-              variants={staggerContainer}
-              initial="hidden"
-              animate="show"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
-            >
-              {sortedConsultants.map((c) => (
-                <motion.div key={c.id} variants={fadeUp}>
-                  <LuxuryConsultantCard
-                    consultant={toProfile(c)}
-                    onChat={handleChat}
-                    onBook={(id) => router.push(`/booking?consultantId=${id}`)}
-                  />
-                </motion.div>
-              ))}
-            </motion.div>
-          ) : (
-            <motion.div
-              variants={staggerContainer}
-              initial="hidden"
-              animate="show"
-              className="space-y-3"
-            >
-              {sortedConsultants.map((c) => (
-                <motion.div key={c.id} variants={fadeUp}>
-                  <ListCard
-                    consultant={toProfile(c)}
-                    onChat={handleChat}
-                    onBook={(id) => router.push(`/booking?consultantId=${id}`)}
-                  />
-                </motion.div>
-              ))}
-            </motion.div>
-          )}
+          <motion.div
+            key={viewMode}
+            ref={ambientRegion}
+            variants={staggerContainer}
+            initial="hidden"
+            animate="show"
+            className={viewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5" : "space-y-3"}
+          >
+            {sortedConsultants.map((row) => (
+              <DirectoryCard key={row.id} row={row} viewMode={viewMode} onChat={handleChat} onBook={handleBook} />
+            ))}
+          </motion.div>
 
           {hasMore && (
             <div className="flex flex-col items-center gap-2 pt-4">
@@ -497,6 +526,28 @@ function Chip({
   );
 }
 
+const DirectoryCard = memo(function DirectoryCard({
+  row, viewMode, onChat, onBook,
+}: {
+  row: MvRow;
+  viewMode: "grid" | "list";
+  onChat: (id: string, name: string) => void;
+  onBook: (id: string) => void;
+}) {
+  const consultant = toProfile(row);
+  const chat = (id: string) => onChat(id, row.name ?? "Consultant");
+
+  return (
+    <motion.div variants={fadeUp} data-ambient={viewMode === "grid" ? "paused" : undefined}>
+      {viewMode === "grid" ? (
+        <LuxuryConsultantCard consultant={consultant} onChat={chat} onBook={onBook} pauseOffscreen />
+      ) : (
+        <ListCard consultant={consultant} onChat={chat} onBook={onBook} />
+      )}
+    </motion.div>
+  );
+});
+
 /* ─── List view card ───────────────────────────────────────────────────────── */
 
 function ListCard({
@@ -508,6 +559,8 @@ function ListCard({
 }) {
   const displayName = consultant.name || consultant.username || "Guide";
   const initial = displayName.charAt(0).toUpperCase();
+  const avatar = getImageUrl(consultant.avatar, "avatar-sm");
+  const thumbnail = getSeededAvatarThumbnail(avatar);
   const chatEnabled = Boolean(consultant.isAI || consultant.isOnline);
   const rateLabel = consultant.perMinuteRate > 0 ? `₹${consultant.perMinuteRate}/min` : "Free";
   const href = consultant.isAI
@@ -520,12 +573,19 @@ function ListCard({
     >
       {/* Avatar */}
       <Link href={href} className="shrink-0">
-        {consultant.avatar ? (
-          <img
-            src={getImageUrl(consultant.avatar, "avatar-sm")}
-            alt=""
-            className="h-14 w-14 rounded-full object-cover"
-          />
+        {avatar ? (
+          <picture>
+            {thumbnail && <source type="image/webp" srcSet={thumbnail} />}
+            <img
+              src={avatar}
+              alt=""
+              width={56}
+              height={56}
+              loading="lazy"
+              decoding="async"
+              className="h-14 w-14 rounded-full object-cover"
+            />
+          </picture>
         ) : (
           <span
             className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-hover)] font-black text-white text-lg"

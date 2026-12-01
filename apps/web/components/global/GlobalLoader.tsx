@@ -12,10 +12,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ZealLockup } from "@zeal/ui";
+import { ZealLockup } from "@zeal/ui/brand";
 import { playLoaderTone } from "@/lib/sound";
 
-const BOOT_VISIBLE_MS = 1250;
 const MIN_VISIBLE_MS = 520;
 const EXIT_MS = 260;
 
@@ -40,14 +39,14 @@ export function GlobalLoader() {
   const phaseRef = useRef<Phase>("showing");
   phaseRef.current = phase;
 
-  // Boot: after a fixed window, begin the exit sequence.
+  // Give the boot splash the same minimum window as subsequent transitions.
   useEffect(() => {
     // The context is almost always still suspended at boot (autoplay policy),
     // so this first attempt is usually silent — it warms the context for the
     // next navigation, which is always triggered by a gesture.
     playLoaderTone();
-    const t = setTimeout(() => beginExit(), BOOT_VISIBLE_MS);
-    return () => clearTimeout(t);
+    beginExit();
+    return clearTimers;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -81,7 +80,7 @@ export function GlobalLoader() {
   };
 
   const beginExit = () => {
-    if (phaseRef.current !== "showing") return;
+    if (phaseRef.current !== "showing" || exitTimerRef.current !== null) return;
     const elapsed = performance.now() - shownAtRef.current;
     const holdFor = Math.max(0, MIN_VISIBLE_MS - elapsed);
     exitTimerRef.current = setTimeout(() => {

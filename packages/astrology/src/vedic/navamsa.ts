@@ -63,11 +63,11 @@ export function computeNavamsaLongitude(rashiLongitude: number): number {
 /**
  * Compute the Navamsa (D9) chart.
  */
-export function computeNavamsaChart(birthData: BirthData): DivisionalChart {
+export function computeNavamsaChart(birthData: BirthData, resolvedUtc?: Date): DivisionalChart {
   // First compute the Rashi chart to get the base positions
-  const rashiChart = computeRashiChart(birthData);
+  const rashiChart = computeRashiChart(birthData, resolvedUtc);
 
-  const dateTime = parseBirthDateTime(birthData);
+  const dateTime = resolvedUtc ?? parseBirthDateTime(birthData);
   const time = getAstroTime(dateTime);
   const ayanamsa = getAyanamsa(time, "lahiri");
 

@@ -26,7 +26,7 @@ async function getCategoryCounts() {
   try {
     const supabase = await createServerClientFromCookies();
     const { data, error } = await supabase.rpc("category_counts");
-    if (error) return {} as Record<string, { count: number; onlineCount: number }>;
+    if (error) return null;
     const rows = (data ?? []) as Array<{
       categoryId: string; count: number; onlineCount: number;
     }>;
@@ -34,7 +34,7 @@ async function getCategoryCounts() {
     for (const r of rows) map[r.categoryId] = { count: r.count, onlineCount: r.onlineCount };
     return map;
   } catch {
-    return {} as Record<string, { count: number; onlineCount: number }>;
+    return null;
   }
 }
 
@@ -43,10 +43,11 @@ async function CategoryGrid() {
   const categories = Object.entries(CATEGORY_ID_TO_NAME);
   return (
     <CategoryGridRealtime
+      hasServerCounts={counts !== null}
       initial={categories.map(([id, name]) => ({
         id, name,
-        count: counts[id]?.count ?? 0,
-        onlineCount: counts[id]?.onlineCount ?? 0,
+        count: counts?.[id]?.count ?? 0,
+        onlineCount: counts?.[id]?.onlineCount ?? 0,
       }))}
     />
   );
