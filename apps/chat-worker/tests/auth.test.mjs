@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -215,6 +217,60 @@ test("asymmetric key discovery failure returns a generic route error before any 
   }, context);
   assert.equal(res.status, 401);
   assert.deepEqual(await res.json(), { error: "Unauthorized" });
+});
+
+test("AI chat creates and reuses a room with both participants and rolls back a failed write", async (t) => {
+  const sqlite = new DatabaseSync(":memory:");
+  t.after(() => sqlite.close());
+  for (const migration of ["001_schema.sql", "002_ai_conversations.sql"]) {
+    sqlite.exec(readFileSync(new URL(`../migrations/${migration}`, import.meta.url), "utf8"));
+  }
+  sqlite.prepare("INSERT INTO ai_consultant (id, name, category, is_active) VALUES (?, ?, ?, ?)")
+    .run(consultant, "Test Guide", "ASTROLOGER", 1);
+  const DB = {
+    prepare(sql) {
+      const statement = sqlite.prepare(sql);
+      return { bind: (...args) => {
+        const bindings = sql.includes("?1") ? [Object.fromEntries(args.map((arg, i) => [`?${i + 1}`, arg]))] : args;
+        return { first: async () => statement.get(...bindings), all: () => ({ results: statement.all(...bindings) }) };
+      } };
+    },
+    async batch(statements) {
+      sqlite.exec("BEGIN");
+      try {
+        const results = statements.map((statement) => statement.all());
+        sqlite.exec("COMMIT");
+        return results;
+      } catch (error) {
+        sqlite.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  const signed = await sign();
+  const create = (body, token = signed) => worker.fetch(
+    request("POST", "/api/conversations", token, JSON.stringify(body)), { ...env, DB }, context,
+  );
+  assert.equal((await create(null)).status, 400);
+  assert.equal((await create({ consultantId: "missing-consultant" })).status, 404);
+  const responses = await Promise.all([create({ consultantId: consultant }), create({ consultantId: consultant })]);
+  assert.deepEqual(responses.map((res) => res.status), [200, 200]);
+  const rooms = await Promise.all(responses.map((res) => res.json()));
+  assert.equal(rooms[0].conversationId, rooms[1].conversationId);
+  assert.deepEqual(rooms.map(({ reused }) => reused).sort(), [false, true]);
+  assert.match(rooms[0].conversationId, /^ai-[0-9a-f-]{36}$/);
+  const participants = sqlite.prepare("SELECT user_id, role FROM conversation_participant WHERE conversation_id = ? ORDER BY role")
+    .all(rooms[0].conversationId).map(({ user_id, role }) => [user_id, role]);
+  assert.deepEqual(participants, [[consultant, "ai"], [owner, "member"]]);
+
+  sqlite.exec(`CREATE TRIGGER deny_participant BEFORE INSERT ON conversation_participant
+    BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;`);
+  const failed = await create({ consultantId: consultant }, await sign({ sub: outsider }));
+  assert.equal(failed.status, 503);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM conversation").get().total, 1);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS total FROM conversation_participant").get().total, 2);
+  sqlite.exec("DROP TRIGGER deny_participant; UPDATE ai_consultant SET is_active = 0;");
+  assert.equal((await create({ consultantId: consultant })).status, 404);
 });
 
 function roomDb() {

@@ -11,16 +11,23 @@ export const GET = withErrorHandler(async () => {
   if (!guard.ok) return guard.response;
   const { admin } = guard;
 
-  const consultants = await safeQuery(
+  const consultants = await safeQuery<Array<{ userId: string }>>(
     admin.from("Consultant")
-      .select(`id, category, specialties, bio, "perMinuteRate", status, "createdAt", "verificationDocs",
+      .select(`id, "userId", category, specialties, languages, bio, "perMinuteRate", status, "createdAt", "verificationDocs", "yearsOfExperience", "areasOfExpertise", "introVideoUrl",
         user:User!userId(id, name, email, username, avatar)`)
       .eq("status", "PENDING")
       .order("createdAt", { ascending: true }),
     "admin.verification.pending",
   );
 
-  return NextResponse.json({ consultants: consultants ?? [] });
+  if (!consultants?.length) return NextResponse.json({ consultants: [] });
+  const { data: details, error } = await admin.from("ConsultantApplicationDetails")
+    .select("userId, details").in("userId", consultants.map(row => row.userId));
+  if (error) throw new AppError("Application details are temporarily unavailable.", 503, ErrorCode.INTERNAL_DATABASE);
+  const byUser = new Map(details?.map((row: { userId: string; details: unknown }) => [row.userId, row.details]));
+  return NextResponse.json({
+    consultants: consultants.map(row => ({ ...row, application: byUser.get(row.userId) ?? null })),
+  }, { headers: { "Cache-Control": "private, no-store" } });
 });
 
 export const POST = withErrorHandler(async (req: Request) => {

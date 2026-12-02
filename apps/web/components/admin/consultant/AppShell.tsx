@@ -13,7 +13,8 @@
 //   • Ambient glass-morphism backdrop
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useState, useEffect} from "react";
+import { signOutAndRedirect } from "@/lib/auth/browser-signout";
+import { useState } from "react";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
 import {motion, AnimatePresence} from "framer-motion";
@@ -57,7 +58,10 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const connection = useConnection();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  if (drawerPath && drawerPath !== pathname) setDrawerPath(null);
+  const drawerOpen = drawerPath === pathname;
+  const setDrawerOpen = (open: boolean) => setDrawerPath(open ? pathname : null);
   const [copied, setCopied] = useState(false);
 
   const displayName = user.name || user.email.split("@")[0] || "Consultant";
@@ -73,13 +77,7 @@ export function AppShell({
     } catch { /* ignore */ }
   };
 
-  const handleLogout = async () => {
-    try { await fetch("/api/auth/signout", { method: "POST" }); } catch { /* ignore */ }
-    window.location.href = "/admin/login";
-  };
-
-  // Close drawer on route change
-  useEffect(() => { setDrawerOpen(false); }, [pathname]);
+  const handleLogout = () => signOutAndRedirect("/admin/login");
 
   const sidebarContent = (onNav?: () => void) => (
     <div className="flex flex-col h-full">

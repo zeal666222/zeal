@@ -1,10 +1,3 @@
-// ═══════════════════════════════════════════════════════════════════════════════
-// Notification worker — sends push notifications via the job queue
-// ═══════════════════════════════════════════════════════════════════════════════
-// Stub implementation. Replace with a real push provider (Firebase Cloud
-// Messaging, OneSignal, etc.) when ready.
-// ═══════════════════════════════════════════════════════════════════════════════
-
 import { JobQueueClient, type Job } from "../client";
 
 export interface NotificationJobPayload {
@@ -22,14 +15,8 @@ export interface NotificationJobPayload {
   actionUrl?: string;
 }
 
-async function sendNotification(payload: NotificationJobPayload): Promise<void> {
-  // ─── STUB: Replace with real push provider ───────────────────────────────
-  // Example with Firebase Admin:
-  //   await admin.messaging().send({ token: payload.deviceToken, notification: {...} });
-  console.log(
-    `[notification-worker] Push to user ${payload.userId}: ${payload.title}`,
-  );
-  await new Promise((r) => setTimeout(r, 50));
+async function sendNotification(_payload: NotificationJobPayload): Promise<void> {
+  throw new Error("Queued push notification delivery is not configured");
 }
 
 export function createNotificationWorker(queue?: JobQueueClient) {

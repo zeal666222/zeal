@@ -39,15 +39,21 @@ function ProfileEditContent() {
   const [retryKey, setRetryKey] = useState(0);
 
   const [username, setUsername] = useState("");
-  const [usernameStatus, setUsernameStatus] = useState<
-    | { kind: "idle" }
-    | { kind: "checking" }
-    | { kind: "available" }
-    | { kind: "taken"; message: string }
-    | { kind: "invalid"; message: string }
-  >({ kind: "idle" });
+  type UsernameStatus =
+    | { kind: "idle" | "checking" | "available" }
+    | { kind: "taken" | "invalid"; message: string };
+  const [usernameCheck, setUsernameCheck] = useState<{ value: string; status: UsernameStatus } | null>(null);
+  const changedUsername = Boolean(initial && username !== (initial.username ?? ""));
+  const validUsername = username.length >= 3 && /^[a-z0-9_]+$/.test(username);
+  let usernameStatus: UsernameStatus = { kind: "idle" };
+  if (changedUsername) {
+    if (!validUsername) {
+      usernameStatus = { kind: "invalid", message: username.length < 3 ? "At least 3 characters" : "Only letters, numbers, and _" };
+    } else {
+      usernameStatus = usernameCheck?.value === username ? usernameCheck.status : { kind: "checking" };
+    }
+  }
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
 
   // Controlled mirrors of the fields we need for dirty tracking + counters.
@@ -88,7 +94,7 @@ function ProfileEditContent() {
     return () => { active = false; };
   }, [authLoading, requestSelfProfile, retryKey]);
 
-  const dirty = !!initial && (
+  const dirty = !state?.ok && !!initial && (
     name !== (initial.name ?? "") ||
     username !== (initial.username ?? "") ||
     bio !== (initial.bio ?? "") ||
@@ -132,56 +138,32 @@ function ProfileEditContent() {
     return () => window.removeEventListener("keydown", onKey);
   }, [dirty, isPending, router]);
 
-  // Live username check
   useEffect(() => {
-    if (!initial) return;
-    if (username === initial.username) {
-      setUsernameStatus({ kind: "idle" });
-      return;
-    }
-    if (username.length < 3) {
-      setUsernameStatus({ kind: "invalid", message: "At least 3 characters" });
-      return;
-    }
-    if (!/^[a-z0-9_]+$/.test(username)) {
-      setUsernameStatus({ kind: "invalid", message: "Only letters, numbers, and _" });
-      return;
-    }
-
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    setUsernameStatus({ kind: "checking" });
-    debounceRef.current = setTimeout(async () => {
+    if (!changedUsername || !validUsername) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      let status: UsernameStatus = { kind: "idle" };
       try {
-        const res = await fetch(
+        const response = await fetch(
           `/api/users/me/profile?action=check-username&q=${encodeURIComponent(username)}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: controller.signal },
         );
-        if (!res.ok) {
-          setUsernameStatus({ kind: "idle" });
-          return;
-        }
-        const data = (await res.json()) as {
-          available: boolean;
-          reserved: boolean;
-          reason?: string;
-          message?: string;
-        };
-        if (data.reserved) {
-          setUsernameStatus({ kind: "taken", message: "Reserved username" });
-        } else if (!data.available) {
-          setUsernameStatus({ kind: "taken", message: "Already taken" });
-        } else {
-          setUsernameStatus({ kind: "available" });
+        if (response.ok) {
+          const data = await response.json() as { available: boolean; reserved: boolean };
+          if (data.reserved) status = { kind: "taken", message: "Reserved username" };
+          else if (!data.available) status = { kind: "taken", message: "Already taken" };
+          else status = { kind: "available" };
         }
       } catch {
-        setUsernameStatus({ kind: "idle" });
+        // The server validates usernames on save if the availability check fails.
       }
+      if (!controller.signal.aborted) setUsernameCheck({ value: username, status });
     }, 500);
-
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [username, initial]);
+  }, [username, changedUsername, validUsername]);
 
   // Success feedback
   useEffect(() => {
@@ -210,27 +192,17 @@ function ProfileEditContent() {
       if (Object.keys(patch).length > 0) {
         useAppStore.getState().updateUser(patch);
       }
-      // Snap the local form baseline so the sticky save bar clears and the
-      // beforeunload guard releases before the redirect fires.
-      setInitial((prev) => prev ? {
-        name: u.name ?? prev.name,
-        username: u.username ?? prev.username,
-        bio: u.bio ?? prev.bio,
-        website: u.website ?? prev.website,
-        location: u.location ?? prev.location,
-        avatar: u.avatar ?? prev.avatar,
-      } : prev);
-      setAvatar(u.avatar ?? null);
       toast({ title: "Profile updated", variant: "success" });
-      setTimeout(() => router.push("/profile"), 800);
+      const timer = setTimeout(() => router.push("/profile"), 800);
+      return () => clearTimeout(timer);
     }
   }, [state, router]);
 
   const canSubmit = useCallback(() => {
-    if (isPending) return false;
+    if (isPending || state?.ok) return false;
     if (usernameStatus.kind === "checking" || usernameStatus.kind === "taken" || usernameStatus.kind === "invalid") return false;
     return true;
-  }, [isPending, usernameStatus.kind]);
+  }, [isPending, state?.ok, usernameStatus.kind]);
 
   const submitting = isPending;
 

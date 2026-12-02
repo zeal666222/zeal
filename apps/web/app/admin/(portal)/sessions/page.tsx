@@ -3,7 +3,8 @@
 // Admin Live Sessions — realtime monitor of ongoing billed sessions
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { motion } from "framer-motion";
 import { Clock, IndianRupee, Loader2, Radio, Sparkles, User } from "lucide-react";
 
@@ -30,29 +31,21 @@ function Kpi({ label, value, accent }: { label: string; value: string | number; 
 }
 
 export default function LiveSessionsPage() {
-  const [items, setItems] = useState<LiveSession[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/admin/sessions/live", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { items?: LiveSession[] };
-      setItems(data.items ?? []);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    const interval = setInterval(() => { void load(); }, 15_000);
-    return () => clearInterval(interval);
-  }, [load]);
+  const { user, isLoading: authLoading } = useAuth();
+  const { data: items = [], isLoading, error: queryError, refetch } = useQuery({
+    queryKey: ["admin", "live-sessions", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async ({ signal }): Promise<LiveSession[]> => {
+      const response = await fetch("/api/admin/sessions/live", { cache: "no-store", signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json() as { items?: LiveSession[] };
+      return data.items ?? [];
+    },
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: true,
+  });
+  const loading = authLoading || isLoading;
+  const error = queryError?.message ?? (!authLoading && !user ? "Please sign in again." : null);
 
   const totalLive = items.length;
   const totalBurn = items.reduce((s, it) => s + it.rate, 0);
@@ -82,7 +75,7 @@ export default function LiveSessionsPage() {
       ) : error ? (
         <div className="text-center py-16 text-rose-500">
           {error}
-          <button onClick={load} className="ml-2 underline">Retry</button>
+          <button onClick={() => void refetch()} className="ml-2 underline">Retry</button>
         </div>
       ) : items.length === 0 ? (
         <div className="text-center py-16 border-2 border-dashed border-[var(--color-border)] rounded-3xl">

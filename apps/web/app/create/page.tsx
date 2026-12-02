@@ -51,14 +51,14 @@ export default function CreatePage() {
   }, []);
 
   useEffect(() => {
-    if (!file) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    if (previewUrl) return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  function selectFile(nextFile: File | null) {
+    setFile(nextFile);
+    setPreviewUrl(nextFile ? URL.createObjectURL(nextFile) : null);
+    setMediaUrls([]);
+  }
 
   useEffect(() => {
     if (state?.ok) {
@@ -185,7 +185,7 @@ export default function CreatePage() {
                 />
                 <button
                   type="button"
-                  onClick={(e) => { e.stopPropagation(); setFile(null); setMediaUrls([]); }}
+                  onClick={(e) => { e.stopPropagation(); selectFile(null); }}
                   className="absolute top-2 right-2 p-2 bg-black/60 rounded-full text-white hover:bg-black/80"
                   aria-label="Remove image"
                 >
@@ -209,7 +209,7 @@ export default function CreatePage() {
               accept="image/*"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) { setFile(f); setMediaUrls([]); }
+                if (f) selectFile(f);
               }}
               className="hidden"
             />

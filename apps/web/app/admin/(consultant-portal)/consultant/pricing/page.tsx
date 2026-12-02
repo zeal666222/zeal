@@ -1,6 +1,6 @@
 "use client";
 import { toast } from "@/components/ui/toaster";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
 import { Loader2, Send, Tag } from "lucide-react";
@@ -19,12 +19,7 @@ const FIELDS: RateKey[] = ["perMinuteRate", "chatRate", "audioRate", "videoRate"
 
 export default function ConsultantPricingPage() {
   const qc = useQueryClient();
-  const [rates, setRates] = useState<Record<RateKey, number>>({
-    perMinuteRate: 50,
-    chatRate: 50,
-    audioRate: 75,
-    videoRate: 100,
-  });
+  const [editedRates, setEditedRates] = useState<Partial<Record<RateKey, number>>>({});
   const [reason, setReason] = useState("");
 
   const { data } = useQuery<{
@@ -49,16 +44,13 @@ export default function ConsultantPricingPage() {
     onMessage: () => { void qc.invalidateQueries({ queryKey: ["consultant", "pricing-requests"] }); },
   });
 
-  // Open the form on the live rates once they arrive, so "50" is never a guess.
-  useEffect(() => {
-    const live = data?.currentRates;
-    if (!live) return;
-    setRates((prev) => {
-      const next = { ...prev };
-      for (const f of FIELDS) if (typeof live[f] === "number") next[f] = live[f];
-      return next;
-    });
-  }, [data?.currentRates]);
+  const live = data?.currentRates;
+  const rates = {
+    perMinuteRate: editedRates.perMinuteRate ?? live?.perMinuteRate ?? 50,
+    chatRate: editedRates.chatRate ?? live?.chatRate ?? 50,
+    audioRate: editedRates.audioRate ?? live?.audioRate ?? 75,
+    videoRate: editedRates.videoRate ?? live?.videoRate ?? 100,
+  };
 
   const requests = data?.requests ?? [];
   const pending = requests.find((r) => r.status === "PENDING") ?? null;
@@ -79,6 +71,7 @@ export default function ConsultantPricingPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["consultant", "pricing-requests"] });
       setReason("");
+      setEditedRates({});
       toast({ title: "Request submitted. An admin will review it shortly.", variant: "success" });
     },
     onError: (e: Error) => toast({ title: e.message, variant: "destructive" }),
@@ -105,7 +98,7 @@ export default function ConsultantPricingPage() {
             <input
               type="number" min={10} max={5000}
               value={rates[field]}
-              onChange={(e) => setRates({ ...rates, [field]: Number(e.target.value) })}
+              onChange={(e) => setEditedRates((previous) => ({ ...previous, [field]: Number(e.target.value) }))}
               className="w-full px-4 py-3 bg-surface-raised border border-border rounded-xl text-foreground font-mono outline-none focus:border-[var(--color-primary)]"
             />
           </div>

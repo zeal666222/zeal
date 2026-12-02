@@ -32,7 +32,7 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "test": "node --experimental-vm-modules node_modules/vitest/vitest.mjs run"
+    "test": "vitest run"
   },
   "dependencies": {
     "astronomy-engine": "^2.1.19"

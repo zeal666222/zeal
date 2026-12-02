@@ -22,7 +22,7 @@ const getConsultant = cache(async (id: string) => {
     .from("Consultant")
     .select(`
       id, "userId", category, specialties, languages, bio, "perMinuteRate",
-      rating, "totalConsultations", "sparkScore", "isVerified", status, subdomain,
+      rating, "totalConsultations", "sparkScore", "isVerified", status, subdomain, "introVideoUrl",
       user:User!userId(id, name, username, avatar, is_online)
     `)
     .eq("id", id)
@@ -53,6 +53,7 @@ interface ConsultantRow {
   specialties: string[] | null;
   languages: string[] | null;
   bio: string | null;
+  introVideoUrl: string | null;
   perMinuteRate: number;
   rating: number;
   totalConsultations: number;
@@ -242,6 +243,11 @@ export default async function ConsultantProfilePage({ params }: PageProps) {
         {/* Bio */}
         {profileRow.bio && (
           <p className="text-muted-foreground leading-relaxed mt-6">{profileRow.bio}</p>
+        )}
+        {profileRow.introVideoUrl && /^https:\/\//i.test(profileRow.introVideoUrl) && (
+          <a href={profileRow.introVideoUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-semibold underline">
+            Watch introduction
+          </a>
         )}
 
         {/* Chips */}

@@ -38,7 +38,7 @@ export function useConversations(
   const [owner, setOwner] = useState(userId);
   const [isLoading, setIsLoading] = useState(initial.length === 0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const mountedAtRef = useRef(Date.now());
+  const mountedAtRef = useRef(0);
 
   const inFlight = useRef<{ userId: string; controller: AbortController; request: Promise<void> } | null>(null);
 

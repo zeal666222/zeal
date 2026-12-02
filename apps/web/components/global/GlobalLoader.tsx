@@ -32,33 +32,11 @@ export function GlobalLoader() {
   const [phase, setPhase] = useState<Phase>("showing");
   const [taglineIdx, setTaglineIdx] = useState(0);
 
-  const shownAtRef = useRef<number>(performance.now());
+  const shownAtRef = useRef<number | null>(null);
   const lastPathRef = useRef<string>(pathname);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unmountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const phaseRef = useRef<Phase>("showing");
-  phaseRef.current = phase;
-
-  // Give the boot splash the same minimum window as subsequent transitions.
-  useEffect(() => {
-    // The context is almost always still suspended at boot (autoplay policy),
-    // so this first attempt is usually silent — it warms the context for the
-    // next navigation, which is always triggered by a gesture.
-    playLoaderTone();
-    beginExit();
-    return clearTimers;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Ambient tagline cycle while visible.
-  useEffect(() => {
-    if (phase === "idle") return;
-    const t = setInterval(
-      () => setTaglineIdx((i) => (i + 1) % TAGLINES.length),
-      1500,
-    );
-    return () => clearInterval(t);
-  }, [phase]);
 
   function clearTimers() {
     if (exitTimerRef.current) {
@@ -71,27 +49,49 @@ export function GlobalLoader() {
     }
   }
 
+  function changePhase(next: Phase) {
+    phaseRef.current = next;
+    setPhase(next);
+  }
+
   const beginShow = () => {
-    if (phaseRef.current === "showing") return;
     clearTimers();
+    if (phaseRef.current === "showing") return;
     shownAtRef.current = performance.now();
-    setPhase("showing");
+    changePhase("showing");
     playLoaderTone();
   };
 
   const beginExit = () => {
     if (phaseRef.current !== "showing" || exitTimerRef.current !== null) return;
-    const elapsed = performance.now() - shownAtRef.current;
+    const elapsed = shownAtRef.current === null ? 0 : performance.now() - shownAtRef.current;
     const holdFor = Math.max(0, MIN_VISIBLE_MS - elapsed);
     exitTimerRef.current = setTimeout(() => {
       exitTimerRef.current = null;
-      setPhase("exiting");
+      changePhase("exiting");
       unmountTimerRef.current = setTimeout(() => {
         unmountTimerRef.current = null;
-        setPhase("idle");
+        changePhase("idle");
       }, EXIT_MS);
     }, holdFor);
   };
+
+  // Give the boot splash the same minimum window as subsequent transitions.
+  useEffect(() => {
+    playLoaderTone();
+    beginExit();
+    return clearTimers;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (phase === "idle") return;
+    const timer = setInterval(
+      () => setTaglineIdx((index) => (index + 1) % TAGLINES.length),
+      1500,
+    );
+    return () => clearInterval(timer);
+  }, [phase]);
 
   // Intercept same-origin navigation. We listen on the capture phase so the
   // loader paints before Next's router commits the new route.

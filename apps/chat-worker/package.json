@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "test": "node --test \"tests/*.test.mjs\" \"evaluation/**/*.test.mjs\"",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:migrate": "wrangler d1 execute zeal-chat-db --file=migrations/001_schema.sql",
-    "db:seed": "wrangler d1 execute zeal-chat-db --file=seed/ai-consultants.sql",
+    "db:migrate": "wrangler d1 migrations apply zeal-chat-db --local",
+    "db:seed": "wrangler d1 execute zeal-chat-db --local --file=seed/ai-consultants.sql && wrangler d1 execute zeal-chat-db --local --file=seed/ai-consultants-missing-7.sql && wrangler d1 execute zeal-chat-db --local --file=seed/ai-consultant-identity.sql",
     "db:setup": "npm run db:migrate && npm run db:seed"
   },
   "dependencies": {

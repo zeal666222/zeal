@@ -18,25 +18,31 @@ import type {
   HouseSystem,
 } from "@zeal/astrology";
 
-const ASTRO_WORKER_URL = process.env.ASTRO_WORKER_URL ?? "http://localhost:8787";
+const ASTRO_WORKER_URL = (process.env.ASTRO_WORKER_URL?.trim() || "http://localhost:8787").replace(/\/+$/, "");
 
 interface ApiResponse<T> {
   success: boolean;
   data?: T;
-  error?: string;
 }
 
 async function astroFetch<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const response = await fetch(`${ASTRO_WORKER_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${ASTRO_WORKER_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+      redirect: "error",
+    });
+  } catch {
+    throw new Error("Astrology worker is unavailable");
+  }
 
-  const result = (await response.json()) as ApiResponse<T>;
-
-  if (!result.success || !result.data) {
-    throw new Error(result.error ?? "Astrology computation failed");
+  if (!response.ok) throw new Error("Astrology worker could not complete the computation");
+  const result = await response.json().catch(() => null) as ApiResponse<T> | null;
+  if (result?.success !== true || result.data == null) {
+    throw new Error("Astrology worker could not complete the computation");
   }
 
   return result.data;

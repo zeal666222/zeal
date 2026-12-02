@@ -3,7 +3,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { passwordSignInFailure } from "@/lib/auth/password-errors";
 import { checkRateLimit, authLimiter } from "@/lib/rate-limit";
+import { readCustomerProfile } from "@/lib/auth/customer-profile";
+import { createAdminClient } from "@zeal/database/server";
 
 export type RegisterResult =
   | { ok: true; destination: string; needsConfirmation?: false }
@@ -56,9 +59,9 @@ async function getClientIp(): Promise<string> {
 export async function registerAction(formData: FormData): Promise<RegisterResult> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const fullName = String(formData.get("fullName") ?? "").trim();
+  const customer = readCustomerProfile(formData);
 
-  if (!email || !password || !fullName) {
+  if (!email || !password) {
     return { ok: false, error: "All fields are required.", code: "VALIDATION" };
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -71,6 +74,11 @@ export async function registerAction(formData: FormData): Promise<RegisterResult
       code: "WEAK_PASSWORD",
     };
   }
+
+  if (password !== formData.get("confirmPassword") || formData.get("terms") !== "on") {
+    return { ok: false, error: "Confirm your password and accept the terms to create an account.", code: "VALIDATION" };
+  }
+  if (!customer.profile) return { ok: false, error: customer.error, code: "VALIDATION" };
 
   const ip = await getClientIp();
   const rl = await checkRateLimit(authLimiter, `register:${ip}`);
@@ -87,8 +95,8 @@ export async function registerAction(formData: FormData): Promise<RegisterResult
     email,
     password,
     options: {
-      data: { full_name: fullName, account_type: "seeker" },
-      emailRedirectTo: `${WEB_URL}/auth/callback`,
+      data: { full_name: customer.profile.fullName, account_type: "seeker", customer_profile: customer.profile },
+      emailRedirectTo: `${WEB_URL}/auth/callback?next=/register/photo`,
     },
   });
 
@@ -101,7 +109,7 @@ export async function registerAction(formData: FormData): Promise<RegisterResult
   if (!data.user) return { ok: false, error: "Signup failed.", code: "INTERNAL" };
 
   if (!data.session) return { ok: true, needsConfirmation: true };
-  return { ok: true, destination: "/explore" };
+  return { ok: true, destination: "/register/photo" };
 }
 
 export async function loginAction(formData: FormData): Promise<LoginResult> {
@@ -125,26 +133,26 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
   const supabase = await getSupabase();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
-  if (error || !data.user) {
-    return {
-      ok: false,
-      error: "Invalid email or password.",
-      code: "INVALID_CREDENTIALS",
-    };
-  }
+  if (error || !data.user || !data.session) return passwordSignInFailure(error);
 
   // Read role from DB (single source of truth)
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("User")
     .select("role")
     .eq("id", data.user.id)
     .maybeSingle();
 
+  if (profileError) {
+    await supabase.auth.signOut({ scope: "local" });
+    console.error("[auth] Role lookup failed", { code: profileError.code });
+    return { ok: false, error: "Account access is temporarily unavailable. Please try again.", code: "AUTH_UNAVAILABLE" };
+  }
+
   const role = String(profile?.role ?? "USER").toUpperCase();
 
   // Non-user roles belong to the admin portal — bounce them out.
   if (role !== "USER") {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return {
       ok: false,
       error: "This account is for the Zeal Studio. Use the link below.",
@@ -155,8 +163,29 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
   return { ok: true, destination: "/explore" };
 }
 
+export async function completeGoogleCustomerProfile(formData: FormData): Promise<LoginResult> {
+  const customer = readCustomerProfile(formData);
+  if (!customer.profile) return { ok: false, error: customer.error, code: "VALIDATION" };
+  if (formData.get("terms") !== "on") {
+    return { ok: false, error: "Accept the terms to complete your account.", code: "VALIDATION" };
+  }
+  const supabase = await getSupabase();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const failure = { ok: false as const, error: "Could not save your profile. Please try again.", code: "PROFILE_UNAVAILABLE" };
+  if (authError || !user?.identities?.some(identity => identity.provider === "google")) return failure;
+  const { data: account, error: roleError } = await supabase.from("User").select("role").eq("id", user.id).single();
+  if (roleError || account?.role !== "USER") return failure;
+
+  const { error } = await createAdminClient().from("BirthProfile").upsert(
+    { userId: user.id, ...customer.profile },
+    { onConflict: "userId" },
+  );
+  return error ? failure : { ok: true, destination: "/register/photo" };
+}
+
 export async function signOutAction(): Promise<void> {
   const supabase = await getSupabase();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) throw new Error("Sign-out failed. Please try again.");
   redirect("/login");
 }

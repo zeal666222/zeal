@@ -3,16 +3,28 @@
 // usePWA — service worker registration + install prompt handling
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+function subscribeOnlineStatus(notify: () => void) {
+  window.addEventListener("online", notify);
+  window.addEventListener("offline", notify);
+  return () => {
+    window.removeEventListener("online", notify);
+    window.removeEventListener("offline", notify);
+  };
+}
+
+const getOfflineStatus = () => !navigator.onLine;
+const getServerOfflineStatus = () => false;
+
 export function usePWA() {
   const [isInstallable, setIsInstallable] = useState(false);
-  const [isOffline, setIsOffline] = useState(false);
+  const isOffline = useSyncExternalStore(subscribeOnlineStatus, getOfflineStatus, getServerOfflineStatus);
   const [swReady, setSwReady] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
@@ -49,19 +61,11 @@ export function usePWA() {
       setIsInstallable(true);
     };
 
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-
     void register();
-    setIsOffline(!navigator.onLine);
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
     };
   }, []);
 

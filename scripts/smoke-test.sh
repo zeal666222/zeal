@@ -13,7 +13,7 @@
 set -uo pipefail
 
 WEB="${1:-http://localhost:3000}"
-ADMIN="${2:-http://localhost:3001}"
+ADMIN="${2:-$WEB}"
 
 if [[ -t 1 ]]; then
   RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -125,18 +125,7 @@ check_no_cache_header "GET /api/health"      "$WEB/api/health"
 # ─── ADMIN ────────────────────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}Admin — public routes${NC}"
-check_status "GET /login"     "$ADMIN/login"     200
-check_status "GET /"          "$ADMIN/"          200
-
-# ─── ADMIN: API proxy to web ──────────────────────────────────────────────────
-echo ""
-echo -e "${BOLD}Admin — API proxy${NC}"
-if [[ "$ADMIN" != "$WEB" ]]; then
-  check_status      "GET /api/health (proxied)"      "$ADMIN/api/health"   200
-  check_json_field  "GET /api/health (proxied) → status"  "$ADMIN/api/health" "status"
-else
-  warn "Admin == Web URL — skipping proxy checks"
-fi
+check_status "GET /admin/login" "$ADMIN/admin/login" 200
 
 # ─── Summary ──────────────────────────────────────────────────────────────────
 echo ""

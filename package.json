@@ -10,10 +10,12 @@
     "dev": "npm run dev --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
     "type-check": "npm run type-check --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "supabase:gen-types": "supabase gen types typescript --local > packages/types/src/database.types.ts",
-    "supabase:db-push": "supabase db push"
+    "supabase:check-migrations": "node scripts/check-migration-versions.cjs",
+    "supabase:db-push": "npm run supabase:check-migrations && supabase db push"
   },
   "overrides": {
     "next": "16.4.6",

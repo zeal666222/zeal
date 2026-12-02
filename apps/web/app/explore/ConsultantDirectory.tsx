@@ -64,11 +64,10 @@ export function ConsultantDirectory({
   const [category, setCategory] = useState<string>("all");
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [total, setTotal] = useState<number>(initialTotal ?? initialConsultants.length);
   const [reloadKey, setReloadKey] = useState(0);
   const [fetchError, setFetchError] = useState<string | null>(initialError ?? null);
-  const [moreError, setMoreError] = useState<string | null>(null);
+  const [more, setMore] = useState<{ scope: string; loading: boolean; error: string | null } | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
   const [gateInfo, setGateInfo] = useState<{ balance: number; required: number; consultantName: string; consultantId: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -171,21 +170,21 @@ export function ConsultantDirectory({
     };
   }, [query, category, onlineOnly, reloadKey, fetchPage]);
 
-  useEffect(() => {
-    setLoadingMore(false);
-    setMoreError(null);
-    return () => {
-      pageRequest.current?.abort();
-      pageRequest.current = null;
-    };
+  const pageScope = JSON.stringify([query, category, onlineOnly, reloadKey]);
+  const pageState = more?.scope === pageScope ? more : null;
+  const loadingMore = pageState?.loading ?? false;
+  const moreError = pageState?.error ?? null;
+
+  useEffect(() => () => {
+    pageRequest.current?.abort();
+    pageRequest.current = null;
   }, [fetchPage, reloadKey]);
 
   const loadMore = async () => {
     if (pageRequest.current || searchRequest.current) return;
     const controller = new AbortController();
     pageRequest.current = controller;
-    setLoadingMore(true);
-    setMoreError(null);
+    setMore({ scope: pageScope, loading: true, error: null });
     try {
       const result = await fetchPage(consultants.length, controller.signal);
       if (!controller.signal.aborted) {
@@ -194,12 +193,14 @@ export function ConsultantDirectory({
       }
     } catch (e) {
       if (!controller.signal.aborted) {
-        setMoreError(e instanceof Error ? e.message : "Something went wrong while loading more");
+        setMore({ scope: pageScope, loading: false, error: e instanceof Error ? e.message : "Something went wrong while loading more" });
       }
     } finally {
       if (pageRequest.current === controller) {
         pageRequest.current = null;
-        setLoadingMore(false);
+        setMore((previous) => previous?.scope === pageScope
+          ? { ...previous, loading: false }
+          : previous);
       }
     }
   };

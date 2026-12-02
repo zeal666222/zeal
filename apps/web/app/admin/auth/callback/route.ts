@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   if (role === "CLIENT_ADMIN") {
     return NextResponse.redirect(`${origin}/admin/consultant/dashboard`);
   }
-  if (role === "USER" && data.user.user_metadata?.account_type === "consultant") {
+  if (role === "USER" && (data.user.user_metadata?.consultant_application === true || data.user.user_metadata?.account_type === "consultant")) {
     return NextResponse.redirect(`${origin}/consultant/onboarding`);
   }
 

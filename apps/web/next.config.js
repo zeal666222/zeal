@@ -76,9 +76,10 @@ try {
 const CSP = [
   "default-src 'self'",
   `img-src 'self' data: blob: https://*.r2.dev https://*.supabase.co https://ui-avatars.com https://images.unsplash.com https://picsum.photos https://lh3.googleusercontent.com ${imageHosts.join(" ")}`,
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com",
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app https://api.groq.com ${connectHosts.join(" ")} https://vitals.vercel-insights.com`,
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app https://api.groq.com ${connectHosts.join(" ")} https://vitals.vercel-insights.com https://api.razorpay.com`,
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   "font-src 'self' data:",
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",

@@ -21,37 +21,39 @@ function friendlyError(raw: string | null | undefined): string {
 }
 
 function AcceptInviteContent() {
+  const token = useSearchParams().get("token");
+  return <InviteForm key={token ?? "missing"} token={token} />;
+}
+
+function InviteForm({ token }: { token: string | null }) {
   const router = useRouter();
-  const params = useSearchParams();
-  const token = params.get("token");
 
   const [email, setEmail] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [verifying, setVerifying] = useState(true);
+  const [error, setError] = useState<string | null>(() => token ? null : "No invite token found in the URL.");
+  const [verifying, setVerifying] = useState(Boolean(token));
 
   useEffect(() => {
-    if (!token) {
-      setError("No invite token found in the URL.");
-      setVerifying(false);
-      return;
-    }
+    if (!token) return;
+    const controller = new AbortController();
     (async () => {
       try {
-        const res = await fetch(`/api/auth/verify-invite?token=${encodeURIComponent(token)}`);
+        const res = await fetch(`/api/auth/verify-invite?token=${encodeURIComponent(token)}`, { signal: controller.signal });
         if (!res.ok) throw new Error("Invalid or expired invite");
         const data = (await res.json()) as { email: string; role: string };
+        if (controller.signal.aborted) return;
         setEmail(data.email);
         setRole(data.role);
       } catch (e) {
-        setError(friendlyError(e instanceof Error ? e.message : "Invalid invite"));
+        if (!controller.signal.aborted) setError(friendlyError(e instanceof Error ? e.message : "Invalid invite"));
       } finally {
-        setVerifying(false);
+        if (!controller.signal.aborted) setVerifying(false);
       }
     })();
+    return () => controller.abort();
   }, [token]);
 
   const submit = async (e: React.FormEvent) => {

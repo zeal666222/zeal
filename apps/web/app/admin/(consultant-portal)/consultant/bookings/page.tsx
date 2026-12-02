@@ -3,7 +3,9 @@
 // Consultant Bookings — filters, inline accept/decline, realtime
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Calendar, Check, Clock, IndianRupee, Loader2, MessageCircle, Search,
   User, X } from "lucide-react";
@@ -41,53 +43,40 @@ function friendlyError(raw: string | null | undefined): string {
 }
 
 export default function ConsultantBookingsPage() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user, isLoading: authLoading } = useAuth();
+  const userId = user?.id ?? null;
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
-  const [userId, setUserId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/consultant-portal/bookings", { cache: "no-store" });
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { data: bookings = [], error: fetchError, isLoading, refetch } = useQuery({
+    queryKey: ["consultant", "bookings", userId],
+    enabled: Boolean(userId),
+    queryFn: async ({ signal }): Promise<Booking[]> => {
+      const res = await fetch("/api/consultant-portal/bookings", { cache: "no-store", signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const d = (await res.json()) as { bookings?: Booking[] };
-      setBookings(d.bookings ?? []);
-      setError(null);
-    } catch (e) {
-      setError(friendlyError(e instanceof Error ? e.message : "load failed"));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      const data = await res.json() as { bookings?: Booking[] };
+      return data.bookings ?? [];
+    },
+  });
+  const error = actionError ?? (fetchError ? friendlyError(fetchError.message) : null);
+  const loading = authLoading || isLoading;
 
-  useEffect(() => { void load(); }, [load]);
-
-  useEffect(() => {
-    fetch("/api/users/me/profile", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: ProfileRes | null) => { if (d?.user?.id) setUserId(d.user.id); })
-      .catch(() => {});
-  }, []);
-
-  // Realtime
   useChannel<BroadcastChange<unknown>>({
     channel: userId ? channels.consultantBookings(userId) : null,
     event: "*",
-    onMessage: useCallback(() => { void load(); }, [load]),
+    onMessage: useCallback(() => { void refetch(); }, [refetch]),
   });
   useChannel<BroadcastChange<unknown>>({
     channel: channels.adminBookings(),
     event: "*",
-    onMessage: useCallback(() => { void load(); }, [load]),
+    onMessage: useCallback(() => { void refetch(); }, [refetch]),
   });
 
   const action = useCallback(
     async (bookingId: string, kind: "accept" | "decline") => {
       setBusyId(bookingId);
-      setError(null);
+      setActionError(null);
       try {
         const url = kind === "accept"
           ? `/api/bookings/${bookingId}/confirm`
@@ -97,14 +86,14 @@ export default function ConsultantBookingsPage() {
           const body = await res.json().catch(() => ({}));
           throw new Error((body as { error?: string }).error || `HTTP ${res.status}`);
         }
-        await load();
+        await refetch();
       } catch (e) {
-        setError(friendlyError(e instanceof Error ? e.message : "action failed"));
+        setActionError(friendlyError(e instanceof Error ? e.message : "action failed"));
       } finally {
         setBusyId(null);
       }
     },
-    [load],
+    [refetch],
   );
 
   const filtered = useMemo(

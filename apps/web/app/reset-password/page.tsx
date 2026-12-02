@@ -1,48 +1,57 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowRight, Check, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Field } from "@/components/auth/Field";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import { hasSupabaseEnv } from "@/lib/env";
 
-function ResetContent() {
-  const router = useRouter();
+export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(() =>
+    hasSupabaseEnv() ? null : "Auth service unavailable.",
+  );
+  const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [signOutWarning, setSignOutWarning] = useState(false);
 
+  const ready = recoveryUserId !== null;
   const pwOk = password.length >= 12;
   const matches = password === confirm && confirm.length > 0;
   const canSubmit = pwOk && matches && !loading;
 
   useEffect(() => {
     const sb = getBrowserSupabase();
-    if (!sb) {
-      setError("Auth service unavailable.");
-      return;
-    }
+    if (!sb) return;
+    let recovered = false;
     const {
       data: { subscription },
-    } = sb.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") setReady(true);
+    } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY" && session) {
+        recovered = true;
+        setError(null);
+        setRecoveryUserId(session.user.id);
+      }
+      if (event === "SIGNED_OUT") setRecoveryUserId(null);
     });
-    sb.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
-    return () => subscription.unsubscribe();
+    const timeout = window.setTimeout(() => {
+      if (!recovered) setError("This reset link is invalid, expired, or was opened in a different browser.");
+    }, 5000);
+    return () => {
+      window.clearTimeout(timeout);
+      subscription.unsubscribe();
+    };
   }, []);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
-    if (!canSubmit) return;
+    if (!canSubmit || !ready) return;
     const sb = getBrowserSupabase();
     if (!sb) {
       setError("Auth service unavailable.");
@@ -50,16 +59,34 @@ function ResetContent() {
     }
     setLoading(true);
     try {
+      const { data } = await sb.auth.getSession();
+      if (data.session?.user.id !== recoveryUserId) {
+        setRecoveryUserId(null);
+        setError("Your recovery session ended. Request a new reset link.");
+        return;
+      }
       const { error: err } = await sb.auth.updateUser({ password });
       if (err) {
         setError(err.message || "Could not update password");
         return;
       }
       setDone(true);
-      window.setTimeout(() => {
-        router.push("/login?reset=1");
-        router.refresh();
-      }, 1500);
+      let timeout: number | undefined;
+      try {
+        const signedOut = await Promise.race([
+          sb.auth.signOut().then(({ error }) => !error),
+          new Promise<false>((resolve) => { timeout = window.setTimeout(() => resolve(false), 4000); }),
+        ]);
+        setSignOutWarning(!signedOut);
+        window.location.replace(signedOut ? "/login?reset=success" : "/login?reset=session");
+      } catch {
+        setSignOutWarning(true);
+        window.location.replace("/login?reset=session");
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    } catch {
+      setError("We couldn't finish the request. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -75,7 +102,14 @@ function ResetContent() {
       >
         <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-sm flex items-start gap-3">
           <Check size={16} className="mt-0.5 shrink-0 text-emerald-400" />
-          <p>Redirecting to sign in…</p>
+          <div>
+            <p role="status">Taking you to sign in…</p>
+            {signOutWarning && <p role="alert">Sign-out on all devices could not be confirmed.</p>}
+            <p className="flex gap-4">
+              <Link href={signOutWarning ? "/login?reset=session" : "/login?reset=success"}>Continue to sign in</Link>
+              <Link href="/admin/login">Sign in to Zeal Studio</Link>
+            </p>
+          </div>
         </div>
       </AuthShell>
     );
@@ -111,6 +145,7 @@ function ResetContent() {
         >
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
           <span>{error}</span>
+          {!ready && <Link href="/forgot-password" className="underline">Request a new link</Link>}
         </div>
       )}
 
@@ -158,13 +193,5 @@ function ResetContent() {
         </button>
       </form>
     </AuthShell>
-  );
-}
-
-export default function ResetPasswordPage() {
-  return (
-    <Suspense fallback={<div className="min-h-screen bg-[var(--color-background)]" />}>
-      <ResetContent />
-    </Suspense>
   );
 }

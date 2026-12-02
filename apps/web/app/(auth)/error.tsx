@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@zeal/ui";
@@ -31,11 +32,11 @@ export default function AuthError({
         <Button variant="primary" onClick={reset}>
           <RefreshCw className="mr-2 h-4 w-4" /> Try again
         </Button>
-        <a href="/">
+        <Link href="/">
           <Button variant="secondary" className="w-full sm:w-auto">
             Back home
           </Button>
-        </a>
+        </Link>
       </div>
     </div>
   );

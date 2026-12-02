@@ -4,7 +4,7 @@
 // Super Admin — Realtime Architecture Monitor
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity, ArrowDown, ArrowUp, CheckCircle2, Circle, Clock,
@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import {
   useConnection,
+  onConnectionStateChange,
+  onConnectionQualityChange,
   useConnectionQuality,
   type ConnectionQualityStats,
   type ConnectionState,
@@ -89,52 +91,37 @@ export default function RealtimeMonitorPage() {
   const connState = useConnection();
   const quality = useConnectionQuality();
   const [eventLog, setEventLog] = useState<EventLogEntry[]>([]);
-  const [prevStats, setPrevStats] = useState<ConnectionQualityStats | null>(null);
-  const logIdRef = useRef(0);
-
   useEffect(() => {
-    const entries: EventLogEntry[] = [];
-    if (prevStats) {
-      if (quality.eventsReceived > prevStats.eventsReceived) {
-        entries.push({
-          id: `e-${++logIdRef.current}`,
-          type: "rx" as const,
-          message: `Received ${quality.eventsReceived - prevStats.eventsReceived} event(s)`,
-          timestamp: Date.now(),
-        });
-      }
-      if (quality.eventsSent > prevStats.eventsSent) {
-        entries.push({
-          id: `e-${++logIdRef.current}`,
-          type: "tx" as const,
-          message: `Sent ${quality.eventsSent - prevStats.eventsSent} event(s)`,
-          timestamp: Date.now(),
-        });
-      }
-      if (quality.quality !== prevStats.quality) {
-        entries.push({
-          id: `e-${++logIdRef.current}`,
-          type: "state" as const,
-          message: `Quality → ${quality.quality}`,
-          timestamp: Date.now(),
-        });
-      }
+    let previous: ConnectionQualityStats | null = null;
+    let nextId = 0;
+    function createEntry(type: EventLogEntry["type"], message: string): EventLogEntry {
+      return { type, message, id: `e-${++nextId}`, timestamp: Date.now() };
     }
-    setPrevStats(quality);
-    if (entries.length > 0) {
-      setEventLog((prev) => [...entries, ...prev].slice(0, 50));
-    }
-  }, [quality]);
-
-  useEffect(() => {
-    setEventLog((prev) => [{
-      id: `e-${++logIdRef.current}`,
-      type: "state" as const,
-      message: `Connection: ${connState}`,
-      timestamp: Date.now(),
-    }, ...prev].slice(0, 50));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connState]);
+    const unsubscribeState = onConnectionStateChange((state) => {
+      const entry = createEntry("state", `Connection: ${state}`);
+      setEventLog((log) => [entry, ...log].slice(0, 50));
+    });
+    const unsubscribeQuality = onConnectionQualityChange((next) => {
+      const entries: EventLogEntry[] = [];
+      if (previous) {
+        if (next.eventsReceived > previous.eventsReceived) {
+          entries.push(createEntry("rx", `Received ${next.eventsReceived - previous.eventsReceived} event(s)`));
+        }
+        if (next.eventsSent > previous.eventsSent) {
+          entries.push(createEntry("tx", `Sent ${next.eventsSent - previous.eventsSent} event(s)`));
+        }
+        if (next.quality !== previous.quality) {
+          entries.push(createEntry("state", `Quality: ${next.quality}`));
+        }
+      }
+      previous = next;
+      if (entries.length) setEventLog((log) => [...entries, ...log].slice(0, 50));
+    });
+    return () => {
+      unsubscribeState();
+      unsubscribeQuality();
+    };
+  }, []);
 
   const qCfg = QUALITY_CONFIG[quality.quality] ?? QUALITY_CONFIG["offline"]!;
   const sCfg = STATE_CONFIG[connState];

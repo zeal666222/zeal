@@ -3,8 +3,8 @@
 // useRealtimeStatus — exposes connection state + reconnect metadata
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useRef, useState } from "react";
-import { useConnection, type ConnectionState } from "@zeal/realtime";
+import { useEffect, useState } from "react";
+import { getConnectionState, onConnectionStateChange, type ConnectionState } from "@zeal/realtime";
 
 interface RealtimeStatus {
   state: ConnectionState;
@@ -15,30 +15,26 @@ interface RealtimeStatus {
 }
 
 export function useRealtimeStatus(): RealtimeStatus {
-  const state = useConnection();
-  const [lastChangeAt, setLastChangeAt] = useState(Date.now());
-  const [offlineSince, setOfflineSince] = useState<number | null>(null);
-  const [reconnectCount, setReconnectCount] = useState(0);
-  const prevRef = useRef<ConnectionState>(state);
+  const [status, setStatus] = useState<RealtimeStatus>(() => {
+    const state = getConnectionState();
+    return { state, isConnected: state === "connected", lastChangeAt: Date.now(), offlineSince: null, reconnectCount: 0 };
+  });
 
-  useEffect(() => {
-    if (state === prevRef.current) return;
-    setLastChangeAt(Date.now());
+  useEffect(() => onConnectionStateChange((state) => {
+    const now = Date.now();
+    setStatus((previous) => {
+      if (state === previous.state) return previous;
+      const isConnected = state === "connected";
+      const isOffline = state === "disconnected" || state === "reconnecting";
+      return {
+        state,
+        isConnected,
+        lastChangeAt: now,
+        offlineSince: isConnected ? null : previous.offlineSince ?? (isOffline ? now : null),
+        reconnectCount: previous.reconnectCount + (isConnected && previous.offlineSince !== null ? 1 : 0),
+      };
+    });
+  }), []);
 
-    if (state === "disconnected" || state === "reconnecting") {
-      if (offlineSince === null) setOfflineSince(Date.now());
-    } else if (state === "connected") {
-      if (offlineSince !== null) setReconnectCount((c) => c + 1);
-      setOfflineSince(null);
-    }
-    prevRef.current = state;
-  }, [state, offlineSince]);
-
-  return {
-    state,
-    isConnected: state === "connected",
-    lastChangeAt,
-    offlineSince,
-    reconnectCount,
-  };
+  return status;
 }

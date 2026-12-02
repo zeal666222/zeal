@@ -316,13 +316,12 @@ const ChatTranscript = memo(function ChatTranscript({
   const seenId = lastMine && partnerReadAt && Date.parse(partnerReadAt) >= Date.parse(lastMine.createdAt)
     ? lastMine.id
     : null;
-  let previousDay = "";
   return (
     <AnimatePresence initial={false}>
       {messages.map((msg, index) => {
         const day = new Date(msg.createdAt).toDateString();
-        const newDay = day !== previousDay;
-        previousDay = day;
+        const previous = messages[index - 1];
+        const newDay = !previous || day !== new Date(previous.createdAt).toDateString();
         return (
           <TranscriptMessage
             key={msg._clientKey ?? msg.id}
@@ -463,15 +462,13 @@ export function ChatInterface({
   const [streamingStage, setStreamingStage] = useState<StageEvent | null>(null);
   const [completedStages, setCompletedStages] = useState<StageEvent[]>([]);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [tarotSpread, setTarotSpread] = useState<TarotSpreadEvent | null>(null);
-
-  // Once the tarot spread is persisted as a message, retire the transient state
-  // so it doesn't render twice (once from messages[], once from tarotSpread).
-  useEffect(() => {
-    if (!tarotSpread) return;
-    const hasPersisted = messages.some((m) => m.type === "tarot_spread" && m.content.includes("<!--tarot:"));
-    if (hasPersisted) setTarotSpread(null);
-  }, [messages, tarotSpread]);
+  const [transientTarot, setTransientTarot] = useState<{
+    spread: TarotSpreadEvent;
+    previousMessageId: string | null;
+  } | null>(null);
+  const previousTarot = messages.filter((message) => message.type === "tarot_spread" && message.content.includes("<!--tarot:")).at(-1);
+  const previousTarotId = previousTarot?.id ?? null;
+  const tarotSpread = transientTarot?.previousMessageId === previousTarotId ? transientTarot.spread : null;
   const [terminationReason, setTerminationReason] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -710,7 +707,7 @@ export function ChatInterface({
     setStreamingStage(null);
     setCompletedStages([]);
     setSuggestions([]);
-    setTarotSpread(null);
+    setTransientTarot(null);
     await sendToAI(partnerId, content, {
       onDelta: (acc) => { setStreamingText(acc); setFillerText(null); },
       onFiller: (f) => setFillerText(f),
@@ -768,7 +765,7 @@ export function ChatInterface({
           if (moon) setMoonSign(moon.sign);
         } catch { /* invalid birth data — skip chart */ }
       },
-      onTarotSpread: (spread) => setTarotSpread(spread),
+      onTarotSpread: (spread) => setTransientTarot({ spread, previousMessageId: previousTarotId }),
     }, 0, isOpener);
     setStreamingText(null);
     setFillerText(null);
@@ -1344,7 +1341,7 @@ export function ChatInterface({
                   transition={{ delay: i * 0.05 }}
                   type="button"
                   onClick={() => void deliver(s.prompt, "")}
-                  disabled={isSending || inFlightRef.current}
+                  disabled={isSending || uploading}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-white/5 border border-amber-500/20 text-amber-100 hover:bg-white/10 hover:border-amber-500/40 transition-all disabled:opacity-50"
                 >
                   <SuggestionIcon name={s.icon} />

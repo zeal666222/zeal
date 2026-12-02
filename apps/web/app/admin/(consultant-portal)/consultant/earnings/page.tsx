@@ -22,7 +22,10 @@ export default function ConsultantEarningsPage() {
   const [balance, setBalance] = useState(0);
   const [escrow, setEscrow] = useState(0);
   const [pendingOut, setPendingOut] = useState(0);
-  const [txs, setTxs] = useState<Tx[]>([]);
+  const [{ transactions: txs, recentSince }, setTransactions] = useState({
+    transactions: [] as Tx[],
+    recentSince: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
@@ -46,7 +49,7 @@ export default function ConsultantEarningsPage() {
       setBalance(d.balance ?? 0);
       setEscrow(d.escrow ?? 0);
       setPendingOut(d.pendingOut ?? 0);
-      setTxs(d.transactions ?? []);
+      setTransactions({ transactions: d.transactions ?? [], recentSince: Date.now() - 7 * 86_400_000 });
       // The floor is an operator setting; the API enforces it, so mirror it here
       // instead of hardcoding a number that can drift out of sync.
       if (typeof d.minimumWithdrawal === "number") {
@@ -87,10 +90,10 @@ export default function ConsultantEarningsPage() {
     const earned = txs.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0);
     const paid = txs.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
     const last7 = txs
-      .filter((t) => t.amount > 0 && new Date(t.createdAt) > new Date(Date.now() - 7 * 864e5))
+      .filter((t) => t.amount > 0 && Date.parse(t.createdAt) > recentSince)
       .reduce((s, t) => s + t.amount, 0);
     return { earned, paid, last7 };
-  }, [txs]);
+  }, [txs, recentSince]);
 
   const submitWithdraw = async () => {
     setWithdrawErr(null);

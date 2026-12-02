@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronLeft, ChevronRight, Clock, Loader2, Sun, Sunrise, Sunset } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
+import { useQuery } from "@tanstack/react-query";
 
 interface TimeSlot {
   start: string;
@@ -49,37 +50,24 @@ export function SlotPicker({
     d.setDate(d.getDate() + 1);
     return d;
   });
-  const [slots, setSlots] = useState<TimeSlot[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dateStr = useMemo(() => date.toISOString().slice(0, 10), [date]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/bookings/availability?consultantId=${consultantId}&date=${dateStr}&durationMinutes=${durationMinutes}`,
-        { cache: "no-store" },
-      );
+  const { data, error, isFetching: loading, refetch } = useQuery({
+    queryKey: ["booking-availability", consultantId, dateStr, durationMinutes],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ consultantId, date: dateStr, durationMinutes: String(durationMinutes) });
+      const res = await fetch(`/api/bookings/availability?${params}`, { cache: "no-store", signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { slots?: TimeSlot[] };
-      setSlots(data.slots ?? []);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load slots");
-      setSlots([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [consultantId, dateStr, durationMinutes]);
-
-  useEffect(() => { void load(); }, [load]);
+      return data.slots ?? [];
+    },
+  });
 
   useEffect(() => () => {
     if (reloadTimer.current) clearTimeout(reloadTimer.current);
-  }, []);
+  }, [consultantId, dateStr, durationMinutes]);
 
   // Someone else can take this slot while the picker is open. Availability is
   // derived from Booking rows, so the event says "recompute", not "flip one
@@ -89,7 +77,7 @@ export function SlotPicker({
     event: "*",
     onMessage: () => {
       if (reloadTimer.current) clearTimeout(reloadTimer.current);
-      reloadTimer.current = setTimeout(() => { void load(); }, 400);
+      reloadTimer.current = setTimeout(() => { void refetch(); }, 400);
     },
   });
 
@@ -104,14 +92,14 @@ export function SlotPicker({
 
   const grouped = useMemo(() => {
     const map = new Map<Group, TimeSlot[]>();
-    for (const s of slots) {
+    for (const s of data ?? []) {
       const g = groupOf(s.start);
       const arr = map.get(g) ?? [];
       arr.push(s);
       map.set(g, arr);
     }
     return Array.from(map.entries());
-  }, [slots]);
+  }, [data]);
 
   return (
     <div className="space-y-4">
@@ -157,10 +145,10 @@ export function SlotPicker({
         </div>
       ) : error ? (
         <div className="text-center py-8 text-rose-400 text-sm">
-          {error}
-          <button onClick={() => void load()} className="ml-2 underline">Retry</button>
+          {error.message}
+          <button onClick={() => void refetch()} className="ml-2 underline">Retry</button>
         </div>
-      ) : slots.length === 0 ? (
+      ) : !data?.length ? (
         <div className="text-center py-12 border-2 border-dashed border-border rounded-2xl">
           <Clock size={24} className="text-muted-foreground mx-auto mb-2" />
           <p className="text-sm text-muted-foreground">No slots on this day</p>

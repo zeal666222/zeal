@@ -4,7 +4,7 @@
 // @zeal/realtime — React Hooks
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import {useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 import {
   getConnectionState,
   getConnectionQuality,
@@ -135,8 +135,7 @@ export function usePresence<T extends Record<string, unknown>>(
     };
   }, [topic, key]);
 
-  return {
-    track: (s: T) => handleRef.current?.track(s),
-    untrack: () => handleRef.current?.untrack(),
-  };
+  const track = useCallback((state: T) => handleRef.current?.track(state), []);
+  const untrack = useCallback(() => handleRef.current?.untrack(), []);
+  return { track, untrack };
 }

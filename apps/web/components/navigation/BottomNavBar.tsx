@@ -21,7 +21,7 @@ import { Compass, Home, MessageCircle, User } from "lucide-react";
 import { ZealMark, ZealBurst } from "@zeal/ui/brand";
 import { cn } from "@zeal/ui/utils";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAmbientAnimations } from "@/hooks/useAmbientAnimations";
 
 interface MessageRow {
@@ -157,28 +157,29 @@ function BrandOrb({ active }: { active: boolean }) {
 }
 
 export function BottomNavBar({ userId }: { userId?: string | null }) {
+  return <AccountBottomNav key={userId ?? "signed-out"} userId={userId} />;
+}
+
+function AccountBottomNav({ userId }: { userId?: string | null }) {
   const pathname = usePathname();
+  const isChat = pathname?.startsWith("/chat") ?? false;
   const ambientRegion = useAmbientAnimations<HTMLDivElement>();
   const [unreadChat, setUnreadChat] = useState(0);
+  if (isChat && unreadChat > 0) setUnreadChat(0);
 
   useChannel<BroadcastChange<MessageRow>>({
     channel: userId ? channels.userInbox(userId) : null,
     event: "*",
     onMessage: (p) => {
-      if (p?.record?.senderId && p.record.senderId !== userId) {
+      if (!isChat && p?.record?.senderId && p.record.senderId !== userId) {
         setUnreadChat((n) => Math.min(99, n + 1));
       }
     },
   });
 
-  useEffect(() => {
-    if (pathname?.startsWith("/chat")) setUnreadChat(0);
-  }, [pathname]);
-
   const isHome = pathname === "/";
   const isExplore = pathname?.startsWith("/explore") ?? false;
   const isServices = pathname?.startsWith("/services") ?? false;
-  const isChat = pathname?.startsWith("/chat") ?? false;
   const isMe = pathname?.startsWith("/profile") ?? false;
 
   return (

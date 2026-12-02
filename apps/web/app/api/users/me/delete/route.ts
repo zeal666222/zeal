@@ -10,20 +10,24 @@ export const POST = withErrorHandler(async (req: Request) => {
   const userId = await getUserId();
   if (!userId) throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
 
+  if (req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+    throw new AppError("Expected a JSON request.", 415, ErrorCode.VALIDATION_INPUT);
+  }
+
   const body = await req.json().catch(() => ({}));
-  const confirmation = (body as { confirmation?: string }).confirmation;
+  const confirmation = (body as { confirmation?: string } | null)?.confirmation;
   if (confirmation !== "DELETE") {
     throw new AppError("Type DELETE to confirm", 400, ErrorCode.VALIDATION_INPUT);
   }
 
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("delete_user_cascade", { p_user_id: userId });
+  const { data, error } = await admin.rpc("delete_own_account", { p_user_id: userId });
 
-  if (error) throw new AppError(error.message, 500, ErrorCode.INTERNAL_SERVER);
-
-  const result = data as { success?: boolean; error?: string } | null;
-  if (result && result.success === false) {
-    throw new AppError(result.error || "Delete failed", 500, ErrorCode.INTERNAL_SERVER);
+  if (!error && data?.error === "wallet_unsettled") {
+    return NextResponse.json({ success: false, error: "Settle your wallet before deleting your account." }, { status: 409 });
+  }
+  if (error || data?.success !== true) {
+    throw new AppError("Could not delete account data.", 500, ErrorCode.INTERNAL_DATABASE);
   }
 
   const meta = requestMeta(req);

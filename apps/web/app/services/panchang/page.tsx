@@ -160,39 +160,47 @@ export default function PanchangPage() {
   const [error, setError] = useState("");
   const [mounted, setMounted] = useState(false);
   const [chips, setChips] = useState<Array<{ label: string; value: string }>>([]);
-  const [nowFraction, setNowFraction] = useState<number | null>(null);
+  const [clock, setClock] = useState<number | null>(null);
   const [todayStr, setTodayStr] = useState("");
   const [copied, setCopied] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const aliveRef = useRef(true);
+  const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
+      requestRef.current?.abort();
     };
   }, []);
 
   /* Mount-gated clock: "today in Asia/Kolkata view", Kal/Aaj/Parmkal chips and
      deep-link params — nothing here runs during SSR, so no hydration delta. */
   useEffect(() => {
-    const today = todayInKolkata();
-    setTodayStr(today);
-    setChips([
-      { label: "Yesterday", value: addDays(today, -1) },
-      { label: "Today", value: today },
-      { label: "Tomorrow", value: addDays(today, 1) },
-    ]);
-    const params = new URLSearchParams(window.location.search);
-    const d = params.get("d");
-    const p = params.get("p");
-    setDateStr(d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : today);
-    setPlace(p && p.length <= 120 ? p : DEFAULT_PLACE);
-    setMounted(true);
+    const frame = requestAnimationFrame(() => {
+      const today = todayInKolkata();
+      const params = new URLSearchParams(window.location.search);
+      const date = params.get("d");
+      const location = params.get("p");
+      setTodayStr(today);
+      setChips([
+        { label: "Yesterday", value: addDays(today, -1) },
+        { label: "Today", value: today },
+        { label: "Tomorrow", value: addDays(today, 1) },
+      ]);
+      setDateStr(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today);
+      setPlace(location && location.length <= 120 ? location : DEFAULT_PLACE);
+      setMounted(true);
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   const fetchPanchang = useCallback(async (d: string, placeLabel: string, sel: PlaceSuggestionData | null) => {
     if (!d) return;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setLoading(true);
     setError("");
     try {
@@ -202,7 +210,7 @@ export default function PanchangPage() {
       } else {
         qs += `&place=${encodeURIComponent(placeLabel)}`;
       }
-      const res = await fetch(`/api/panchang?${qs}`);
+      const res = await fetch(`/api/panchang?${qs}`, { signal: controller.signal });
       const data = (await res.json().catch(() => ({}))) as {
         success?: boolean;
         panchang?: PanchangDayResult;
@@ -211,49 +219,50 @@ export default function PanchangPage() {
       if (!res.ok || !data.panchang) {
         throw new Error(data.error ?? `Panchang not available (HTTP ${res.status}). Please try again.`);
       }
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || controller.signal.aborted) return;
       setPanchang(data.panchang);
       window.history.replaceState(null, "", `/services/panchang?d=${data.panchang.date}&p=${encodeURIComponent(data.panchang.placeLabel)}`);
     } catch (err) {
-      if (aliveRef.current) {
+      if (aliveRef.current && !controller.signal.aborted) {
         setError(err instanceof Error ? err.message : "Something went wrong — please try again.");
         setPanchang(null);
       }
     } finally {
-      if (aliveRef.current) setLoading(false);
+      if (aliveRef.current && !controller.signal.aborted) setLoading(false);
     }
   }, []);
 
   /* First fetch once mount defaults are in place. */
   useEffect(() => {
     if (!mounted || !dateStr || !place) return;
-    void fetchPanchang(dateStr, place, picked);
+    const timer = setTimeout(() => void fetchPanchang(dateStr, place, picked), 150);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, dateStr]);
 
   /* Current-time marker ONLY if browser now is inside the displayed day's
      sunrise→sunset window AND that day is today (Asia/Kolkata view). */
   useEffect(() => {
-    if (!mounted || !panchang || !todayStr || panchang.date !== todayStr) {
-      setNowFraction(null);
-      return;
-    }
-    const tick = () => {
-      const now = Date.now();
-      const a = Date.parse(panchang.sunrise.iso);
-      const b = Date.parse(panchang.sunset.iso);
-      setNowFraction(now >= a && now <= b ? fractionBetween(panchang.sunrise.iso, panchang.sunset.iso, now) : null);
+    if (!mounted) return;
+    const tick = () => setClock(Date.now());
+    const initial = setTimeout(tick, 0);
+    const timer = setInterval(tick, 60_000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
     };
-    tick();
-    const id = setInterval(tick, 60000);
-    return () => clearInterval(id);
-  }, [mounted, panchang, todayStr]);
+  }, [mounted]);
+
+  const nowFraction = clock !== null && panchang?.date === todayStr
+    && clock >= Date.parse(panchang.sunrise.iso) && clock <= Date.parse(panchang.sunset.iso)
+    ? fractionBetween(panchang.sunrise.iso, panchang.sunset.iso, clock)
+    : null;
 
   const handleRefresh = useCallback(() => {
     const d = todayInKolkata();
-    setDateStr(d);
-    void fetchPanchang(d, place, picked);
-  }, [fetchPanchang, place, picked]);
+    if (d === dateStr) void fetchPanchang(d, place, picked);
+    else setDateStr(d);
+  }, [dateStr, fetchPanchang, place, picked]);
 
   const handleSelectPlace = useCallback(
     (p: PlaceSuggestionData) => {
@@ -290,9 +299,9 @@ export default function PanchangPage() {
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--color-primary)]/10 border border-[var(--color-primary)]/20 text-[var(--color-primary)] text-[10px] font-black uppercase tracking-[0.2em] mb-4">
               <Sunrise size={12} /> Deterministic Panchanga Engine · NOAA + Lahiri
             </div>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-foreground">Today's Panchang</h1>
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-foreground">Today&apos;s Panchang</h1>
             <p className="mt-3 text-muted-foreground text-sm sm:text-base max-w-xl mx-auto">
-              Exact timings of Tithi, Nakshatra, Yoga, Karana and Rahu Kaal — for your city's sunrise–sunset,
+              Exact timings of Tithi, Nakshatra, Yoga, Karana and Rahu Kaal — for your city&apos;s sunrise–sunset,
               from pure astronomical math. Not a single number is estimated.
             </p>
           </motion.div>
@@ -324,7 +333,7 @@ export default function PanchangPage() {
             </div>
             <div className="flex gap-2">
               <motion.button whileTap={{ scale: 0.96 }} onClick={handleRefresh} className="px-4 py-3 bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white rounded-2xl text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap">
-                <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Today's Panchang
+                <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Today&apos;s Panchang
               </motion.button>
             </div>
           </div>
@@ -474,7 +483,7 @@ function SunArc({ panchang, nowFraction }: { panchang: PanchangDayResult; nowFra
       <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
         <div>
           <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">{panchang.date} · {panchang.placeLabel} · {panchang.timezone}</p>
-          <h2 className="text-xl sm:text-2xl font-black text-foreground mt-1">The Sun's path — {panchang.sunrise.time} to {panchang.sunset.time}</h2>
+          <h2 className="text-xl sm:text-2xl font-black text-foreground mt-1">The Sun&apos;s path — {panchang.sunrise.time} to {panchang.sunset.time}</h2>
           <p className="text-xs text-muted-foreground mt-1 tabular-nums">Day length {panchang.dayLengthMinutes} minutes · Solar noon {panchang.solarNoon.time}{panchang.polar !== "none" ? " · note: noon ± 6h fallback for polar locations" : ""}</p>
         </div>
         <div className="text-right">
@@ -505,7 +514,7 @@ function SunArc({ panchang, nowFraction }: { panchang: PanchangDayResult; nowFra
       </svg>
       {marker === null && (
         <p className="text-[10px] text-muted-foreground text-center -mt-1 flex items-center justify-center gap-1">
-          <Sunset size={10} /> The live sun marker only appears when you're viewing today and the current moment falls between sunrise and sunset.
+          <Sunset size={10} /> The live sun marker only appears when you&apos;re viewing today and the current moment falls between sunrise and sunset.
         </p>
       )}
     </motion.div>
@@ -549,8 +558,8 @@ function HowItWorks({ panchang, open, setOpen }: { panchang: PanchangDayResult; 
         {open && (
           <motion.div key="body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }} className="overflow-hidden">
             <div className="px-5 pb-5 space-y-3 text-[12px] text-muted-foreground leading-relaxed border-t border-border/30 pt-4">
-              <p><b className="text-foreground">1. Time math (NOAA):</b> Sunrise/sunset come from the standard NOAA solar equations — solar declination + hour angle, refraction/solar-disc correction h0 = −0.833°, and one refinement pass at the event instants. All instants are computed in UTC and rendered via Intl in your city's IANA timezone ({panchang.timezone}) — so there is no room for timezone/DST mistakes.</p>
-              <p><b className="text-foreground">2. The Panchang limbs:</b> Tithi = a 12° segment of the (Moon − Sun) elongation, Nakshatra = a 13°20′ segment of the sidereal Moon + pada (13°20′/4), Yoga = a 13°20′ segment of (sidereal Sun + Moon), Karana = half-tithi (6°) — from the 11 karanas, with 4 sthira ones (Shakuni/Chatushpada/Naga/Kimstughna) following a special rule. Every boundary's exact time comes from bisection on the monotonic elongation series (~second precision).</p>
+              <p><b className="text-foreground">1. Time math (NOAA):</b> Sunrise/sunset come from the standard NOAA solar equations — solar declination + hour angle, refraction/solar-disc correction h0 = −0.833°, and one refinement pass at the event instants. All instants are computed in UTC and rendered via Intl in your city&apos;s IANA timezone ({panchang.timezone}) — so there is no room for timezone/DST mistakes.</p>
+              <p><b className="text-foreground">2. The Panchang limbs:</b> Tithi = a 12° segment of the (Moon − Sun) elongation, Nakshatra = a 13°20′ segment of the sidereal Moon + pada (13°20′/4), Yoga = a 13°20′ segment of (sidereal Sun + Moon), Karana = half-tithi (6°) — from the 11 karanas, with 4 sthira ones (Shakuni/Chatushpada/Naga/Kimstughna) following a special rule. Every boundary&apos;s exact time comes from bisection on the monotonic elongation series (~second precision).</p>
               <p><b className="text-foreground">3. Same engine, same truth:</b> The planetary longitudes use the very same primitives as our kundali engine (astronomy-engine + Chitrapaksha/Lahiri ayanamsa) — so the Panchang and the Kundali will never contradict each other. For your day: ayanamsa {panchang.ayanamsaDeg.toFixed(3)}°, Sun {panchang.sunSiderealDeg.toFixed(3)}°, Moon {panchang.moonSiderealDeg.toFixed(3)}°.</p>
               <p><b className="text-foreground">4. Rahu Kaal / Yamagandam / Gulika:</b> The day from sunrise to sunset is divided into 8 equal parts; per weekday we use the widely published mapping — Rahu: Sunday 2nd, Monday 7th, Tuesday 5th, Wednesday 4th, Thursday 3rd, Friday 1st, Saturday 6th; Yamagandam (Ambreyal) and Gulika have their own standard weekday/part (comment in engine source). Abhijit Muhurat = solar noon ± 24 minutes; Brahma Muhurat = 96→48 minutes before sunrise.</p>
               <p className="text-[11px] text-muted-foreground/80">The whole engine is pure and deterministic — same date + same city = same numbers, every time, anywhere in the world. Verify by comparing the times against any reputed panchanga (a ±1–2 minute difference between two valid astronomical sources is normal).</p>

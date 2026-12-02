@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // Lightweight async job queue using Postgres as the backing store.
 // No Redis dependency. Jobs are rows in the JobQueue table, claimed atomically
-// via dequeue_jobs RPC (UPDATE ... RETURNING with FOR UPDATE SKIP LOCKED).
+// via claim_queue_jobs RPC (UPDATE ... RETURNING with FOR UPDATE SKIP LOCKED).
 //
 // Usage:
 //   import { JobQueueClient } from "@zeal/queue";
@@ -106,7 +106,7 @@ export class JobQueueClient {
     type: string,
     batchSize = 10,
   ): Promise<Job<T>[]> {
-    const { data, error } = await this.admin.rpc("dequeue_jobs", {
+    const { data, error } = await this.admin.rpc("claim_queue_jobs", {
       p_type: type,
       p_batch_size: batchSize,
     });
@@ -122,7 +122,7 @@ export class JobQueueClient {
    * Mark a job as completed.
    */
   async complete(jobId: string): Promise<boolean> {
-    const { data, error } = await this.admin.rpc("complete_job", {
+    const { data, error } = await this.admin.rpc("complete_queue_job", {
       p_job_id: jobId,
     });
 
@@ -137,7 +137,7 @@ export class JobQueueClient {
    * Mark a job as failed. If attempts < maxAttempts, it will be retried.
    */
   async fail(jobId: string, errorMsg: string): Promise<boolean> {
-    const { data, error } = await this.admin.rpc("fail_job", {
+    const { data, error } = await this.admin.rpc("fail_queue_job", {
       p_job_id: jobId,
       p_error_msg: errorMsg,
     });
@@ -164,19 +164,19 @@ export class JobQueueClient {
       signal,
     } = options ?? {};
 
-    let stopped = false;
     const abortController = new AbortController();
-
-    // If external signal is provided, wire it up
-    if (signal) {
-      signal.addEventListener("abort", () => {
-        stopped = true;
-        abortController.abort();
-      });
+    const stop = () => {
+      signal?.removeEventListener("abort", stop);
+      abortController.abort();
+    };
+    if (signal?.aborted) {
+      stop();
+    } else {
+      signal?.addEventListener("abort", stop, { once: true });
     }
 
     const loop = async (): Promise<void> => {
-      while (!stopped && !abortController.signal.aborted) {
+      while (!abortController.signal.aborted) {
         try {
           const jobs = await this.dequeue<T>(type, batchSize);
 
@@ -190,18 +190,31 @@ export class JobQueueClient {
           const promises = jobs.map(async (job) => {
             try {
               await handler(job);
-              await this.complete(job.id);
             } catch (err) {
               const msg = err instanceof Error ? err.message : String(err);
               console.error(`[queue] Job ${job.id} failed:`, msg);
-              await this.fail(job.id, msg);
+              try {
+                if (!(await this.fail(job.id, msg))) {
+                  console.error(`[queue] Job ${job.id} failure was not recorded`);
+                }
+              } catch (error) {
+                console.error(`[queue] Could not record failure for job ${job.id}:`, error);
+              }
+              return;
+            }
+            try {
+              if (!(await this.complete(job.id))) {
+                console.error(`[queue] Job ${job.id} completion was not recorded`);
+              }
+            } catch (error) {
+              console.error(`[queue] Could not record completion for job ${job.id}:`, error);
             }
           });
 
           await Promise.allSettled(promises);
 
           // Brief pause between batches to avoid hammering the DB
-          if (!stopped) {
+          if (!abortController.signal.aborted) {
             await sleep(Math.min(pollInterval, 1000), abortController.signal);
           }
         } catch (err) {
@@ -216,12 +229,7 @@ export class JobQueueClient {
     // Start the loop (fire-and-forget)
     void loop();
 
-    return {
-      stop: () => {
-        stopped = true;
-        abortController.abort();
-      },
-    };
+    return { stop };
   }
 
   /**
@@ -257,7 +265,10 @@ export class JobQueueClient {
         sq = sq.eq("type", type);
       }
 
-      const { count: sc } = await sq;
+      const { count: sc, error: statusError } = await sq;
+      if (statusError) {
+        throw new JobQueueError(`Failed to get queue stats: ${statusError.message}`);
+      }
       statusCounts[status] = sc ?? 0;
     }
 
@@ -268,7 +279,7 @@ export class JobQueueClient {
    * Clean up old completed jobs.
    */
   async cleanupCompleted(olderThanDays = 7): Promise<number> {
-    const { data, error } = await this.admin.rpc("cleanup_completed_jobs", {
+    const { data, error } = await this.admin.rpc("cleanup_queue_jobs", {
       p_older_than_days: olderThanDays,
     });
 
@@ -306,10 +317,14 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
+    const onAbort = () => {
       clearTimeout(timer);
       resolve();
-    });
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }

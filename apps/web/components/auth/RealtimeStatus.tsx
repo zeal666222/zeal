@@ -3,19 +3,17 @@
 import { useEffect, useState } from "react";
 import { Wifi, WifiOff } from "lucide-react";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import { hasSupabaseEnv } from "@/lib/env";
 
 type State = "checking" | "online" | "offline";
 
 /** Small non-blocking badge — confirms Supabase Realtime is connected. */
 export function RealtimeStatus() {
-  const [state, setState] = useState<State>("checking");
+  const [state, setState] = useState<State>(() => hasSupabaseEnv() ? "checking" : "offline");
 
   useEffect(() => {
     const sb = getBrowserSupabase();
-    if (!sb) {
-      setState("offline");
-      return;
-    }
+    if (!sb) return;
     let mounted = true;
     const ch = sb.channel("auth:heartbeat");
     ch.subscribe((status) => {

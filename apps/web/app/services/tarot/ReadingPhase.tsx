@@ -1,5 +1,7 @@
 "use client";
 
+import type { AvailableConsultant } from "@/hooks/useAvailableConsultants";
+import Link from "next/link";
 import Image from "next/image";
 import { BrandSpinner } from "@zeal/ui";
 import { motion } from "framer-motion";
@@ -28,17 +30,6 @@ export interface ParsedReading {
   synthesis: string;
   actionStep: string;
   overallEnergy: string;
-}
-
-export interface AvailableConsultant {
-  id: string;
-  name: string;
-  avatar: string | null;
-  category: string;
-  perMinuteRate: number | null;
-  rating: number;
-  isOnline: boolean;
-  specialties: string[];
 }
 
 const ELEMENT_ICONS: Record<TarotElement, typeof Flame> = {
@@ -323,7 +314,7 @@ export default function ReadingPhase({
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <a
+                <Link
                   href="/services/tarot-consultation"
                   className="group flex items-center gap-4 p-4 rounded-2xl bg-surface/80 border border-border/60 hover:border-indigo-500/30 hover:-translate-y-0.5 transition-all hover:shadow-lg hover:shadow-indigo-500/5"
                 >
@@ -335,9 +326,9 @@ export default function ReadingPhase({
                     <p className="text-xs text-muted-foreground">Free · An instant deep-dive into your cards</p>
                   </div>
                   <ArrowRight size={14} className="text-muted-foreground group-hover:text-indigo-400 transition-colors shrink-0" />
-                </a>
+                </Link>
 
-                <a
+                <Link
                   href="/explore?category=TAROT"
                   className="group flex items-center gap-4 p-4 rounded-2xl bg-surface/80 border border-border/60 hover:border-purple-500/30 hover:-translate-y-0.5 transition-all hover:shadow-lg hover:shadow-purple-500/5"
                 >
@@ -349,7 +340,7 @@ export default function ReadingPhase({
                     <p className="text-xs text-muted-foreground">Connect with a verified tarot reader</p>
                   </div>
                   <ArrowRight size={14} className="text-muted-foreground group-hover:text-purple-400 transition-colors shrink-0" />
-                </a>
+                </Link>
               </div>
             </div>
           </div>
@@ -366,12 +357,12 @@ export default function ReadingPhase({
             {consultants.length === 0 && !loadingConsultants ? (
               <div className="text-center py-6">
                 <p className="text-sm text-muted-foreground mb-3">No tarot experts online right now</p>
-                <a
+                <Link
                   href="/explore?category=TAROT"
                   className="text-xs text-indigo-400 hover:text-indigo-300 font-medium inline-flex items-center gap-1"
                 >
                   View all tarot consultants <ChevronRight size={10} />
-                </a>
+                </Link>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

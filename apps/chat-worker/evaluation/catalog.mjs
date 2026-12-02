@@ -51,9 +51,9 @@ export function validateCatalog(catalog, executedFixtures) {
 
   const source = Object.fromEntries(Object.entries(manifest.sourceFiles).map(([path, expected]) => {
     require(/^(apps\/chat-worker\/seed|supabase|scripts)\/[a-z0-9-]+\.(sql|ts)$/.test(path), "Invalid source reference");
-    const bytes = readFileSync(new URL("../../../" + path, import.meta.url));
-    require(hashBytes(bytes) === expected, "Source changed; review manifest version: " + path);
-    return [path, bytes.toString("utf8")];
+    const source = readFileSync(new URL("../../../" + path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    require(hashBytes(source) === expected, "Source changed; review manifest version: " + path);
+    return [path, source];
   }));
   const d1 = ["ai-consultants.sql", "ai-consultants-missing-7.sql"].flatMap((name) =>
     collectIds(source["apps/chat-worker/seed/" + name], /\(\s*'(ai-[a-z0-9-]+)'/g));

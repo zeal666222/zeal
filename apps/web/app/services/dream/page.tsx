@@ -1,5 +1,6 @@
 "use client";
 
+import { useAvailableConsultants, type AvailableConsultant } from "@/hooks/useAvailableConsultants";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { BrandSpinner } from "@zeal/ui";
@@ -18,17 +19,6 @@ import ShimmerOverlay from "@/components/ui/ShimmerOverlay";
 
 type Phase = "intro" | "input" | "analyzing" | "visualizing" | "reading";
 
-interface AvailableConsultant {
-  id: string;
-  name: string;
-  avatar: string | null;
-  category: string;
-  perMinuteRate: number | null;
-  rating: number;
-  isOnline: boolean;
-  specialties: string[];
-}
-
 const spring = { type: "spring" as const, stiffness: 400, damping: 38 };
 const fadeSlide = { initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -20 } };
 
@@ -44,8 +34,6 @@ export default function DreamPage() {
   const [aiSynthesis, setAiSynthesis] = useState("");
   const [loadingAI, setLoadingAI] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loadingConsultants, setLoadingConsultants] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [activeSectionIdx, setActiveSectionIdx] = useState(0);
   const [showBurst, setShowBurst] = useState(false);
@@ -73,12 +61,12 @@ export default function DreamPage() {
       return;
     }
     setError(null);
+    setScanProgress(0);
     setPhase("analyzing");
   }, [dreamText]);
 
   useEffect(() => {
     if (phase !== "analyzing") return;
-    setScanProgress(0);
     const progressInterval = setInterval(() => {
       setScanProgress((p) => Math.min(p + Math.random() * 6, 90));
     }, 250);
@@ -152,15 +140,7 @@ export default function DreamPage() {
     }
   }, [analysis, dreamText, dreamFocus, emotions, recurringDream, lucidElements]);
 
-  useEffect(() => {
-    if (phase !== "reading") return;
-    setLoadingConsultants(true);
-    fetch("/api/explore/consultants?category=DREAMS&online=true&limit=4")
-      .then((r) => r.json())
-      .then((data) => setConsultants(Array.isArray(data) ? data : []))
-      .catch(() => {})
-      .finally(() => setLoadingConsultants(false));
-  }, [phase]);
+  const { consultants, loadingConsultants } = useAvailableConsultants("DREAMS", phase === "reading");
 
   return (
     <div className="min-h-screen bg-background text-foreground relative overflow-hidden">

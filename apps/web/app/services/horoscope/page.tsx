@@ -1,5 +1,7 @@
 "use client";
 
+import { useAvailableConsultants, type AvailableConsultant } from "@/hooks/useAvailableConsultants";
+import { stableRand } from "@/lib/rand";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import Image from "next/image";
 import { fetchAIJson } from "@/lib/ai/json-fetch";
@@ -49,17 +51,6 @@ const COMPUTING_LABELS = [
   "Reading ephemeris data…",
   "Preparing your Bhavishyafal…",
 ];
-
-interface AvailableConsultant {
-  id: string;
-  name: string;
-  avatar: string | null;
-  category: string;
-  perMinuteRate: number | null;
-  rating: number;
-  isOnline: boolean;
-  specialties: string[];
-}
 
 interface LuckyInfo {
   numbers: number[];
@@ -137,8 +128,6 @@ export default function HoroscopePage() {
   const [data, setData] = useState<HoroscopePayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loadingConsultants, setLoadingConsultants] = useState(false);
   const [computingLabel, setComputingLabel] = useState(COMPUTING_LABELS[0]!);
   const computingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const labelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -153,25 +142,12 @@ export default function HoroscopePage() {
   }, []);
 
   // Fetch consultants when reading or consult phase is reached
-  useEffect(() => {
-    if (phase === "reading" || phase === "consult") {
-      setLoadingConsultants(true);
-      fetch("/api/explore/consultants?category=ASTROLOGY&online=true&limit=4")
-        .then((r) => r.json())
-        .then((data) => {
-          const items = (data.consultants ?? data.items ?? (Array.isArray(data) ? data : [])) as AvailableConsultant[];
-          setConsultants(items);
-        })
-        .catch(() => {})
-        .finally(() => setLoadingConsultants(false));
-    }
-  }, [phase]);
+  const { consultants, loadingConsultants } = useAvailableConsultants("ASTROLOGY", phase === "reading" || phase === "consult");
 
   // Cycle computing labels every 1.2s
   useEffect(() => {
     if (phase !== "computing") return;
     let idx = 0;
-    setComputingLabel(COMPUTING_LABELS[0]!);
     const interval = setInterval(() => {
       idx = (idx + 1) % COMPUTING_LABELS.length;
       setComputingLabel(COMPUTING_LABELS[idx]!);
@@ -186,6 +162,7 @@ export default function HoroscopePage() {
     setData(null);
     setError(null);
     setLoading(true);
+    setComputingLabel(COMPUTING_LABELS[0]!);
     setPhase("computing");
 
     // Auto-advance to reading after 5s (spinner continues until data lands)
@@ -444,31 +421,19 @@ function ConstellationLines() {
 /* ─── Degree Counter ─────────────────────────────────────────────────────────── */
 
 function DegreeCounter() {
-  // Target is drawn in an effect, not at render: Math.random() during render
-  // desyncs server and client HTML (hydration mismatch). 0 renders identically
-  // on both sides, then the count-up starts once the client picks a target.
-  const [target, setTarget] = useState(0);
   const [deg, setDeg] = useState(0);
 
   useEffect(() => {
-    setTarget(Math.floor(Math.random() * 300) + 30);
-  }, []);
-
-  useEffect(() => {
-    if (!target) return;
+    const target = Math.floor(Math.random() * 300) + 30;
     const step = Math.max(1, Math.floor(target / 40));
+    let degree = 0;
     const interval = setInterval(() => {
-      setDeg((prev) => {
-        const next = prev + step;
-        if (next >= target) {
-          clearInterval(interval);
-          return target;
-        }
-        return next;
-      });
+      degree = Math.min(degree + step, target);
+      setDeg(degree);
+      if (degree === target) clearInterval(interval);
     }, 50);
     return () => clearInterval(interval);
-  }, [target]);
+  }, []);
 
   return (
     <motion.span
@@ -489,9 +454,9 @@ function ParticleBurst({ hex, active }: { hex: string; active: boolean }) {
     () =>
       Array.from({ length: 16 }, (_, i) => ({
         angle: (i / 16) * Math.PI * 2,
-        distance: 40 + Math.random() * 40,
-        size: 2 + Math.random() * 3,
-        delay: Math.random() * 0.15,
+        distance: 40 + stableRand(i, 11) * 40,
+        size: 2 + stableRand(i, 12) * 3,
+        delay: stableRand(i, 13) * 0.15,
       })),
     [],
   );
@@ -834,16 +799,16 @@ function ComputingPhase({
             key={i}
             className="absolute w-0.5 h-0.5 rounded-full bg-amber-400/20"
             style={{
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
+              left: `${stableRand(i, 14) * 100}%`,
+              top: `${stableRand(i, 15) * 100}%`,
             }}
             animate={{
               opacity: [0, 0.5, 0],
               scale: [0, 1, 0],
             }}
             transition={{
-              duration: 2 + Math.random() * 2,
-              delay: Math.random() * 3,
+              duration: 2 + stableRand(i, 16) * 2,
+              delay: stableRand(i, 17) * 3,
               repeat: Infinity,
             }}
           />

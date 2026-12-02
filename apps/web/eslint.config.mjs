@@ -6,6 +6,7 @@ export default defineConfig([
   globalIgnores([
     "node_modules/**",
     ".next/**",
+    ".netlify/**",
     "dist/**",
     "build/**",
     "next-env.d.ts",

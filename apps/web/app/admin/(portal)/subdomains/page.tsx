@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import {
   Globe, Loader2, Check, Copy, ExternalLink, Power,
   Search, AlertTriangle, CheckCircle2, XCircle, RefreshCw,
@@ -17,9 +19,8 @@ interface ConsultantRow {
 }
 
 export default function AdminSubdomainsPage() {
-  const [loading, setLoading] = useState(true);
-  const [consultants, setConsultants] = useState<ConsultantRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const { user, isLoading: authLoading } = useAuth();
+  const [actionError, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -30,25 +31,24 @@ export default function AdminSubdomainsPage() {
   const [provisionSubdomain, setProvisionSubdomain] = useState("");
   const [provisionError, setProvisionError] = useState<string | null>(null);
 
-  const fetchConsultants = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/admin/subdomains", { cache: "no-store" });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d.error || "Failed to fetch");
-      }
-      const d = await res.json();
-      setConsultants(d.consultants ?? []);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Network error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: consultants = [], error: fetchError, isFetching, refetch } = useQuery({
+    queryKey: ["admin", "subdomains", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async ({ signal }): Promise<ConsultantRow[]> => {
+      const response = await fetch("/api/admin/subdomains", { cache: "no-store", signal });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Failed to fetch");
+      return data.consultants ?? [];
+    },
+  });
 
-  useEffect(() => { fetchConsultants(); }, []);
+  async function fetchConsultants() {
+    setError(null);
+    await refetch();
+  }
+
+  const loading = authLoading || isFetching;
+  const error = actionError ?? fetchError?.message ?? null;
 
   const copyUrl = async (url: string, id: string) => {
     try {

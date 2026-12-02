@@ -36,10 +36,11 @@ function RecordingsContent() {
  onSuccess: (data) => {
  queryClient.invalidateQueries({ queryKey: ['admin', 'recordings'] });
  const sentCount = Number(data?.sent ?? 0);
+ const failed = Math.max(0, Number(data?.attempted ?? sentCount) - sentCount);
  toast({
- title: sentCount > 0 ? `Recording emailed to ${sentCount} participant${sentCount > 1 ? 's' : ''}` : 'Recording not delivered',
- description: sentCount > 0 ? 'Both sides got the link by email.' : 'No recipient email was on file for this session.',
- variant: sentCount > 0 ? 'success' : 'destructive',
+ title: `Mail provider accepted ${sentCount} recording email${sentCount === 1 ? '' : 's'}`,
+ description: failed > 0 ? `${failed} email${failed === 1 ? '' : 's'} failed to send.` : undefined,
+ variant: failed > 0 ? 'destructive' : 'success',
  });
  },
  onError: (err: Error) => toast({ title: 'Recording not sent', description: err.message, variant: 'destructive' }),

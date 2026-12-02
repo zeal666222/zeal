@@ -66,8 +66,8 @@ export default function AITrainingPage() {
     setKnowledge(json(next.knowledge));
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
+  function selectConsultant(nextId: string) {
+    if (nextId === id) return;
     setError("");
     setStatus("");
     setResult(undefined);
@@ -75,8 +75,14 @@ export default function AITrainingPage() {
     setSynthetic(false);
     setRollback("");
     setKnowledgeFilter("");
+    setId(nextId);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
     request(id ? "?consultant=" + encodeURIComponent(id) : "", undefined, controller.signal)
       .then((next: View) => {
+        if (controller.signal.aborted) return;
         setView(next);
         if (next.detail) assign(next.detail.config);
       }).catch((reason) => {
@@ -149,7 +155,7 @@ export default function AITrainingPage() {
         <ul className="max-h-[55vh] divide-y divide-border overflow-auto">
           {matches.map((row) => <li key={row.id}>
             <button className={"w-full rounded px-2 py-2 text-left text-sm hover:bg-purple-500/10 " + (id === row.id ? "bg-purple-500/15" : "")}
-              aria-current={id === row.id} disabled={busy} onClick={() => setId(row.id)}>
+              aria-current={id === row.id} disabled={busy} onClick={() => selectConsultant(row.id)}>
               {row.name}<span className="block text-xs text-muted-foreground">{row.pilot ? "Pilot" : row.expansionDraft ? row.expansionDraft + " unpublished draft" : "Shared persona"} · {row.stage ?? "Seed"}{row.active ? " · Local publication" : ""}</span>
             </button>
           </li>)}

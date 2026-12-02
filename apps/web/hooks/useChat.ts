@@ -123,6 +123,16 @@ export function useChat({
   const [reloadKey, setReloadKey] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const scope = JSON.stringify([conversationId, currentUserId, pageSize]);
+  const [activeScope, setActiveScope] = useState(scope);
+  if (activeScope !== scope) {
+    setActiveScope(scope);
+    setMessages([]);
+    setIsLoading(Boolean(conversationId));
+    setHasMore(false);
+    setIsLoadingOlder(false);
+    setError(null);
+  }
   const seenIds = useRef<Set<string>>(new Set());
   const olderRequest = useRef<AbortController | null>(null);
 
@@ -152,14 +162,8 @@ export function useChat({
 
   // ─── Initial fetch ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!conversationId) {
-      setMessages([]);
-      setIsLoading(false);
-      return;
-    }
+    if (!conversationId) return;
     const controller = new AbortController();
-    setIsLoading(true);
-    setError(null);
     seenIds.current = new Set();
 
     fetch(`/api/chat/${conversationId}/messages?limit=${pageSize}`, { cache: "no-store", signal: controller.signal })
@@ -190,7 +194,7 @@ export function useChat({
       .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
 
     return () => controller.abort();
-  }, [conversationId, pageSize, reloadKey]);
+  }, [conversationId, currentUserId, pageSize, reloadKey]);
 
   // ─── Realtime broadcast (human rooms) ─────────────────────────────────────
   // Which transport owns this room is decided by the id, not a lookup: the
@@ -592,7 +596,6 @@ export function useChat({
   // Fetches the page strictly older than the oldest held message and prepends
   // it. The caller restores scroll offset so history scrolls in place.
   useEffect(() => {
-    setIsLoadingOlder(false);
     return () => {
       olderRequest.current?.abort();
       olderRequest.current = null;
@@ -631,6 +634,12 @@ export function useChat({
     }
   }, [conversationId, messages, pageSize]);
 
-  const retry = useCallback(() => setReloadKey((k) => k + 1), []);
+  const retry = useCallback(() => {
+    if (!conversationId) return;
+    setIsLoading(true);
+    setError(null);
+    setIsLoadingOlder(false);
+    setReloadKey((key) => key + 1);
+  }, [conversationId]);
   return { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry };
 }

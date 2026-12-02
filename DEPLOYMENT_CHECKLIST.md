@@ -18,7 +18,9 @@
 - [ ] Run `npm run build` – pass
 
 ## Deployment
-- [ ] Run `./scripts/deploy-production.sh`
+- [ ] Run `npm run supabase:check-migrations`. If versions collide, compare both files for each version with the target's deployed ledger before choosing a forward migration.
+- [ ] Verify account deletion against a disposable staging account after applying the account RPC migrations.
+- [ ] Run the Deploy workflow for the merged web and admin app. Staging uses Vercel Preview.
 - [ ] Verify deployment URL
 - [ ] Run `./scripts/health-check.sh`
 
@@ -33,4 +35,4 @@
 - [ ] Test responsiveness on mobile
 
 ## Rollback
-- [ ] Run `./scripts/rollback.sh` if needed
+- [ ] Identify the previously verified deployment in Vercel and confirm its database compatibility before promoting it.

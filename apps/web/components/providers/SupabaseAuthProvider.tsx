@@ -47,17 +47,15 @@ export function SupabaseAuthProvider({
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(supabase));
 
   useEffect(() => {
-    if (!supabase) {
-      setIsLoading(false);
-      return;
-    }
+    if (!supabase) return;
 
     let mounted = true;
+    let receivedAuthEvent = false;
 
     supabase.auth
       .getSession()
       .then(({ data }) => {
-        if (!mounted) return;
+        if (!mounted || receivedAuthEvent) return;
         setSession(data.session);
         setUser(data.session?.user ?? null);
       })
@@ -73,6 +71,7 @@ export function SupabaseAuthProvider({
     } = supabase.auth.onAuthStateChange(
       (_event: AuthChangeEvent, next: Session | null) => {
         if (!mounted) return;
+        receivedAuthEvent = true;
         setSession(next);
         setUser(next?.user ?? null);
         setIsLoading(false);

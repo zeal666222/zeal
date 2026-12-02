@@ -3,6 +3,7 @@
 // TopNavBar — theme | animated mark + ZEAL | wallet + bell + avatar
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import { signOutAndRedirect } from "@/lib/auth/browser-signout";
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -87,14 +88,7 @@ export function TopNavBar({ userId, initialBalance }: Props) {
     },
   });
 
-  const handleSignOut = async () => {
-    try {
-      await fetch("/api/auth/signout", { method: "POST" });
-    } catch {
-      /* ignore */
-    }
-    router.push("/login");
-  };
+  const handleSignOut = () => signOutAndRedirect("/login");
 
   return (
     <motion.header

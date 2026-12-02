@@ -73,12 +73,11 @@ npm run dev --workspace=api
 # Run production build
 npm run build
 
-# Deploy to Vercel (web & admin)
-./scripts/deploy-production.sh
-
-# Or deploy with Docker
-docker-compose up -d
+# Build the merged web and admin Docker image from the repository root
+docker build -f docker/web/Dockerfile -t zeal-web .
 \`\`\`
+
+The GitHub Actions **Deploy** workflow deploys the merged app to Vercel. The admin portal is served under `/admin`. Docker builds accept the public `NEXT_PUBLIC_*` settings as build arguments. Supply server credentials at runtime.
 
 ## 📁 Project Structure
 
@@ -110,8 +109,7 @@ zeal/
 | `npm test` | Run tests |
 | `./scripts/audit.sh` | Run full project audit |
 | `./scripts/health-check.sh` | Check service health |
-| `./scripts/deploy-production.sh` | Deploy to production |
-| `./scripts/rollback.sh` | Rollback deployment |
+| GitHub Actions **Deploy** | Deploy the merged app to Vercel |
 | `./scripts/alerting.sh` | Run health checks and send alerts |
 
 ## 🛡️ Security

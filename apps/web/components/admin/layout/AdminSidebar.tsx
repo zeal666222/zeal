@@ -1,7 +1,8 @@
 "use client";
 
+import { signOutAndRedirect } from "@/lib/auth/browser-signout";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -87,8 +88,7 @@ export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
 export function AdminSidebar({ role: roleProp }: { role?: AdminRole } = {}) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const profile = useAdminStore((s) => s.profile);
   const setProfile = useAdminStore((s) => s.setProfile);
   const notifications = useAdminStore((s) => s.notifications);
@@ -122,10 +122,7 @@ export function AdminSidebar({ role: roleProp }: { role?: AdminRole } = {}) {
     })).filter((group) => group.items.length > 0);
   }, [role]);
 
-  const handleLogout = async () => {
-    await signOut();
-    router.push("/admin/login");
-  };
+  const handleLogout = () => signOutAndRedirect("/admin/login");
 
   const content = (
     <div className="flex flex-col h-full bg-surface/95 backdrop-blur-xl">

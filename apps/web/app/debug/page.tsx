@@ -36,27 +36,24 @@ export default function DebugPage() {
  // Poll in-memory buffer every second
  useEffect(() => {
  if (!autoRefresh) return;
- const interval = setInterval(() => {
- setLogs(getRecentLogs().reverse());
- }, 1000);
- return () => clearInterval(interval);
+ const readLogs = () => setLogs(getRecentLogs().reverse());
+ const initial = setTimeout(readLogs, 0);
+ const interval = setInterval(readLogs, 1000);
+ return () => {
+ clearTimeout(initial);
+ clearInterval(interval);
+ };
  }, [autoRefresh]);
-
- // Initial load
- useEffect(() => {
- setLogs(getRecentLogs().reverse());
- }, []);
 
  // Realtime indicator
  useEffect(() => {
- try {
+ let active = true;
  import("@zeal/realtime").then(({ getRealtimeClient }) => {
- const sb = getRealtimeClient();
- setRealtime(!!sb);
+ if (active) setRealtime(Boolean(getRealtimeClient()));
+ }).catch(() => {
+ if (active) setRealtime(false);
  });
- } catch {
- setRealtime(false);
- }
+ return () => { active = false; };
  }, []);
 
  const filtered = useMemo(() => {

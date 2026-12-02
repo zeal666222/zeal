@@ -89,7 +89,6 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
   };
 
   // Reset the carousel when a different post is opened.
-  useEffect(() => { setSlide(0); }, [selected?.id]);
 
   // Escape-to-close for the detail modal.
   useEffect(() => {
@@ -152,7 +151,10 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(idx * 0.03, 0.3) }}
-              onClick={() => setSelected(post)}
+              onClick={() => {
+                setSlide(0);
+                setSelected(post);
+              }}
               className="relative aspect-square rounded-lg md:rounded-xl overflow-hidden bg-surface-raised group"
             >
               {thumb ? (

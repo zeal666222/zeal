@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { fetchUserConversations } from "@/lib/chat/fetch-conversations";
-import { isHumanConversationId, readHumanConversationId } from "@/lib/chat/conversation-id";
+import { AI_CONVERSATION_PREFIX, isHumanConversationId, readHumanConversationId } from "@/lib/chat/conversation-id";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import {
   createConversation,
@@ -104,19 +104,34 @@ export async function POST(req: Request) {
 
   if (isAI) {
     if (!auth.accessToken) {
+      console.error("[chat/conversations] Signed-in user has no worker access token");
       return NextResponse.json(
         { error: "Session is warming up — please try again in a moment." },
         { status: 503 },
       );
     }
     try {
-      const { conversationId } = await createConversation(auth.accessToken, partnerId);
+      const result = await createConversation(auth.accessToken, partnerId);
+      const conversationId = result?.conversationId;
+      if (typeof conversationId !== "string" || !conversationId.startsWith(AI_CONVERSATION_PREFIX)
+        || !isHumanConversationId(conversationId.slice(AI_CONVERSATION_PREFIX.length))) {
+        console.error("[chat/conversations] worker returned an invalid room ID");
+        return NextResponse.json({ error: "Chat is temporarily unavailable. Please try again." }, { status: 502 });
+      }
       return NextResponse.json({ conversationId, isAI: true });
     } catch (err) {
-      const status = err instanceof WorkerError ? workerStatus(err.status) : 502;
-      const message = errMessage(err);
-      console.error("[chat/conversations] worker create failed:", status, message);
-      return NextResponse.json({ error: message, aiConsultantId: partnerId }, { status });
+      const upstreamStatus = err instanceof WorkerError ? err.status : null;
+      console.error("[chat/conversations] worker create failed:", upstreamStatus ?? "transport or response error");
+      if (upstreamStatus === 401) {
+        return NextResponse.json({ error: "Chat could not verify your session. Please try again." }, { status: 503 });
+      }
+      if (upstreamStatus === 404) {
+        return NextResponse.json({ error: "This astrologer is unavailable for chat." }, { status: 404 });
+      }
+      const status = upstreamStatus === null ? 502 : workerStatus(upstreamStatus);
+      const error = status === 429 ? "Too many chat requests. Please try again shortly."
+        : "Chat is temporarily unavailable. Please try again.";
+      return NextResponse.json({ error }, { status });
     }
   }
 
@@ -140,7 +155,7 @@ export async function POST(req: Request) {
 
 /** The worker's own 4xx (no such consultant, paid room, rate-limited) is the caller's answer. */
 function workerStatus(status: number): number {
-  return status >= 400 && status < 500 ? status : 502;
+  return status === 503 || (status >= 400 && status < 500) ? status : 502;
 }
 
 function errMessage(err: unknown): string {

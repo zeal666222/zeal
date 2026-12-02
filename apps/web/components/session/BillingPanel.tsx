@@ -67,7 +67,11 @@ const TIER_STYLE: Record<Tier, { border: string; bg: string; text: string; dot: 
   },
 };
 
-export function BillingPanel({ sessionId, rate, onEnd, onTerminated }: Props) {
+export function BillingPanel(props: Props) {
+  return <SessionBillingPanel key={props.sessionId} {...props} />;
+}
+
+function SessionBillingPanel({ sessionId, rate, onEnd, onTerminated }: Props) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [cost, setCost] = useState(0);
   const [remaining, setRemaining] = useState(0);
@@ -99,16 +103,6 @@ export function BillingPanel({ sessionId, rate, onEnd, onTerminated }: Props) {
       }
     },
   });
-
-  // Reset all display state when the session changes.
-  useEffect(() => {
-    setElapsedSeconds(0);
-    setCost(0);
-    setRemaining(0);
-    setTerminateReason(null);
-    setError(null);
-    setReady(false);
-  }, [sessionId]);
 
   // Local 1s timer
   useEffect(() => {

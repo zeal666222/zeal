@@ -1,5 +1,6 @@
 "use client";
 
+import { stableRand } from "@/lib/rand";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 
@@ -33,12 +34,12 @@ export default function ParticleField({
         id: i,
         symbol: symbols[i % symbols.length],
         color: colors[i % colors.length],
-        x: Math.random() * 100,
-        y: Math.random() * 100,
-        duration: 12 + Math.random() * 16,
-        delay: Math.random() * -20,
-        scale: 0.5 + Math.random() * 1,
-        drift: 30 + Math.random() * 60,
+        x: stableRand(i, 11) * 100,
+        y: stableRand(i, 12) * 100,
+        duration: 12 + stableRand(i, 13) * 16,
+        delay: stableRand(i, 14) * -20,
+        scale: 0.5 + stableRand(i, 15) * 1,
+        drift: 30 + stableRand(i, 16) * 60,
       })),
     [count, symbols, colors],
   );

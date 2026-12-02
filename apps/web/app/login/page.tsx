@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertCircle, ArrowRight, Loader2, Lock, Mail, ShieldCheck, Sparkles,
@@ -13,7 +13,7 @@ import { loginAction } from "@/actions/auth";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 const ADMIN_REGISTER_URL = "/admin/register";
-const CONSULTANT_STUDIO_URL = "/consultant/dashboard";
+const CONSULTANT_ONBOARDING = "/consultant/onboarding";
 
 function friendlyAuthError(raw: string | null | undefined): string {
   if (!raw) return "Something went wrong. Please try again.";
@@ -30,15 +30,15 @@ function friendlyAuthError(raw: string | null | undefined): string {
 }
 
 function LoginContent() {
-  const router = useRouter();
   const params = useSearchParams();
+  const resumeOnboarding = params.get("next") === CONSULTANT_ONBOARDING;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [touched, setTouched] = useState({ email: false, password: false });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [wrongPortal, setWrongPortal] = useState(false);
+  const [submitError, setError] = useState<string | null | undefined>(undefined);
+  const [submitWrongPortal, setWrongPortal] = useState<boolean | null>(null);
   const [redirecting, setRedirecting] = useState(false);
 
   const emailValid = useMemo(
@@ -47,17 +47,12 @@ function LoginContent() {
   );
   const canSubmit = emailValid && password.length > 0 && !loading;
 
-  useEffect(() => {
-    const err = params.get("error");
-    if (err === "wrong_portal") {
-      setError("This account belongs to Zeal Studio.");
-      setWrongPortal(true);
-    } else if (err === "not_authorized") {
-      setError("This account doesn't have access here.");
-    } else if (err) {
-      setError(friendlyAuthError(err));
-    }
-  }, [params]);
+  const callbackError = params.get("error");
+  const wrongPortal = submitWrongPortal ?? (callbackError === "wrong_portal");
+  const error = submitError !== undefined ? submitError
+    : callbackError === "not_authorized" ? "This account doesn't have access here."
+    : callbackError ? friendlyAuthError(callbackError)
+    : null;
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -72,14 +67,17 @@ function LoginContent() {
       const res = await loginAction(fd);
 
       if (!res.ok) {
-        setError(friendlyAuthError(res.error));
+        setError(res.error);
         if (res.code === "WRONG_PORTAL_CONSULTANT") setWrongPortal(true);
         setLoading(false);
         return;
       }
 
       setRedirecting(true);
-      window.setTimeout(() => { window.location.href = res.destination; }, 450);
+      const destination = resumeOnboarding ? CONSULTANT_ONBOARDING
+        : params.get("registered") === "1" ? "/register/photo"
+        : res.destination;
+      window.setTimeout(() => { window.location.href = destination; }, 450);
     } catch (err) {
       setError(
         friendlyAuthError(err instanceof Error ? err.message : "Login failed"),
@@ -174,16 +172,23 @@ function LoginContent() {
             </p>
           </div>
 
+          {!error && ["success", "session"].includes(params.get("reset") ?? "") && (
+            <p role="status" className="mb-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-foreground">
+              Password updated. Sign in with your new password.
+              {params.get("reset") === "session" && " Sign-out on all devices could not be confirmed."}
+            </p>
+          )}
+
           {wrongPortal && (
             <div className="mb-5 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20">
               <p className="text-amber-300 text-xs font-bold mb-1">
                 This account belongs to Zeal Studio
               </p>
               <p className="text-amber-300/80 text-[11px] mb-3">
-                You signed in as a consultant. Head to the studio to continue.
+                Sign in to Zeal Studio to continue.
               </p>
               <a
-                href={CONSULTANT_STUDIO_URL}
+                href="/admin/login"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[11px] font-bold"
               >
                 Open Zeal Studio <ArrowRight size={11} />
@@ -296,7 +301,7 @@ function LoginContent() {
             </div>
             <GoogleAuthButton
               label="Continue with Google"
-              redirectPath="/explore"
+              redirectPath={resumeOnboarding ? CONSULTANT_ONBOARDING : "/explore"}
               intent="user"
             />
           </div>

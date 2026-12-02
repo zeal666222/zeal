@@ -15,13 +15,15 @@ interface SparksRow {
 
 export function useSparks(userId: string | null, initialSparks = 0) {
   const [sparks, setSparks] = useState(initialSparks);
-  const [lastDelta, setLastDelta] = useState<number | null>(null);
+  const [delta, setDelta] = useState<{ from: number; to: number } | null>(null);
+  const [seed, setSeed] = useState({ userId, initialSparks });
   const deltaTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (!userId) return;
+  if (seed.userId !== userId || seed.initialSparks !== initialSparks) {
+    setSeed({ userId, initialSparks });
     setSparks(initialSparks);
-  }, [userId, initialSparks]);
+    setDelta(null);
+  }
 
   useChannel<BroadcastChange<SparksRow>>({
     channel: userId ? channels.consultantSparks(userId) : null,
@@ -29,16 +31,11 @@ export function useSparks(userId: string | null, initialSparks = 0) {
     onMessage: (payload) => {
       const row = payload?.record;
       const next = row?.sparkScore ?? row?.sparks;
-      if (typeof next !== "number") return;
-      setSparks((prev) => {
-        const delta = next - prev;
-        if (delta !== 0) {
-          setLastDelta(delta);
-          if (deltaTimerRef.current) window.clearTimeout(deltaTimerRef.current);
-          deltaTimerRef.current = window.setTimeout(() => setLastDelta(null), 4000);
-        }
-        return next;
-      });
+      if (typeof next !== "number" || next === sparks) return;
+      setDelta({ from: sparks, to: next });
+      setSparks(next);
+      if (deltaTimerRef.current) window.clearTimeout(deltaTimerRef.current);
+      deltaTimerRef.current = window.setTimeout(() => setDelta(null), 4000);
     },
   });
 
@@ -46,5 +43,5 @@ export function useSparks(userId: string | null, initialSparks = 0) {
     if (deltaTimerRef.current) window.clearTimeout(deltaTimerRef.current);
   }, []);
 
-  return { sparks, lastDelta, setSparks };
+  return { sparks, lastDelta: delta ? delta.to - delta.from : null, setSparks };
 }

@@ -1,5 +1,5 @@
 import {redirect} from "next/navigation";
-import {createServerClientFromCookies, evaluateConsultantProfile} from "@zeal/database/server";
+import {createAdminClient, createServerClientFromCookies, evaluateConsultantProfile} from "@zeal/database/server";
 import {WorkspaceSidebar} from "@/components/consultant/WorkspaceSidebar";
 
 export const dynamic = "force-dynamic";
@@ -19,15 +19,16 @@ export default async function ConsultantLayout({ children }: { children: React.R
 
   const [profileRes, consultantRes] = await Promise.all([
     supabase.from("User").select("id, name, email, avatar, role").eq("id", user.id).maybeSingle(),
-    supabase.from("Consultant")
+    createAdminClient().from("Consultant")
       .select("id, status, subdomain, isActive, bio, perMinuteRate, specialties, languages, availability, category")
       .eq("userId", user.id).maybeSingle(),
   ]);
 
   const profile = profileRes.data as ProfileRow | null;
   const consultant = consultantRes.data as ConsultantRow | null;
-  if (!consultant) redirect("/apply");
-  if (consultant.status === "SUSPENDED") redirect("/suspended");
+  if (consultantRes.error) throw new Error("Consultant profile is temporarily unavailable.");
+  if (!consultant) redirect("/consultant/onboarding");
+  if (consultant.status === "SUSPENDED") redirect("/consultant/suspended");
 
   const { count: pendingCount } = await supabase
     .from("Booking").select("*", { count: "exact", head: true })

@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertCircle, ArrowRight, Briefcase, Check, Eye, EyeOff, Loader2, Lock, Mail,
@@ -15,11 +15,7 @@ import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 type Destination = "studio" | "console";
 
-const WEB_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in";
-
 function Content() {
-  const router = useRouter();
   const params = useSearchParams();
 
   const [email, setEmail] = useState("");
@@ -27,8 +23,8 @@ function Content() {
   const [show, setShow] = useState(false);
   const [touched, setTouched] = useState({ email: false, password: false });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [wrongPortal, setWrongPortal] = useState(false);
+  const [submitError, setError] = useState<string | null | undefined>(undefined);
+  const [submitWrongPortal, setWrongPortal] = useState<boolean | null>(null);
   const [transition, setTransition] = useState<Destination | null>(null);
 
   const emailValid = useMemo(
@@ -37,17 +33,12 @@ function Content() {
   );
   const canSubmit = emailValid && password.length > 0 && !loading;
 
-  useEffect(() => {
-    const err = params.get("error");
-    if (err === "wrong_portal") {
-      setError("This account belongs to the Zeal seeker app.");
-      setWrongPortal(true);
-    } else if (err === "not_authorized") {
-      setError("This account doesn't have studio access.");
-    } else if (err) {
-      setError("Sign-in failed. Please try again.");
-    }
-  }, [params]);
+  const callbackError = params.get("error");
+  const wrongPortal = submitWrongPortal ?? (callbackError === "wrong_portal");
+  const error = submitError !== undefined ? submitError
+    : callbackError === "not_authorized" ? "This account doesn't have studio access."
+    : callbackError ? "Sign-in failed. Please try again."
+    : null;
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -57,7 +48,15 @@ function Content() {
     if (!canSubmit) return;
 
     setLoading(true);
-    const res = await adminLoginAction(new FormData(e.currentTarget));
+    const formData = new FormData(e.currentTarget);
+    let res;
+    try {
+      res = await adminLoginAction(formData);
+    } catch {
+      setError("Sign-in is temporarily unavailable. Please try again.");
+      setLoading(false);
+      return;
+    }
 
     if (res.ok && res.destination) {
       // Bootstrap-issued credentials must rotate before touching the console.
@@ -203,10 +202,10 @@ function Content() {
                   This account belongs to Zeal
                 </p>
                 <p className="text-amber-700 dark:text-amber-300/80 text-[11px] mb-3">
-                  You signed in as a seeker. Head to the Zeal app to continue.
+                  Sign in to the Zeal app to continue.
                 </p>
                 <a
-                  href={WEB_URL}
+                  href="/login"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[11px] font-bold"
                 >
                   Open Zeal <ArrowRight size={11} />
@@ -369,10 +368,8 @@ function Content() {
                 <p className="text-[11px] text-muted-foreground mt-0.5">Practice & earn</p>
               </Link>
 
-              <a
-                href="https://zealer.co.in"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/register"
                 className="group p-4 rounded-2xl bg-surface border border-border hover:border-purple-500/40 hover:bg-surface/90 transition-all text-left"
               >
                 <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-500/25 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
@@ -380,7 +377,7 @@ function Content() {
                 </div>
                 <p className="text-foreground font-bold text-sm">Looking for guidance?</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">Join as Seeker</p>
-              </a>
+              </Link>
             </div>
 
             <p className="text-center text-[10px] text-muted-foreground mt-6 flex items-center justify-center gap-1.5">

@@ -30,7 +30,6 @@ export const useAuth = () => useContext(AuthContext);
 export function SupabaseAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
 
   // Lazy-init client — safe during SSR/prerender
   const [supabase] = useState(() => {
@@ -41,19 +40,18 @@ export function SupabaseAuthProvider({ children }: { children: React.ReactNode }
       return null;
     }
   });
+  const [isLoading, setIsLoading] = useState(Boolean(supabase));
 
   useEffect(() => {
-    if (!supabase) {
-      setIsLoading(false);
-      return;
-    }
+    if (!supabase) return;
 
     let mounted = true;
+    let receivedAuthEvent = false;
 
     const getSession = async () => {
       try {
         const { data, error } = await supabase.auth.getSession();
-        if (!mounted) return;
+        if (!mounted || receivedAuthEvent) return;
         if (error) {
           console.error("Error getting session:", error);
         } else {
@@ -72,6 +70,7 @@ export function SupabaseAuthProvider({ children }: { children: React.ReactNode }
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event: AuthChangeEvent, newSession: Session | null) => {
         if (!mounted) return;
+        receivedAuthEvent = true;
         setSession(newSession);
         setUser(newSession?.user ?? null);
         setIsLoading(false);

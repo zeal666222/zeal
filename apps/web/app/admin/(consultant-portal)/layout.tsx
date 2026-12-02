@@ -67,6 +67,7 @@ export default async function ConsultantPortalLayout({
   ]);
 
   const profile = profileRes.data as ProfileRow | null;
+  if (consultantRes.error) throw new Error("Consultant profile is temporarily unavailable.");
   let consultant = consultantRes.data as ConsultantRow | null;
 
   if (!consultant) {
@@ -78,10 +79,12 @@ export default async function ConsultantPortalLayout({
       )
       .eq("userId", user.id)
       .maybeSingle();
+    if (retry.error) throw new Error("Consultant profile is temporarily unavailable.");
     consultant = retry.data as ConsultantRow | null;
   }
 
-  if (!consultant) redirect("/admin/login");
+  if (!consultant) redirect("/consultant/onboarding");
+  if (consultant.status === "SUSPENDED") redirect("/consultant/suspended");
 
   const pending = await supabase
     .from("Booking")

@@ -47,19 +47,19 @@ export default async function AdminLandingPage() {
           Account not yet authorized
         </h1>
         <p className="text-muted-foreground text-sm leading-relaxed mb-8">
-          This account isn't linked to a consultant studio or admin console.
-          If you're a seeker, head back to the main app.
+          This account isn&apos;t linked to a consultant studio or admin console.
+          If you&apos;re a seeker, head back to the main app.
         </p>
 
         <div className="grid grid-cols-2 gap-3 mb-8">
-          <a
+          <Link
             href="/"
             className="p-4 rounded-2xl bg-surface border border-border hover:border-purple-500/40 transition-all text-left"
           >
             <Sparkles size={16} className="text-purple-600 dark:text-purple-400 mb-3" />
             <p className="text-foreground font-bold text-sm">Go to Zeal</p>
             <p className="text-[11px] text-muted-foreground mt-0.5">Seeker portal</p>
-          </a>
+          </Link>
 
           <form action={adminSignOutAction}>
             <button

@@ -4,9 +4,13 @@ const POLL_INTERVAL_MS = 30_000;
 
 export function useAdminRole(userId: string | null) {
   const [snapshot, setSnapshot] = useState<{ userId: string; role: string | null } | null>(null);
+  const [currentUserId, setCurrentUserId] = useState(userId);
+  if (currentUserId !== userId) {
+    setCurrentUserId(userId);
+    setSnapshot(null);
+  }
 
   useEffect(() => {
-    setSnapshot(null);
     if (!userId) return;
 
     const controller = new AbortController();

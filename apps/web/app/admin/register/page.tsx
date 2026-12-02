@@ -11,6 +11,7 @@ import {
 import { ThemeToggle } from "@zeal/ui";
 import { registerConsultantAction } from "@/actions/admin/register";
 import { PostAuthTransition } from "@/components/admin/auth/PostAuthTransition";
+import { ConsultantApplicationFields } from "@/components/auth/ConsultantApplicationFields";
 
 type Strength = 0 | 1 | 2 | 3 | 4;
 
@@ -32,8 +33,6 @@ function score(pw: string): Strength {
   return Math.min(s, 4) as Strength;
 }
 
-const WEB_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in";
 
 function Content() {
   const router = useRouter();
@@ -49,6 +48,7 @@ function Content() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [signupWarning, setSignupWarning] = useState<string>();
   const [transition, setTransition] = useState(false);
 
   const strength = useMemo(() => score(password), [password]);
@@ -69,21 +69,26 @@ function Content() {
     if (!canSubmit) return;
     setLoading(true);
 
-    const fd = new FormData();
-    fd.append("fullName", fullName.trim());
-    fd.append("email", email.trim().toLowerCase());
-    fd.append("password", password);
+    const fd = new FormData(e.currentTarget);
+    fd.set("fullName", fullName.trim());
+    fd.set("email", email.trim().toLowerCase());
+    fd.set("password", password);
+    fd.set("confirmPassword", confirm);
+    if (agreed) fd.set("terms", "on");
 
-    const res = await registerConsultantAction(fd);
+    const res = await registerConsultantAction(fd).catch(() => ({
+      ok: false as const, error: "Registration is temporarily unavailable. Please try again.",
+    }));
     if (res.ok) {
       if ("needsConfirmation" in res && res.needsConfirmation) {
+        setSignupWarning(res.warning);
         setNeedsConfirm(true);
         setLoading(false);
         return;
       }
       setTransition(true);
       window.setTimeout(() => {
-        router.push(("destination" in res && res.destination) || "/admin/consultant/dashboard");
+        router.push(("destination" in res && res.destination) || "/consultant/onboarding");
         router.refresh();
       }, 950);
       return;
@@ -106,10 +111,11 @@ function Content() {
           <h1 className="text-2xl font-black text-foreground mb-2">Check your inbox</h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
             We sent a confirmation link to <strong className="text-foreground">{email}</strong>.
-            Click it, then come back and sign in.
+            Open it in this browser to confirm your account and continue your application.
           </p>
+          {signupWarning && <p role="alert" className="mt-3 text-sm text-amber-500">{signupWarning}</p>}
           <Link
-            href="/admin/login?registered=1"
+            href="/login?next=/consultant/onboarding"
             className="inline-flex items-center gap-2 mt-8 px-6 py-3.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-2xl font-black text-sm"
           >
             Go to Sign In <ArrowRight size={15} />
@@ -170,12 +176,12 @@ function Content() {
             >
               Serve seekers across every faith and healing tradition — Vedic,
               Islamic, Buddhist, Christian, Taoist, and modern wellness.
-              Instant activation, no approval queue.
+              Complete your application for staff review.
             </motion.p>
 
             <ul className="mt-10 space-y-3.5">
               {[
-                "Verified instantly — start earning today",
+                "Applications reviewed by ZEAL staff",
                 "90% revenue share on every session",
                 "Realtime queue, chat, and payouts",
                 "White-label subdomain included",
@@ -228,17 +234,16 @@ function Content() {
                 Create your account
               </h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Instant activation · 90% revenue share
+                Consultant registration and application
               </p>
             </div>
 
             <div className="mb-6 p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-300 text-xs">
               <div className="font-black flex items-center gap-2 text-indigo-700 dark:text-indigo-200 mb-1.5">
-                <ShieldCheck size={14} /> Instant activation
+                <ShieldCheck size={14} /> Application review
               </div>
               <p className="text-[11px] leading-relaxed text-indigo-700 dark:text-indigo-300/80">
-                No approval queue. You'll be live the moment you sign up — complete
-                your profile to maximize visibility.
+                Enter your application details below. After signing in, review and submit them for approval.
               </p>
             </div>
 
@@ -403,6 +408,9 @@ function Content() {
                 </div>
               </div>
 
+              <ConsultantApplicationFields signup disabled={loading} />
+              <p className="text-sm text-muted-foreground">You can add an optional profile photo after signing in.</p>
+
               {/* Terms */}
               <label className="flex items-start gap-3 cursor-pointer group py-2">
                 <div className="relative mt-0.5">
@@ -456,14 +464,12 @@ function Content() {
             <p className="text-center text-[10px] text-subtle-foreground mt-4 pt-4 border-t border-border">
               <Sparkles size={10} className="inline mr-1.5 text-purple-600 dark:text-purple-400" />
               Just looking for guidance?{" "}
-              <a
-                href="https://zealer.co.in"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/register"
                 className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-bold"
               >
                 Join as a Seeker
-              </a>
+              </Link>
             </p>
           </motion.div>
         </main>

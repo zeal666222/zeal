@@ -83,7 +83,7 @@ function fixture({ user = "member", fail = false, rooms = [room] } = {}) {
     "@/lib/realtime/server": {},
   };
   function load(path) {
-    const module = { exports: {} };
+    const testModule = { exports: {} };
     const { outputText } = transpileModule(readFileSync(resolve(web, path), "utf8"), {
       compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
     });
@@ -91,8 +91,8 @@ function fixture({ user = "member", fail = false, rooms = [room] } = {}) {
       if (key === "@/lib/chat/read-rpc") return load("lib/chat/read-rpc.ts");
       assert(Object.hasOwn(stubs, key), key);
       return stubs[key];
-    }, module, module.exports);
-    return module.exports;
+    }, testModule, testModule.exports);
+    return testModule.exports;
   }
   return {
     calls, load,

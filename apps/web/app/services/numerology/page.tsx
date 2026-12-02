@@ -1,8 +1,9 @@
 "use client";
 
+import { useAvailableConsultants, type AvailableConsultant } from "@/hooks/useAvailableConsultants";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { fetchAIJson } from "@/lib/ai/json-fetch";
-import { seeded } from "@/lib/rand";
+import { seeded, stableRand } from "@/lib/rand";
 import { BrandSpinner } from "@zeal/ui";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
@@ -14,17 +15,6 @@ import {
 /* ─── Types ────────────────────────────────────────────────────────────────── */
 
 type Phase = "intro" | "input" | "computing" | "reading";
-
-interface AvailableConsultant {
-  id: string;
-  name: string;
-  avatar: string | null;
-  category: string;
-  perMinuteRate: number | null;
-  rating: number;
-  isOnline: boolean;
-  specialties: string[];
-}
 
 /* ─── Pure computation (kept from original) ────────────────────────────────── */
 
@@ -86,8 +76,6 @@ export default function NumerologyPage() {
   const [dob, setDob] = useState("");
   const [analysis, setAnalysis] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loadingConsultants, setLoadingConsultants] = useState(false);
   const computingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submittingRef = useRef(false);
 
@@ -97,19 +85,7 @@ export default function NumerologyPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (phase === "reading") {
-      setLoadingConsultants(true);
-      fetch("/api/explore/consultants?category=NUMEROLOGY&online=true&limit=4")
-        .then((r) => (r.ok ? r.json() : { consultants: [] }))
-        .then((data) => {
-          const items = (data.consultants ?? data.items ?? (Array.isArray(data) ? data : [])) as AvailableConsultant[];
-          setConsultants(items);
-        })
-        .catch(() => {})
-        .finally(() => setLoadingConsultants(false));
-    }
-  }, [phase]);
+  const { consultants, loadingConsultants } = useAvailableConsultants("NUMEROLOGY", phase === "reading");
 
   const nums = useMemo(() => {
     if (!fullName || !dob) return null;
@@ -162,7 +138,6 @@ export default function NumerologyPage() {
     setDob("");
     setAnalysis("");
     setError(null);
-    setConsultants([]);
     submittingRef.current = false;
   }, []);
 
@@ -669,8 +644,8 @@ function ComputingPhase({
             key={i}
             className="absolute w-1 h-1 rounded-full bg-amber-400/30"
             style={{
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
+              left: `${stableRand(i, 11) * 100}%`,
+              top: `${stableRand(i, 12) * 100}%`,
             }}
             animate={{
               y: [0, -40, 20, -10, 0],
@@ -678,8 +653,8 @@ function ComputingPhase({
               scale: [0.5, 1, 0.8, 1.2, 0.5],
             }}
             transition={{
-              duration: 4 + Math.random() * 3,
-              delay: Math.random() * 2,
+              duration: 4 + stableRand(i, 13) * 3,
+              delay: stableRand(i, 14) * 2,
               repeat: Infinity,
               ease: "easeInOut",
             }}
@@ -866,9 +841,9 @@ function NumberBurst({ color, active }: { color: string; active: boolean }) {
     () =>
       Array.from({ length: 20 }, (_, i) => ({
         angle: (i / 20) * Math.PI * 2,
-        distance: 50 + Math.random() * 40,
-        size: 2 + Math.random() * 3,
-        delay: Math.random() * 0.2,
+        distance: 50 + stableRand(i, 15) * 40,
+        size: 2 + stableRand(i, 16) * 3,
+        delay: stableRand(i, 17) * 0.2,
       })),
     [],
   );
@@ -1063,7 +1038,7 @@ function ReadingPhase({
                 className="text-xl font-bold flex items-center gap-2 text-foreground mb-4"
               >
                 <Sparkles className="text-amber-400" />{" "}
-                {fullName}'s Numerology Profile
+                {fullName}&apos;s Numerology Profile
               </motion.h2>
 
               {error ? (

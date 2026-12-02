@@ -20,6 +20,16 @@ interface PendingConsultant {
   perMinuteRate: number;
   createdAt: string;
   verificationDocs: string[] | null;
+  yearsOfExperience?: number | null;
+  areasOfExpertise?: string[] | null;
+  languages?: string[] | null;
+  introVideoUrl?: string | null;
+  application?: {
+    fullName: string; phone: string; gender: string; dateOfBirth: string;
+    city: string; state: string; country: string;
+    qualifications: { institute: string; course: string; year: number }[];
+    previousPlatforms: { name: string; url: string }[];
+  } | null;
   user: {
     id: string;
     name?: string | null;
@@ -167,6 +177,24 @@ export default function AdminVerificationPage() {
 
               {c.bio && (
                 <p className="text-sm text-[var(--color-foreground)] mb-3 line-clamp-3">{c.bio}</p>
+              )}
+
+              {c.application && (
+                <details className="mb-4 space-y-2 text-sm">
+                  <summary className="cursor-pointer font-semibold">Application details</summary>
+                  <p>{c.application.fullName} · {c.application.phone}</p>
+                  <p>{c.application.dateOfBirth} · {c.application.gender}</p>
+                  <p>{[c.application.city, c.application.state, c.application.country].join(", ")}</p>
+                  <p>{c.yearsOfExperience} years of experience · {c.languages?.join(", ")}</p>
+                  <p>{c.specialties?.join(", ")} · {c.areasOfExpertise?.join(", ")}</p>
+                  {c.application.qualifications.map((row, index) => <p key={index}>{row.course}, {row.institute} ({row.year})</p>)}
+                  {c.application.previousPlatforms.map((row, index) => (
+                    /^https:\/\//i.test(row.url) && <p key={index}><a href={row.url} target="_blank" rel="noopener noreferrer" className="underline">{row.name}</a></p>
+                  ))}
+                  {c.introVideoUrl && /^https:\/\//i.test(c.introVideoUrl) && (
+                    <a href={c.introVideoUrl} target="_blank" rel="noopener noreferrer" className="underline">Watch introduction</a>
+                  )}
+                </details>
               )}
 
               {/* The route returns verificationDocs — show them, or say plainly that

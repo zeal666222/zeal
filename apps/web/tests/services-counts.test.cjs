@@ -64,3 +64,47 @@ test("Services retains successful empty server counts as a usable seed", async (
   assert.equal(props.hasServerCounts, true);
   assert.deepEqual(props.initial, [{ id: "tarot", name: "Tarot", count: 0, onlineCount: 0 }]);
 });
+
+test("service recommendations query the directory and normalize its response", async () => {
+  const source = readFileSync(join(__dirname, "../hooks/useAvailableConsultants.ts"), "utf8");
+  const { outputText: compiled } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  });
+  const hook = { exports: {} };
+  let options;
+  const controller = new AbortController();
+  new Function("require", "module", "exports", "fetch", compiled)(
+    (id) => {
+      assert.equal(id, "@tanstack/react-query");
+      return { useQuery: (query) => { options = query; return { isLoading: query.enabled }; } };
+    },
+    hook,
+    hook.exports,
+    async (url, request) => {
+      assert.equal(url, "/api/explore/consultants?category=PALMIST&online=true&limit=4");
+      assert.equal(request.signal, controller.signal);
+      return Response.json({
+        consultants: [{
+          id: "consultant",
+          name: "Test consultant",
+          is_online: true,
+          avatar_url: "/avatar.png",
+          specialties: ["Palmistry"],
+        }],
+      });
+    },
+  );
+
+  assert.deepEqual(hook.exports.useAvailableConsultants("PALMIST", false), { consultants: [], loadingConsultants: false });
+  assert.equal(options.enabled, false);
+  assert.deepEqual(await options.queryFn({ signal: controller.signal }), [{
+    id: "consultant",
+    name: "Test consultant",
+    isOnline: true,
+    category: "PALMIST",
+    avatar: "/avatar.png",
+    perMinuteRate: null,
+    rating: 0,
+    specialties: ["Palmistry"],
+  }]);
+});

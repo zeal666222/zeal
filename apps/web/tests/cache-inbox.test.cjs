@@ -157,6 +157,7 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
     } },
   };
   // Compile the loader once so handler timings isolate transport fixture work.
+  deps["@/lib/chat/conversation-id"] = load("lib/chat/conversation-id.ts", deps);
   deps["@/lib/chat/fetch-conversations"] = load(inboxPath, deps);
   return { get: load(file, deps).GET, calls };
 }

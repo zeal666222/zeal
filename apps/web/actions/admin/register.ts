@@ -1,14 +1,14 @@
 "use server";
 
 import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { createAdminClient } from "@zeal/database/server";
+import { readConsultantApplication } from "@/lib/auth/consultant-application";
 
 export type RegisterResult =
   | { ok: true; destination?: string; needsConfirmation?: false; warning?: string }
   | { ok: true; needsConfirmation: true; warning?: string }
   | { ok: false; error: string };
-
-const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in").replace(/\/$/, "");
 
 export async function registerConsultantAction(
   formData: FormData,
@@ -26,8 +26,18 @@ export async function registerConsultantAction(
   if (password.length < 12) {
     return { ok: false, error: "Password must be at least 12 characters." };
   }
+  if (formData.get("confirmPassword") !== password || formData.get("terms") !== "on") {
+    return { ok: false, error: "Confirm your password and accept the terms to continue." };
+  }
+  const application = readConsultantApplication(formData);
+  if (!application.success) {
+    return { ok: false, error: application.error.issues[0]?.message ?? "Check your application details." };
+  }
 
   const cookieStore = await cookies();
+  const origin = (await headers()).get("origin") ?? process.env.NEXT_PUBLIC_APP_URL;
+  if (!origin) return { ok: false, error: "Registration is temporarily unavailable. Please try again." };
+  const callback = new URL("/admin/auth/callback", origin);
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -49,17 +59,18 @@ export async function registerConsultantAction(
     },
   );
 
-  // The DB trigger handle_new_user provisions User + Wallet + Consultant.
-  // User.role becomes CLIENT_ADMIN automatically.
+  // Start with a customer-role identity until the application is approved.
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
       data: {
-        full_name: fullName,
-        account_type: "consultant",
+        full_name: "Consultant applicant",
+        consultant_full_name: fullName,
+        account_type: "seeker",
+        consultant_application: true,
       },
-      emailRedirectTo: `${APP_URL}/admin/auth/callback`,
+      emailRedirectTo: callback.href,
     },
   });
 
@@ -71,9 +82,21 @@ export async function registerConsultantAction(
   }
   if (!data.user) return { ok: false, error: "Signup failed." };
 
-  if (!data.session) {
-    return { ok: true, needsConfirmation: true };
+  let warning: string | undefined;
+  if (data.session || data.user.identities?.length) {
+    try {
+      const { error: draftError } = await createAdminClient().from("ConsultantApplicationDetails")
+        .upsert({ userId: data.user.id, details: { registrationDraft: application.data } },
+          { onConflict: "userId", ignoreDuplicates: true });
+      if (draftError) throw draftError;
+    } catch {
+      warning = "Your account was created, but your application details could not be saved. You can enter them again after signing in.";
+    }
   }
 
-  return { ok: true, destination: "/admin/consultant/dashboard" };
+  if (!data.session) {
+    return { ok: true, needsConfirmation: true, warning };
+  }
+
+  return { ok: true, destination: warning ? "/consultant/onboarding?draft=unavailable" : "/consultant/onboarding" };
 }

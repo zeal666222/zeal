@@ -1,5 +1,7 @@
 "use client";
 
+import { useAvailableConsultants } from "@/hooks/useAvailableConsultants";
+import { stableRand } from "@/lib/rand";
 import { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { fetchAIJson } from "@/lib/ai/json-fetch";
 import { motion, AnimatePresence } from "framer-motion";
@@ -14,7 +16,7 @@ import {
   type TarotCard, type DrawnCard, type SpreadName, type TarotElement,
 } from "@/lib/tarot/deck";
 import { TarotCardArt } from "./TarotCardArt";
-import type { AvailableConsultant, ParsedReading } from "./ReadingPhase";
+import type { ParsedReading } from "./ReadingPhase";
 
 const loadReadingPhase = () => import("./ReadingPhase");
 const ReadingPhase = lazy(loadReadingPhase);
@@ -67,8 +69,6 @@ export default function TarotPage() {
   const [loadingReading, setLoadingReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loadingConsultants, setLoadingConsultants] = useState(false);
   const pickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -79,38 +79,7 @@ export default function TarotPage() {
 
   const readingSessionActive = phase === "revealing" || phase === "reading";
 
-  useEffect(() => {
-    if (!readingSessionActive) return;
-    const controller = new AbortController();
-    setLoadingConsultants(true);
-
-    fetch("/api/explore/consultants?category=TAROT&online=true&limit=6", {
-      signal: controller.signal,
-    })
-      .then((r) => r.ok ? r.json() : { consultants: [] })
-      .then((d) => {
-        if (controller.signal.aborted) return;
-        const items = (d.consultants ?? d.items ?? []) as Record<string, unknown>[];
-        setConsultants(
-          items.map((c) => ({
-            id: String(c.id ?? ""),
-            name: String(c.name ?? "Consultant"),
-            avatar: (c.avatar as string | null) ?? null,
-            category: String(c.category ?? "TAROT"),
-            perMinuteRate: typeof c.perMinuteRate === "number" ? c.perMinuteRate : null,
-            rating: typeof c.rating === "number" ? c.rating : 4.5,
-            isOnline: Boolean(c.isOnline ?? c.is_online),
-            specialties: Array.isArray(c.specialties) ? (c.specialties as string[]).slice(0, 3) : [],
-          })),
-        );
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingConsultants(false);
-      });
-
-    return () => controller.abort();
-  }, [readingSessionActive]);
+  const { consultants, loadingConsultants } = useAvailableConsultants("TAROT", readingSessionActive, 6);
 
   const handleSpreadSelect = useCallback((name: SpreadName) => {
     setSelectedSpread(name);
@@ -163,6 +132,8 @@ export default function TarotPage() {
       }
       if (!cancelled) {
         await new Promise((r) => setTimeout(r, 600));
+        if (cancelled) return;
+        setLoadingReading(true);
         setPhase("reading");
       }
     };
@@ -174,7 +145,6 @@ export default function TarotPage() {
   useEffect(() => {
     if (phase !== "reading" || drawnCards.length === 0) return;
     let cancelled = false;
-    setLoadingReading(true);
 
     const cardPayload = drawnCards.map((d) => ({
       name: d.card.name,
@@ -223,6 +193,7 @@ export default function TarotPage() {
   const handleRetryReading = () => {
     if (loadingReading) return;
     setError(null);
+    setLoadingReading(true);
     setRetryKey((k) => k + 1);
   };
 
@@ -296,7 +267,7 @@ export default function TarotPage() {
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
         <div className="text-center mb-10">
           <h2 className="text-3xl sm:text-4xl font-black text-foreground">The Major Arcana</h2>
-          <p className="text-muted-foreground mt-2 text-sm sm:text-base">22 cards · The Fool's Journey from innocence to enlightenment</p>
+          <p className="text-muted-foreground mt-2 text-sm sm:text-base">22 cards · The Fool&apos;s Journey from innocence to enlightenment</p>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
@@ -349,9 +320,9 @@ function ParticleBurst({ element, active }: { element: TarotElement; active: boo
   };
   const particles = useMemo(() => Array.from({ length: 16 }, (_, i) => ({
     angle: (i / 16) * Math.PI * 2,
-    distance: 40 + Math.random() * 30,
-    size: 2 + Math.random() * 3,
-    delay: Math.random() * 0.15,
+    distance: 40 + stableRand(i, 11) * 30,
+    size: 2 + stableRand(i, 12) * 3,
+    delay: stableRand(i, 13) * 0.15,
   })), []);
 
   if (!active) return null;
@@ -458,13 +429,6 @@ function HeroHeader({ phase, onReset }: { phase: Phase; onReset: () => void }) {
 }
 
 /* ─── Floating particles background ────────────────────────────────────────── */
-
-// Deterministic per-index pseudo-random: SSR and client must produce the same
-// initial style or React 19 hydration mismatches (Math.random() at render = error).
-function stableRand(i: number, salt: number): number {
-  const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
 
 function FloatingParticles() {
   const particles = Array.from({ length: 12 }, (_, i) => i);
@@ -751,23 +715,23 @@ function ShufflePhase({ deckSize }: { deckSize: number }) {
             animate={{
               x: [
                 0,
-                (Math.random() - 0.5) * 180,
-                (Math.random() - 0.5) * 120,
+                (stableRand(i, 14) - 0.5) * 180,
+                (stableRand(i, 15) - 0.5) * 120,
                 (i - cards.length / 2) * 8,
               ],
               y: [
                 0,
-                (Math.random() - 0.5) * 60,
-                (Math.random() - 0.5) * 40,
+                (stableRand(i, 16) - 0.5) * 60,
+                (stableRand(i, 17) - 0.5) * 40,
                 0,
               ],
               rotate: [
                 0,
-                (Math.random() - 0.5) * 40,
-                (Math.random() - 0.5) * 20,
+                (stableRand(i, 18) - 0.5) * 40,
+                (stableRand(i, 19) - 0.5) * 20,
                 (i - cards.length / 2) * 2,
               ],
-              zIndex: [0, Math.floor(Math.random() * 10), Math.floor(Math.random() * 10), i],
+              zIndex: [0, Math.floor(stableRand(i, 20) * 10), Math.floor(stableRand(i, 21) * 10), i],
             }}
             transition={{
               duration: 1.8,
@@ -828,7 +792,7 @@ function PickingPhase({
             : "All cards have been chosen!"}
         </motion.h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Trust your intuition — pick the cards that feel like they're calling to you
+          Trust your intuition — pick the cards that feel like they&apos;re calling to you
         </p>
       </div>
 

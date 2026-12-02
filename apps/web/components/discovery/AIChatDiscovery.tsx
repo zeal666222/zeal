@@ -7,7 +7,7 @@
 // cards + "View all N" CTA. Recognition over recall.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useConsultantSearch } from "@/hooks/useConsultantSearch";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
@@ -36,55 +36,7 @@ const QUICK_PROMPTS = [
 ];
 
 export function AIChatDiscovery() {
-  const [query, setQuery] = useState("");
-  const [result, setResult] = useState<SearchResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-
-  const search = useCallback(async (q: string) => {
-    if (!q || q.trim().length < 3) {
-      setResult(null);
-      return;
-    }
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/ai?task=search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q }),
-        signal: ctrl.signal,
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as { error?: string })?.error || `HTTP ${res.status}`);
-      }
-      setResult((await res.json()) as SearchResponse);
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") {
-        setError(e instanceof Error ? e.message : "Search failed");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    if (!query || query.trim().length < 3) {
-      setResult(null);
-      return;
-    }
-    timerRef.current = window.setTimeout(() => void search(query), 350);
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    };
-  }, [query, search]);
+  const { query, setQuery, result, loading, error } = useConsultantSearch<SearchResponse>();
 
   return (
     <div className="relative overflow-hidden rounded-3xl bg-[var(--color-surface)] border border-[var(--color-border)] p-6 md:p-8">

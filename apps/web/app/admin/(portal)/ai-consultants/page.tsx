@@ -3,7 +3,9 @@
 // Admin AI Consultants — list · create · edit · deactivate
 // ═══════════════════════════════════════════════════════════════════════════════
 import { toast } from "@/components/ui/toaster";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, Edit3, Loader2, Plus, Save, Search, Sparkles, Trash2, Wifi, X } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
@@ -34,9 +36,7 @@ const EMPTY_FORM: Omit<AiConsultant, "id" | "username" | "rating"> = {
 };
 
 export default function AdminAiConsultantsPage() {
-  const [items, setItems] = useState<AiConsultant[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { user, isLoading: authLoading } = useAuth();
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -45,20 +45,18 @@ export default function AdminAiConsultantsPage() {
   const [deactivateId, setDeactivateId] = useState<string | null>(null);
   const [deactivating, setDeactivating] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      const res = await fetch("/api/admin/ai-consultants", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setItems(data.items || data || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load");
-    } finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
+  const { data: items = [], error: fetchError, isLoading, refetch } = useQuery({
+    queryKey: ["admin", "ai-consultants", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async ({ signal }): Promise<AiConsultant[]> => {
+      const response = await fetch("/api/admin/ai-consultants", { cache: "no-store", signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      return data.items ?? (Array.isArray(data) ? data : []);
+    },
+  });
+  const loading = authLoading || isLoading;
+  const error = fetchError?.message ?? null;
   // The public topic carries the card fields only — persona and systemPrompt are
   // never broadcast, because anon can read that channel. The admin list needs
   // the full row, so this refetches through the admin API instead of splicing
@@ -66,7 +64,7 @@ export default function AdminAiConsultantsPage() {
   useChannel<BroadcastChange>({
     channel: channels.consultantAiUpdates(),
     event: "*",
-    onMessage: () => { void load(); },
+    onMessage: () => { void refetch(); },
   });
 
   const startCreate = () => {
@@ -119,7 +117,7 @@ export default function AdminAiConsultantsPage() {
       });
       setEditingId(null);
       setForm(EMPTY_FORM);
-      await load();
+      await refetch();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "Save failed", variant: "destructive" });
     } finally { setSaving(false); }
@@ -131,7 +129,7 @@ export default function AdminAiConsultantsPage() {
       const res = await fetch(`/api/admin/ai-consultants/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Deactivate failed");
       toast({ title: "AI consultant deactivated", variant: "success" });
-      await load();
+      await refetch();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "Failed", variant: "destructive" });
     } finally { setDeactivating(false); }
@@ -172,7 +170,7 @@ export default function AdminAiConsultantsPage() {
       ) : error ? (
         <div className="text-center py-12 text-rose-600 dark:text-rose-400">
           Failed to load: {error}
-          <button onClick={load} className="ml-2 text-[var(--color-primary)] hover:underline">Retry</button>
+          <button onClick={() => void refetch()} className="ml-2 text-[var(--color-primary)] hover:underline">Retry</button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

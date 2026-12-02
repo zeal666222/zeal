@@ -542,20 +542,30 @@ async function handleCreateConversation(
   const userId = await requireUserId(req, env);
   if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
 
-  let body: { consultantId?: string } = {};
+  let body: { consultantId?: unknown } | null = null;
   try { body = await req.json(); } catch { /* falls through to validation */ }
-  const consultantId = typeof body.consultantId === "string" ? body.consultantId : "";
+  const consultantId = typeof body?.consultantId === "string" ? body.consultantId : "";
   if (!CONSULTANT_ID_RE.test(consultantId)) {
     return Response.json({ error: "consultantId required" }, { status: 400, headers: corsHeaders });
   }
 
-  const live = await env.DB.prepare(
-    `SELECT 1 AS ok FROM ai_consultant WHERE id = ? AND is_active = 1`
-  ).bind(consultantId).first<{ ok: number }>();
-  if (!live) return Response.json({ error: "Consultant not found" }, { status: 404, headers: corsHeaders });
+  let operation = "consultant lookup";
+  try {
+    const live = await env.DB.prepare(
+      `SELECT 1 AS ok FROM ai_consultant WHERE id = ? AND is_active = 1`
+    ).bind(consultantId).first<{ ok: number }>();
+    if (!live) return Response.json({ error: "Consultant not found" }, { status: 404, headers: corsHeaders });
 
-  const { conversationId, reused } = await getOrCreateConversation(env, userId, consultantId);
-  return Response.json({ conversationId, isAI: true, reused }, { headers: corsHeaders });
+    operation = "room transaction";
+    const { conversationId, reused } = await getOrCreateConversation(env, userId, consultantId);
+    return Response.json({ conversationId, isAI: true, reused }, { headers: corsHeaders });
+  } catch (error) {
+    console.error("[conversation/create] D1 failed", operation, error instanceof Error ? error.name : "unknown");
+    return Response.json(
+      { error: "Chat is temporarily unavailable. Please try again." },
+      { status: 503, headers: corsHeaders },
+    );
+  }
 }
 
 async function handleListConversations(

@@ -1,54 +1,40 @@
 import { NextResponse } from "next/server";
-import { withErrorHandler, AppError, ErrorCode } from "@/lib/errors";
-import { safeQuery } from "@/lib/infra/guards";
-import { createClient } from "@zeal/database/server";
-import { mapPgError } from "@/lib/errors";
-import crypto from "crypto";
+import { consultantApplicationSchema } from "@/lib/auth/consultant-application";
+import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
+import { AppError, ErrorCode, withErrorHandler } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
 export const POST = withErrorHandler(async (req: Request) => {
-  const supabase = await createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) {
+  const supabase = await createServerClientFromCookies();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
     throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
   }
 
-  let body: Record<string, unknown>;
-  try { body = await req.json(); } catch {
-    throw new AppError("Invalid JSON", 400, ErrorCode.VALIDATION_INPUT);
+  const parsed = consultantApplicationSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    throw new AppError(
+      parsed.error.issues[0]?.message ?? "Invalid application",
+      400,
+      ErrorCode.VALIDATION_INPUT,
+    );
   }
 
-  const { data: consultant, error } = await supabase
-    .from("Consultant")
-    .upsert({
-      id: crypto.randomUUID(),
-      userId: session.user.id,
-      category: (body.category as string) || "ASTROLOGER",
-      specialties: (body.specialties as string[]) || [],
-      languages: (body.languages as string[]) || ["English"],
-      bio: (body.bio as string) || null,
-      perMinuteRate: (body.perMinuteRate as number) || 50,
-      availability: (body.availability as Record<string, unknown>) || {},
-      verificationDocs: (body.verificationDocs as Record<string, unknown>) || {},
-      status: "PENDING",
-      bufferMinutes: 10,
-      updatedAt: new Date().toISOString(),
-    } as any, { onConflict: "userId" })
-    .select()
-    .single();
+  const admin = createAdminClient();
+  if (!user.email) throw new AppError("An email address is required.", 400, ErrorCode.VALIDATION_INPUT);
 
-  if (error) {
-    const mapped = mapPgError(error.code ?? "", error.message);
-    throw new AppError(mapped.userMessage, mapped.httpStatus, ErrorCode.INTERNAL_DATABASE, { pgCode: error.code });
-  }
-
-  const { error: authError } = await supabase.auth.updateUser({
-    data: { is_consultant_applicant: true },
+  const { application, ...professional } = parsed.data;
+  const { data, error } = await admin.rpc("submit_consultant_application", {
+    p_user_id: user.id,
+    p_profile: professional,
+    p_details: { ...application, email: user.email },
   });
-  if (authError) {
-    console.warn("[onboarding] Failed to update auth metadata:", authError.message);
+  if (error) {
+    throw new AppError("We couldn't save your application. Please retry.", 500, ErrorCode.INTERNAL_DATABASE);
   }
-
-  return NextResponse.json({ success: true, consultant });
+  if (!data) {
+    return NextResponse.json({ error: "This application is no longer open for edits." }, { status: 409 });
+  }
+  return NextResponse.json({ success: true, consultant: data });
 });

@@ -1,10 +1,11 @@
 "use client";
 // ZEAL_FIX_PHASE1_STUDIO
-import {useCallback, useEffect, useRef, useState} from "react";
+import Link from "next/link";
+import {useCallback, useEffect, useState} from "react";
 import {useRouter} from "next/navigation";
 import { Activity, ChevronRight, Clock, Flame, IndianRupee, Loader2, MessageSquare, Power,
   Sparkles, Star, Users, Video } from "lucide-react";
-import {getBrowserClient} from "@zeal/database";
+import {getBrowserSupabase} from "@/lib/supabase/client";
 import type { CompletenessReport } from "@zeal/types";
 
 interface Profile { id: string; full_name: string; wallet_balance: number; is_online: boolean; }
@@ -19,14 +20,8 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
   const [balance, setBalance] = useState(initialProfile.wallet_balance);
   const [incoming, setIncoming] = useState<Incoming[]>([]);
   const [toast, setToast] = useState<string | null>(null);
-  const sbRef = useRef<ReturnType<typeof getBrowserClient> | null>(null);
-
-  if (!sbRef.current && typeof window !== "undefined") {
-    try { sbRef.current = getBrowserClient(); } catch {}
-  }
-
   useEffect(() => {
-    const sb = sbRef.current;
+    const sb = getBrowserSupabase();
     if (!sb) return;
     const ch = sb.channel(`consultant:${initialProfile.id}:incoming`)
       .on("broadcast", { event: "incoming_request" }, (payload: any) => {
@@ -63,7 +58,7 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
         return;
       }
       setOnline(next);
-      const sb = sbRef.current;
+      const sb = getBrowserSupabase();
       if (sb) {
         const ch = sb.channel(`consultant:${initialProfile.id}:status`);
         await ch.subscribe();
@@ -108,9 +103,9 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
                 </li>
               ))}
             </ul>
-            <a href="/consultant/onboarding" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg">
+            <Link href="/consultant/onboarding" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg">
               Complete profile <ChevronRight size={14} />
-            </a>
+            </Link>
           </div>
         </div>
       )}

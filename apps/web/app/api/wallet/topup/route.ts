@@ -1,10 +1,12 @@
 // apps/web/app/api/wallet/topup/route.ts
 // POST (no action)    → create Razorpay order (idempotent by Idempotency-Key)
 // POST ?action=verify → verify signature + credit wallet
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
 import {
   createRazorpayOrder,
+  fetchPayment,
   getPublicKeyId,
   verifyPaymentSignature,
 } from "@/lib/wallet/instamojo";
@@ -60,6 +62,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
+    let payment;
+    try {
+      payment = await fetchPayment(parsed.data.razorpay_payment_id);
+    } catch {
+      return NextResponse.json({ error: "Could not confirm payment with the provider. Please retry." }, { status: 503 });
+    }
+    if (payment.id !== parsed.data.razorpay_payment_id || payment.order_id !== row.orderId
+        || Number(payment.amount) !== Number(row.amount) || payment.currency !== "INR") {
+      return NextResponse.json({ error: "Payment does not match the wallet order." }, { status: 409 });
+    }
+    if (payment.status !== "captured") {
+      return NextResponse.json({ error: "Payment capture is pending." }, { status: 409 });
+    }
+
     const { data: creditResult, error: creditErr } = await admin.rpc("credit_funds_safe", {
       p_user_id: user.id,
       p_amount: row.amount / 100,
@@ -102,49 +118,80 @@ export async function POST(req: Request) {
     );
   }
   const { amount } = parsed.data;
-  const idemKey = req.headers.get("idempotency-key")?.trim() ?? "";
-  const admin = createAdminClient();
+  const idemKey = req.headers.get("idempotency-key")?.trim() || randomUUID();
+  if (idemKey.length > 128) {
+    return NextResponse.json({ error: "Invalid idempotency key." }, { status: 400 });
+  }
 
-  if (idemKey) {
-    const { data: existing } = await admin
+  const admin = createAdminClient();
+  const lease = randomUUID();
+  const reservation = { p_user_id: user.id, p_key: idemKey, p_lease: lease };
+  const { data: reserved, error: reserveError } = await admin.rpc("reserve_wallet_checkout", reservation);
+  if (reserveError) {
+    return NextResponse.json({ error: "Could not reserve checkout. Please retry." }, { status: 503 });
+  }
+  if (reserved !== true) {
+    return NextResponse.json({ error: "A checkout request is already in progress. Please retry." }, { status: 409 });
+  }
+
+  try {
+    const { data: existing, error: lookupError } = await admin
       .from("RazorpayPayment")
       .select('"orderId", amount, currency')
       .eq("userId", user.id)
       .eq("purpose", "wallet_topup")
       .contains("metadata", { idempotencyKey: idemKey } as never)
       .maybeSingle();
-    const e = existing as { orderId: string; amount: number; currency: string } | null;
-    if (e) {
+
+    if (lookupError) {
+      return NextResponse.json({ error: "Could not check for an existing order. Please retry." }, { status: 503 });
+    }
+
+    const expectedAmount = amount * 100;
+    const keyId = getPublicKeyId();
+    if (existing) {
+      if (Number(existing.amount) !== expectedAmount || existing.currency !== "INR") {
+        return NextResponse.json({ error: "This checkout key was used for a different order." }, { status: 409 });
+      }
       return NextResponse.json({
-        orderId: e.orderId, amount: e.amount, currency: e.currency,
-        keyId: getPublicKeyId(), reused: true,
+        orderId: existing.orderId, amount: expectedAmount, currency: existing.currency,
+        keyId, reused: true,
       });
     }
-  }
 
-  let order;
-  try {
-    order = await createRazorpayOrder({
-      amount,
-      receipt: `wallet_${user.id}_${Date.now()}`,
-      notes: { userId: user.id, purpose: "wallet_topup", idempotencyKey: idemKey },
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Payment service unavailable";
-    if (msg.includes("missing")) {
-      return NextResponse.json({ error: "Payment service is not configured yet. Please try again later." }, { status: 503 });
+    let order;
+    try {
+      order = await createRazorpayOrder({
+        amount,
+        receipt: `w_${lease.replaceAll("-", "")}`,
+        notes: { userId: user.id, purpose: "wallet_topup", idempotencyKey: idemKey },
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("missing")) {
+        return NextResponse.json({ error: "Payment service is not configured yet. Please try again later." }, { status: 503 });
+      }
+      return NextResponse.json({ error: "Could not create payment order. Please try again." }, { status: 502 });
     }
-    return NextResponse.json({ error: "Could not create payment order. Please try again." }, { status: 502 });
+
+    if (!order.id || order.amount !== expectedAmount || order.currency !== "INR") {
+      return NextResponse.json({ error: "Payment provider returned an invalid order." }, { status: 502 });
+    }
+
+    const { data: stored, error: storeError } = await admin.rpc("store_wallet_checkout", {
+      ...reservation, p_order_id: order.id, p_amount: expectedAmount,
+    });
+    if (storeError || stored !== true) {
+      return NextResponse.json({ error: "Could not save checkout. Please retry." }, { status: 503 });
+    }
+
+    return NextResponse.json({ orderId: order.id, amount: expectedAmount, currency: "INR", keyId });
+  } finally {
+    try {
+      const { error } = await admin.from("wallet_checkout_reservation")
+        .delete().eq("user_id", user.id).eq("request_key", idemKey).eq("lease_id", lease);
+      if (error) console.warn("[wallet/topup] Checkout lease cleanup failed", error.code);
+    } catch {
+      console.warn("[wallet/topup] Checkout lease cleanup unavailable");
+    }
   }
-
-  await admin.from("RazorpayPayment").insert({
-    orderId: order.id, amount: order.amount, currency: order.currency,
-    status: "created", userId: user.id, purpose: "wallet_topup",
-    metadata: { idempotencyKey: idemKey || null },
-  } as never);
-
-  return NextResponse.json({
-    orderId: order.id, amount: order.amount, currency: order.currency,
-    keyId: getPublicKeyId(),
-  });
 }

@@ -5,7 +5,7 @@
 // Premium wallet surface: balance, ledger, Razorpay top-up, auto-reload.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowDownRight, ArrowUpRight, CheckCircle2, IndianRupee, Info,
@@ -38,7 +38,6 @@ export default function WalletPage() {
   const [processing, setProcessing] = useState(false);
   const [autoReloadEnabled, setAutoReloadEnabled] = useState(false);
 
-  const idemRef = useRef<string | null>(null);
 
   useEffect(() => {
     fetch("/api/users/me/profile", { cache: "no-store" })
@@ -62,14 +61,16 @@ export default function WalletPage() {
       }
       setProcessing(true);
       try {
-        if (!idemRef.current) idemRef.current = crypto.randomUUID();
-        const order = await topUp(amount, idemRef.current);
+        const order = await topUp(amount);
         const result = await openCheckout(order, `Wallet top-up ₹${formatINR(amount)}`);
         if (result?.verified) {
           toast({
             title: `Added ₹${formatINR(amount)} to your wallet`,
             variant: "success",
           });
+          await refresh();
+        } else if (result) {
+          toast({ title: "Payment could not be confirmed. Check your wallet before retrying.", variant: "default" });
           await refresh();
         } else {
           toast({ title: "Payment cancelled", variant: "default" });
@@ -80,7 +81,6 @@ export default function WalletPage() {
           variant: "destructive",
         });
       } finally {
-        idemRef.current = null;
         setProcessing(false);
       }
     },

@@ -18,7 +18,7 @@ function load(file, stubs = {}, env = {}, fetch = assert.fail) {
   });
   new Function("require", "module", "exports", "process", "fetch", outputText)((key) => {
     if (key === "@/lib/errors") return load("lib/errors.ts");
-    if (key === "@/lib/chat/conversation-id") return load("lib/chat/conversation-id.ts");
+    if (key === "@/lib/chat/conversation-id" || key === "./conversation-id") return load("lib/chat/conversation-id.ts");
     return Object.hasOwn(stubs, key) ? stubs[key] : require(key);
   }, loaded, loaded.exports, { env }, fetch);
   return loaded.exports;
@@ -118,6 +118,44 @@ test("AI chat creation still uses the authenticated Worker stub", async () => {
   assert.deepEqual(fixture.calls, ["ai"]);
 });
 
+test("Start Chat clears loading and can retry after a network or conversation failure", async () => {
+  const errors = [];
+  const loading = [];
+  const paths = [];
+  const attempts = [
+    () => { throw new TypeError("fixture network failure"); },
+    () => Response.json({ error: "This astrologer is unavailable for chat." }, { status: 404 }),
+    () => Response.json({ conversationId: "ai-invalid" }),
+    () => Response.json({ conversationId: `ai-${roomId}` }),
+  ];
+  const { startChatFlow } = load("lib/chat/start-chat-flow.ts", {}, {}, async (url, init) => {
+    if (url === "/api/users/me/profile") return Response.json({});
+    if (url === "/api/consultants/fixture-ai/status") {
+      return Response.json({ userId: "fixture-ai", isAI: true, is_online: true, perMinuteRate: 0 });
+    }
+    if (url === "/api/wallet/balance") return Response.json({ wallet: { balance: 0 } });
+    assert.equal(url, "/api/chat/conversations");
+    assert.equal(init.method, "POST");
+    assert.deepEqual(JSON.parse(init.body), { partnerId: "fixture-ai", isAI: true });
+    return attempts.shift()();
+  });
+  const options = {
+    router: { push: (path) => paths.push(path) },
+    onLoading: (active) => loading.push(active),
+    onError: (error) => errors.push(error),
+  };
+  for (const reason of ["network", "conversation_failed", "conversation_failed"]) {
+    assert.deepEqual(await startChatFlow("fixture-ai", options), { ok: false, reason });
+    assert.deepEqual(paths, []);
+  }
+  assert.deepEqual(await startChatFlow("fixture-ai", options), { ok: true, conversationId: `ai-${roomId}` });
+  assert.deepEqual(paths, [`/chat/ai-${roomId}`]);
+  assert.deepEqual(loading, [true, false, true, false, true, false, true, false]);
+  assert.match(errors[0], /try again/i);
+  assert.match(errors[1], /unavailable/i);
+  assert.match(errors[2], /valid conversation/i);
+});
+
 for (const route of ["reminders", "alerting"]) {
   test(`${route} cron denies absent and invalid scheduler credentials before side effects`, async () => {
     let effects = 0;
@@ -162,7 +200,7 @@ test("public profile JSON-LD encodes HTML-sensitive text and preserves metadata"
 });
 
 function walletFixture({ owner = userId, purpose = "wallet_topup", credit = { success: true },
-  verified = true, updateError = null } = {}) {
+  verified = true, updateError = null, payment = {} } = {}) {
   const calls = [];
   const client = {
     from(table) {
@@ -173,7 +211,7 @@ function walletFixture({ owner = userId, purpose = "wallet_topup", credit = { su
         eq: (field, value) => { filters[field] = value; return query; },
         maybeSingle: async () => {
           assert.equal(filters.orderId, "fixture-order");
-          return { data: filters.purpose === purpose ? { userId: owner, amount: 2000 } : null };
+          return { data: filters.purpose === purpose ? { orderId: "fixture-order", userId: owner, amount: 2000 } : null };
         },
         update: () => { calls.push("update"); return query; },
         then: (resolve) => resolve({ error: updateError }),
@@ -193,7 +231,13 @@ function walletFixture({ owner = userId, purpose = "wallet_topup", credit = { su
         auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
       }),
     },
-    "@/lib/wallet/instamojo": { verifyPaymentSignature: () => verified },
+    "@/lib/wallet/instamojo": {
+      verifyPaymentSignature: () => verified,
+      fetchPayment: async () => ({
+        id: "fixture-payment", order_id: "fixture-order", status: "captured",
+        amount: 2000, currency: "INR", ...payment,
+      }),
+    },
     "@/lib/realtime/wallet": { publishWalletBalance: () => calls.push("publish") },
   });
   return {
@@ -213,6 +257,11 @@ test("payment verification never credits wrong-purpose, foreign, or unverified o
     assert.equal((await fixture.verify()).status, status);
     assert.deepEqual(fixture.calls, []);
   }
+  for (const payment of [{ status: "authorized" }, { order_id: "different" }, { amount: 3000 }, { currency: "USD" }]) {
+    const fixture = walletFixture({ payment });
+    assert.equal((await fixture.verify()).status, 409);
+    assert.deepEqual(fixture.calls, []);
+  }
 });
 
 test("wallet verification uses persisted amount and reference and reports incomplete effects", async () => {
@@ -230,4 +279,74 @@ test("wallet verification uses persisted amount and reference and reports incomp
     p_description: "Wallet top-up fixture-payment",
     p_reference_id: "fixture-payment",
   }, "publish", "update"]);
+});
+
+test("top-up checkout hides unpersisted orders and serializes retries for the same key", async () => {
+  let active = false;
+  let saved = null;
+  let failSave = true;
+  let providerCalls = 0;
+  let finishCreate;
+  let startCreate;
+  const creating = new Promise((resolve) => { startCreate = resolve; });
+  const providerGate = new Promise((resolve) => { finishCreate = resolve; });
+  const lookup = {
+    select: () => lookup,
+    eq: () => lookup,
+    contains: () => lookup,
+    maybeSingle: async () => ({ data: saved }),
+  };
+  const release = { eq: () => release, then: (resolve) => { active = false; resolve({}); } };
+  const admin = {
+    from: (table) => table === "RazorpayPayment" ? lookup : { delete: () => release },
+    async rpc(name, args) {
+      if (name === "reserve_wallet_checkout") {
+        if (active) return { data: false };
+        active = true;
+        return { data: true };
+      }
+      assert.equal(name, "store_wallet_checkout");
+      if (failSave) return { error: { code: "fixture" } };
+      saved = { orderId: args.p_order_id, amount: args.p_amount, currency: "INR" };
+      return { data: true };
+    },
+  };
+  const route = load("app/api/wallet/topup/route.ts", {
+    "@zeal/database/server": {
+      createAdminClient: () => admin,
+      createServerClientFromCookies: async () => ({
+        auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
+      }),
+    },
+    "@/lib/wallet/instamojo": {
+      getPublicKeyId: () => "fixture",
+      createRazorpayOrder: async ({ receipt }) => {
+        providerCalls++;
+        assert.ok(receipt.length <= 40);
+        startCreate();
+        await providerGate;
+        return { id: "provider-order", amount: 2000, currency: "INR" };
+      },
+    },
+    "@/lib/realtime/wallet": {},
+  });
+  const request = (amount = 20) => route.POST(new Request("http://fixture.invalid", {
+    method: "POST", headers: { "Idempotency-Key": "same-checkout" }, body: JSON.stringify({ amount }),
+  }));
+
+  const first = request();
+  await creating;
+  assert.equal((await request()).status, 409);
+  assert.equal(providerCalls, 1);
+  finishCreate();
+  const failed = await first;
+  assert.equal(failed.status, 503);
+  assert.equal((await failed.json()).orderId, undefined);
+
+  failSave = false;
+  assert.equal((await request()).status, 200);
+  const retry = await request();
+  assert.equal((await retry.json()).reused, true);
+  assert.equal((await request(30)).status, 409);
+  assert.equal(providerCalls, 2);
 });
