@@ -6,6 +6,8 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 ENVIRONMENT = "production"
 ASTRO_WORKER_URL = "https://zeal-astro.zeal666-app.workers.dev"
+CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_CHAT_APPROVED_PROVIDERS = "cfBinding:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 
 [[d1_databases]]
 binding = "DB"

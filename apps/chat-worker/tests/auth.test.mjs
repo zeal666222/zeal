@@ -165,7 +165,10 @@ test("JWKS failures or untrusted keys cannot establish identity or leak verifier
   const offlineJwt = await sign({ iss: offline + "/auth/v1" }, "ES256", ecKey, { kid: "test-ec" });
   assert.equal(await validateJWT({ SUPABASE_URL: offline }, offlineJwt), null);
   assert.deepEqual(urls, [url, offline + "/auth/v1/.well-known/jwks.json"]);
-  assert.equal(warn.mock.callCount(), 0);
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [
+    ["[chat-auth] verification rejected", "signature-verification-failed"],
+    ["[chat-auth] verification rejected", "jwks-error"],
+  ]);
   assert.equal(error.mock.callCount(), 0);
 });
 

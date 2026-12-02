@@ -1,10 +1,11 @@
-import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload as JosePayload } from "jose";
+import { createRemoteJWKSet, customFetch, decodeProtectedHeader, errors, jwtVerify, type JWTPayload as JosePayload } from "jose";
 
 import type { Env, JWTPayload } from "./env";
 
 const AUDIENCE = "authenticated";
 const JWKS_CACHE_MS = 5 * 60 * 1000;
 let jwksCache: { issuer: string; resolve: ReturnType<typeof createRemoteJWKSet> } | null = null;
+class SigningKeyFetchError extends Error {}
 
 function trustedIssuer(supabaseUrl: string): string | null {
   const url = new URL(supabaseUrl);
@@ -18,7 +19,14 @@ function getJWKS(issuer: string) {
   if (jwksCache?.issuer !== issuer) {
     jwksCache = {
       issuer,
-      resolve: createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"), { cacheMaxAge: JWKS_CACHE_MS }),
+      resolve: createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"), {
+        cacheMaxAge: JWKS_CACHE_MS,
+        [customFetch]: async (url, options) => {
+          const response = await fetch(url, options).catch(() => { throw new SigningKeyFetchError(); });
+          if (response.status !== 200) throw new SigningKeyFetchError();
+          return response;
+        },
+      }),
     };
   }
   return jwksCache.resolve;
@@ -71,10 +79,24 @@ export async function validateJWT(env: Env, token: string): Promise<JWTPayload |
     const verified = authenticatedPayload(payload);
     recordAuth(verified ? (alg === "HS256" ? "hs256-ok" : "jwks-ok") : "invalid-claims");
     return verified;
-  } catch {
-    // JOSE errors can carry claims or key-discovery details. Keep diagnostics
-    // bounded to the existing aggregate health counters.
-    recordAuth("verification-failed");
+  } catch (error) {
+    // Never log JOSE error messages or payloads. Only emit fixed categories.
+    let reason = "verification-failed";
+    if (error instanceof errors.JWTClaimValidationFailed) {
+      reason = error.claim === "iss" ? "issuer-mismatch"
+        : error.claim === "aud" ? "audience-mismatch"
+        : "claim-validation-failed";
+    } else if (error instanceof errors.JWTExpired) {
+      reason = "token-expired";
+    } else if (error instanceof errors.JWKSNoMatchingKey) {
+      reason = "signing-key-not-found";
+    } else if (error instanceof SigningKeyFetchError || error instanceof errors.JWKSTimeout || error instanceof errors.JWKSInvalid) {
+      reason = "jwks-error";
+    } else if (error instanceof errors.JWSSignatureVerificationFailed) {
+      reason = "signature-verification-failed";
+    }
+    recordAuth(reason);
+    console.warn("[chat-auth] verification rejected", reason);
     return null;
   }
 }
