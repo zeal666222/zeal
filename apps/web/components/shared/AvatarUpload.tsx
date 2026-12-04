@@ -85,6 +85,7 @@ export function AvatarUpload({
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const uploadInProgress = useRef(false);
   const [preview, setPreview] = useState<string | null>(defaultValue ?? null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -94,11 +95,12 @@ export function AvatarUpload({
   const dim = SIZE_MAP[size];
 
   const handleClick = useCallback(() => {
-    fileRef.current?.click();
+    if (!uploadInProgress.current) fileRef.current?.click();
   }, []);
 
   const handleFile = useCallback(
     async (file: File) => {
+      if (uploadInProgress.current) return;
       setError(null);
 
       // --- validation ---
@@ -112,7 +114,9 @@ export function AvatarUpload({
       }
 
       // --- local preview ---
+      const previousAvatar = inputRef.current?.value || null;
       const objectUrl = URL.createObjectURL(file);
+      uploadInProgress.current = true;
       setPreview(objectUrl);
 
       // --- upload ---
@@ -175,6 +179,7 @@ export function AvatarUpload({
         if (inputRef.current) {
           inputRef.current.value = uploadedUrl;
         }
+        setPreview(uploadedUrl);
 
         // Dispatch an input event so React controlled inputs stay in sync
         inputRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
@@ -185,15 +190,16 @@ export function AvatarUpload({
       } catch (err) {
         setError(getErrorMessage(err) ?? "Upload failed");
         // Revert preview on failure
-        setPreview(defaultValue ?? null);
+        setPreview(previousAvatar);
       } finally {
+        uploadInProgress.current = false;
         setUploading(false);
         setProgress(0);
         // Clean up object URL to avoid memory leak
         URL.revokeObjectURL(objectUrl);
       }
     },
-    [defaultValue, onUploaded],
+    [onUploaded],
   );
 
   const handleClear = useCallback(

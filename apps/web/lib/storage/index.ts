@@ -5,35 +5,69 @@ export { createSupabaseStorageAdapter } from "./supabase";
 
 import {createR2Adapter} from "./r2";
 import {createSupabaseStorageAdapter} from "./supabase";
-import type { StorageAdapter } from "./adapter";
+import { parseStorageUrl, UnconfirmedUploadError, type StorageAdapter, type UploadParams } from "./adapter";
 
-let cachedAdapter: StorageAdapter | null = null;
+let cachedR2: StorageAdapter | null | undefined;
+let cachedSupabase: StorageAdapter | null | undefined;
 
-export function getStorageAdapter(): StorageAdapter | null {
-  if (cachedAdapter) return cachedAdapter;
+function getSupabaseAdapter(): StorageAdapter | null {
+  if (cachedSupabase === undefined) cachedSupabase = createSupabaseStorageAdapter();
+  return cachedSupabase;
+}
 
-  const accountId = process.env.R2_ACCOUNT_ID;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const bucket = process.env.R2_BUCKET_NAME;
-  const publicUrl = process.env.R2_PUBLIC_URL;
+function getR2Adapter(): StorageAdapter | null {
+  if (cachedR2 !== undefined) return cachedR2;
 
-  if (accountId && accessKeyId && secretAccessKey && bucket && publicUrl) {
-    cachedAdapter = createR2Adapter({
-      accountId,
-      accessKeyId,
-      secretAccessKey,
-      bucket,
-      publicUrl,
-    });
-    return cachedAdapter;
+  const accountId = process.env.R2_ACCOUNT_ID?.trim() ?? "";
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim() ?? "";
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim() ?? "";
+  const bucket = process.env.R2_BUCKET_NAME?.trim() ?? "";
+  const publicUrl = parseStorageUrl(process.env.R2_PUBLIC_URL);
+  const checks = {
+    R2_ACCOUNT_ID: /^[a-f0-9]{32}$/i.test(accountId),
+    R2_ACCESS_KEY_ID: /^[a-f0-9]{32}$/i.test(accessKeyId),
+    R2_SECRET_ACCESS_KEY: /^[a-f0-9]{64}$/i.test(secretAccessKey),
+    R2_BUCKET_NAME: /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket),
+    R2_PUBLIC_URL: publicUrl?.protocol === "https:" && !publicUrl.username &&
+      !publicUrl.password && !publicUrl.search && !publicUrl.hash &&
+      !publicUrl.hostname.endsWith(".r2.cloudflarestorage.com"),
+  };
+  const invalid = Object.entries(checks).filter(([, valid]) => !valid).map(([name]) => name);
+
+  if (invalid.length || !publicUrl) {
+    console.warn("[Storage] R2 is unavailable. Check:", invalid.join(", "));
+    cachedR2 = null;
+    return cachedR2;
   }
 
-  cachedAdapter = createSupabaseStorageAdapter();
-  if (cachedAdapter) return cachedAdapter;
+  cachedR2 = createR2Adapter({
+    accountId,
+    accessKeyId,
+    secretAccessKey,
+    bucket,
+    publicUrl: publicUrl.href.replace(/\/+$/, ""),
+  });
+  return cachedR2;
+}
 
-  console.warn("[Storage] No storage backend configured (R2 or Supabase)");
-  return null;
+export function getStorageAdapter(): StorageAdapter | null {
+  return getR2Adapter() ?? getSupabaseAdapter();
+}
+
+export async function uploadWithFallback(params: UploadParams) {
+  const r2 = getR2Adapter();
+  if (r2) {
+    try {
+      return await r2.upload(params);
+    } catch (error) {
+      if (error instanceof UnconfirmedUploadError) throw error;
+      console.warn("[Storage] R2 upload failed. Trying Supabase Storage.");
+    }
+  }
+
+  const supabase = getSupabaseAdapter();
+  if (!supabase) throw new Error("Supabase Storage is not configured");
+  return supabase.upload(params);
 }
 
 export async function uploadFile(

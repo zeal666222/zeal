@@ -45,18 +45,20 @@ const IS_PROD = process.env.NODE_ENV === "production";
 // must be allowed for <img> and next/image. imagedelivery.net is allowed for the
 // optional Cloudflare Images delivery strategy.
 const imageHosts = ["https://imagedelivery.net"];
+const storageImagePatterns = [];
 try {
   const r2Public = process.env.R2_PUBLIC_URL;
   if (r2Public) {
-  const url = new URL(r2Public);
-  if (
-    url.protocol === "https:" &&
-    url.hostname &&
-    !url.hostname.includes("..")
-  ) {
-    imageHosts.push(url.origin);
+    const url = new URL(r2Public);
+    if (url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash &&
+        !url.hostname.endsWith(".r2.cloudflarestorage.com")) {
+      imageHosts.push(url.origin);
+      storageImagePatterns.push({
+        protocol: "https", hostname: url.hostname, port: url.port,
+        pathname: `${url.pathname.replace(/\/+$/, "")}/**`,
+      });
+    }
   }
-}
 } catch {
   /* ignore malformed R2_PUBLIC_URL */
 }
@@ -104,6 +106,7 @@ const nextConfig = {
   transpilePackages: ["@zeal/ui", "@zeal/types", "@zeal/database", "@zeal/utils", "@zeal/realtime"],
   images: {
     remotePatterns: [
+      ...storageImagePatterns,
       { protocol: "https", hostname: "ui-avatars.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "picsum.photos" },
