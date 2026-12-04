@@ -3,7 +3,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
 import { createAdminClient } from "@zeal/database/server";
-import { readConsultantApplication } from "@/lib/auth/consultant-application";
+import {
+  formatConsultantApplicationError,
+  readConsultantApplication,
+} from "@/lib/auth/consultant-application";
 
 export type RegisterResult =
   | { ok: true; destination?: string; needsConfirmation?: false; warning?: string }
@@ -31,7 +34,7 @@ export async function registerConsultantAction(
   }
   const application = readConsultantApplication(formData);
   if (!application.success) {
-    return { ok: false, error: application.error.issues[0]?.message ?? "Check your application details." };
+    return { ok: false, error: formatConsultantApplicationError(application.error) };
   }
 
   const cookieStore = await cookies();

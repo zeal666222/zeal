@@ -40,6 +40,8 @@ export default function NotificationsPage() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>("all");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // ─── Initial fetch (identity + notifications) ─────────────────────────────
   useEffect(() => {
@@ -58,7 +60,11 @@ export default function NotificationsPage() {
         if (res.ok) {
           const data = (await res.json()) as { items?: NotificationItem[] };
           setItems(data.items ?? []);
+        } else {
+          setLoadError("Could not load notifications. Please try again.");
         }
+      } catch {
+        if (!cancelled) setLoadError("Could not load notifications. Please try again.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -98,14 +104,34 @@ export default function NotificationsPage() {
 
   // ─── Actions ──────────────────────────────────────────────────────────────
   const markAsRead = useCallback(async (id: string) => {
+    const previousRead = items.find((n) => n.id === id)?.read;
+    setActionError(null);
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    try { await fetch(`/api/notifications/${id}/read`, { method: "POST" }); } catch { /* ignore */ }
-  }, []);
+    try {
+      const response = await fetch(`/api/notifications/${id}/read`, { method: "POST" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch {
+      setItems((prev) => prev.map((n) =>
+        n.id === id ? { ...n, read: previousRead ?? false } : n,
+      ));
+      setActionError("Could not update this notification. Please try again.");
+    }
+  }, [items]);
 
   const markAllAsRead = useCallback(async () => {
+    const unreadIds = new Set(items.filter((n) => !n.read).map((n) => n.id));
+    setActionError(null);
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
-    try { await fetch("/api/notifications", { method: "PUT" }); } catch { /* ignore */ }
-  }, []);
+    try {
+      const response = await fetch("/api/notifications", { method: "PUT" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    } catch {
+      setItems((prev) => prev.map((n) =>
+        unreadIds.has(n.id) ? { ...n, read: false } : n,
+      ));
+      setActionError("Could not update notifications. Please try again.");
+    }
+  }, [items]);
 
   const filtered = useMemo(
     () =>
@@ -159,6 +185,12 @@ export default function NotificationsPage() {
           </button>
         ))}
       </div>
+
+      {(loadError || actionError) && (
+        <p role="alert" className="mb-4 text-sm text-rose-400">
+          {actionError ?? loadError}
+        </p>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-20">

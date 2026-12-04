@@ -104,6 +104,17 @@ test("consultant signup reads application details from the registration form", (
   assert.equal(result.data.yearsOfExperience, 0);
   form.delete("yearsOfExperience");
   assert.equal(consultantApplication.readConsultantApplication(form).success, false);
+  form.set("yearsOfExperience", "0");
+  form.delete("specialties");
+  const missingSpecialty = consultantApplication.readConsultantApplication(form);
+  assert.equal(missingSpecialty.success, false);
+  assert.equal(missingSpecialty.error.issues[0].message, "Select at least one specialisation.");
+  assert.equal(consultantApplication.formatConsultantApplicationError(missingSpecialty.error), "Select at least one specialisation.");
+  form.set("specialties", "Vedic");
+  form.set("yearsOfExperience", "not a number");
+  const invalidExperience = consultantApplication.readConsultantApplication(form);
+  assert.equal(invalidExperience.success, false);
+  assert.equal(consultantApplication.formatConsultantApplicationError(invalidExperience.error), "Please check years of experience.");
 });
 
 test("consultant application validates age and binds identity before the atomic save", async () => {

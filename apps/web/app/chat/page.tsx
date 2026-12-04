@@ -90,6 +90,13 @@ export default async function ChatIndexPage({ searchParams }: ChatIndexProps) {
     redirect("/explore");
   }
 
+  const supabase = await createServerClientFromCookies();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) {
+    const { InstagramInboxList } = await import("@/components/chat/InstagramInboxList");
+    return <InstagramInboxList currentUserId={user.id} initialConversations={[]} />;
+  }
+
   return (
     <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-background relative overflow-hidden">
       {/* Subtle Background Glow */}

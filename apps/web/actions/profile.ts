@@ -10,6 +10,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { isMissingFunctionError } from "@/lib/infra/guards";
 
 async function getSupabaseServerClient() {
   const cookieStore = await cookies();
@@ -50,13 +51,17 @@ export async function updateProfileAction(
   _prev: ProfileActionState | null,
   formData: FormData,
 ): Promise<ProfileActionState> {
+  const read = (key: string) => {
+    const value = formData.get(key);
+    return typeof value === "string" ? value : undefined;
+  };
   const raw = {
-    name:     (formData.get("name") as string | null) || undefined,
-    username: (formData.get("username") as string | null) || undefined,
-    bio:      (formData.get("bio") as string | null) || undefined,
-    website:  (formData.get("website") as string | null) || undefined,
-    location: (formData.get("location") as string | null) || undefined,
-    avatar:   (formData.get("avatar") as string | null) || undefined,
+    name:     read("name"),
+    username: read("username"),
+    bio:      read("bio"),
+    website:  read("website"),
+    location: read("location"),
+    avatar:   read("avatar"),
   };
 
   const parsed = ProfileSchema.safeParse(raw);
@@ -82,12 +87,44 @@ export async function updateProfileAction(
   });
 
   if (error) {
-    return { ok: false, code: "INTERNAL", error: "We couldn't save your changes. Please try again." };
+    console.error("[updateProfileAction] update_profile failed:", error.code, error.message);
+    if (!isMissingFunctionError(error)) {
+      return { ok: false, code: "INTERNAL", error: "We couldn't save your changes. Please try again." };
+    }
+
+    const patch: Record<string, string> = {};
+    for (const key of ["name", "username", "bio", "website", "location", "avatar"] as const) {
+      const value = parsed.data[key];
+      if (value !== undefined) patch[key] = value;
+    }
+    const { data: updatedUser, error: updateError } = await supabase
+      .from("User")
+      .update(patch)
+      .eq("id", user.id)
+      .select("id, name, username, bio, website, location, avatar")
+      .single();
+
+    if (updateError) {
+      console.error("[updateProfileAction] direct profile update failed:", updateError.code, updateError.message);
+      if (updateError.code === "23505") {
+        return { ok: false, code: "USERNAME_TAKEN", error: "That username is already taken. Try another." };
+      }
+      if (/username is reserved/i.test(updateError.message)) {
+        return { ok: false, code: "USERNAME_RESERVED", error: "That username is reserved. Please choose a different one." };
+      }
+      return { ok: false, code: "INTERNAL", error: "We couldn't save your changes. Please try again." };
+    }
+
+    revalidatePath("/profile");
+    return { ok: true, user: updatedUser as Record<string, unknown> };
   }
 
-  const result = data as { success?: boolean; error?: string; user?: unknown } | null;
+  const result = data as { success?: boolean; error?: string; message?: string; user?: unknown } | null;
   if (!result || result.success === false) {
     const code = result?.error ?? "UNKNOWN";
+    if (code === "VALIDATION" && result?.message) {
+      return { ok: false, code, error: result.message };
+    }
     const messages: Record<string, string> = {
       USERNAME_TAKEN:         "That username is already taken. Try another.",
       USERNAME_RESERVED:      "That username is reserved. Please choose a different one.",
@@ -97,6 +134,7 @@ export async function updateProfileAction(
       WEBSITE_INVALID:        "Please enter a valid website URL.",
       LOCATION_TOO_LONG:      "Location must be under 100 characters.",
       NOT_AUTHENTICATED:      "Your session has expired. Please sign in again.",
+      USER_NOT_FOUND:         "We couldn't find your profile. Please sign in again.",
     };
     return {
       ok: false,

@@ -157,7 +157,14 @@ function BrandOrb({ active }: { active: boolean }) {
 }
 
 export function BottomNavBar({ userId }: { userId?: string | null }) {
-  return <AccountBottomNav key={userId ?? "signed-out"} userId={userId} />;
+  const pathname = usePathname();
+  const isChat = pathname?.startsWith("/chat") ?? false;
+  return (
+    <AccountBottomNav
+      key={`${userId ?? "signed-out"}:${isChat ? "chat" : "other"}`}
+      userId={userId}
+    />
+  );
 }
 
 function AccountBottomNav({ userId }: { userId?: string | null }) {
@@ -165,7 +172,6 @@ function AccountBottomNav({ userId }: { userId?: string | null }) {
   const isChat = pathname?.startsWith("/chat") ?? false;
   const ambientRegion = useAmbientAnimations<HTMLDivElement>();
   const [unreadChat, setUnreadChat] = useState(0);
-  if (isChat && unreadChat > 0) setUnreadChat(0);
 
   useChannel<BroadcastChange<MessageRow>>({
     channel: userId ? channels.userInbox(userId) : null,

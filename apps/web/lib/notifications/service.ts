@@ -79,18 +79,20 @@ export class NotificationService {
 
   static async markAsRead(notificationId: string, userId: string) {
     const admin = createAdminClient();
-    await admin.from("Notification")
+    const { error } = await admin.from("Notification")
       .update({ read: true })
       .eq("id", notificationId)
       .eq("userId", userId);
+    if (error) throw new Error(error.message);
   }
 
   static async markAllAsRead(userId: string) {
     const admin = createAdminClient();
-    await admin.from("Notification")
+    const { error } = await admin.from("Notification")
       .update({ read: true })
       .eq("userId", userId)
       .eq("read", false);
+    if (error) throw new Error(error.message);
   }
 
   static async broadcast(params: {

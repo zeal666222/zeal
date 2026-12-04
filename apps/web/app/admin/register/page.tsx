@@ -42,6 +42,7 @@ function Content() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [touched, setTouched] = useState({ name: false, email: false });
 
@@ -61,6 +62,9 @@ function Content() {
   );
   const nameOk = fullName.trim().length >= 2;
   const canSubmit = nameOk && emailOk && pwOk && matches && agreed && !loading;
+  const updateCapsLock = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLockOn(e.getModifierState("CapsLock"));
+  };
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -334,6 +338,9 @@ function Content() {
                     minLength={12}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={updateCapsLock}
+                    onKeyUp={updateCapsLock}
+                    onBlur={() => setCapsLockOn(false)}
                     placeholder="Min. 12 characters"
                     autoComplete="new-password"
                     className="w-full pl-12 pr-12 py-3.5 bg-surface border border-border rounded-2xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:bg-surface/90 focus:border-purple-500 transition-colors"
@@ -350,6 +357,7 @@ function Content() {
                 </div>
                 {password.length > 0 && (
                   <div className="mt-2 space-y-1.5">
+                    {capsLockOn && <p role="status" className="text-[10px] font-bold text-amber-500">Caps Lock is on.</p>}
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-1 bg-surface-raised rounded-full overflow-hidden">
                         <motion.div
@@ -391,6 +399,9 @@ function Content() {
                     required
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
+                    onKeyDown={updateCapsLock}
+                    onKeyUp={updateCapsLock}
+                    onBlur={() => setCapsLockOn(false)}
                     placeholder="Repeat password"
                     autoComplete="new-password"
                     className={

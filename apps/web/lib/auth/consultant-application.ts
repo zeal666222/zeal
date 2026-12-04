@@ -5,19 +5,19 @@ export const consultantApplicationSchema = z.object({
     "ASTROLOGER", "PSYCHOLOGIST", "TAROT", "NUMEROLOGIST", "PALMIST",
     "VASTU", "REIKI", "LIFE_COACH", "HEALER", "MOTIVATIONAL_SPEAKER",
     "SPIRITUAL_GUIDE", "YOGA_INSTRUCTOR",
-  ]),
-  specialties: z.array(z.string().trim().min(1).max(100)).min(1).max(20),
-  languages: z.array(z.string().trim().min(1).max(100)).min(1).max(20),
-  bio: z.string().trim().min(100).max(300),
+  ], { error: "Select a professional category." }),
+  specialties: z.array(z.string().trim().min(1).max(100)).min(1, "Select at least one specialisation.").max(20),
+  languages: z.array(z.string().trim().min(1).max(100)).min(1, "Enter at least one language.").max(20),
+  bio: z.string().trim().min(100, "Bio must be at least 100 characters.").max(300),
   yearsOfExperience: z.number().int().min(0).max(80),
-  areasOfExpertise: z.array(z.string().trim().min(1).max(100)).min(1).max(20),
+  areasOfExpertise: z.array(z.string().trim().min(1).max(100)).min(1, "Select at least one area of expertise.").max(20),
   introVideoUrl: z.url({ protocol: /^https$/ }).max(500).optional(),
   application: z.object({
     fullName: z.string().trim().min(2).max(160),
     displayName: z.string().trim().min(2).max(80),
     phone: z.string().trim().regex(/^\+?[\d ().-]{7,30}$/)
       .refine(value => /^\d{7,15}$/.test(value.replace(/\D/g, "")), "Enter a valid mobile number"),
-    gender: z.enum(["female", "male", "non-binary", "other", "prefer-not"]),
+    gender: z.enum(["female", "male", "non-binary", "other", "prefer-not"], { error: "Select a gender option." }),
     dateOfBirth: z.iso.date().refine((value) => {
       const today = new Date().toISOString().slice(0, 10);
       const eighteenthBirthday = String(Number(value.slice(0, 4)) + 18).padStart(4, "0") + value.slice(4);
@@ -37,7 +37,7 @@ export const consultantApplicationSchema = z.object({
     })).max(10),
   }),
   perMinuteRate: z.number().min(10).max(500),
-  faith: z.enum(["HINDU", "ISLAM", "CHRISTIAN", "BUDDHIST", "JEWISH", "SIKH", "OTHER"]),
+  faith: z.enum(["HINDU", "ISLAM", "CHRISTIAN", "BUDDHIST", "JEWISH", "SIKH", "OTHER"], { error: "Select a faith option." }),
   availability: z.partialRecord(
     z.enum(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]),
     z.array(
@@ -48,6 +48,39 @@ export const consultantApplicationSchema = z.object({
 });
 
 export type ConsultantApplication = z.infer<typeof consultantApplicationSchema>;
+
+const fieldLabels: Record<string, string> = {
+  category: "professional category",
+  specialties: "specialisations",
+  languages: "languages",
+  bio: "bio",
+  yearsOfExperience: "years of experience",
+  areasOfExpertise: "areas of expertise",
+  introVideoUrl: "intro video link",
+  perMinuteRate: "rate per minute",
+  fullName: "full name",
+  displayName: "public display name",
+  phone: "mobile number",
+  gender: "gender",
+  dateOfBirth: "date of birth",
+  city: "city",
+  state: "state or region",
+  country: "country",
+  institute: "qualification institute",
+  course: "qualification course",
+  year: "qualification year",
+  name: "platform name",
+  url: "platform link",
+};
+
+export function formatConsultantApplicationError(error: z.ZodError): string {
+  const issues = error.issues.slice(0, 3).map((issue) => {
+    if (!issue.message.startsWith("Invalid input")) return issue.message;
+    const field = String(issue.path[issue.path.length - 1] ?? "");
+    return `Please check ${fieldLabels[field] ?? "your application details"}.`;
+  });
+  return [...new Set(issues)].join(" ") || "Check your application details.";
+}
 
 export function readConsultantApplication(form: FormData) {
   const read = (name: string) => String(form.get(name) ?? "").trim();

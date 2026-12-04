@@ -63,6 +63,52 @@ interface RawLegacyRow {
     | null;
 }
 
+const SEARCH_STOP_WORDS = new Set([
+  "a", "an", "and", "are", "for", "find", "give", "guide", "guides",
+  "i", "in", "me", "my", "of", "please", "the", "to", "want", "with",
+]);
+
+const SEARCH_CATEGORY_ALIASES: Record<string, string> = {
+  astrology: "astrology",
+  astrologer: "astrology",
+  tarot: "tarot",
+  numerology: "numerology",
+  numerologist: "numerology",
+  palmistry: "palmistry",
+  palmist: "palmistry",
+  therapy: "therapy",
+  therapist: "therapy",
+  psychologist: "therapy",
+  wellness: "wellness",
+  coach: "life-coaching",
+  coaching: "life-coaching",
+  healer: "energy-healing",
+  healing: "energy-healing",
+  reiki: "energy-healing",
+  meditation: "meditation",
+  mindfulness: "meditation",
+  yoga: "yoga",
+  psychic: "psychic",
+  clairvoyance: "clairvoyance",
+  clairvoyant: "clairvoyance",
+  dream: "dreams",
+  dreams: "dreams",
+  angel: "angels",
+  angels: "angels",
+  aura: "aura",
+  relationship: "relationship-coaching",
+  health: "health-coaching",
+  business: "business-coaching",
+};
+
+function getSearchTerms(query: string): string[] {
+  return [...new Set(
+    query.toLowerCase().split(/[^a-z0-9]+/).filter((term) =>
+      term.length >= 3 && !SEARCH_STOP_WORDS.has(term),
+    ),
+  )].slice(0, 5);
+}
+
 export async function GET(req: Request) {
   try {
     const admin = createAdminClient();
@@ -155,10 +201,84 @@ export async function GET(req: Request) {
       });
     }
 
-    const payload = (data ?? {}) as {
+    let payload = (data ?? {}) as {
       consultants?: SearchRow[];
       total?: number;
     };
+
+    if (search?.trim() && (payload.total ?? payload.consultants?.length ?? 0) === 0) {
+      const terms = getSearchTerms(search);
+      const normalizedSearch = search.trim().toLowerCase();
+      const shouldSearchTerms =
+        terms.length > 0 && (terms.length > 1 || terms[0] !== normalizedSearch);
+      if (terms.length > 0) {
+        const categoryIds = category
+          ? []
+          : [...new Set(
+              terms
+                .map((term) => SEARCH_CATEGORY_ALIASES[term])
+                .filter((categoryId): categoryId is string => Boolean(categoryId)),
+            )];
+        const textResults = shouldSearchTerms
+          ? await Promise.all(terms.map((term) =>
+              admin.rpc("search_consultants", {
+                p_filters: { ...filters, q: term, limit: 100, offset: 0 },
+              }),
+            ))
+          : [];
+        const failedTextSearch = textResults.find((result) => result.error);
+        if (failedTextSearch?.error) {
+          console.error("[explore/consultants] token search failed:", failedTextSearch.error.message);
+          return NextResponse.json(
+            { success: false, error: "Directory temporarily unavailable." },
+            { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } },
+          );
+        }
+        const matches = new Map<string, SearchRow>();
+        for (const result of textResults) {
+          const termPayload = result.data as { consultants?: SearchRow[] } | null;
+          for (const consultant of termPayload?.consultants ?? []) {
+            if (!matches.has(consultant.id)) matches.set(consultant.id, consultant);
+          }
+        }
+
+        if (matches.size === 0 && categoryIds.length > 0) {
+          const categoryResults = await Promise.all(categoryIds.map((categoryId) =>
+            admin.rpc("search_consultants", {
+              p_filters: {
+                ...filters,
+                q: null,
+                category: categoryId,
+                limit: 100,
+                offset: 0,
+              },
+            }),
+          ));
+          const failedCategorySearch = categoryResults.find((result) => result.error);
+          if (failedCategorySearch?.error) {
+            console.error("[explore/consultants] category search failed:", failedCategorySearch.error.message);
+            return NextResponse.json(
+              { success: false, error: "Directory temporarily unavailable." },
+              { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } },
+            );
+          }
+          for (const result of categoryResults) {
+            const categoryPayload = result.data as { consultants?: SearchRow[] } | null;
+            for (const consultant of categoryPayload?.consultants ?? []) {
+              if (!matches.has(consultant.id)) matches.set(consultant.id, consultant);
+            }
+          }
+        }
+
+        const allMatches = [...matches.values()];
+        const offset = Number(filters.offset);
+        const limit = Number(filters.limit);
+        payload = {
+          consultants: allMatches.slice(offset, offset + limit),
+          total: allMatches.length,
+        };
+      }
+    }
 
     return NextResponse.json({
       success: true,

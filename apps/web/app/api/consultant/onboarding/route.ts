@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { consultantApplicationSchema } from "@/lib/auth/consultant-application";
+import {
+  consultantApplicationSchema,
+  formatConsultantApplicationError,
+} from "@/lib/auth/consultant-application";
 import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
 import { AppError, ErrorCode, withErrorHandler } from "@/lib/errors";
 
@@ -15,7 +18,7 @@ export const POST = withErrorHandler(async (req: Request) => {
   const parsed = consultantApplicationSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     throw new AppError(
-      parsed.error.issues[0]?.message ?? "Invalid application",
+      formatConsultantApplicationError(parsed.error),
       400,
       ErrorCode.VALIDATION_INPUT,
     );

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowDownRight, ArrowUpRight, CheckCircle2, IndianRupee, Info,
+  ArrowDownRight, ArrowUpRight, IndianRupee,
   Loader2, Plus, RefreshCw, ShieldCheck, Sparkles, Wallet,
 } from "lucide-react";
 import { useWallet, loadRazorpayScript, type LedgerEntry } from "@/hooks/useWallet";
@@ -36,7 +36,6 @@ export default function WalletPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [customAmount, setCustomAmount] = useState("500");
   const [processing, setProcessing] = useState(false);
-  const [autoReloadEnabled, setAutoReloadEnabled] = useState(false);
 
 
   useEffect(() => {
@@ -247,31 +246,13 @@ export default function WalletPage() {
                 Auto-Reload
               </h3>
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                Automatically add ₹500 when your balance drops below ₹100.
+                Automatic wallet top-ups are not available yet. You can add funds manually above.
               </p>
             </div>
-            <button
-              onClick={() => setAutoReloadEnabled((v) => !v)}
-              className={`relative shrink-0 w-12 h-7 rounded-full transition-colors ${
-                autoReloadEnabled ? "bg-emerald-500" : "bg-surface-raised border border-border"
-              }`}
-              aria-label="Toggle auto-reload"
-            >
-              <motion.span
-                layout
-                transition={{ type: "spring", stiffness: 500, damping: 32 }}
-                className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow-md ${
-                  autoReloadEnabled ? "left-[22px]" : "left-0.5"
-                }`}
-              />
-            </button>
+            <span className="shrink-0 rounded-full border border-border bg-surface-raised px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Coming soon
+            </span>
           </div>
-          {autoReloadEnabled && (
-            <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[11px] font-bold flex items-center gap-2">
-              <Info size={11} />
-              Auto-reload uses a Razorpay mandate. You&apos;ll authorize once; charges are automatic.
-            </div>
-          )}
         </motion.div>
 
         {/* ─── Ledger ───────────────────────────────────────────────────── */}

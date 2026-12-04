@@ -34,6 +34,11 @@ export const PUT = withErrorHandler(async () => {
   const userId = await getUserId();
   if (!userId) throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
   const supabase = await createServerClientFromCookies();
-  await supabase.from("Notification").update({ read: true }).eq("userId", userId).eq("read", false);
+  const { error } = await supabase
+    .from("Notification")
+    .update({ read: true })
+    .eq("userId", userId)
+    .eq("read", false);
+  if (error) throw new AppError(error.message, 500, ErrorCode.INTERNAL_SERVER);
   return NextResponse.json({ success: true });
 });

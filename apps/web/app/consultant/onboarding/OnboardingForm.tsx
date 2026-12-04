@@ -3,7 +3,11 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ConsultantApplicationFields } from "@/components/auth/ConsultantApplicationFields";
-import { readConsultantApplication, type ConsultantApplication } from "@/lib/auth/consultant-application";
+import {
+  formatConsultantApplicationError,
+  readConsultantApplication,
+  type ConsultantApplication,
+} from "@/lib/auth/consultant-application";
 import { AvatarUpload } from "@/components/shared/AvatarUpload";
 import { updateProfileAction } from "@/actions/profile";
 
@@ -19,7 +23,7 @@ export default function OnboardingForm({ email, fullName, initial, draftUnavaila
     if (busy) return;
     const application = readConsultantApplication(new FormData(event.currentTarget));
     if (!saved && !application.success) {
-      setError(application.error.issues[0]?.message ?? "Check your application details.");
+      setError(formatConsultantApplicationError(application.error));
       return;
     }
 

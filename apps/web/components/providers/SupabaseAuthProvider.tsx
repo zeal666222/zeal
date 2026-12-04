@@ -99,8 +99,15 @@ export function SupabaseAuthProvider({
   const updateUser = useAppStore((s) => s.updateUser);
   const setStoreWallet = useAppStore((s) => s.setWallet);
   const hydratedForRef = useRef<string | null>(null);
+  const storeRehydratedRef = useRef(false);
   const userId = user?.id ?? null;
   const profileRequest = useMemo(() => createSelfProfileRequest(userId), [userId]);
+
+  useEffect(() => {
+    if (storeRehydratedRef.current) return;
+    storeRehydratedRef.current = true;
+    void useAppStore.persist.rehydrate();
+  }, []);
 
   useEffect(() => () => {
     profileRequest.cancel();

@@ -15,6 +15,15 @@ const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const TARGET_PX = 512;
 
+function getErrorMessage(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value;
+  if (value && typeof value === "object" && "message" in value) {
+    const message = value.message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return null;
+}
+
 // Centre-crop + downscale to a square WebP under 300 KB. Keeps every consumer
 // (header chip, comment thread, chat bubble) rendering one canonical asset
 // instead of four different aspect ratios. Rejects gracefully — the caller
@@ -133,20 +142,28 @@ export function AvatarUpload({
           });
 
           xhr.onload = () => {
+            let json: unknown;
+            try {
+              json = JSON.parse(xhr.responseText);
+            } catch {
+              reject(new Error("Invalid upload response"));
+              return;
+            }
+
             if (xhr.status >= 200 && xhr.status < 300) {
-              try {
-                const json = JSON.parse(xhr.responseText);
-                resolve(json.url as string);
-              } catch {
-                reject(new Error("Invalid upload response"));
+              const url = json && typeof json === "object" && "url" in json
+                ? json.url
+                : null;
+              if (typeof url !== "string" || !url.trim()) {
+                reject(new Error("Upload response did not include a valid image URL"));
+                return;
               }
+              resolve(url);
             } else {
-              try {
-                const json = JSON.parse(xhr.responseText);
-                reject(new Error(json.error || `Upload failed (${xhr.status})`));
-              } catch {
-                reject(new Error(`Upload failed (${xhr.status})`));
-              }
+              const error = json && typeof json === "object" && "error" in json
+                ? json.error
+                : null;
+              reject(new Error(getErrorMessage(error) ?? `Upload failed (${xhr.status})`));
             }
           };
 
@@ -166,7 +183,7 @@ export function AvatarUpload({
         // header chip and profile-page hero before the server action returns.
         onUploaded?.(uploadedUrl);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Upload failed");
+        setError(getErrorMessage(err) ?? "Upload failed");
         // Revert preview on failure
         setPreview(defaultValue ?? null);
       } finally {

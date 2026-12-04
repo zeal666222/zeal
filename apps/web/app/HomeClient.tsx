@@ -226,8 +226,9 @@ function toProfile(ex: Expert): ConsultantProfile {
   };
 }
 
-function relTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
+function relTime(iso: string, now: number): string {
+  const date = new Date(iso);
+  const diff = now - date.getTime();
   const m = Math.floor(diff / 60_000);
   if (m < 1) return "now";
   if (m < 60) return `${m}m`;
@@ -235,7 +236,24 @@ function relTime(iso: string): string {
   if (h < 24) return `${h}h`;
   const d = Math.floor(h / 24);
   if (d < 7) return `${d}d`;
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+function RelativeTime({ iso }: { iso: string }) {
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    const updateNow = () => setNow(Date.now());
+    updateNow();
+    const timer = window.setInterval(updateNow, 60_000);
+    return () => window.clearInterval(timer);
+  }, [iso]);
+
+  return <time dateTime={iso}>{now === null ? iso.slice(0, 10) : relTime(iso, now)}</time>;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -718,7 +736,7 @@ function PostCard({ post }: { post: Post }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-foreground truncate">{name}</p>
           <p className="text-[10px] text-muted-foreground font-mono">
-            {relTime(post.createdAt)}
+            <RelativeTime iso={post.createdAt} />
           </p>
         </div>
       </header>

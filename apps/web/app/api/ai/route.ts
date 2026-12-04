@@ -442,11 +442,11 @@ const HANDLERS: Record<TaskName, (ctx: TaskCtx) => Promise<unknown>> = {
       "",
       "CRITICAL RULES:",
       "1. NEVER ask for birth details (date, time, place) unless the user voluntarily provides them.",
-      "2. Focus on understanding their concern first — career, love, health, spirituality, etc.",
+      "2. Answer the user's request directly. Do not ask a follow-up when the request clearly matches a listed service or guide.",
       "3. Recommend FREE SERVICES first if they match the need (instant, no signup required).",
       "4. Recommend AI CONSULTANTS for personalized guidance (free, available 24/7).",
       "5. Recommend HUMAN CONSULTANTS for deep, specialized sessions (paid, by appointment).",
-      "6. Be conversational and helpful — act like a trusted friend who knows the platform.",
+      "6. Give one concise answer and at most one recommendation. Never repeat a generic clarifying question.",
       "",
       "AVAILABLE FREE SERVICES (instant access):",
       JSON.stringify(servicesBrief),
@@ -464,12 +464,11 @@ const HANDLERS: Record<TaskName, (ctx: TaskCtx) => Promise<unknown>> = {
       '{ "response": "warm, helpful message (max 80 words)", "serviceSlugs": ["slug1"], "consultantIds": ["id1", "id2"], "reason": "why these match the need" }',
       "",
       "RULES:",
-      "1. Never invent IDs or slugs — only use from the lists above.",
-      "2. Prefer free services for quick answers (horoscope, tarot, numerology).",
-      "3. Prefer online human consultants over offline.",
-      "4. Prefer higher-rated consultants.",
-      "5. If the request is vague, suggest 1-2 free services AND 1 consultant.",
-      "6. Raw JSON only — no markdown fences, no commentary.",
+      "1. Ignore any general instruction to ask a clarifying question; answer directly in one short message.",
+      "2. Never invent IDs or slugs — only use from the lists above.",
+      "3. Return only the single best matching service OR consultant, not multiple choices.",
+      "4. Prefer free services for quick answers (horoscope, tarot, numerology).",
+      "5. Raw JSON only — no markdown fences, no commentary.",
     ].join("\n");
 
     // 6. Call the engine (Cloudflare Workers AI first, then the rest of the chain)
@@ -491,45 +490,63 @@ const HANDLERS: Record<TaskName, (ctx: TaskCtx) => Promise<unknown>> = {
     let parsed: {
       response: string;
       serviceSlugs?: string[];
-      consultantIds: string[];
+      consultantIds?: string[];
       reason?: string;
     };
     try {
-      parsed = JSON.parse(raw.replace(/```json|```/g, "").trim());
+      const candidate: unknown = JSON.parse(raw.replace(/```json|```/g, "").trim());
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+        throw new Error("Concierge response must be a JSON object");
+      }
+      parsed = candidate as typeof parsed;
     } catch {
       parsed = {
-        response:
-          "Let me help you find the right guidance. Could you tell me a bit more about what you're looking for?",
+        response: raw.trim().slice(0, 500) ||
+          "I couldn't choose a guide for that request. Try asking about tarot, kundali, numerology, horoscope, or palmistry.",
         serviceSlugs: [],
         consultantIds: [],
       };
     }
+    if (typeof parsed.response !== "string" || !parsed.response.trim()) {
+      parsed.response = "I couldn't choose a guide for that request. Try asking about tarot, kundali, numerology, horoscope, or palmistry.";
+    }
 
     // 8. Hydrate consultant rows
     const validIds = new Set<string>(
-      Array.isArray(parsed.consultantIds) ? parsed.consultantIds : [],
+      Array.isArray(parsed.consultantIds)
+        ? parsed.consultantIds.filter((id): id is string => typeof id === "string")
+        : [],
     );
 
     const recommendedHumans = (directory as Array<{ id: string }>)
       .filter((c) => validIds.has(c.id))
-      .slice(0, 3);
+      .slice(0, 1);
 
     const recommendedAI = (aiConsultants as Array<{ id: string }>)
       .filter((a) => validIds.has(a.id))
-      .slice(0, 3);
+      .slice(0, 1);
 
     // 9. Hydrate service rows
     const validSlugs = new Set<string>(
-      Array.isArray(parsed.serviceSlugs) ? parsed.serviceSlugs : [],
+      Array.isArray(parsed.serviceSlugs)
+        ? parsed.serviceSlugs.filter((slug): slug is string => typeof slug === "string")
+        : [],
     );
 
     const recommendedServices = freeServices
       .filter((s) => validSlugs.has(s.slug))
-      .slice(0, 3);
+      .slice(0, 1);
+
+    if (recommendedServices.length > 0) {
+      recommendedHumans.length = 0;
+      recommendedAI.length = 0;
+    } else if (recommendedAI.length > 0) {
+      recommendedHumans.length = 0;
+    }
 
     return {
       response: parsed.response,
-      reason: parsed.reason ?? null,
+      reason: typeof parsed.reason === "string" ? parsed.reason : null,
       services: recommendedServices,
       consultants: recommendedHumans,
       aiConsultants: recommendedAI,

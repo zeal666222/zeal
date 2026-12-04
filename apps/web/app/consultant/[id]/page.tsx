@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { createAdminClient } from "@zeal/database/server";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Flame, Star } from "lucide-react";
 import { ConsultantTabs } from "./ConsultantTabs";
@@ -102,7 +102,16 @@ export default async function ConsultantProfilePage({ params }: PageProps) {
 
   const profileData = await getConsultant(id);
 
-  if (!profileData) notFound();
+  if (!profileData) {
+    const { data: aiConsultant } = await admin
+      .from("AIConsultant")
+      .select("id")
+      .eq("id", id)
+      .eq("isActive", true)
+      .maybeSingle();
+    if (aiConsultant) redirect(`/ai-astrologers/${encodeURIComponent(id)}`);
+    notFound();
+  }
 
   const profileRow = profileData as unknown as ConsultantRow;
   const userRel = pickOne(profileRow.user);

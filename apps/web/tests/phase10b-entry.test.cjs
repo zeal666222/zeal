@@ -26,6 +26,7 @@ function load(file, stubs = {}, env = {}, fetch = assert.fail) {
 
 function chatFixture(result, authenticated = true) {
   const calls = [];
+  const Inbox = () => null;
   const supabase = {
     auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
     rpc: async (name, args) => {
@@ -48,6 +49,7 @@ function chatFixture(result, authenticated = true) {
     "@supabase/ssr": { createServerClient: () => supabase },
     "@zeal/database/server": {
       createServerClientFromCookies: async () => supabase,
+      createServerClientFromCookies: async () => supabase,
       createAdminClient: () => ({
         from(table) {
           const query = {
@@ -60,6 +62,7 @@ function chatFixture(result, authenticated = true) {
       }),
     },
     "@/lib/chat/fetch-conversations": {},
+    "@/components/chat/InstagramInboxList": { InstagramInboxList: Inbox },
     "@/lib/auth/access-token": { resolveWorkerAuth: async () => authenticated
       ? { userId, accessToken: "fixture" }
       : { userId: null, accessToken: null } },
@@ -72,12 +75,22 @@ function chatFixture(result, authenticated = true) {
   };
   return {
     calls,
+    Inbox,
     load: (file) => load(file, stubs),
     post: (body) => load("app/api/chat/conversations/route.ts", stubs).POST(
       new Request("http://fixture.invalid/api/chat/conversations", { method: "POST", body: JSON.stringify(body) }),
     ),
   };
 }
+
+test("authenticated chat index renders the conversation inbox", async () => {
+  const fixture = chatFixture({});
+  const ChatIndexPage = fixture.load("app/chat/page.tsx").default;
+  const element = await ChatIndexPage({ searchParams: Promise.resolve({}) });
+  assert.equal(element.type, fixture.Inbox);
+  assert.equal(element.props.currentUserId, userId);
+  assert.deepEqual(element.props.initialConversations, []);
+});
 
 for (const [name, data] of [["UUID", roomId], ["JSON", { success: true, conversationId: roomId }]]) {
   test(`human chat entry points accept the ${name} RPC contract`, async () => {

@@ -19,6 +19,17 @@ interface LimitInfo {
   remaining: number;
 }
 
+function getUploadError(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || !("error" in payload)) return null;
+  const error = payload.error;
+  if (typeof error === "string" && error.trim()) return error;
+  if (error && typeof error === "object" && "message" in error) {
+    const message = error.message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return null;
+}
+
 export default function CreatePage() {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
@@ -74,17 +85,24 @@ export default function CreatePage() {
     setUploading(true);
     try {
       const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json().catch(() => null) as unknown;
       if (!res.ok) {
-        toast({ title: "Image upload failed", variant: "destructive" });
+        toast({
+          title: getUploadError(data) ?? `Image upload failed (${res.status})`,
+          variant: "destructive",
+        });
         return null;
       }
-      const data = (await res.json()) as { url?: string; key?: string };
-      if (!data.url) {
+      const url = data && typeof data === "object" && "url" in data
+        ? data.url
+        : null;
+      if (typeof url !== "string" || !url.trim()) {
         toast({ title: "Upload returned no URL", variant: "destructive" });
         return null;
       }
-      return data.url;
+      return url;
     } catch {
+      toast({ title: "Image upload failed. Check your connection and try again.", variant: "destructive" });
       return null;
     } finally {
       setUploading(false);
@@ -103,7 +121,7 @@ export default function CreatePage() {
       if (url) {
         urls = [url];
         setMediaUrls(urls);
-      }
+      } else return;
     }
     const fd = new FormData();
     fd.append("content", caption.trim());
