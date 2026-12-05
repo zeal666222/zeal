@@ -8,6 +8,7 @@ import { Field } from "@/components/auth/Field";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { hasSupabaseEnv } from "@/lib/env";
+import { useCapsLock } from "@/hooks/useCapsLock";
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
@@ -19,6 +20,8 @@ export default function ResetPasswordPage() {
   const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [signOutWarning, setSignOutWarning] = useState(false);
+  const passwordCapsLock = useCapsLock();
+  const confirmCapsLock = useCapsLock();
 
   const ready = recoveryUserId !== null;
   const pwOk = password.length >= 12;
@@ -156,11 +159,20 @@ export default function ResetPasswordPage() {
             label="New password"
             icon={Lock}
             autoComplete="new-password"
+            autoCapitalize="none"
             placeholder="Min. 12 characters"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={passwordCapsLock.onKeyEvent}
+            onKeyUp={passwordCapsLock.onKeyEvent}
+            onBlur={passwordCapsLock.clearCapsLock}
             showToggle
           />
+          {passwordCapsLock.capsLockOn && (
+            <p role="status" className="mt-2 text-xs font-medium text-amber-400">
+              Caps Lock is on. Passwords are case-sensitive.
+            </p>
+          )}
           <PasswordStrength value={password} />
         </div>
 
@@ -169,12 +181,21 @@ export default function ResetPasswordPage() {
           label="Confirm new password"
           icon={Lock}
           autoComplete="new-password"
+          autoCapitalize="none"
           placeholder="Repeat password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
+          onKeyDown={confirmCapsLock.onKeyEvent}
+          onKeyUp={confirmCapsLock.onKeyEvent}
+          onBlur={confirmCapsLock.clearCapsLock}
           showToggle
           error={confirm.length > 0 && !matches ? "Passwords don't match" : null}
         />
+        {confirmCapsLock.capsLockOn && (
+          <p role="status" className="mt-2 text-xs font-medium text-amber-400">
+            Caps Lock is on. Passwords are case-sensitive.
+          </p>
+        )}
 
         <button
           type="submit"

@@ -11,6 +11,7 @@ import {
 import { ThemeToggle } from "@zeal/ui";
 import { loginAction } from "@/actions/auth";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import { useCapsLock } from "@/hooks/useCapsLock";
 
 const ADMIN_REGISTER_URL = "/admin/register";
 const CONSULTANT_ONBOARDING = "/consultant/onboarding";
@@ -40,6 +41,7 @@ function LoginContent() {
   const [submitError, setError] = useState<string | null | undefined>(undefined);
   const [submitWrongPortal, setWrongPortal] = useState<boolean | null>(null);
   const [redirecting, setRedirecting] = useState(false);
+  const passwordCapsLock = useCapsLock();
 
   const emailValid = useMemo(
     () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()),
@@ -268,13 +270,24 @@ function LoginContent() {
                   type="password"
                   required
                   autoComplete="current-password"
+                  autoCapitalize="none"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+                  onKeyDown={passwordCapsLock.onKeyEvent}
+                  onKeyUp={passwordCapsLock.onKeyEvent}
+                  onBlur={() => {
+                    setTouched((t) => ({ ...t, password: true }));
+                    passwordCapsLock.clearCapsLock();
+                  }}
                   placeholder="••••••••••••"
                   className="w-full pl-12 pr-4 py-3.5 bg-surface border border-border rounded-2xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:bg-surface focus:border-purple-500 transition-colors"
                 />
               </div>
+              {passwordCapsLock.capsLockOn && (
+                <p role="status" className="mt-2 text-xs font-medium text-amber-400">
+                  Caps Lock is on. Passwords are case-sensitive.
+                </p>
+              )}
             </div>
 
             <button

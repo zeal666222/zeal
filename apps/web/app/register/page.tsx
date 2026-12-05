@@ -11,6 +11,7 @@ import {
 import { ThemeToggle } from "@zeal/ui";
 import { registerAction } from "@/actions/auth";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import { useCapsLock } from "@/hooks/useCapsLock";
 
 const ADMIN_REGISTER_URL = "/admin/register";
 
@@ -35,6 +36,8 @@ function RegisterContent() {
   const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [touched, setTouched] = useState({ name: false, email: false, confirm: false });
+  const passwordCapsLock = useCapsLock();
+  const confirmCapsLock = useCapsLock();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -306,12 +309,21 @@ function RegisterContent() {
                   required
                   minLength={12}
                   autoComplete="new-password"
+                  autoCapitalize="none"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={passwordCapsLock.onKeyEvent}
+                  onKeyUp={passwordCapsLock.onKeyEvent}
+                  onBlur={passwordCapsLock.clearCapsLock}
                   placeholder="Min. 12 characters"
                   className="w-full pl-12 pr-4 py-3.5 bg-surface border border-border rounded-2xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:bg-surface focus:border-purple-500 transition-colors"
                 />
               </div>
+              {passwordCapsLock.capsLockOn && (
+                <p role="status" className="mt-2 text-xs font-medium text-amber-400">
+                  Caps Lock is on. Passwords are case-sensitive.
+                </p>
+              )}
             </div>
 
             <div>
@@ -329,9 +341,15 @@ function RegisterContent() {
                   type="password"
                   required
                   autoComplete="new-password"
+                  autoCapitalize="none"
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+                  onKeyDown={confirmCapsLock.onKeyEvent}
+                  onKeyUp={confirmCapsLock.onKeyEvent}
+                  onBlur={() => {
+                    setTouched((t) => ({ ...t, confirm: true }));
+                    confirmCapsLock.clearCapsLock();
+                  }}
                   placeholder="Repeat password"
                   className={
                     "w-full pl-12 pr-4 py-3.5 bg-surface border rounded-2xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:bg-surface transition-colors " +
@@ -341,6 +359,11 @@ function RegisterContent() {
                   }
                 />
               </div>
+              {confirmCapsLock.capsLockOn && (
+                <p role="status" className="mt-2 text-xs font-medium text-amber-400">
+                  Caps Lock is on. Passwords are case-sensitive.
+                </p>
+              )}
               {matches && (
                 <p className="text-[10px] text-emerald-400 mt-1.5 font-medium flex items-center gap-1">
                   <Check size={10} /> Passwords match
