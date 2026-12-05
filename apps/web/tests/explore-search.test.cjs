@@ -98,3 +98,31 @@ test("category aliases search directory slugs when text search has no match", as
     [null, "astrology"],
   ]);
 });
+
+test("home search terms for kundali and horoscope find astrology guides", async () => {
+  const calls = [];
+  const get = loadExploreRoute(() => ({
+    async rpc(_name, { p_filters }) {
+      calls.push(p_filters);
+      if (p_filters.q) return { data: { consultants: [], total: 0 }, error: null };
+      return {
+        data: { consultants: [{ id: "astrologer-1" }], total: 1 },
+        error: null,
+      };
+    },
+  }));
+
+  for (const term of ["kundali", "kundli", "horoscope", "rashifal"]) {
+    const response = await get(new Request(
+      `https://zeal.test/api/explore/consultants?q=${term}`,
+    ));
+    const result = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(result.total, 1, `${term} should find astrology guides`);
+    assert.deepEqual(
+      calls.slice(-2).map(({ q, category }) => [q, category]),
+      [[term, undefined], [null, "astrology"]],
+    );
+  }
+});
