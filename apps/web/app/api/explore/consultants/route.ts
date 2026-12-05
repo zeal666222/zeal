@@ -109,6 +109,21 @@ const SEARCH_CATEGORY_ALIASES: Record<string, string> = {
   business: "business-coaching",
 };
 
+const LEGACY_CATEGORY_VALUES: Record<string, string> = {
+  astrology: "ASTROLOGER",
+  tarot: "TAROT",
+  numerology: "NUMEROLOGIST",
+  palmistry: "PALMIST",
+  therapy: "PSYCHOLOGIST",
+  "spiritual-coaching": "SPIRITUAL_GUIDE",
+  "life-coaching": "LIFE_COACH",
+  yoga: "YOGA_INSTRUCTOR",
+  "feng-shui": "VASTU",
+  massage: "MASSAGE",
+  psychic: "PSYCHIC",
+  clairvoyance: "CLAIRVOYANT",
+};
+
 function getSearchTerms(query: string): string[] {
   return [...new Set(
     query.toLowerCase().split(/[^a-z0-9]+/).filter((term) =>
@@ -213,6 +228,29 @@ export async function GET(req: Request) {
       consultants?: SearchRow[];
       total?: number;
     };
+
+    if (category && (payload.total ?? payload.consultants?.length ?? 0) === 0) {
+      const legacyCategory = LEGACY_CATEGORY_VALUES[category.toLowerCase()];
+      if (legacyCategory) {
+        const categoryResult = await admin.rpc("search_consultants", {
+          p_filters: { ...filters, category: legacyCategory },
+        });
+        if (categoryResult.error) {
+          console.error("[explore/consultants] legacy category search failed:", categoryResult.error.message);
+          return NextResponse.json(
+            { success: false, error: "Directory temporarily unavailable." },
+            { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } },
+          );
+        }
+        const categoryPayload = categoryResult.data as {
+          consultants?: SearchRow[];
+          total?: number;
+        } | null;
+        if ((categoryPayload?.total ?? categoryPayload?.consultants?.length ?? 0) > 0) {
+          payload = categoryPayload ?? {};
+        }
+      }
+    }
 
     if (search?.trim() && (payload.total ?? payload.consultants?.length ?? 0) === 0) {
       const terms = getSearchTerms(search);

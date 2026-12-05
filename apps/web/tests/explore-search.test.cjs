@@ -126,3 +126,29 @@ test("home search terms for kundali and horoscope find astrology guides", async 
     );
   }
 });
+
+test("palmistry category retries with the legacy consultant category value", async () => {
+  const calls = [];
+  const get = loadExploreRoute(() => ({
+    async rpc(_name, { p_filters }) {
+      calls.push(p_filters);
+      if (p_filters.category === "PALMIST") {
+        return {
+          data: { consultants: [{ id: "palmist-1" }], total: 1 },
+          error: null,
+        };
+      }
+      return { data: { consultants: [], total: 0 }, error: null };
+    },
+  }));
+
+  const response = await get(new Request(
+    "https://zeal.test/api/explore/consultants?category=palmistry",
+  ));
+  const result = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(result.total, 1);
+  assert.equal(result.consultants[0].id, "palmist-1");
+  assert.deepEqual(calls.map(({ category }) => category), ["palmistry", "PALMIST"]);
+});
