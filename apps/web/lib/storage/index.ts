@@ -54,9 +54,15 @@ export function getStorageAdapter(): StorageAdapter | null {
   return getR2Adapter() ?? getSupabaseAdapter();
 }
 
-export async function uploadWithFallback(params: UploadParams) {
+export type StorageProvider = "r2" | "supabase";
+
+export async function uploadWithFallback(
+  params: UploadParams,
+  beforeWrite?: (provider: StorageProvider, url: string) => Promise<void>,
+) {
   const r2 = getR2Adapter();
   if (r2) {
+    await beforeWrite?.("r2", r2.publicUrl(params.key));
     try {
       return await r2.upload(params);
     } catch (error) {
@@ -67,7 +73,16 @@ export async function uploadWithFallback(params: UploadParams) {
 
   const supabase = getSupabaseAdapter();
   if (!supabase) throw new Error("Supabase Storage is not configured");
+  await beforeWrite?.("supabase", supabase.publicUrl(params.key));
   return supabase.upload(params);
+}
+
+export async function deleteTrackedUpload(provider: StorageProvider, key: string, publicUrl: string) {
+  const adapter = provider === "r2" ? getR2Adapter() : getSupabaseAdapter();
+  if (!adapter || adapter.publicUrl(key) !== publicUrl) {
+    throw new Error("Recorded storage destination is unavailable");
+  }
+  await adapter.delete(key);
 }
 
 export async function uploadFile(

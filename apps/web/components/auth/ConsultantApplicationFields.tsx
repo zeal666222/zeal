@@ -87,7 +87,7 @@ export function ConsultantApplicationFields({ signup = false, disabled, email, f
         <Field label="Other areas of expertise" name="otherExpertise" defaultValue={initial?.areasOfExpertise.filter(value => !expertise.includes(value)).join(", ")} placeholder="Separate entries with commas" />
         <Field label="Languages spoken" name="languages" defaultValue={initial?.languages.join(", ")} placeholder="Hindi, English, Punjabi" required />
         <Field label="Rate per minute (₹)" name="perMinuteRate" type="number" min={10} max={500} defaultValue={initial?.perMinuteRate ?? 50} required />
-        <Field label="Intro video link (optional)" name="introVideoUrl" defaultValue={initial?.introVideoUrl} type="url" maxLength={500} hint="Link to a 30–60 second introduction." />
+        <Field label="Intro video link (optional)" name="introVideoUrl" defaultValue={initial?.introVideoUrl} inputMode="url" maxLength={500} hint="Add an HTTPS link to your introduction, such as a YouTube or Vimeo link." />
         <fieldset className="space-y-3">
           <legend className="mb-2 text-sm font-semibold">Qualifications (optional)</legend>
           {Array.from({ length: qualifications }, (_, index) => (
@@ -101,10 +101,11 @@ export function ConsultantApplicationFields({ signup = false, disabled, email, f
         </fieldset>
         <fieldset className="space-y-3">
           <legend className="mb-2 text-sm font-semibold">Previous platforms or websites (optional)</legend>
+          <p className="text-xs text-muted-foreground">Enter a platform name and its HTTPS profile link, or leave both fields blank. N/A is treated as blank.</p>
           {Array.from({ length: platforms }, (_, index) => (
             <div className="grid gap-3 sm:grid-cols-2" key={index}>
               <Field id={`platform-${index}-name`} label="Platform or website" name={`platform-${index}`} defaultValue={initial?.application.previousPlatforms[index]?.name} maxLength={120} />
-              <Field id={`platform-${index}-url`} label="Profile link" name={`url-${index}`} defaultValue={initial?.application.previousPlatforms[index]?.url} type="url" maxLength={500} />
+              <Field id={`platform-${index}-url`} label="Platform profile link" name={`url-${index}`} defaultValue={initial?.application.previousPlatforms[index]?.url} inputMode="url" maxLength={500} />
             </div>
           ))}
           <button type="button" disabled={platforms >= 10} onClick={() => setPlatforms(count => count + 1)} className="text-sm text-purple-400 underline">Add platform</button>

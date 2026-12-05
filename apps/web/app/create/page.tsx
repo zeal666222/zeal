@@ -7,10 +7,11 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  AlertCircle, ArrowLeft, ImageIcon, Loader2, Send, Sparkles, Upload, X,
+  AlertCircle, ArrowLeft, ImageIcon, Loader2, Send, Sparkles, X,
 } from "lucide-react";
 import { createPostAction, type PostActionState } from "@/actions/profile";
 import { toast } from "@/components/ui/toaster";
+import { preparePostImage, POST_IMAGE_TYPES } from "@/lib/storage/post-image";
 
 interface LimitInfo {
   canPost: boolean;
@@ -30,6 +31,24 @@ function getUploadError(payload: unknown): string | null {
   return null;
 }
 
+async function uploadPostImage(file: File): Promise<string> {
+  const fd = new FormData();
+  fd.set("file", await preparePostImage(file));
+  fd.set("folder", "posts");
+  const response = await fetch("/api/upload", { method: "POST", body: fd }).catch(() => {
+    throw new Error("Image upload failed. Check your connection and try again.");
+  });
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(getUploadError(data) ?? (response.status === 413
+      ? "The photo is too large to upload. Choose a smaller photo."
+      : `Image upload failed (${response.status}).`));
+  }
+  const url = data && typeof data === "object" && "url" in data ? data.url : null;
+  if (typeof url !== "string" || !url.trim()) throw new Error("Upload returned no image URL.");
+  return url;
+}
+
 export default function CreatePage() {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
@@ -38,12 +57,35 @@ export default function CreatePage() {
   const [locationTag, setLocationTag] = useState("");
   const [limit, setLimit] = useState<LimitInfo | null>(null);
   const [loadingLimit, setLoadingLimit] = useState(true);
-  const [uploading, setUploading] = useState(false);
   const [mediaUrls, setMediaUrls] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const publishing = useRef(false);
+  const publishRequestId = useRef<string | null>(null);
 
   const [state, formAction, isPending] = useActionState<PostActionState | null, FormData>(
-    createPostAction,
+    async (previous, formData) => {
+      try {
+        publishRequestId.current ??= crypto.randomUUID();
+        formData.set("publishRequestId", publishRequestId.current);
+        let urls = mediaUrls;
+        if (file && urls.length === 0) {
+          try {
+            urls = [await uploadPostImage(file)];
+            setMediaUrls(urls);
+          } catch (error) {
+            return { ok: false, code: "UPLOAD_FAILED", error: error instanceof Error ? error.message : "Image upload failed." };
+          }
+        }
+        if (urls.length > 0) formData.set("mediaUrls", JSON.stringify(urls));
+        const result = await createPostAction(previous, formData);
+        if (!result.ok && result.code === "POST_UPLOAD_EXPIRED") setMediaUrls([]);
+        return result;
+      } catch {
+        return { ok: false, code: "PUBLISH_FAILED", error: "Could not publish the post. Please try again." };
+      } finally {
+        publishing.current = false;
+      }
+    },
     null,
   );
 
@@ -55,6 +97,8 @@ export default function CreatePage() {
           const data = (await res.json()) as { canPost: LimitInfo };
           setLimit(data.canPost);
         }
+      } catch {
+        // The server checks the posting limit when the draft is submitted.
       } finally {
         setLoadingLimit(false);
       }
@@ -74,61 +118,10 @@ export default function CreatePage() {
   useEffect(() => {
     if (state?.ok) {
       toast({ title: "Post published", variant: "success" });
-      setTimeout(() => router.push("/profile"), 900);
+      const timer = setTimeout(() => router.push("/profile"), 900);
+      return () => clearTimeout(timer);
     }
   }, [state, router]);
-
-  const uploadImage = async (f: File): Promise<string | null> => {
-    const fd = new FormData();
-    fd.append("file", f);
-    fd.append("folder", "posts");
-    setUploading(true);
-    try {
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json().catch(() => null) as unknown;
-      if (!res.ok) {
-        toast({
-          title: getUploadError(data) ?? `Image upload failed (${res.status})`,
-          variant: "destructive",
-        });
-        return null;
-      }
-      const url = data && typeof data === "object" && "url" in data
-        ? data.url
-        : null;
-      if (typeof url !== "string" || !url.trim()) {
-        toast({ title: "Upload returned no URL", variant: "destructive" });
-        return null;
-      }
-      return url;
-    } catch {
-      toast({ title: "Image upload failed. Check your connection and try again.", variant: "destructive" });
-      return null;
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!caption.trim() && !file) {
-      toast({ title: "Add a caption or photo", variant: "destructive" });
-      return;
-    }
-    let urls = mediaUrls;
-    if (file && urls.length === 0) {
-      const url = await uploadImage(file);
-      if (url) {
-        urls = [url];
-        setMediaUrls(urls);
-      } else return;
-    }
-    const fd = new FormData();
-    fd.append("content", caption.trim());
-    if (urls.length > 0) fd.append("mediaUrls", JSON.stringify(urls));
-    if (locationTag.trim()) fd.append("locationTag", locationTag.trim());
-    formAction(fd);
-  };
 
   if (loadingLimit) {
     return (
@@ -139,6 +132,8 @@ export default function CreatePage() {
   }
 
   const isBlocked = limit && !limit.canPost;
+  const locked = isPending || state?.ok === true;
+  const cannotPublish = isBlocked || locked || (!caption.trim() && !file);
 
   return (
     <div className="min-h-screen-app bg-background pb-24">
@@ -146,6 +141,7 @@ export default function CreatePage() {
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
           <button
             type="button"
+            disabled={locked}
             onClick={() => router.back()}
             className="p-2 rounded-xl hover:bg-surface-raised active:scale-95 transition-all"
             aria-label="Back"
@@ -181,21 +177,25 @@ export default function CreatePage() {
           </div>
         )}
 
-        {state && !state.ok && (
-          <div className="mb-6 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-bold">
-            {state.error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form
+          action={formAction}
+          aria-busy={isPending}
+          onSubmit={(event) => {
+            if (cannotPublish || publishing.current) event.preventDefault();
+            else publishing.current = true;
+          }}
+          className="space-y-5"
+        >
           <div
-            onClick={() => !isBlocked && fileInputRef.current?.click()}
+            onClick={() => !isBlocked && !locked && fileInputRef.current?.click()}
             className={`border-2 border-dashed rounded-3xl p-8 text-center transition-colors
               ${isBlocked ? "border-border opacity-50 cursor-not-allowed"
                           : "border-border hover:border-[var(--color-primary)] cursor-pointer"}`}
           >
             {file && previewUrl ? (
               <div className="relative">
+                {/* The preview points to a local blob URL. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={previewUrl}
                   alt="Preview"
@@ -203,6 +203,7 @@ export default function CreatePage() {
                 />
                 <button
                   type="button"
+                  disabled={locked}
                   onClick={(e) => { e.stopPropagation(); selectFile(null); }}
                   className="absolute top-2 right-2 p-2 bg-black/60 rounded-full text-white hover:bg-black/80"
                   aria-label="Remove image"
@@ -224,10 +225,12 @@ export default function CreatePage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept={POST_IMAGE_TYPES.join(",")}
+              disabled={locked}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) selectFile(f);
+                e.target.value = "";
               }}
               className="hidden"
             />
@@ -239,6 +242,8 @@ export default function CreatePage() {
             </label>
             <textarea
               id="caption"
+              name="content"
+              disabled={locked}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Write a caption…"
@@ -257,7 +262,9 @@ export default function CreatePage() {
             </label>
             <input
               id="locationTag"
+              name="locationTag"
               type="text"
+              disabled={locked}
               value={locationTag}
               onChange={(e) => setLocationTag(e.target.value)}
               placeholder="Mumbai, India"
@@ -266,12 +273,18 @@ export default function CreatePage() {
             />
           </div>
 
+          {state && !state.ok && (
+            <div role="alert" className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-bold">
+              {state.error}
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={isBlocked || isPending || uploading || (!caption.trim() && !file)}
+            disabled={cannotPublish}
             className="w-full py-4 rounded-2xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white font-black text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
-            {uploading || isPending ? (
+            {isPending ? (
               <><Loader2 size={16} className="animate-spin" /> Publishing…</>
             ) : (
               <><Send size={16} /> Publish</>

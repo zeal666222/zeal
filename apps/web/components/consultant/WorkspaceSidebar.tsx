@@ -84,7 +84,7 @@ export function WorkspaceSidebar({ user, consultant, completeness, pendingBookin
           const Icon = item.icon;
           const on = active(item.href);
           return (
-            <Link key={item.href} href={item.href} onClick={() => setOpen(false)}
+            <Link key={`${item.label}-${item.href}`} href={item.href} onClick={() => setOpen(false)}
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200",
                 on ? "bg-gradient-to-r from-[var(--color-primary)]/20 to-[var(--color-primary-hover)]/10 text-[var(--color-primary)]" : "text-muted-foreground hover:bg-surface-raised hover:text-foreground",

@@ -29,6 +29,66 @@ function transport() {
   return { requests, fetch };
 }
 
+test("editor requests isolate the narrow read, surface database errors, and fetch fresh data on retry", async () => {
+  const { requests, fetch } = transport();
+  const source = readFileSync(resolve(web, "lib/profile/self-profile-request.ts"), "utf8");
+  const scope = load(source, { fetch }).createSelfProfileRequest("A");
+  const overview = scope.get();
+  const edit = scope.get("edit");
+  assert.equal(scope.get("edit"), edit);
+  assert.equal(requests[1].url, "/api/users/me/profile?action=edit");
+  requests[0].respond({ user: { id: "A" }, wallet: {} });
+  requests[1].respond({ code: "42501", error: "permission denied" }, 403);
+  assert.equal((await overview).ok, true);
+  assert.deepEqual({ ...await edit }, { ok: false, status: 403, error: "permission denied" });
+
+  const retry = scope.get("edit");
+  requests[2].respond({ user: { id: "A", bio: "Saved bio" } });
+  assert.equal((await retry).data.user.bio, "Saved bio");
+});
+
+test("editor API reads only the authenticated row and never substitutes a blank profile", async () => {
+  const source = readFileSync(resolve(web, "app/api/users/me/profile/route.ts"), "utf8");
+  let profile = { data: { id: "A", bio: "Saved bio" }, error: null };
+  const supabase = {
+    auth: { getUser: async () => ({ data: { user: { id: "A" } } }) },
+    from(table) {
+      assert.equal(table, "User");
+      return {
+        select(columns) {
+          assert.equal(columns, "id, name, username, bio, website, location, avatar");
+          return {
+            eq(column, id) {
+              assert.equal(column, "id");
+              assert.equal(id, "A");
+              return { maybeSingle: async () => profile };
+            },
+          };
+        },
+      };
+    },
+  };
+  const { GET } = load(source, {
+    URL,
+    console: { error() {} },
+    require(name) {
+      if (name === "next/server") return { NextResponse: Response };
+      if (name === "@zeal/database/server") return { createServerClientFromCookies: async () => supabase };
+      throw new Error(`Unexpected dependency: ${name}`);
+    },
+  });
+  const request = new Request("http://fixture.test/api/users/me/profile?action=edit&id=B");
+  const success = await GET(request);
+  assert.equal(success.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await success.json(), { user: { id: "A", bio: "Saved bio" } });
+  profile = { data: null, error: { code: "42501", message: "permission denied" } };
+  const failure = await GET(request);
+  assert.equal(failure.status, 403);
+  assert.deepEqual(await failure.json(), { code: "42501", error: "permission denied" });
+  profile = { data: null, error: null };
+  assert.equal((await GET(request)).status, 404);
+});
+
 function roleFixture(source = readFileSync(resolve(web, "hooks/useAdminRole.ts"), "utf8")) {
   const { requests, fetch } = transport();
   const window = new EventTarget();

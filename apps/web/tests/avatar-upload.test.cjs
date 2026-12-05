@@ -16,9 +16,9 @@ const png = Buffer.from(
 
 function fixture({
   r2 = true, r2Status = 200, r2Fetch, publicStatus = 200, deleteStatus = 204, supabase = true,
-  bucket = "public", uploadStatus = 200, authenticated = true, apiKey = false,
+  bucket = "public", uploadStatus = 200, authenticated = true, apiKey = false, trackingFails = false,
 } = {}) {
-  const calls = { r2: [], buckets: [], uploads: [] };
+  const calls = { r2: [], buckets: [], uploads: [], registrations: [] };
   const env = {
     R2_ACCOUNT_ID: r2 ? account : "invalid-account",
     R2_ACCESS_KEY_ID: "b".repeat(32),
@@ -74,6 +74,14 @@ function fixture({
       require(name) {
         if (name.startsWith(".")) return load(resolve(dirname(path), name + ".ts"));
         if (name === "@/lib/storage") return load(resolve(web, "lib/storage/index.ts"));
+        if (name === "@/lib/storage/post-drafts") return {
+          async registerPostDraftUpload(owner, key, provider, url) {
+            if (trackingFails) throw new Error("Tracking unavailable");
+            const writes = calls.r2.filter(({ options }) => options.method === "PUT").length + calls.uploads.length;
+            assert.equal(writes, calls.registrations.length);
+            calls.registrations.push({ owner, key, provider, url });
+          },
+        };
         if (name === "@/lib/errors") return load(resolve(web, "lib/errors.ts"));
         if (name === "@zeal/database/server") return { createAdminClient: () => client };
         if (name === "next/server") return { NextResponse: Response };
@@ -90,17 +98,50 @@ function fixture({
     return exports;
   }
   const { POST } = load(resolve(web, "app/api/upload/route.ts"));
-  async function submit({ type = "image/png", body = png } = {}) {
+  async function submit({ type = "image/png", body = png, folder = "/avatars/another-user/" } = {}) {
     const formData = new FormData();
-    formData.set("folder", "/avatars/another-user/");
+    formData.set("folder", folder);
     formData.set("userId", "another-user");
     formData.set("file", new Blob([body], { type }), "untrusted-file.svg");
     const request = new Request("https://zeal.example.test/api/upload");
     request.formData = async () => formData;
     return POST(request);
   }
-  return { calls, submit };
+  const { deleteTrackedUpload } = load(resolve(web, "lib/storage/index.ts"));
+  return { calls, submit, deleteTrackedUpload };
 }
+
+test("tracked cleanup never deletes when the recorded storage destination has changed", async () => {
+  const f = fixture();
+  const key = "posts/drafts/session-user/expired.webp";
+  const changedDestination = `https://other.example.test/zeal/${key}`;
+  await assert.rejects(f.deleteTrackedUpload("r2", key, changedDestination), /destination is unavailable/);
+  assert.deepEqual(f.calls.r2, []);
+
+  await f.deleteTrackedUpload("r2", key, `${publicBase}/${key}`);
+  assert.deepEqual(f.calls.r2.map(({ options }) => options.method), ["DELETE"]);
+});
+
+test("post uploads fall back when the R2 image URL is unreadable", async () => {
+  const f = fixture({ publicStatus: 404 });
+  const response = await f.submit({ folder: "posts" });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.match(result.key, /^posts\/drafts\/session-user\/[0-9a-f-]{36}\.png$/);
+  assert.equal(result.url, `${supabaseBase}/storage/v1/object/public/zeal-uploads/${result.key}`);
+  assert.deepEqual(f.calls.r2.map(({ options }) => options.method), ["PUT", "HEAD", "DELETE"]);
+  assert.equal(f.calls.uploads[0].key, result.key);
+  assert.deepEqual(f.calls.registrations.map(({ provider }) => provider), ["r2", "supabase"]);
+  assert.equal(f.calls.registrations[1].url, result.url);
+});
+
+test("post uploads cannot bypass registration or write when tracking is unavailable", async () => {
+  const f = fixture({ trackingFails: true });
+  assert.equal((await f.submit({ folder: "posts/drafts" })).status, 400);
+  assert.equal((await f.submit({ folder: "posts" })).status, 503);
+  assert.deepEqual(f.calls.r2, []);
+  assert.deepEqual(f.calls.uploads, []);
+});
 
 test("valid R2 returns the public URL after a signed conditional PUT", async () => {
   const f = fixture();

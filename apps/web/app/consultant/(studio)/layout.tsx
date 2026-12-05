@@ -34,11 +34,18 @@ export default async function ConsultantLayout({ children }: { children: React.R
     .from("Booking").select("*", { count: "exact", head: true })
     .eq("consultantId", consultant.id).eq("status", "PENDING");
 
-  const completeness = evaluateConsultantProfile({
+  const profileCompleteness = evaluateConsultantProfile({
     bio: consultant.bio, perMinuteRate: consultant.perMinuteRate,
     specialties: consultant.specialties, languages: consultant.languages,
     availability: consultant.availability, category: consultant.category,
   });
+  // A complete profile is not verified until an administrator approves it.
+  // Keeping these states separate prevents a PENDING applicant from being
+  // labelled “Verified Guide” while the pending screen is shown.
+  const completeness = {
+    ...profileCompleteness,
+    isLive: profileCompleteness.isLive && consultant.status === "VERIFIED",
+  };
 
   return (
     <div className="min-h-screen-app bg-background text-foreground">

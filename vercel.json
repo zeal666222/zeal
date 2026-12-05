@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "npm ci --workspaces --include-workspace-root --legacy-peer-deps",
+  "crons": [{ "path": "/api/cron/post-uploads", "schedule": "17 4 * * *" }],
   "github": {
     "silent": true
   }

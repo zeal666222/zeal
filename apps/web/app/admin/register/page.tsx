@@ -12,6 +12,7 @@ import { ThemeToggle } from "@zeal/ui";
 import { registerConsultantAction } from "@/actions/admin/register";
 import { PostAuthTransition } from "@/components/admin/auth/PostAuthTransition";
 import { ConsultantApplicationFields } from "@/components/auth/ConsultantApplicationFields";
+import { formatConsultantApplicationError, readConsultantApplication } from "@/lib/auth/consultant-application";
 
 type Strength = 0 | 1 | 2 | 3 | 4;
 
@@ -71,14 +72,19 @@ function Content() {
     setTouched({ name: true, email: true });
     setError(null);
     if (!canSubmit) return;
-    setLoading(true);
-
     const fd = new FormData(e.currentTarget);
     fd.set("fullName", fullName.trim());
     fd.set("email", email.trim().toLowerCase());
     fd.set("password", password);
     fd.set("confirmPassword", confirm);
     if (agreed) fd.set("terms", "on");
+
+    const application = readConsultantApplication(fd);
+    if (!application.success) {
+      setError(formatConsultantApplicationError(application.error));
+      return;
+    }
+    setLoading(true);
 
     const res = await registerConsultantAction(fd).catch(() => ({
       ok: false as const, error: "Registration is temporarily unavailable. Please try again.",
@@ -114,8 +120,8 @@ function Content() {
           </div>
           <h1 className="text-2xl font-black text-foreground mb-2">Check your inbox</h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
-            We sent a confirmation link to <strong className="text-foreground">{email}</strong>.
-            Open it in this browser to confirm your account and continue your application.
+            If you receive a confirmation link at <strong className="text-foreground">{email}</strong>,
+            open it in this browser to continue your application. If you already have an account, sign in below.
           </p>
           {signupWarning && <p role="alert" className="mt-3 text-sm text-amber-500">{signupWarning}</p>}
           <Link
@@ -250,22 +256,6 @@ function Content() {
                 Enter your application details below. After signing in, review and submit them for approval.
               </p>
             </div>
-
-            <AnimatePresence>
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: "auto" }}
-                  exit={{ opacity: 0, y: -8, height: 0 }}
-                  className="mb-5 overflow-hidden"
-                >
-                  <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-medium flex items-start gap-2.5">
-                    <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
 
             <form onSubmit={submit} className="space-y-4">
               {/* Name */}
@@ -448,6 +438,12 @@ function Content() {
                 </span>
               </label>
 
+              {error && (
+                <div role="alert" className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-sm flex items-start gap-2.5">
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={!canSubmit}
@@ -467,7 +463,7 @@ function Content() {
 
             <p className="text-center text-xs text-muted-foreground mt-7">
               Already have an account?{" "}
-              <Link href="/admin/login" className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-bold">
+              <Link href="/login?next=/consultant/onboarding" className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-bold">
                 Sign in
               </Link>
             </p>

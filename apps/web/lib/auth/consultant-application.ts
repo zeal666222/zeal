@@ -1,5 +1,30 @@
 import { z } from "zod";
 
+function secureLink(label: string, error = `Enter a valid HTTPS ${label}.`) {
+  return z.url({ protocol: /^https$/, error })
+    .max(500, `The ${label} must be 500 characters or fewer.`)
+    .refine(value => /^https:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)
+      && !/[\s\\\p{Cc}]|%(?![0-9a-f]{2})/iu.test(value), error);
+}
+
+function normalizeLink(value: string): string {
+  // A bare hostname is a convenient shorthand. Preserve explicit schemes
+  // so the schema can reject HTTP and other protocols.
+  return /^[a-z\d][a-z\d.-]*\.[a-z\d-]+(?=\/|[?#]|$)/i.test(value)
+    ? `https://${value}`
+    : value;
+}
+
+const prepareLink = (value: unknown) => typeof value === "string" ? normalizeLink(value.trim()) : value;
+const introVideoLink = z.preprocess((value) => {
+  const link = prepareLink(value);
+  return link === "" ? undefined : link;
+}, secureLink("intro video link").optional());
+const previousPlatformLink = z.preprocess(prepareLink, secureLink(
+  "previous platform profile link",
+  "Enter a valid HTTPS profile link for the previous platform, or clear that row.",
+));
+
 export const consultantApplicationSchema = z.object({
   category: z.enum([
     "ASTROLOGER", "PSYCHOLOGIST", "TAROT", "NUMEROLOGIST", "PALMIST",
@@ -11,7 +36,7 @@ export const consultantApplicationSchema = z.object({
   bio: z.string().trim().min(100, "Bio must be at least 100 characters.").max(300),
   yearsOfExperience: z.number().int().min(0).max(80),
   areasOfExpertise: z.array(z.string().trim().min(1).max(100)).min(1, "Select at least one area of expertise.").max(20),
-  introVideoUrl: z.url({ protocol: /^https$/ }).max(500).optional(),
+  introVideoUrl: introVideoLink,
   application: z.object({
     fullName: z.string().trim().min(2).max(160),
     displayName: z.string().trim().min(2).max(80),
@@ -33,7 +58,7 @@ export const consultantApplicationSchema = z.object({
     })).max(10),
     previousPlatforms: z.array(z.object({
       name: z.string().trim().min(2).max(120),
-      url: z.url({ protocol: /^https$/ }).max(500),
+      url: previousPlatformLink,
     })).max(10),
   }),
   perMinuteRate: z.number().min(10).max(500),
@@ -84,14 +109,23 @@ export function formatConsultantApplicationError(error: z.ZodError): string {
 
 export function readConsultantApplication(form: FormData) {
   const read = (name: string) => String(form.get(name) ?? "").trim();
+  const isNotApplicable = (value: string) => /^(?:n\s*\/?\s*a|not applicable)$/i.test(value);
+  const optional = (value: string) => isNotApplicable(value) ? "" : value;
   const list = (name: string) => read(name).split(",").map(value => value.trim()).filter(Boolean);
-  const credentials = Array.from({ length: 10 }, (_, index) => ({
-    institute: read(`institute-${index}`),
-    course: read(`course-${index}`),
-    year: read(`year-${index}`),
-  })).filter(row => row.institute || row.course || row.year);
+  const credentials = Array.from({ length: 10 }, (_, index) => {
+    const rawInstitute = read(`institute-${index}`);
+    const rawCourse = read(`course-${index}`);
+    const institute = optional(rawInstitute);
+    const course = optional(rawCourse);
+    return {
+      institute,
+      course,
+      year: (!institute && !course && (rawInstitute || rawCourse))
+        ? "" : optional(read(`year-${index}`)),
+    };
+  }).filter(row => row.institute || row.course || row.year);
   const links = Array.from({ length: 10 }, (_, index) => ({
-    name: read(`platform-${index}`), url: read(`url-${index}`),
+    name: optional(read(`platform-${index}`)), url: optional(read(`url-${index}`)),
   })).filter(row => row.name || row.url);
 
   return consultantApplicationSchema.safeParse({
@@ -103,7 +137,7 @@ export function readConsultantApplication(form: FormData) {
     bio: read("bio"),
     yearsOfExperience: Number(read("yearsOfExperience") || NaN),
     perMinuteRate: Number(read("perMinuteRate")),
-    introVideoUrl: read("introVideoUrl") || undefined,
+    introVideoUrl: optional(read("introVideoUrl")),
     availability: {},
     application: {
       fullName: read("fullName"), displayName: read("displayName"), phone: read("phone"),

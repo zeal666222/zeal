@@ -69,6 +69,9 @@ interface Props {
   /** Fired the moment the file lands in storage, before the parent form submits.
    *  Lets callers optimistic-patch the store so the header chip swaps instantly. */
   onUploaded?: (url: string) => void;
+  onCleared?: () => void;
+  onUploadingChange?: (uploading: boolean) => void;
+  disabled?: boolean;
 }
 
 const SIZE_MAP = {
@@ -82,6 +85,9 @@ export function AvatarUpload({
   inputName = "avatar",
   size = "md",
   onUploaded,
+  onCleared,
+  onUploadingChange,
+  disabled = false,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -95,12 +101,12 @@ export function AvatarUpload({
   const dim = SIZE_MAP[size];
 
   const handleClick = useCallback(() => {
-    if (!uploadInProgress.current) fileRef.current?.click();
-  }, []);
+    if (!disabled && !uploadInProgress.current) fileRef.current?.click();
+  }, [disabled]);
 
   const handleFile = useCallback(
     async (file: File) => {
-      if (uploadInProgress.current) return;
+      if (disabled || uploadInProgress.current) return;
       setError(null);
 
       // --- validation ---
@@ -117,6 +123,7 @@ export function AvatarUpload({
       const previousAvatar = inputRef.current?.value || null;
       const objectUrl = URL.createObjectURL(file);
       uploadInProgress.current = true;
+      onUploadingChange?.(true);
       setPreview(objectUrl);
 
       // --- upload ---
@@ -193,13 +200,14 @@ export function AvatarUpload({
         setPreview(previousAvatar);
       } finally {
         uploadInProgress.current = false;
+        onUploadingChange?.(false);
         setUploading(false);
         setProgress(0);
         // Clean up object URL to avoid memory leak
         URL.revokeObjectURL(objectUrl);
       }
     },
-    [onUploaded],
+    [disabled, onUploaded, onUploadingChange],
   );
 
   const handleClear = useCallback(
@@ -209,8 +217,9 @@ export function AvatarUpload({
       setError(null);
       if (inputRef.current) inputRef.current.value = "";
       inputRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
+      onCleared?.();
     },
-    [],
+    [onCleared],
   );
 
   return (
@@ -236,7 +245,7 @@ export function AvatarUpload({
       <button
         type="button"
         onClick={handleClick}
-        onDragOver={(e) => { e.preventDefault(); if (!uploading) setDragOver(true); }}
+        onDragOver={(e) => { e.preventDefault(); if (!disabled && !uploading) setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => {
           e.preventDefault();

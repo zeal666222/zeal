@@ -1,0 +1,11 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -19,6 +19,7 @@
+
+ jobs:
+   deploy:
++    if: inputs.environment == 'staging' || (inputs.environment == 'production' && github.ref == 'refs/heads/main')
+     runs-on: ubuntu-latest
+     environment: ${{ inputs.environment }}
+     env:

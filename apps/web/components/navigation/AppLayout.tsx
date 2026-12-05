@@ -24,7 +24,7 @@ export function AppLayout({
   // Pages use native document scrolling. Chat and calls scroll inside the fixed shell.
   const pathname = usePathname();
   const balance = profile?.wallet_balance || 0;
-  const hideAppNav = pathname?.startsWith("/consultant");
+  const hideAppNav = pathname?.startsWith("/consultant") || pathname === "/profile/edit" || pathname === "/admin/register";
   const immersive =
     pathname?.startsWith("/chat") || pathname?.startsWith("/call");
 

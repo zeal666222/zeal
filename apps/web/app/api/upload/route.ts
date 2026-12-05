@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import {requireUserAPI} from "@/lib/auth/api-guard";
 import {withErrorHandler, AppError, ErrorCode} from "@/lib/errors";
 import { UnconfirmedUploadError, uploadWithFallback } from "@/lib/storage";
+import { registerPostDraftUpload } from "@/lib/storage/post-drafts";
 import {randomUUID} from "crypto";
 
 const ALLOWED_MIME = new Set([
@@ -52,6 +53,10 @@ export const POST = withErrorHandler(async (req: Request) => {
     ? folder.replace(/[^a-zA-Z0-9_/-]/g, "").split("/").filter(Boolean).join("/")
     : "") || "uploads";
   const isAvatar = /^avatars(?:\/|$)/i.test(safeFolder);
+  const isPost = safeFolder === "posts";
+  if (/^posts\/drafts(?:\/|$)/i.test(safeFolder)) {
+    throw new AppError("Invalid upload folder", 400, ErrorCode.VALIDATION_INPUT);
+  }
   if (isAvatar && guard.apiKeyScopes) {
     throw new AppError("Sign in to upload an avatar", 403, ErrorCode.FORBIDDEN);
   }
@@ -84,14 +89,14 @@ export const POST = withErrorHandler(async (req: Request) => {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
   };
   const ext = extMap[mime] ?? (mime.split("/")[1] || "bin").replace(/[^a-z0-9]/g, "").slice(0, 8);
-  const key = `${isAvatar ? "avatars" : safeFolder}/${userId}/${randomUUID()}.${ext}`;
+  const key = `${isAvatar ? "avatars" : isPost ? "posts/drafts" : safeFolder}/${userId}/${randomUUID()}.${ext}`;
 
   const result = await uploadWithFallback({
     key,
     body,
     contentType: mime,
     metadata: { uploadedBy: userId },
-  }).catch((error) => {
+  }, isPost ? (provider, url) => registerPostDraftUpload(userId, key, provider, url) : undefined).catch((error) => {
     throw new AppError(
       error instanceof UnconfirmedUploadError
         ? "Storage could not confirm the upload. Please check before retrying."

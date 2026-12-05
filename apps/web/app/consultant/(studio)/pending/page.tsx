@@ -3,6 +3,11 @@ import { Clock } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
 
+// The consultant status can change when an admin approves the application.
+// Never serve a cached pending screen after that transition.
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export default async function PendingPage() {
  const supabase = await createServerClientFromCookies();
  const { data: { user } } = await supabase.auth.getUser();
@@ -10,6 +15,9 @@ export default async function PendingPage() {
  const { data, error } = await createAdminClient().from("Consultant")
   .select("status").eq("userId", user.id).maybeSingle();
  if (error) throw new Error("Consultant application is temporarily unavailable.");
+ if (data?.status === "VERIFIED") redirect("/consultant/dashboard");
+ if (data?.status === "SUSPENDED") redirect("/consultant/suspended");
+ if (data?.status === "REJECTED") redirect("/contact");
  if (data?.status !== "PENDING") redirect("/consultant/onboarding");
 
  return (

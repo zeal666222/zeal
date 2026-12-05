@@ -207,7 +207,7 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
         await confirmUpload(params.key, writeId);
       }
       const url = this.publicUrl(params.key);
-      if (params.key.startsWith("avatars/")) {
+      if (params.key.startsWith("avatars/") || params.key.startsWith("posts/")) {
         const publicRead = await fetch(url, {
           method: "HEAD", redirect: "error", signal: AbortSignal.timeout(4000),
         }).catch(() => null);
@@ -218,9 +218,9 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
           try {
             await this.delete(params.key);
           } catch {
-            throw new UnconfirmedUploadError("R2 could not confirm cleanup of the unreadable avatar");
+            throw new UnconfirmedUploadError("R2 could not confirm cleanup of the unreadable image");
           }
-          throw new Error("R2 avatar is not publicly readable");
+          throw new Error("R2 image is not publicly readable");
         }
       }
       return { url, key: params.key };

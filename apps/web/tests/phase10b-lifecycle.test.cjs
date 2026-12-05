@@ -4,7 +4,7 @@ const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const { promisify } = require("node:util");
 const { createHmac } = require("node:crypto");
-const { test } = require("node:test");
+const { after, before, test } = require("node:test");
 const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { transpileModule, ModuleKind, ScriptTarget, JsxEmit } = require("typescript");
@@ -15,7 +15,16 @@ const web = resolve(__dirname, "..");
 const socket = process.env.ZEAL_BATCH_B_SOCKET;
 const databaseName = process.env.ZEAL_BATCH_B_DATABASE ?? "postgres";
 const socketPort = process.env.ZEAL_BATCH_B_PORT ?? "54398";
-const local = { skip: !socket && "requires the disposable Batch B PostgreSQL fixture" };
+const embedded = process.env.ZEAL_BATCH_B_EMBEDDED_POSTGRES;
+const local = { skip: !socket && !embedded && "requires the disposable Batch B PostgreSQL fixture" };
+let nativeFixture;
+if (embedded) {
+  before(async () => {
+    const { startBatchBPostgres } = require("./fixtures/batch-b-postgres.cjs");
+    nativeFixture = await startBatchBPostgres(embedded);
+  });
+  after(() => nativeFixture?.stop());
+}
 const person = (n) => `00000000-0000-0000-0000-00000000000${n}`;
 const guideId = "10000000-0000-4000-8000-000000000002";
 const bookingId = (n) => `20000000-0000-4000-8000-00000000000${n}`;
@@ -25,6 +34,7 @@ const ident = (key) => `"${key.replaceAll('"', '""')}"`;
 const sqlRole = (actor) => actor ? `SET ROLE authenticated; SET fixture.actor = ${quote(actor)};` : "";
 
 async function sql(statement, prefix = "") {
+  if (nativeFixture) return nativeFixture.sql(prefix + statement);
   assert.match(socket, /^\/tmp\/[a-zA-Z0-9/_-]+\/pg\/socket$/);
   assert.match(databaseName, /^(postgres|zeal_batch_b_[a-z0-9_]+)$/);
   assert.match(socketPort, /^5439[89]$/);
@@ -183,8 +193,8 @@ function sourceModule(path, dependency, env = {}) {
 }
 
 async function seedBooking(id, amount = 0, order = null) {
-  await sql(`INSERT INTO public."Booking" (id,"userId","consultantId",amount,status,"razorpayOrderId")
-    VALUES (${quote(id)},${quote(person(1))},${quote(guideId)},${amount},${quote(order ? "PENDING_PAYMENT" : "PENDING")},${quote(order)})`);
+  await sql(`INSERT INTO public."Booking" (id,"userId","consultantId",amount,status,"razorpayOrderId","scheduledAt")
+    VALUES (${quote(id)},${quote(person(1))},${quote(guideId)},${amount},${quote(order ? "PENDING_PAYMENT" : "PENDING")},${quote(order)},now())`);
   if (order) {
     await sql(`INSERT INTO public."RazorpayPayment" ("orderId","userId","referenceId",amount,purpose)
       VALUES (${quote(order)},${quote(person(1))},${quote(id)},${amount * 100},'booking_payment')`);

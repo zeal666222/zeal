@@ -1,0 +1,56 @@
+-- Run with psql against a verified staging-only, read-only service.
+-- Catalog checks and counts only. Never invoke the claim RPC here.
+\set ON_ERROR_STOP on
+BEGIN READ ONLY;
+
+SELECT COALESCE(to_regclass('public."Post"')::text, 'MISSING') AS post_table,
+       to_regclass('supabase_migrations.schema_migrations') IS NOT NULL AS has_history,
+       to_regclass('public.post_draft_uploads') IS NOT NULL AS has_registry
+\gset
+\echo Post table: :post_table, migration history: :has_history, upload registry: :has_registry
+
+\if :has_history
+SELECT version FROM supabase_migrations.schema_migrations
+WHERE version IN ('20261202000400', '20261205000100') ORDER BY version;
+\endif
+
+SELECT relname, relrowsecurity AS rls_enabled, relforcerowsecurity AS rls_forced
+FROM pg_class WHERE oid = to_regclass('public.post_draft_uploads');
+
+SELECT attname AS column_name, format_type(atttypid, atttypmod) AS data_type,
+       attnotnull AS not_null, pg_get_expr(d.adbin, d.adrelid) AS default_expression
+FROM pg_attribute a
+LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+WHERE a.attrelid = to_regclass('public.post_draft_uploads') AND a.attnum > 0 AND NOT a.attisdropped
+ORDER BY a.attnum;
+
+SELECT conname, convalidated, pg_get_constraintdef(oid) AS definition
+FROM pg_constraint WHERE conrelid = to_regclass('public.post_draft_uploads') ORDER BY conname;
+
+SELECT i.relname AS index_name, x.indisvalid, pg_get_indexdef(x.indexrelid) AS definition
+FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
+WHERE x.indrelid = to_regclass('public.post_draft_uploads') ORDER BY i.relname;
+
+SELECT tgname, tgenabled, pg_get_triggerdef(oid) AS definition
+FROM pg_trigger WHERE tgrelid = to_regclass('public."Post"')
+  AND tgname = 'attach_post_draft_uploads' AND NOT tgisinternal;
+
+-- Fingerprint server-side; printing a deployed function body could expose
+-- unexpected embedded data. Compare digests with a clean, version-matched fixture.
+SELECT signature, p.oid IS NOT NULL AS installed, p.prosecdef AS security_definer,
+       md5(pg_get_functiondef(p.oid)) AS definition_digest,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute
+FROM (VALUES ('public.post_media_location(text)'), ('public.attach_post_draft_uploads()'),
+             ('public.claim_abandoned_post_uploads()')) AS expected(signature)
+LEFT JOIN pg_proc p ON p.oid = to_regprocedure(expected.signature);
+
+\if :has_registry
+-- JSON projection tolerates a partial registry schema during inventory.
+SELECT row_data->>'id' AS id, row_data->>'provider' AS provider, row_data->>'state' AS state,
+       row_data->>'expires_at' AS expires_at, row_data->>'locked_until' AS locked_until
+FROM public.post_draft_uploads u CROSS JOIN LATERAL to_jsonb(u) AS row_data
+WHERE row_data->>'state' IN ('pending', 'deleting')
+ORDER BY state, expires_at, id;
+\endif
+
+ROLLBACK;
