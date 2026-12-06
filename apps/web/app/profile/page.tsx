@@ -7,13 +7,13 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import Image from "next/image";
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
 import {
   AlertTriangle, ArrowLeft, Check, Copy, Edit3, Link as LinkIcon, Loader2, LogOut,
   MapPin, Plus, Shield, Sparkles, User, Wallet,
 } from "lucide-react";
 import { PostGrid } from "@/components/profile/PostGrid";
+import { ProfileImageViewer } from "@/components/shared/ProfileImageViewer";
 import { signOutAction } from "@/actions/auth";
 import { AccountDataSettings } from "@/components/profile/AccountDataSettings";
 import { cn } from "@zeal/ui";
@@ -291,7 +291,12 @@ function ProfileContent() {
               />
               <div className="relative w-28 h-28 md:w-36 md:h-36 rounded-full ring-4 ring-background overflow-hidden bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-hover)] flex items-center justify-center text-white font-black text-4xl">
                 {profile.avatar ? (
-                  <Image src={getImageUrl(profile.avatar, "avatar-md")} alt="" fill sizes="128px" className="object-cover" />
+                  <ProfileImageViewer
+                    src={profile.avatar}
+                    thumbnailSrc={getImageUrl(profile.avatar, "avatar-md")}
+                    alt={`${displayName} profile picture`}
+                    className="h-full w-full"
+                  />
                 ) : (
                   initial
                 )}

@@ -258,7 +258,7 @@ test("consultant registration creates a standard account and saves the validated
   assert.equal(result.ok, true);
   assert.equal(result.destination, "/consultant/onboarding");
   assert.equal(registrations.length, 1);
-  assert.equal(registrations[0].options.data.account_type, "seeker");
+  assert.equal(registrations[0].options.data.account_type, "consultant");
   assert.equal(registrations[0].options.data.consultant_application, true);
   assert.equal(draft.userId, "signed-up-user");
   assert.equal(draft.details.registrationDraft.introVideoUrl, "https://www.youtube.com/watch?v=example");

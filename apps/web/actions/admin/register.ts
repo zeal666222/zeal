@@ -70,7 +70,7 @@ export async function registerConsultantAction(
       data: {
         full_name: "Consultant applicant",
         consultant_full_name: fullName,
-        account_type: "seeker",
+        account_type: "consultant",
         consultant_application: true,
       },
       emailRedirectTo: callback.href,

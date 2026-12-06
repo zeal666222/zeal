@@ -150,6 +150,21 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
 
   const role = String(profile?.role ?? "USER").toUpperCase();
 
+  const isConsultantApplicant =
+    data.user.user_metadata?.consultant_application === true ||
+    data.user.user_metadata?.account_type === "consultant";
+
+  // Consultant applicants remain USER until approval. Keep them in the
+  // consultant workflow instead of sending them to the seeker dashboard.
+  if (role === "USER" && isConsultantApplicant) {
+    return { ok: true, destination: "/consultant/onboarding" };
+  }
+
+  // Approved consultants may still use the shared login form.
+  if (role === "CLIENT_ADMIN") {
+    return { ok: true, destination: "/admin/consultant/dashboard" };
+  }
+
   // Non-user roles belong to the admin portal — bounce them out.
   if (role !== "USER") {
     await supabase.auth.signOut({ scope: "local" });

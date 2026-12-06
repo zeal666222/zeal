@@ -7,57 +7,29 @@
 // into the hidden input so the parent form action picks it up on submit.
 // =============================================================================
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Camera, X } from "lucide-react";
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const TARGET_PX = 512;
 
-function getErrorMessage(value: unknown): string | null {
-  if (typeof value === "string" && value.trim()) return value;
-  if (value && typeof value === "object" && "message" in value) {
-    const message = value.message;
-    if (typeof message === "string" && message.trim()) return message;
+export function getClientErrorMessage(value: unknown, depth = 0): string | null {
+  if (depth > 3) return null;
+  if (value instanceof Error && value.message.trim() && value.message !== "[object Object]") {
+    return value.message;
+  }
+  if (typeof value === "string" && value.trim() && value !== "[object Object]") return value;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key of ["message", "error", "detail"]) {
+      const message = getClientErrorMessage(record[key], depth + 1);
+      if (message) return message;
+    }
   }
   return null;
 }
 
-// Centre-crop + downscale to a square WebP under 300 KB. Keeps every consumer
-// (header chip, comment thread, chat bubble) rendering one canonical asset
-// instead of four different aspect ratios. Rejects gracefully — the caller
-// falls back to the raw file if the browser can't encode WebP.
-async function normalizeAvatar(file: File): Promise<File> {
-  if (typeof createImageBitmap !== "function") return file;
-  const bmp = await createImageBitmap(file);
-  const side = Math.min(bmp.width, bmp.height);
-  const sx = Math.max(0, (bmp.width - side) / 2);
-  const sy = Math.max(0, (bmp.height - side) / 2);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = TARGET_PX;
-  canvas.height = TARGET_PX;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    bmp.close?.();
-    return file;
-  }
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(bmp, sx, sy, side, side, 0, 0, TARGET_PX, TARGET_PX);
-  bmp.close?.();
-
-  const blob: Blob | null = await new Promise((resolve) =>
-    canvas.toBlob(resolve, "image/webp", 0.88),
-  );
-  if (!blob) return file;
-  // If WebP produced something bigger than the source (rare), keep the source.
-  if (blob.size >= file.size) return file;
-  return new File([blob], file.name.replace(/\.(jpe?g|png|webp)$/i, "") + ".webp", {
-    type: "image/webp",
-    lastModified: Date.now(),
-  });
-}
 
 interface Props {
   /** Current avatar URL (full URL or storage key) — used as initial preview. */
@@ -97,8 +69,35 @@ export function AvatarUpload({
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [viewerLoading, setViewerLoading] = useState(false);
+  const viewerTriggerRef = useRef<HTMLElement | null>(null);
 
   const dim = SIZE_MAP[size];
+
+  const closeViewer = useCallback(() => {
+    setExpanded(false);
+    setZoom(1);
+    viewerTriggerRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const previousOverflow = document.body.style.overflow;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeViewer();
+      if (event.key === "+" || event.key === "=") setZoom((value) => Math.min(4, value + 0.25));
+      if (event.key === "-") setZoom((value) => Math.max(1, value - 0.25));
+      if (event.key === "0") setZoom(1);
+    };
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [closeViewer, expanded]);
 
   const handleClick = useCallback(() => {
     if (!disabled && !uploadInProgress.current) fileRef.current?.click();
@@ -131,11 +130,9 @@ export function AvatarUpload({
       setProgress(0);
 
       try {
-        // Downscale to 512×512 square (center crop) before upload — faster
-        // transfer, uniform aspect across every header chip and card, less
-        // storage. Falls through to the raw file if canvas encoding fails
-        // (Safari edge cases with certain WebP variants).
-        const payload = await normalizeAvatar(file).catch(() => file);
+        // Store the selected file itself. The full-size viewer must use the
+        // original uploaded asset rather than a cropped or compressed preview.
+        const payload = file;
 
         const form = new FormData();
         form.append("file", payload, payload.name || "avatar.jpg");
@@ -174,7 +171,7 @@ export function AvatarUpload({
               const error = json && typeof json === "object" && "error" in json
                 ? json.error
                 : null;
-              reject(new Error(getErrorMessage(error) ?? `Upload failed (${xhr.status})`));
+              reject(new Error(getClientErrorMessage(error) ?? `Upload failed (${xhr.status})`));
             }
           };
 
@@ -195,7 +192,7 @@ export function AvatarUpload({
         // header chip and profile-page hero before the server action returns.
         onUploaded?.(uploadedUrl);
       } catch (err) {
-        setError(getErrorMessage(err) ?? "Upload failed");
+        setError(getClientErrorMessage(err) ?? "Upload failed");
         // Revert preview on failure
         setPreview(previousAvatar);
       } finally {
@@ -242,9 +239,16 @@ export function AvatarUpload({
       />
 
       {/* Avatar ring */}
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={disabled ? -1 : 0}
         onClick={handleClick}
+        onKeyDown={(event) => {
+          if ((event.key === "Enter" || event.key === " ") && !disabled) {
+            event.preventDefault();
+            handleClick();
+          }
+        }}
         onDragOver={(e) => { e.preventDefault(); if (!disabled && !uploading) setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => {
@@ -266,6 +270,14 @@ export function AvatarUpload({
             src={preview}
             alt="Avatar preview"
             className="w-full h-full object-cover"
+            onClick={(event) => {
+              event.stopPropagation();
+              if (!uploading) {
+                viewerTriggerRef.current = event.currentTarget;
+                setViewerLoading(true);
+                setExpanded(true);
+              }
+            }}
           />
         ) : (
           <Camera size={dim.icon} className="text-white/80" />
@@ -324,7 +336,7 @@ export function AvatarUpload({
             <X size={10} />
           </button>
         )}
-      </button>
+      </div>
 
       {/* Error message */}
       <AnimatePresence>
@@ -344,9 +356,58 @@ export function AvatarUpload({
         <p className="text-[10px] text-muted-foreground text-center max-w-[220px] leading-tight">
           Click or drop · JPEG/PNG/WebP · up to 5 MB
           <br />
-          <span className="opacity-70">Auto-cropped to a 512×512 square</span>
+          <span className="opacity-70">Original image is preserved</span>
         </p>
       )}
+
+      <AnimatePresence>
+        {expanded && preview && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Full-size profile photo"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeViewer}
+            onWheel={(event) => {
+              event.preventDefault();
+              setZoom((value) => Math.max(1, Math.min(4, value + (event.deltaY < 0 ? 0.25 : -0.25))));
+            }}
+          >
+            {viewerLoading && <span className="absolute text-sm text-white/80">Loading image…</span>}
+            <div className="max-h-[90vh] max-w-[90vw] overflow-auto rounded-2xl">
+              <motion.img
+                src={preview}
+                alt="Full-size profile photo"
+                className="max-h-[90vh] max-w-[90vw] object-contain shadow-2xl"
+                style={{ transform: `scale(${zoom})`, transformOrigin: "center" }}
+                initial={{ scale: 0.94 }}
+                animate={{ scale: zoom }}
+                exit={{ scale: 0.94 }}
+                onLoad={() => setViewerLoading(false)}
+                onError={() => setViewerLoading(false)}
+                onDoubleClick={() => setZoom((value) => value === 1 ? 2 : 1)}
+                onClick={(event) => event.stopPropagation()}
+              />
+            </div>
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-full bg-black/60 p-1 text-white">
+              <button type="button" aria-label="Zoom out" className="px-3 py-1" onClick={(event) => { event.stopPropagation(); setZoom((value) => Math.max(1, value - 0.25)); }}>−</button>
+              <button type="button" aria-label="Reset zoom" className="px-3 py-1 text-xs" onClick={(event) => { event.stopPropagation(); setZoom(1); }}>{Math.round(zoom * 100)}%</button>
+              <button type="button" aria-label="Zoom in" className="px-3 py-1" onClick={(event) => { event.stopPropagation(); setZoom((value) => Math.min(4, value + 0.25)); }}>+</button>
+            </div>
+            <button
+              type="button"
+              aria-label="Close full-size profile photo"
+              className="absolute right-5 top-5 rounded-full bg-white/15 p-3 text-white hover:bg-white/25"
+              onClick={closeViewer}
+            >
+              <X size={20} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -4,7 +4,10 @@ import { parseStorageUrl, type StorageAdapter, type UploadParams, type UploadRes
 const BUCKET =
   process.env.SUPABASE_STORAGE_BUCKET ||
   process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET ||
-  "zeal-uploads";
+  // The approved Supabase project uses the case-sensitive `Zeal` bucket.
+  // Deployments can still override this with SUPABASE_STORAGE_BUCKET or
+  // NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET.
+  "Zeal";
 
 export function createSupabaseStorageAdapter(): StorageAdapter | null {
   const url = parseStorageUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);

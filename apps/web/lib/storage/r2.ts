@@ -309,7 +309,7 @@ export function getImageUrl(
 
   const r2Base = (process.env.R2_PUBLIC_URL ?? "").replace(/\/$/, "");
   const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
-  const supabaseBucket = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET ?? "zeal-uploads";
+  const supabaseBucket = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET ?? "Zeal";
 
   if (process.env.NEXT_PUBLIC_CF_IMAGE_RESIZE === "1" && r2Base) {
     return `${r2Base}/cdn-cgi/image/${VARIANT_MAP[variant]}/${normalizedKey}`;

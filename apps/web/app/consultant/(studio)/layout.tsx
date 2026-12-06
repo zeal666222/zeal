@@ -30,6 +30,18 @@ export default async function ConsultantLayout({ children }: { children: React.R
   if (!consultant) redirect("/consultant/onboarding");
   if (consultant.status === "SUSPENDED") redirect("/consultant/suspended");
 
+  // Pending applications are not yet in the consultant workspace. Rendering
+  // the normal studio shell here exposed dashboard navigation, completeness,
+  // and live-status UI before staff approval. Keep the application/pending
+  // screens in a minimal shell until the consultant becomes VERIFIED.
+  if (consultant.status === "PENDING") {
+    return (
+      <main className="min-h-screen-app bg-background text-foreground">
+        {children}
+      </main>
+    );
+  }
+
   const { count: pendingCount } = await supabase
     .from("Booking").select("*", { count: "exact", head: true })
     .eq("consultantId", consultant.id).eq("status", "PENDING");

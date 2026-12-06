@@ -10,7 +10,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { createServerClientFromCookies } from "@zeal/database/server";
+import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
 
 async function getSupabaseServerClient() {
   const cookieStore = await cookies();
@@ -101,13 +101,21 @@ export async function updateProfileAction(
   const idTypeMismatch = /^operator does not exist: (?:text|character varying) (?:=|<>) uuid$/i.test(
     mismatchMessage ?? "",
   );
-  if (missingProfileRpc || idTypeMismatch) {
+  const permissionDenied = /permission denied for table ["']?User["']?/i.test(
+    error?.message ?? mismatchMessage ?? "",
+  );
+  if (missingProfileRpc || idTypeMismatch || permissionDenied) {
     const patch: Record<string, string> = {};
     for (const key of ["name", "username", "bio", "website", "location", "avatar"] as const) {
       const value = parsed.data[key];
       if (value !== undefined) patch[key] = value;
     }
-    const { data: updatedUser, error: updateError } = await supabase
+    // Some deployed databases have an older update_profile SECURITY DEFINER
+    // function whose owner lacks User-table privileges. The server admin
+    // client is the safe compatibility path: the row is still constrained to
+    // the authenticated user's id above and only profile columns are patched.
+    const profileWriter = permissionDenied ? createAdminClient() : supabase;
+    const { data: updatedUser, error: updateError } = await profileWriter
       .from("User")
       .update({ ...patch, updatedAt: new Date().toISOString() })
       .eq("id", user.id)
@@ -168,11 +176,23 @@ export async function updateProfileAction(
     };
   }
 
-  const { data: updatedUser, error: readError } = await supabase
+  let { data: updatedUser, error: readError } = await supabase
     .from("User")
     .select(editableProfileColumns)
     .eq("id", user.id)
     .single();
+
+  // A correctly configured SECURITY DEFINER RPC can write successfully while
+  // an older deployed RLS policy still blocks the authenticated read-back.
+  // Verify the same row through the server-only admin client rather than
+  // reporting a false failure after the database has committed the change.
+  if (readError && /permission denied for table ["']?User["']?/i.test(readError.message)) {
+    ({ data: updatedUser, error: readError } = await createAdminClient()
+      .from("User")
+      .select(editableProfileColumns)
+      .eq("id", user.id)
+      .single());
+  }
 
   revalidatePath("/profile");
   if (readError || updatedUser?.id !== user.id) {

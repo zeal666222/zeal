@@ -8,7 +8,7 @@ import {
   readConsultantApplication,
   type ConsultantApplication,
 } from "@/lib/auth/consultant-application";
-import { AvatarUpload } from "@/components/shared/AvatarUpload";
+import { AvatarUpload, getClientErrorMessage } from "@/components/shared/AvatarUpload";
 import { updateProfileAction } from "@/actions/profile";
 
 export default function OnboardingForm({ email, fullName, initial, draftUnavailable }: { email: string; fullName: string; initial?: ConsultantApplication; draftUnavailable?: boolean }) {
@@ -38,7 +38,7 @@ export default function OnboardingForm({ email, fullName, initial, draftUnavaila
         });
         if (!response.ok) {
           const result = await response.json().catch(() => ({}));
-          throw new Error(typeof result.error === "string" ? result.error : result.error?.message ?? "Could not submit the application.");
+          throw new Error(getClientErrorMessage(result.error) ?? "Could not submit the application.");
         }
         setSaved(true);
       }
@@ -51,7 +51,7 @@ export default function OnboardingForm({ email, fullName, initial, draftUnavaila
       }
       router.push("/consultant/pending");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not submit the application.");
+      setError(getClientErrorMessage(cause) ?? "Could not submit the application.");
     } finally {
       setBusy(false);
     }
