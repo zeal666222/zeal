@@ -4,7 +4,7 @@ import {getUserId} from "@/lib/auth";
 import {withErrorHandler, AppError, ErrorCode} from "@/lib/errors";
 import {isAiConversationId} from "@/lib/chat/conversation-id";
 import {resolveWorkerAuth} from "@/lib/auth/access-token";
-import {WORKER_URL} from "@/lib/chat/worker";
+import { fetchChatWorker } from "@/lib/chat/worker";
 
 import { isChatRoomUuid, type ChatInboxRoom } from "@/lib/chat/read-rpc";
 
@@ -63,8 +63,7 @@ export const DELETE = withErrorHandler(
         throw new AppError("Worker auth failed", 503, ErrorCode.AI_SERVICE_UNAVAILABLE);
       }
 
-      const workerUrl = `${WORKER_URL}/api/conversations/${id}`;
-      const workerRes = await fetch(workerUrl, {
+      const workerRes = await fetchChatWorker(`/api/conversations/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${auth.accessToken}` },
       });

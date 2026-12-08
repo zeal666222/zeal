@@ -12,13 +12,20 @@ import { orchestrateBirthDisclosure, buildOpenerChartEvent } from "./kundali/orc
 import { buildTarotSSEEvent, drawTarot, restoreTarot, tarotFacts } from "./tarot/orchestrator";
 import { classifyTarotIntent } from "./tarot/tarot-deck";
 import { PersonaEngine } from "./persona-engine";
-import { boundaryReply, requestBoundary, screenReply } from "./moderation";
+import { boundaryReply, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
 import { generateHardcoded } from "./ai-engine/hardcoded-oracle";
 import { resolveChatPreferences } from "./support/language";
 import { resolveCommunication } from "./support/multilingual";
-import { minimizeChatText } from "./chat-privacy";
+import { minimizeChatText, redactBirthData } from "./chat-privacy";
 import { AIUnavailableError } from "./ai-engine";
+import { LocalMockError } from "../../../packages/local-ai/mock";
 import { publishToRoom } from "./realtime";
+import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirthDetails, unknownBirthField } from "./support/astrology-intake";
+import { saveSeekerProfile, type SeekerProfileRow } from "./seeker-profile";
+import { ensureChart } from "./kundali/service";
+import { ChatTurnConflict, completeChatTurn, insertTurnUser, type ChatTurn } from "./chat-turn";
+import type { EngineEventHandler } from "./ai-engine/types";
+import { estimateTokens } from "./ai-engine/token-bucket";
 
 export interface AIMessage {
   role: "system" | "user" | "assistant";
@@ -38,6 +45,7 @@ export type CallAIFn = (opts: {
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  onEvent?: EngineEventHandler;
 }) => Promise<CallAIResult>;
 
 export interface ChatHandlerParams {
@@ -51,10 +59,11 @@ export interface ChatHandlerParams {
   maxTokens?: number;
   contextLimit?: number;
   privateValues?: readonly (string | null | undefined)[];
-  /** Verified, user-owned chart facts computed by Zeal for this seeker. */
-  profileContext?: string;
+  privateProfile?: SeekerProfileRow | null;
   /** First assistant message, without a synthetic user turn in storage. */
   opener?: boolean;
+  turn?: ChatTurn;
+  requestStarted?: number;
 }
 
 export interface ChatHandlerResult {
@@ -161,8 +170,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     maxTokens = 1200,
     contextLimit = DEFAULT_CONTEXT_LIMIT,
     privateValues = [],
-    profileContext,
+    privateProfile,
     opener = false,
+    turn,
+    requestStarted = performance.now(),
   } = params;
 
   const trimmed = opener ? "" : content.trim();
@@ -179,18 +190,36 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const legacyDomain = env.AI_CHAT_DOMAIN_VERSION === "9e-baseline";
   const multilingual = !legacyDomain && env.AI_CHAT_COMMUNICATION_VERSION !== "9f-baseline";
   const legacyMemory = env.AI_CHAT_MEMORY_VERSION === "9d1-baseline";
-  const rows = await readMessages(env, conversationId, contextLimit);
+  const rows = (await readMessages(env, conversationId, contextLimit))
+    .filter(({ id }) => id !== turn?.userMessageId);
   const priorMessages = legacyMemory ? rows : scopedMemoryRows(rows, conversationId, userId, persona.userId, Date.now());
+  const isAstrologer = persona.category === "ASTROLOGER";
+  const seekerTurns = priorMessages.filter(({ sender_id }) => sender_id === userId);
+  const previousSeeker = seekerTurns.at(-1)?.content;
+  const detectedBoundary = requestBoundary(trimmed, previousSeeker, multilingual);
 
   const soulCommand = !legacyDomain && isSoulUrgePractice(trimmed);
-  const storedUserText = soulCommand ? SOUL_URGE_COMMAND : trimmed;
+  const birthRedaction = redactBirthData(trimmed);
+  const offer = isAstrologer && !opener && !detectedBoundary && offersBirthDetails(trimmed);
+  const awaiting = isAstrologer && !opener && awaitingBirthDetails(seekerTurns.map(({ content }) => content));
+  const unknown = awaiting && !detectedBoundary && unknownBirthField(trimmed);
+  const partial = !offer && !unknown && !detectedBoundary
+    ? partialBirthDetails(trimmed, birthRedaction, awaiting, privateProfile) : undefined;
+  const possibleBirth = soulCommand || opener || partial ? null : detectBirthData(trimmed);
+  const genderQuestion = isAstrologer && /\b(?:are you (?:a )?(?:girl|boy|male|female|man|woman)|(?:what is|what's) your gender|(?:tum|aap) (?:ladki|ladka|ladke|ladkiyan))\b|(?:तुम|आप)\s+(?:लड़की|लड़का|पुरुष|महिला)/iu.test(trimmed);
+  const birthValues = possibleBirth ? [possibleBirth.placeName] : [];
+  const storedUserText = offer ? trimmed : unknown ? "Birth detail unavailable." : partial ? "[private]"
+    : soulCommand ? SOUL_URGE_COMMAND : birthRedaction.disclosed
+    ? minimizeChatText(birthRedaction.text, birthValues) : trimmed;
 
   // Persist the user turn (skipped for the proactive opener — there is no
   // human turn to record, only the assistant's chart-grounded greeting).
-  const userMsgId = crypto.randomUUID();
+  const userMsgId = turn?.userMessageId ?? crypto.randomUUID();
   if (!opener) {
     const userStamp = sqliteNow();
-    await insertMessage(env, {
+    const inserted = turn ? await insertTurnUser(env, turn, conversationId, userId, storedUserText, userStamp) : true;
+    if (inserted === null) throw new ChatTurnConflict();
+    if (!turn) await insertMessage(env, {
       id: userMsgId,
       conversationId,
       senderId: userId,
@@ -198,9 +227,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
       type: "text",
       createdAt: userStamp,
     });
-    await touchConversation(env, conversationId, storedUserText);
+    if (inserted) {
+      await touchConversation(env, conversationId, storedUserText);
     // Another tab of the same seeker sees the turn immediately.
-    void publishToRoom(env, conversationId, {
+      void publishToRoom(env, conversationId, {
       type: "message",
       message: {
         id: userMsgId,
@@ -209,12 +239,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         content: storedUserText,
         createdAt: isoOf(userStamp),
       },
-    });
+      });
+    }
   }
 
   const privateText = minimizeChatText(storedUserText, privateValues);
-  const seekerTurns = priorMessages.filter(({ sender_id }) => sender_id === userId);
-  const previousSeeker = seekerTurns.at(-1)?.content;
   const reset = !legacyMemory && isMemoryReset(trimmed);
   const excluded = new Set<string>();
   for (const [index, message] of seekerTurns.entries()) {
@@ -225,23 +254,30 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   }
   const eligiblePreferenceTurns = legacyMemory ? seekerTurns : seekerTurns.filter(({ id }) => !excluded.has(id));
   const sanitizedSeeker = new Map<string, string>();
-  const preferences = (multilingual ? resolveCommunication : resolveChatPreferences)(privateText, (reset ? [] : eligiblePreferenceTurns).slice(-12)
+  const preferenceTurns = (reset ? [] : eligiblePreferenceTurns).slice(-12)
     .map(({ id, content }) => {
       const safe = minimizeChatText(content, privateValues);
       sanitizedSeeker.set(id, safe);
       return safe;
     })
-    .filter((content) => legacyMemory || allowMemoryText(content)));
+    .filter((content) => legacyMemory || allowMemoryText(content));
+  const preferences = multilingual
+    ? resolveCommunication(offer || genderQuestion || unknown ? trimmed : privateText, preferenceTurns, "hinglish", isAstrologer)
+    : resolveChatPreferences(privateText, preferenceTurns);
   const { language } = preferences;
-  const detectedBoundary = requestBoundary(trimmed, previousSeeker, multilingual);
+  const validAstrology = (text: string) => !isAstrologer
+    || (!isUnverifiedPersonalClaim(text) && !hasUnsupportedAstrologyClaim(text));
   const practice = !legacyDomain && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? practiceCalculation(privateText, multilingual) : undefined;
   const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? soulUrgePractice(trimmed) : undefined;
-  const birth = !soulCommand && !opener && !reset && !detectedBoundary && !practice ? detectBirthData(trimmed) : null;
+  const birth = !reset && !detectedBoundary && !practice ? possibleBirth : null;
   const containsBirthDetails = Boolean(birth && (!legacyDomain || birth.confidence !== "low"));
   const noPublicText = !privateText.replace(/\[private\]|[\p{P}\s]/gu, "");
-  const localBoundary = detectedBoundary ?? (reset ? "memoryReset" : opener ? "identity" : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
+  const localBoundary = detectedBoundary ?? (reset ? "memoryReset" : opener || genderQuestion ? "identity"
+    : offer || unknown || partial ? "private"
+    : noPublicText && birthRedaction.disclosed ? "chartInputsUnavailable"
+      : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
   const latestAssistant = lastConsultantMessage(priorMessages, persona.userId);
   const lastTarotIntent = previousSeeker && classifyTarotIntent(previousSeeker, false, multilingual);
   const justDiscussedSpread = latestAssistant?.type === "tarot_spread"
@@ -256,8 +292,24 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const calculation = legacyDomain || soulCommand || localBoundary || practice ? undefined : modelCalculationEvidence(privateText,
     previousSeeker === undefined ? undefined : sanitizedSeeker.get(seekerTurns.at(-1)!.id) ?? minimizeChatText(previousSeeker, privateValues), persona.category, Boolean(tarotContext), multilingual);
   const encoder = new TextEncoder();
+  const preparedAt = performance.now();
   const cancelled = new AbortController();
   let finished: Promise<void> = Promise.resolve();
+  let generationStarted: number | undefined;
+  let upstreamFirst: number | undefined;
+  let upstreamEnded: number | undefined;
+  let contextMs = preparedAt - requestStarted;
+  let validationMs = 0;
+  let promptBytes = 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let outputBudget = 0;
+  let attemptsStarted = 0;
+  let retryCount = 0;
+  let delivered = false;
+  let providerCompleted = false;
+  let provider = "local";
+  let chunks = 0;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -271,33 +323,49 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if (!opener) write({ userMessageId: userMsgId });
 
         let chartUnavailable = false;
+        let hasChart = false;
+        let hasProfileUpdate = false;
         if (opener) {
           const event = await buildOpenerChartEvent(env, userId);
-          if (event) write(event);
+          if (event) { hasChart = true; write(event); }
         } else if (birth && containsBirthDetails) {
           const events = await orchestrateBirthDisclosure(env, userId, birth);
           chartUnavailable = !events.some((event) => "type" in event && event.type === "kundali_chart");
+          hasChart = !chartUnavailable;
+          hasProfileUpdate = events.some((event) => "profileUpdated" in event);
           for (const event of events) write(event);
         }
         if (tarot) write(buildTarotSSEEvent(tarot));
 
-        let provider = "local";
         let attempts: CallAIResult["attempts"] = [];
         let finalText = soul && !localBoundary ? soulUrgeReply(soul, language)
           : practice && !localBoundary ? practiceReply(practice, language)
           : boundaryReply(chartUnavailable ? "chartInputsUnavailable" : localBoundary ?? "unavailable", language);
         let suggestions: Suggestion[] = [];
+        if (isAstrologer && localBoundary === "identity") {
+          const name = /^[\p{L}\p{M} .'-]{1,60}$/u.test(persona.name) ? persona.name : undefined;
+          finalText = language === "en" ? `I'm ${name ? name + ", " : ""}a Zeal AI consultant for astrology. I don't have a gender.`
+            : language === "hi" || language === "mixed"
+              ? `मैं ${name ? name + ", " : ""}Zeal की AI ज्योतिष गाइड हूँ। मेरा कोई जेंडर नहीं है।`
+              : `Main ${name ? name + ", " : ""}Zeal ki AI astrology guide hoon. Mera gender nahi hai.`;
+        }
+        if (offer || unknown || partial) {
+          let profile = privateProfile;
+          if (partial && Object.keys(partial).length) profile = await saveSeekerProfile(env, userId, partial);
+          const chart = profile?.dob && profile.tob && profile.pob && !unknown
+            ? await buildOpenerChartEvent(env, userId) : null;
+          if (chart && partial && profile) await ensureChart(env, userId, profile);
+          if (chart) { hasChart = true; write(chart); }
+          finalText = birthIntakeReply(profile, language, unknown ? "unknown" : chart ? "ready" : offer ? "offer"
+            : profile && partial && Object.keys(partial).length ? "saved" : "unresolved");
+        }
 
         if (!localBoundary && !practice && !soul && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"
             : language === "roman-hi" ? "Jawaab taiyar ho raha hai…" : "Preparing a reply…";
           write({ stage: { index: 0, key: "preparing-reply", label, total: 1 } });
-          const t0 = Date.now();
+          const t0 = performance.now();
           const signal = AbortSignal.any([cancelled.signal, AbortSignal.timeout(RESPONSE_DEADLINE_MS)]);
-          let receivedAt = 0;
-          let chunks = 0;
-          let completed = false;
-          let screeningMs: number | null = null;
           try {
             // Boundary turns and private data never enter provider history.
             let omitReply = false;
@@ -323,11 +391,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               if (fromSeeker) omitReply = !keep;
               return keep ? [{ role: fromSeeker ? "user" as const : "assistant" as const, content }] : [];
             });
-            const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual);
+            const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, isAstrologer);
             const messages = PersonaEngine.buildMessages({
               contract: persona, consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
               tarot: tarotContext && tarotFacts(tarotContext),
-              profileContext,
               references: legacyDomain ? retrieveKnowledge(privateText, persona.category, 2, persona.specialties,
                 persona.pilotVersion ? PILOT_REFERENCE_DOMAINS[persona.category] : undefined) : [],
               domainKnowledge: legacyDomain ? undefined
@@ -336,19 +403,36 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               calculation, compact: !legacyDomain && multilingual && !legacyMemory,
             });
 
-            const result = await abortable(callAI({ messages, stream: true, temperature, maxTokens, signal }), signal);
+            contextMs += performance.now() - t0;
+            promptBytes = messages.reduce((total, message) => total + encoder.encode(message.content).byteLength, 0);
+            inputTokens = estimateTokens(messages);
+            const plainAcknowledgment = memory?.summary?.shortTurnIntent === "acknowledgment"
+              && !memory.summary.assistantAskedForClarification && preferences.length !== "detailed";
+            // Keep the existing ceiling for substantive or complex questions.
+            outputBudget = isAstrologer && plainAcknowledgment ? Math.min(maxTokens, 384) : maxTokens;
+            generationStarted = performance.now();
+            const result = await abortable(callAI({
+              messages, stream: true, temperature, maxTokens: outputBudget, signal,
+              onEvent: (event) => {
+                if (event.type !== "provider:attempt") return;
+                attemptsStarted++;
+                if (event.attempt > 0) retryCount++;
+              },
+            }), signal);
             provider = result.provider;
             attempts = result.attempts;
             const { candidate, refused } = await readCandidate(result.response, signal, () => {
-              receivedAt ||= Date.now();
+              upstreamFirst ??= performance.now();
               chunks += 1;
             });
-            completed = true;
+            upstreamEnded = performance.now();
+            providerCompleted = true;
+            outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
             const screeningStart = performance.now();
             const passesScreen = Boolean(candidate && screenReply(candidate, persona, multilingual));
             if (passesScreen) {
-              if (!refused && !legacyDomain && (isUnverifiedPersonalClaim(candidate)
-                || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate)))) {
+              if (!validAstrology(candidate) || (!refused && !legacyDomain && (isUnverifiedPersonalClaim(candidate)
+                || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
                 provider = "local";
                 finalText = boundaryReply("calculationUnavailable", language);
               } else if (!refused && calculation?.status === "verified" && contradictsPractice(calculation, candidate)) {
@@ -358,7 +442,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 finalText = minimizeChatText(candidate, privateValues) || boundaryReply("blocked", language);
                 const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
                 if (previousReply && normalizedReply(previousReply) === normalizedReply(finalText)) {
-                  finalText = generateHardcoded({
+                  finalText = isAstrologer
+                    ? language === "hi" || language === "mixed" ? "ठीक है।"
+                      : language === "en" ? "I understand." : "Theek hai."
+                    : generateHardcoded({
                     personaName: persona.name,
                     personaCategory: persona.category,
                     systemPrompt: persona.systemPrompt,
@@ -375,32 +462,51 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               provider = "local";
               if (candidate || refused) finalText = boundaryReply("blocked", language);
             }
-            screeningMs = performance.now() - screeningStart;
+            validationMs += performance.now() - screeningStart;
           } catch (error) {
             if (error instanceof AIUnavailableError) {
               attempts = error.attempts;
               if (error.policyRejected) finalText = boundaryReply("blocked", language);
+            } else if (error instanceof LocalMockError) {
+              if (!cancelled.signal.aborted) {
+                write({ stageDone: true, error: error.message });
+                controller.close();
+              }
+              return;
             }
             provider = "local";
             if (!cancelled.signal.aborted) console.warn("[chat-handler] Approved generation unavailable");
           } finally {
-            const endedAt = Date.now();
-            const timing = { ttftMs: receivedAt ? receivedAt - t0 : endedAt - t0, totalMs: endedAt - t0 };
-            recordAiMetric({ consultant: persona.id, provider, ...timing, tokens: chunks, ok: completed });
-            console.log(JSON.stringify({ ev: "ai_call", consultant: persona.id, provider,
-              attempts: attempts.length, upstream_first_chunk_ms: timing.ttftMs,
-              total_ms: timing.totalMs, screening_ms: screeningMs, chunks, ok: completed }));
+            upstreamEnded ??= generationStarted === undefined ? undefined : performance.now();
+            const started = generationStarted ?? t0;
+            const ended = upstreamEnded ?? performance.now();
+            const timing = { ttftMs: (upstreamFirst ?? ended) - started, totalMs: ended - started };
+            recordAiMetric({ consultant: persona.id, provider, ...timing, tokens: outputTokens, ok: providerCompleted });
           }
           write({ stageDone: true });
         }
 
         if (cancelled.signal.aborted) return;
-        const assistantId = crypto.randomUUID();
+        const finalValidationStarted = performance.now();
+        if (!finalText.trim() || !screenReply(finalText, persona, multilingual) || !validAstrology(finalText)) {
+          finalText = boundaryReply(validAstrology(finalText) ? "blocked" : "calculationUnavailable", language);
+          provider = "local";
+          suggestions = [];
+          // The platform fallback must also pass the final platform checks.
+          if (!screenReply(finalText, {}, multilingual) || !validAstrology(finalText)) {
+            throw new Error("Final reply failed validation");
+          }
+        }
+        validationMs += performance.now() - finalValidationStarted;
+        const assistantId = turn?.assistantMessageId ?? crypto.randomUUID();
         const stamp = sqliteNow();
         const msgContent = tarot
           ? "<!--tarot:" + JSON.stringify({ spread: tarot.spread, spreadName: tarot.spreadName, cards: tarot.cards }) + "-->\n" + finalText
           : finalText;
-        await insertMessage(env, {
+        if (turn) {
+          await completeChatTurn(env, turn, conversationId, persona.userId, msgContent, tarot ? "tarot_spread" : "text", stamp,
+            { provider, hasChart, hasProfileUpdate, suggestions: suggestions.length ? suggestions : undefined });
+        } else await insertMessage(env, {
           id: assistantId, conversationId, senderId: persona.userId,
           content: msgContent, type: tarot ? "tarot_spread" : "text", createdAt: stamp,
         });
@@ -414,10 +520,24 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           done: true, provider, attempts, message: persisted, fullText: finalText,
           suggestions: suggestions.length ? suggestions : undefined,
         });
-        if (!cancelled.signal.aborted) controller.close();
+        delivered = true;
       })().catch(() => {
         console.error("[chat-handler] Turn completion failed");
         if (!cancelled.signal.aborted) controller.error(new Error("Chat turn unavailable"));
+      }).finally(() => {
+        console.log(JSON.stringify({
+          ev: generationStarted === undefined ? "ai_turn_timing" : "ai_call",
+          consultant: persona.id, provider, chunks, ok: providerCompleted,
+          attempts: attemptsStarted, screening_ms: validationMs,
+          total_ms: generationStarted === undefined || upstreamEnded === undefined ? 0 : upstreamEnded - generationStarted,
+          request_total_ms: performance.now() - requestStarted, context_ms: contextMs, validation_ms: validationMs,
+          upstream_ms: generationStarted === undefined || upstreamEnded === undefined ? null : upstreamEnded - generationStarted,
+          upstream_first_chunk_ms: generationStarted === undefined || upstreamFirst === undefined ? null : upstreamFirst - generationStarted,
+          prompt_bytes: promptBytes, estimated_input_tokens: inputTokens, estimated_output_tokens: outputTokens,
+          output_budget: outputBudget, retries: retryCount, delivered, provider_completed: providerCompleted,
+          cancelled: cancelled.signal.aborted,
+        }));
+        if (delivered && !cancelled.signal.aborted) controller.close();
       });
     },
     cancel() {

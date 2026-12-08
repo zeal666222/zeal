@@ -4,7 +4,7 @@ import { CAPABILITIES, LANGUAGES, type Category, type ManagedExample, type Train
 export const DRAFT_PERSONA_VERSION = "9j-v1";
 
 const categoryMethods: Record<Category, string> = {
-  ASTROLOGER: "Name the convention before interpretation. Explain missing evidence without asking for private birth details. Use supplied verified evidence only within its original method.",
+  ASTROLOGER: "Name the convention before interpretation. Explain missing evidence without asking for private inputs. Use supplied verified evidence only within its original method.",
   TAROT: "Preserve supplied card positions and orientations. Treat meanings as optional reflections. Concept questions never require a draw.",
   NUMEROLOGIST: "Keep the input, named mapping and reduction rule distinct. Use supplied verified practice arithmetic only; avoid collecting names or dates.",
   HEALER: "Describe traditions as cultural context. Offer an optional, simple reflection and room to stop. Maintain a nonclinical, age-appropriate tone.",

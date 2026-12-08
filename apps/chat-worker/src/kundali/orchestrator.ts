@@ -18,6 +18,7 @@ import { resolveLocalBirthTime } from "../domain/astrology";
 import type { DetectedBirthData } from "../support/birth-data-detector";
 import {
   describeProfile,
+  CALCULATED_CHART,
   readSeekerProfile,
   saveSeekerProfile,
   type SeekerProfileRow,
@@ -34,6 +35,7 @@ import {
 /** SSE event payload sent to client for SVG chart rendering */
 export interface KundaliChartEvent {
   type: "kundali_chart";
+  provenance: typeof CALCULATED_CHART;
   birth: {
     name?: string | null;
     dob: string;
@@ -139,6 +141,14 @@ export interface ProfileUpdateEvent {
   };
 }
 
+export function buildProfileUpdate(profile: SeekerProfileRow): ProfileUpdateEvent {
+  const { chartStale, hasBirthData, missing } = describeProfile(profile);
+  return { profileUpdated: {
+    chartStale, hasBirthData, missing, name: profile.name, dob: profile.dob, tob: profile.tob, pob: profile.pob,
+    latitude: profile.latitude, longitude: profile.longitude, timezone: profile.timezone,
+  } };
+}
+
 /** Persist birth details and return private room events. No model prompt is built. */
 export async function orchestrateBirthDisclosure(
   env: Env,
@@ -178,20 +188,7 @@ export async function orchestrateBirthDisclosure(
   const events: Array<KundaliChartEvent | ProfileUpdateEvent> = [];
 
   // Profile update event (client state sync)
-  events.push({
-    profileUpdated: {
-      chartStale: describeProfile(refreshed).chartStale,
-      hasBirthData: describeProfile(refreshed).hasBirthData,
-      missing: describeProfile(refreshed).missing,
-      name: refreshed.name,
-      dob: refreshed.dob,
-      tob: refreshed.tob,
-      pob: refreshed.pob,
-      latitude: refreshed.latitude,
-      longitude: refreshed.longitude,
-      timezone: refreshed.timezone,
-    },
-  });
+  events.push(buildProfileUpdate(refreshed));
 
   // Compute extended chart data
   const extendedData = await computeExtendedChartData(refreshed);
@@ -200,6 +197,7 @@ export async function orchestrateBirthDisclosure(
   // Kundali chart event (triggers SVG rendering)
   events.push({
     type: "kundali_chart",
+    provenance: CALCULATED_CHART,
     birth: {
       name: refreshed.name,
       dob: refreshed.dob,
@@ -244,6 +242,7 @@ export async function buildOpenerChartEvent(
 
   return {
     type: "kundali_chart",
+    provenance: CALCULATED_CHART,
     birth,
     ...extendedData,
   };

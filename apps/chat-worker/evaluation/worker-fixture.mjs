@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { SignJWT } from "jose";
+import { readFileSync } from "node:fs";
 import { hashBytes } from "./catalog.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -107,6 +108,19 @@ export async function fixture(worker, entries, options = {}) {
   const calls = [];
   const jobs = [];
   const operations = [];
+  const turnDb = options.idempotency ? new (await import("node:sqlite")).DatabaseSync(":memory:") : null;
+  if (turnDb) {
+    for (const file of ["001_schema.sql", "006_ai_chat_turn.sql"]) {
+      turnDb.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
+    }
+    for (const id of rooms.keys()) turnDb.prepare("INSERT INTO conversation (id) VALUES (?)").run(id);
+  }
+  const mirrorTurnMessage = (query, args, result) => {
+    if (!query.includes("INSERT INTO message") || !result.changes) return;
+    const assistant = query.includes("SELECT");
+    history.push({ id: args[0], conversation_id: args[1], sender_id: args[2], content: args[3],
+      type: assistant ? args[4] : "text", created_at: args[assistant ? 5 : 4] });
+  };
   const model = options.model ?? fixtureModel;
   const binding = options.binding ?? (async (_model, _opts, index) => {
     const wire = options.wires?.[index] ?? frame(mockReply) + end;
@@ -142,8 +156,31 @@ export async function fixture(worker, entries, options = {}) {
       }),
     },
     DB: {
+      async batch(statements) {
+        assert.ok(turnDb, "Unexpected fixture batch");
+        turnDb.exec("BEGIN");
+        try {
+          const result = await Promise.all(statements.map((statement) => statement.run()));
+          turnDb.exec("COMMIT");
+          return result;
+        } catch (error) {
+          turnDb.exec("ROLLBACK");
+          throw error;
+        }
+      },
       // A contract double that recognizes the worker's existing queries by shape.
       prepare(query) {
+        if (turnDb && (/ai_chat_turn|ON CONFLICT\(id\) DO NOTHING|FROM message WHERE id =/.test(query))) {
+          const statement = turnDb.prepare(query);
+          return { bind: (...args) => ({
+            async first() { return statement.get(...args) ?? null; },
+            async run() {
+              const result = statement.run(...args);
+              mirrorTurnMessage(query, args, result);
+              return { meta: { changes: Number(result.changes) } };
+            },
+          }) };
+        }
         return { bind: (...args) => ({
           async first() {
             if (query.includes("FROM conversation_participant")) {
@@ -173,7 +210,26 @@ export async function fixture(worker, entries, options = {}) {
               .slice().reverse().slice(0, args[1]) };
           },
           async run() {
-            if (query.includes("INSERT INTO message")) {
+            if (query.includes("INSERT INTO seeker_profile")) {
+              assert.equal(args[0], owner);
+              operations.push("profile-save");
+              const fields = ["user_id", "name", "dob", "tob", "pob", "latitude", "longitude", "timezone", "gender", "concern"];
+              const profile = options.profile ??= { chart_summary: null, chart_key: null };
+              fields.forEach((field, index) => { profile[field] = args[index] ?? profile[field] ?? null; });
+              profile.updated_at = new Date().toISOString();
+              return { meta: { changes: 1 } };
+            } else if (query.includes("UPDATE seeker_profile SET chart_summary = NULL")) {
+              assert.deepEqual(args, [owner, options.profile?.chart_key]);
+              options.profile.chart_key = null;
+              options.profile.chart_summary = null;
+              return { meta: { changes: 1 } };
+            } else if (query.includes("UPDATE seeker_profile SET chart_summary = ?")) {
+              const row = options.profile;
+              assert.deepEqual(args.slice(2), [owner, row.dob, row.tob, row.pob, row.latitude, row.longitude, row.timezone]);
+              row.chart_summary = args[0];
+              row.chart_key = args[1];
+              return { meta: { changes: 1 } };
+            } else if (query.includes("INSERT INTO message")) {
               operations.push("store");
               history.push({ id: args[0], conversation_id: args[1], sender_id: args[2], content: args[3],
                 type: args[4], created_at: args[5] });
@@ -215,8 +271,13 @@ export async function fixture(worker, entries, options = {}) {
       env.AI_TRAINING_BUNDLE_JSON = json;
       env.AI_TRAINING_BUNDLE_PIN = pin;
     },
-    async chat(id, content, { who = "owner", room = roomFor(id), opener = false } = {}) {
-      const response = await request("/api/chat/ai/" + id, { conversationId: room, content, opener }, who);
+    requestChat(id, content, { who = "owner", room = roomFor(id), opener = false, turnId } = {}) {
+      return request("/api/chat/ai/" + id, { conversationId: room, content, opener, turnId }, who);
+    },
+    drain: () => Promise.all(jobs.splice(0)),
+    async chat(id, content, options = {}) {
+      const { opener = false } = options;
+      const response = await this.requestChat(id, content, options);
       const text = await response.text();
       await Promise.all(jobs.splice(0));
       if (response.status !== 200) return { status: response.status, body: JSON.parse(text) };
@@ -238,6 +299,7 @@ export async function fixture(worker, entries, options = {}) {
       return { status: 200, text: delta, source: done.provider, suggestions: done.suggestions ?? [], events };
     },
     deleteRoom: (id, who = "owner") => request("/api/conversations/" + roomFor(id), undefined, who, "DELETE"),
+    putBirthProfile: (patch) => request("/api/profile/birth", patch, "owner", "PUT"),
     ticket: (id, who) => request("/api/conversations/" + roomFor(id) + "/ws-ticket", undefined, who),
   };
 }

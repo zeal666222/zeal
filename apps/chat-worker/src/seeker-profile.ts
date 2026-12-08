@@ -34,23 +34,27 @@ export interface SeekerPatch {
   timezone?: string | null;
   gender?: string | null;
   concern?: string | null;
-  /** Computed by the worker from the shared @zeal/astrology ephemeris. */
-  chartSummary?: string | null;
 }
 
+export const CALCULATED_CHART = {
+  status: "verified",
+  inputCompleteness: "complete",
+  method: "vedic-lahiri-whole-sign-vimshottari",
+  version: "1",
+} as const;
+
 /**
- * Signature of the birth data a chart was computed from. The key is always
- * stamped by the worker over the row it just stored, so the web never has to
- * reproduce this string — it only sends the summary.
+ * Match cached facts to both their private inputs and the calculator version.
  */
 export function chartSignatureOf(p: {
   dob?: string | null; tob?: string | null; pob?: string | null;
   latitude?: number | null; longitude?: number | null; timezone?: string | null;
 }): string {
-  return [
+  return JSON.stringify([
+    CALCULATED_CHART,
     p.dob ?? "", p.tob ?? "", p.pob ?? "",
     p.latitude ?? "", p.longitude ?? "", p.timezone ?? "",
-  ].join("|");
+  ]);
 }
 
 export async function readSeekerProfile(env: Env, userId: string): Promise<SeekerProfileRow | null> {
@@ -105,19 +109,29 @@ export async function saveSeekerProfile(
   if (!merged) return null;
 
   const key = chartSignatureOf(merged);
-  if (patch.chartSummary) {
-    await env.DB.prepare(
-      `UPDATE seeker_profile SET chart_summary = ?, chart_key = ?, updated_at = datetime('now')
-       WHERE user_id = ?`
-    ).bind(patch.chartSummary, key, userId).run();
-  } else if (merged.chart_summary && merged.chart_key !== key) {
+  if (merged.chart_summary && merged.chart_key !== key) {
     await env.DB.prepare(
       `UPDATE seeker_profile SET chart_summary = NULL, chart_key = NULL, updated_at = datetime('now')
-       WHERE user_id = ?`
-    ).bind(userId).run();
+       WHERE user_id = ? AND chart_key IS ?`
+    ).bind(userId, merged.chart_key).run();
   }
 
   return readSeekerProfile(env, userId);
+}
+
+/** Stamp provenance only if the private inputs still match the computed chart. */
+export async function saveCalculatedChart(env: Env, row: SeekerProfileRow, summary: string): Promise<boolean> {
+  const result = await env.DB.prepare(
+    `UPDATE seeker_profile SET chart_summary = ?, chart_key = ?, updated_at = datetime('now')
+     WHERE user_id = ? AND dob IS ? AND tob IS ? AND pob IS ?
+       AND latitude IS ? AND longitude IS ? AND timezone IS ?`
+  ).bind(summary, chartSignatureOf(row), row.user_id, row.dob, row.tob, row.pob,
+    row.latitude, row.longitude, row.timezone).run();
+  return result.meta?.changes === 1;
+}
+
+export function chartProvenanceOf(row: SeekerProfileRow | null) {
+  return row?.chart_summary && row.chart_key === chartSignatureOf(row) ? CALCULATED_CHART : null;
 }
 
 export interface ProfileState {
@@ -134,7 +148,7 @@ export function describeProfile(profile: SeekerProfileRow | null): ProfileState 
   const hasBirthData = Boolean(profile?.dob && profile?.pob);
   return {
     profile,
-    chartStale: hasBirthData && (!profile?.chart_summary || profile.chart_key !== chartSignatureOf(profile)),
+    chartStale: hasBirthData && !chartProvenanceOf(profile),
     hasBirthData,
     missing: [
       ...(profile?.name ? [] : ["name" as const]),

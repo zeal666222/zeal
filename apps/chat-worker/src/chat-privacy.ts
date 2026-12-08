@@ -1,6 +1,35 @@
 // Structured intake, chart summaries and attachments stay within Zeal. This
 // redacts common identifiers in optional conversation text before model egress.
 // Free-form text can still be sensitive and requires an approved destination.
+const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|जनवरी|फ़रवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|सितम्बर|अक्टूबर|नवंबर|नवम्बर|दिसंबर|दिसम्बर)`;
+const DAY = String.raw`\p{Nd}{1,2}(?:st|nd|rd|th)?`;
+const YEAR = String.raw`\p{Nd}{4}`;
+const DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:\p{Nd}{1,4}[-/.]\p{Nd}{1,2}[-/.]\p{Nd}{1,4}|${DAY}\s+${MONTH}[,\s]+${YEAR}|${MONTH}\s+${DAY}[,\s]+${YEAR})(?![\p{L}\p{N}])`, "giu");
+const CLOCK = /(?<![\p{L}\p{N}])(?:\p{Nd}{1,2}:[\p{Nd}]{2}(?::[\p{Nd}]{2})?(?:\s*[ap]m)?|\p{Nd}{1,2}\s*(?:[ap]\.?m\.?|baje|बजे))(?![\p{L}\p{N}])/giu;
+const BIRTH_LINE = /(?:\b(?:(?:my|mera|meri|mere)\s+)?(?:d\.?o\.?b\.?|tob|pob|birth\s*(?:date|time|place|details)|place of birth|date of birth|time of birth)\b|\b(?:i (?:was )?born|born\s+(?:on|in|at)|(?:mera|meri|mere)\s+(?:janam|janm|janma|paidaish)|(?:main|mai)\s+[^.!?\n;]{0,65}?\s+paida\b)|(?:मेरा|मेरी|मेरे)\s+(?:जन्म|पैदाइश)|जन्म\s*(?:तिथि|तारीख|दिनांक|समय|स्थान|स्थल)|मैं\s+[^।.!?\n;]{0,65}?\s+पैदा)[^।!?\n;]*/giu;
+
+export function redactBirthData(text: string) {
+  const normalized = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  let disclosed = false;
+  const redacted = normalized.replace(BIRTH_LINE, (clause, offset: number) => {
+    // Keep intent-only references and questions about how to use the form.
+    if (/^birth details (?:form|provide kar (?:deta|deti) hoon)[.\s]*$/iu.test(clause)) return clause;
+    if (/^(?:birth\s*(?:date|time|place|details)|(?:date|time|place) of birth)$/iu.test(clause.trim())) return clause;
+    if (/(?:what (?:is|does)|how (?:do|can)|explain)\s+(?:the\s+)?$/iu.test(normalized.slice(0, offset))
+        && !/\p{Nd}|[:=]/u.test(clause)) return clause;
+    const nextTopic = clause.search(/\.\s+(?=(?:I|Can|Please|What|How|Mujhe)\b)|\s+(?:and|but)\s+(?=I\s+(?:need|want|am|have been)\b)|\s+aur\s+(?=mujhe\b)/iu);
+    disclosed = true;
+    return "[private]" + (nextTopic < 0 ? "" : clause.slice(nextTopic));
+  }).replace(DATE, () => {
+    disclosed = true;
+    return "[private]";
+  }).replace(CLOCK, () => {
+    disclosed = true;
+    return "[private]";
+  });
+  return { text: redacted, disclosed };
+}
+
 const PERSONAL_TEXT: RegExp[] = [
   /<!--tarot:[\s\S]*?-->/giu,
   /!?\[[^\]\r\n]*\]\(\s*[^)\r\n]+\)/gu,
@@ -15,7 +44,7 @@ const PERSONAL_TEXT: RegExp[] = [
 ];
 
 export function minimizeChatText(text: string, privateValues: readonly (string | null | undefined)[] = []): string {
-  let result = text;
+  let result = redactBirthData(text).text;
   const values = [...new Set(privateValues.map((value) => value?.trim()))]
     .filter((value): value is string => Boolean(value && value.length >= 2))
     .sort((a, b) => b.length - a.length);

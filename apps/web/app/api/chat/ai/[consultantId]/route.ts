@@ -20,7 +20,7 @@
 import { NextResponse } from "next/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { refreshSeekerState } from "@/lib/chat/seeker-sync";
-import { WORKER_URL } from "@/lib/chat/worker";
+import { fetchChatWorker } from "@/lib/chat/worker";
 import { recordAi } from "@/lib/monitoring/ai-metrics";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +54,7 @@ export async function POST(
     );
   }
 
-  let parsed: { conversationId?: string; content?: string; opener?: boolean };
+  let parsed: { conversationId?: string; content?: string; opener?: boolean; turnId?: string };
   try {
     parsed = JSON.parse(await req.text());
     if (!parsed || typeof parsed !== "object") throw new Error("bad body");
@@ -76,17 +76,18 @@ export async function POST(
     conversationId: parsed.conversationId,
     content: parsed.content,
     opener: parsed.opener === true,
+    turnId: parsed.turnId,
   });
 
-  const workerUrl = `${WORKER_URL}/api/chat/ai/${consultantId}`;
   try {
-    const workerRes = await fetch(workerUrl, {
+    const workerRes = await fetchChatWorker(`/api/chat/ai/${consultantId}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
       body: forwardBody,
+      signal: req.signal,
     });
 
     if (!workerRes.ok) {
@@ -104,7 +105,8 @@ export async function POST(
         isDiagnostic && errText
           ? safeJsonOr(errText, { error: errText.slice(0, 200), workerStatus: workerRes.status })
           : { error: "AI chat is momentarily unavailable — please try again.", workerStatus: workerRes.status },
-        { status: workerRes.status },
+        { status: workerRes.status, headers: workerRes.headers.has("Retry-After")
+          ? { "Retry-After": workerRes.headers.get("Retry-After")! } : undefined },
       );
     }
 
@@ -115,6 +117,7 @@ export async function POST(
         "Cache-Control": "private, no-store, no-transform",
         "X-Accel-Buffering": "no",
         Connection: "keep-alive",
+        ...(workerRes.headers.get("X-Zeal-Turn-Idempotency") === "1" ? { "X-Zeal-Turn-Idempotency": "1" } : {}),
       },
     });
   } catch {
@@ -140,47 +143,48 @@ function tapAiStream(body: ReadableStream<Uint8Array> | null, consultantId: stri
   if (!body) return body;
   const t0 = Date.now();
   let firstAt = 0;
-  let tokens = 0;
+  let chars = 0;
+  let remainder = "";
+  let sawDone = false;
+  let recorded = false;
   let providerHint = "worker";
   const decoder = new TextDecoder();
   const reader = body.getReader();
+  const record = (err?: string) => {
+    if (recorded) return;
+    recorded = true;
+    const totalMs = Date.now() - t0;
+    recordAi({ consultantId, provider: providerHint, ttftMs: firstAt || totalMs, totalMs,
+      tokens: Math.ceil(chars / 4), retries: 0, ok: sawDone, ...(sawDone ? {} : { err: err ?? "incomplete" }) });
+  };
   return new ReadableStream<Uint8Array>({
     async pull(ctrl) {
-      const { done, value } = await reader.read();
-      if (done) {
-        const totalMs = Date.now() - t0;
-        recordAi({
-          consultantId,
-          provider: providerHint,
-          ttftMs: firstAt || totalMs,
-          totalMs,
-          tokens,
-          retries: 0,
-          ok: true,
-        });
-        try { ctrl.close(); } catch { /* closed */ }
-        return;
+      try {
+        const { done, value } = await reader.read();
+        if (done) { record(); ctrl.close(); return; }
+        const lines = (remainder + decoder.decode(value, { stream: true })).split("\n");
+        remainder = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue;
+          try {
+            const data = JSON.parse(line.slice(5));
+            if (typeof data?.delta === "string" && data.delta) {
+              if (!firstAt) firstAt = Date.now() - t0;
+              chars += data.delta.length;
+            }
+            sawDone ||= data?.done === true;
+            if (typeof data?.provider === "string" && /^[a-z0-9-]{1,40}$/i.test(data.provider)) providerHint = data.provider;
+          } catch { /* Keep forwarding the underlying stream. */ }
+        }
+        ctrl.enqueue(value);
+      } catch (error) {
+        record("stream_error");
+        ctrl.error(error);
       }
-      ctrl.enqueue(value);
-      const chunk = decoder.decode(value, { stream: true });
-      if (firstAt === 0 && chunk.includes("delta")) firstAt = Date.now() - t0;
-      tokens += (chunk.match(/"delta"/g) ?? []).length;
-      const pm = chunk.match(/"provider":"([a-z0-9-]+)"/i);
-      if (pm && pm[1]) providerHint = pm[1];
     },
     cancel(reason) {
-      try { reader.cancel(reason); } catch { /* ignore */ }
-      const totalMs = Date.now() - t0;
-      recordAi({
-        consultantId,
-        provider: providerHint,
-        ttftMs: firstAt || totalMs,
-        totalMs,
-        tokens,
-        retries: 0,
-        ok: false,
-        err: "cancelled",
-      });
+      record("cancelled");
+      return reader.cancel(reason).catch(() => {});
     },
   });
 }

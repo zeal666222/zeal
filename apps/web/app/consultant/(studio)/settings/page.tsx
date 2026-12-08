@@ -50,22 +50,25 @@ export default function ConsultantSettingsPage() {
 
   useEffect(() => {
     if (state?.ok) {
-      setProfile((current) => current ? {
-        ...current,
-        name: String(state.user.name ?? current.name),
-        username: String(state.user.username ?? current.username),
-        bio: String(state.user.bio ?? current.bio),
-        avatar: String(state.user.avatar ?? ""),
-      } : current);
       toast({ title: "Profile updated", variant: "success" });
       router.refresh();
     }
   }, [router, state]);
 
+  const displayedProfile = state?.ok && profile
+    ? {
+        ...profile,
+        name: String(state.user.name ?? profile.name),
+        username: String(state.user.username ?? profile.username),
+        bio: String(state.user.bio ?? profile.bio),
+        avatar: String(state.user.avatar ?? profile.avatar),
+      }
+    : profile;
+
   const canSubmit = useCallback(() => {
     if (isPending || avatarUploading) return false;
     return true;
-  }, [isPending]);
+  }, [avatarUploading, isPending]);
 
   if (loading) {
     return (
@@ -75,7 +78,7 @@ export default function ConsultantSettingsPage() {
     );
   }
 
-  if (!profile) {
+  if (!displayedProfile) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <div className="text-center max-w-sm">
@@ -124,7 +127,7 @@ export default function ConsultantSettingsPage() {
                 Profile Photo
               </label>
               <AvatarUpload
-                defaultValue={profile.avatar}
+                defaultValue={displayedProfile.avatar}
                 size="lg"
                 disabled={isPending}
                 onUploaded={(url) => setProfile((current) => current ? { ...current, avatar: url } : current)}
@@ -141,7 +144,7 @@ export default function ConsultantSettingsPage() {
               <input
                 type="text"
                 name="name"
-                defaultValue={profile.name}
+                defaultValue={displayedProfile.name}
                 maxLength={80}
                 className="w-full px-4 py-3 bg-background border border-border rounded-2xl outline-none text-foreground focus:border-[var(--color-primary)] transition-colors"
               />
@@ -157,7 +160,7 @@ export default function ConsultantSettingsPage() {
                 <input
                   type="text"
                   name="username"
-                  defaultValue={profile.username}
+                  defaultValue={displayedProfile.username}
                   maxLength={30}
                   className="w-full pl-9 pr-4 py-3 bg-background border border-border rounded-2xl outline-none text-foreground font-mono text-sm focus:border-[var(--color-primary)] transition-colors"
                 />
@@ -171,7 +174,7 @@ export default function ConsultantSettingsPage() {
               </label>
               <textarea
                 name="bio"
-                defaultValue={profile.bio}
+                defaultValue={displayedProfile.bio}
                 rows={4}
                 maxLength={500}
                 className="w-full px-4 py-3 bg-background border border-border rounded-2xl outline-none text-foreground resize-none focus:border-[var(--color-primary)] transition-colors"

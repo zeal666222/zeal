@@ -26,6 +26,7 @@ import type { Env } from "../env";
 import {
   chartSignatureOf,
   readSeekerProfile,
+  saveCalculatedChart,
   saveSeekerProfile,
   type SeekerProfileRow,
 } from "../seeker-profile";
@@ -133,7 +134,7 @@ export async function ensureChart(
   }
 
   // Persist.
-  const updated = await saveSeekerProfile(env, userId, { chartSummary: summary });
+  const updated = await saveCalculatedChart(env, currentRow, summary);
   if (updated) {
     memoSet(key, summary);
     return { summary, stale: false };
@@ -195,7 +196,7 @@ export async function recomputeChart(
   }
 
   // Persist the patch + chart together.
-  await saveSeekerProfile(env, userId, {
+  const updated = await saveSeekerProfile(env, userId, {
     name: patch.name,
     dob: patch.dob,
     tob: patch.tob,
@@ -203,8 +204,9 @@ export async function recomputeChart(
     latitude: patch?.latitude,
     longitude: patch?.longitude,
     timezone: patch?.timezone,
-    chartSummary: summary,
   });
+  if (!updated || chartSignatureOf(updated) !== chartSignatureOf(synthetic)
+    || !(await saveCalculatedChart(env, updated, summary))) return null;
 
   // Memoize.
   const signature = chartSignatureOf(synthetic);

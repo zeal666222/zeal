@@ -1,0 +1,38 @@
+name = "zeal-chat"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ENVIRONMENT = "development"
+AI_PROVIDER_MODE = "mock"
+SUPABASE_URL = "http://127.0.0.1:54321"
+ASTRO_WORKER_URL = "http://127.0.0.1:8787"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zeal-chat-db"
+database_id = "5cd68855-a38b-47ea-b426-adf5b5807a0c"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "zeal"
+
+[durable_objects]
+bindings = [
+  { name = "CHAT_GATE", class_name = "ChatGate" },
+  { name = "CHAT_ROOM", class_name = "ChatRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatGate"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["ChatRoom"]
+
+[dev]
+ip = "127.0.0.1"
+port = 8788
+local_protocol = "http"

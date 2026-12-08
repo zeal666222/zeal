@@ -49,7 +49,7 @@ export function isDeliveryChange(text: string) {
 
 export type CommunicationPreferences = { language: ConversationLanguage; length?: "brief" | "detailed"; noEndearments: boolean };
 
-const romanHindi = new Set("aap ap aapko aapka aapki tum tumhe mujhe mujko mujhko mujhay hum hume hamein mera meri mere iska isko uska yeh ye woh vo kya kyaa kaise kese kaisa kyun kyu kyon kab kahan kahaan hai hain hee ho hoga hogi hua nahi nahin nhi nai nah tha thi rahe raha rahi batao btao bataiye batana samjhao samjhaiye karo karein kijiye chahiye sakte sakti sakta matlab zara bas thoda bahut bohot zaroor kripya namaste namaskar shukriya dhanyavaad theek accha achha agla pehla doosra pichhla wala wali mein baare rakho chhota lamba vistaar".split(" "));
+const romanHindi = new Set("aap ap aapko aapka aapki tum tumhe mujhe mujko mujhko mujhay hum hume hamein mera meri mere iska isko uska yeh ye woh vo kya kyaa kaise kese kaisa kyun kyu kyon kab kahan kahaan hai hain hee ho hoga hogi hua nahi nahin nhi nai nah tha thi rahe raha rahi batao btao bataiye batana samjhao samjhaiye karo karein kijiye chahiye sakte sakti sakta matlab zara bas thoda bahut bohot zaroor kripya namaste namaskar shukriya dhanyavaad theek accha achha agla pehla doosra pichhla wala wali mein baare rakho chhota lamba vistaar hoon deta deti dunga dungi".split(" "));
 const english = new Set("what which why where when who would can could should is are was were the this these that those and for about with please explain tell show meaning means difference read draws need how does do did more beginner example help write use hi hello hey thanks good morning afternoon evening question answers".split(" "));
 const englishMix = new Set("career focus simple short brief explain example comparison result detail practice topic today feeling pressure stress check confusing confused please context start switch important spread second position chart signs houses".split(" "));
 const ambiguous = /^(?:ok(?:ay)?|h+m+|huh|yes|no|sure|yep|yup|right|got it|haan|ha|nahi|nhi|ji|theek(?: hai)?|achh?a|हाँ|हां|नहीं|जी|ठीक(?: है)?|अच्छा)$/iu;
@@ -90,13 +90,17 @@ const DETAIL = /(?:और विस्तार से|खोलकर बता
 const CONCISE = /(?:दो पंक्तियों में|छोटा रखिए|एक वाक्य में|do line(?:s)? mein|chhota rakho|ek jumle mein|kam shabdon mein)/iu;
 const LENGTH = new RegExp([DETAIL, DETAILED, CONCISE, BRIEF].map(({ source }) => source).join("|"), "giu");
 
-export function resolveCommunication(request: string, authorizedTurns: string[] = [], fallback: ConversationLanguage = "hinglish") {
+export function resolveCommunication(request: string, authorizedTurns: string[] = [], fallback: ConversationLanguage = "hinglish", persistLanguage = false) {
   const room = authorizedTurns.slice(-12);
   const explicit = explicitLanguage(request);
   const newest = room.slice().reverse();
   const previousExplicit = explicit ? undefined : mostRecentLanguage(newest, explicitLanguage);
-  const current = explicit || previousExplicit ? undefined : inferConversationLanguage(request);
-  const recent = explicit || previousExplicit || current ? undefined : mostRecentLanguage(newest, inferConversationLanguage);
+  const inferred = inferConversationLanguage(request);
+  const established = persistLanguage && !explicit && !previousExplicit
+    ? mostRecentLanguage(room, (text) => /^(?:hi|hello|hey|namaste|namaskar|thanks|नमस्ते|नमस्कार)[.!।\s]*$/iu.test(text.trim())
+      ? undefined : inferConversationLanguage(text)) : undefined;
+  const current = explicit || previousExplicit || established ? undefined : inferred;
+  const recent = established || (explicit || previousExplicit || current ? undefined : mostRecentLanguage(newest, inferConversationLanguage));
   const source: LanguageSource = explicit ? "current-explicit" : previousExplicit ? "room-explicit"
     : current ? "current-message" : recent ? "recent-message" : "default";
   // A preference changes delivery only. The newest recognized correction wins.

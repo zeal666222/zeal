@@ -3,6 +3,7 @@ import { validateJWT, extractBearer, authSnapshot, mintRoomTicket } from "./auth
 import { loadPersona } from "./persona-loader";
 import { tryAcquire, release, stats as gateStats } from "./chat-concurrency";
 import { handleAIChat } from "./ai-chat-handler";
+import { ChatTurnConflict, claimChatTurn, CLIENT_TURN_ID, releaseChatTurn, replayChatTurn, type ChatTurn } from "./chat-turn";
 import { snapshot as snapshotAiMetrics } from "./ai-metrics";
 import { approvedChatProviders, callAI } from "./ai-engine";
 import { uploadToR2, deleteFromR2, listR2 } from "./storage";
@@ -17,7 +18,7 @@ import {
   requireParticipant,
   isoOf,
 } from "./conversation-store";
-import { describeProfile, readSeekerProfile, saveSeekerProfile, type SeekerPatch } from "./seeker-profile";
+import { chartProvenanceOf, describeProfile, readSeekerProfile, saveSeekerProfile, type SeekerPatch } from "./seeker-profile";
 import { ensureChart } from "./kundali/service";
 
 export { ChatGate, ChatRoom };
@@ -130,6 +131,7 @@ async function handleChatRequest(
   corsHeaders: Record<string, string>,
 ): Promise<Response> {
   // 1. Auth — the token's `sub` is the only identity a turn can speak for.
+  const requestStarted = performance.now();
   const userId = await requireUserId(req, env);
   if (!userId) {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
@@ -138,7 +140,7 @@ async function handleChatRequest(
   // 2. Parse body. Birth details are deliberately NOT accepted here: an
   //    `astro` object in the request used to be injected into the system
   //    prompt verbatim, which is how one seeker's chart reached another's.
-  let body: { conversationId?: string; content?: string; opener?: boolean };
+  let body: { conversationId?: string; content?: string; opener?: boolean; turnId?: string };
   try {
     body = await req.json();
   } catch {
@@ -148,7 +150,10 @@ async function handleChatRequest(
   if (!body || typeof body !== "object" || (body.content !== undefined && typeof body.content !== "string")) {
     return Response.json({ error: "Invalid chat request" }, { status: 400, headers: corsHeaders });
   }
-  const { content, opener } = body;
+  const { content, opener, turnId } = body;
+  if (turnId !== undefined && (typeof turnId !== "string" || !CLIENT_TURN_ID.test(turnId))) {
+    return Response.json({ error: "Invalid turn ID" }, { status: 400, headers: corsHeaders });
+  }
   // A normal turn needs user content; an opener turn is generated proactively.
   if (opener !== true && !content?.trim()) {
     return Response.json({ error: "content required" }, { status: 400, headers: corsHeaders });
@@ -180,6 +185,24 @@ async function handleChatRequest(
   }
   const leaseId = acquire.leaseId;
   let streamOwnsLease = false;
+  let turn: ChatTurn | undefined;
+  const streamingResponse = (stream: ReadableStream<Uint8Array>) => new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "private, no-store, no-transform",
+      "X-Accel-Buffering": "no",
+      "Connection": "keep-alive",
+      ...(turnId ? { "X-Zeal-Turn-Idempotency": "1" } : {}),
+      ...corsHeaders,
+    },
+  });
+
+  const releaseLeases = async () => {
+    await Promise.allSettled([
+      ...(turn ? [releaseChatTurn(env, turn)] : []),
+      ...(leaseId ? [release(env, leaseId)] : []),
+    ]);
+  };
 
   try {
     const persona = await loadPersona(env, consultantId);
@@ -199,6 +222,19 @@ async function handleChatRequest(
       );
     }
 
+    if (turnId) {
+      const claim = await claimChatTurn(env, conversationId, userId, turnId, opener === true);
+      if (claim.status === "busy") {
+        return Response.json({ error: "This message is still being processed.", code: "turn_in_progress" },
+          { status: 409, headers: { ...corsHeaders, "Retry-After": "1" } });
+      }
+      if (claim.status === "conflict") throw new ChatTurnConflict();
+      if (claim.status === "complete") {
+        return streamingResponse(await replayChatTurn(env, userId, conversationId, claim.turn, claim.completion, opener === true));
+      }
+      turn = claim.turn;
+    }
+
     const seeker = await readSeekerProfile(env, userId);
     const privateValues = [
       userId, conversationId, seeker?.name, seeker?.dob, seeker?.tob, seeker?.pob,
@@ -212,31 +248,26 @@ async function handleChatRequest(
       persona,
       callAI: (options) => callAI(env, options),
       privateValues,
-      profileContext: seeker?.chart_summary ?? undefined,
+      privateProfile: seeker,
       opener: opener === true,
+      turn,
+      requestStarted,
     });
-    if (leaseId) {
-      ctx.waitUntil(finished.finally(() => release(env, leaseId)));
-      streamOwnsLease = true;
-    }
+    ctx.waitUntil(finished.finally(releaseLeases));
+    streamOwnsLease = true;
 
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "private, no-store, no-transform",
-        "X-Accel-Buffering": "no",
-        "Connection": "keep-alive",
-        ...corsHeaders,
-      },
-    });
-  } catch {
+    return streamingResponse(stream);
+  } catch (error) {
+    if (error instanceof ChatTurnConflict) {
+      return Response.json({ error: "Turn ID already used for another message.", code: "turn_conflict" }, { status: 409, headers: corsHeaders });
+    }
     console.error("[chat-worker] Chat request failed");
     return Response.json(
       { error: "AI chat is momentarily unavailable — please try again." },
       { status: 500, headers: corsHeaders },
     );
   } finally {
-    if (leaseId && !streamOwnsLease) ctx.waitUntil(release(env, leaseId));
+    if (!streamOwnsLease) ctx.waitUntil(releaseLeases());
   }
 }
 
@@ -274,6 +305,7 @@ async function handleHealth(
 
   try {
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/`, {
+      ...(env.AI_PROVIDER_MODE === "mock" ? { redirect: "error" } : {}),
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
         Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -288,7 +320,8 @@ async function handleHealth(
   // those decide `ok`. Supabase still gates paid-consultant billing and login,
   // but an outage there must not make the free AI chat look broken.
   const critical = ["d1", "r2"];
-  const allOk = critical.every((k) => checks[k] === "ok") && Boolean(env.AI);
+  const allOk = critical.every((k) => checks[k] === "ok")
+    && (env.AI_PROVIDER_MODE === "mock" ? checks.supabase === "ok" : Boolean(env.AI));
   const body = {
     status: allOk ? "ok" : "degraded",
     service: "zeal-chat",
@@ -758,7 +791,8 @@ function readPatch(body: Record<string, unknown>): SeekerPatch | { error: string
 
   const chart = str(body.chartSummary, 20000);
   if (chart === "") return { error: "chartSummary too large" };
-  if (chart) patch.chartSummary = chart;
+  // Older clients may submit a summary. Accept the request, but only the
+  // Worker calculator can write chart facts.
 
   return patch;
 }
@@ -785,9 +819,10 @@ async function handleBirthProfile(
     return Response.json({ error: patch.error }, { status: 400, headers: corsHeaders });
   }
 
-  const row = await saveSeekerProfile(env, userId, patch);
-  if (row && (patch.dob || patch.tob || patch.pob || patch.latitude !== undefined || patch.longitude !== undefined)) {
+  let row = await saveSeekerProfile(env, userId, patch);
+  if (row && (patch.dob || patch.tob || patch.pob || patch.timezone || patch.latitude !== undefined || patch.longitude !== undefined)) {
     await ensureChart(env, userId, row);
+    row = await readSeekerProfile(env, userId);
   }
   return Response.json(profilePayload(describeProfile(row)), { headers: corsHeaders });
 }
@@ -806,7 +841,8 @@ function profilePayload(state: ReturnType<typeof describeProfile>) {
           timezone: p.timezone,
           gender: p.gender,
           concern: p.concern,
-          hasChart: Boolean(p.chart_summary),
+          hasChart: Boolean(chartProvenanceOf(p)),
+          chartProvenance: chartProvenanceOf(p),
           updatedAt: p.updated_at ? isoOf(p.updated_at) : null,
         }
       : null,

@@ -17,6 +17,7 @@
 //   3. If all providers fail → throw AIUnavailableError
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import "server-only";
 import { getGate } from "./concurrency-gate";
 import { getLimiter } from "./token-bucket";
 import { getBreaker } from "./circuit-breaker";
@@ -30,6 +31,7 @@ import {
   hasStructuredContent,
 } from "./types";
 import { buildHardcodedJsonResponse, buildHardcodedStreamResponse } from "./hardcoded-oracle";
+import { LocalMockError, mockAI } from "../../../../../packages/local-ai/mock";
 import type {
   AIMessage,
   CallAIOptions,
@@ -212,6 +214,9 @@ async function callProviderOnce(
   provider: ProviderDef,
   opts: CallAIOptions,
 ): Promise<Response> {
+  if (process.env.AI_PROVIDER_MODE === "mock") {
+    throw new LocalMockError("failed");
+  }
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -276,13 +281,22 @@ async function callProviderOnce(
 // ─── Public API ───────────────────────────────────────────────────────────────
 export interface CallAIResult {
   response: Response;
-  provider: ProviderName;
+  provider: ProviderName | "mock";
   attempts: Array<{ provider: ProviderName; reason: string }>;
 }
 
 export async function callAI(
   opts: CallAIOptions & { onEvent?: EngineEventHandler },
 ): Promise<CallAIResult> {
+  if (process.env.AI_PROVIDER_MODE === "mock") {
+    try {
+      return mockAI(opts, process.env.AI_MOCK_SCENARIO);
+    } catch (error) {
+      if (error instanceof LocalMockError) throw new AIUnavailableError(error.message, "local-mock");
+      throw error;
+    }
+  }
+
   const emit = opts.onEvent ?? (() => {});
   const requestId = opts.requestId ?? `req-${Date.now().toString(36)}`;
   const maxRetries = opts.maxRetriesPerProvider ?? 3;
