@@ -212,6 +212,7 @@ async function handleChatRequest(
       persona,
       callAI: (options) => callAI(env, options),
       privateValues,
+      profileContext: seeker?.chart_summary ?? undefined,
       opener: opener === true,
     });
     if (leaseId) {

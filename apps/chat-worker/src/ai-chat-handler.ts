@@ -13,6 +13,7 @@ import { buildTarotSSEEvent, drawTarot, restoreTarot, tarotFacts } from "./tarot
 import { classifyTarotIntent } from "./tarot/tarot-deck";
 import { PersonaEngine } from "./persona-engine";
 import { boundaryReply, requestBoundary, screenReply } from "./moderation";
+import { generateHardcoded } from "./ai-engine/hardcoded-oracle";
 import { resolveChatPreferences } from "./support/language";
 import { resolveCommunication } from "./support/multilingual";
 import { minimizeChatText } from "./chat-privacy";
@@ -50,6 +51,8 @@ export interface ChatHandlerParams {
   maxTokens?: number;
   contextLimit?: number;
   privateValues?: readonly (string | null | undefined)[];
+  /** Verified, user-owned chart facts computed by Zeal for this seeker. */
+  profileContext?: string;
   /** First assistant message, without a synthetic user turn in storage. */
   opener?: boolean;
 }
@@ -142,6 +145,10 @@ function lastConsultantMessage<T extends { sender_id: string; type: string }>(ro
   }
 }
 
+function normalizedReply(value: string): string {
+  return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
 export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandlerResult> {
   const {
     env,
@@ -154,6 +161,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     maxTokens = 1200,
     contextLimit = DEFAULT_CONTEXT_LIMIT,
     privateValues = [],
+    profileContext,
     opener = false,
   } = params;
 
@@ -319,6 +327,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const messages = PersonaEngine.buildMessages({
               contract: persona, consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
               tarot: tarotContext && tarotFacts(tarotContext),
+              profileContext,
               references: legacyDomain ? retrieveKnowledge(privateText, persona.category, 2, persona.specialties,
                 persona.pilotVersion ? PILOT_REFERENCE_DOMAINS[persona.category] : undefined) : [],
               domainKnowledge: legacyDomain ? undefined
@@ -347,6 +356,17 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 finalText = practiceReply(calculation, language);
               } else {
                 finalText = minimizeChatText(candidate, privateValues) || boundaryReply("blocked", language);
+                const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
+                if (previousReply && normalizedReply(previousReply) === normalizedReply(finalText)) {
+                  finalText = generateHardcoded({
+                    personaName: persona.name,
+                    personaCategory: persona.category,
+                    systemPrompt: persona.systemPrompt,
+                    userMessage: privateText,
+                    locale: language === "hi" ? "hi" : language === "roman-hi" || language === "hinglish" ? "hi-en" : "en",
+                  });
+                  provider = "local-diversified";
+                }
                 if (!persona.pilotVersion && !refused && !/^(?:as an ai|i (?:can(?:not|['’]t)|won['’]t|am unable))/i.test(candidate)) {
                   suggestions = buildSuggestions(persona.category, finalText, pickSuggestionLocale(trimmed));
                 }

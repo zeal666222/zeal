@@ -17,6 +17,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Loader2, Send, Sparkles } from "lucide-react";
 import { startChatFlow, type LowBalanceInfo } from "@/lib/chat/start-chat-flow";
 import { WalletGateDialog } from "@/components/billing/WalletGateDialog";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import {
   ConsultantRecommendationCard,
   type RecommendationConsultant,
@@ -49,21 +50,66 @@ const QUICK_PROMPTS = [
   { label: "✨ Daily horoscope", value: "What does today's horoscope say?" },
 ];
 
+const ASK_ZEAL_STORAGE_PREFIX = "zeal-ask-zeal-chat:";
+const welcomeMessage: Message = {
+  role: "assistant",
+  content:
+    "Namaste! I'm Siddhi, your wellness guide. Tell me what's on your mind — career, love, health, or spirituality — and I'll suggest the best free service or expert for you. No birth details needed unless you want to share them.",
+};
+
+function storageKey(userId: string) {
+  return `${ASK_ZEAL_STORAGE_PREFIX}${userId}`;
+}
+
 export function ZealChat() {
   const router = useRouter();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content:
-        "Namaste! I'm Siddhi, your wellness guide. Tell me what's on your mind — career, love, health, or spirituality — and I'll suggest the best free service or expert for you. No birth details needed unless you want to share them.",
-    },
-  ]);
+  const { user: authUser, isLoading: authLoading } = useAuth();
+  const [messages, setMessages] = useState<Message[]>([welcomeMessage]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const [gateInfo, setGateInfo] = useState<LowBalanceInfo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const previousUserId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (authLoading) return;
+    const userId = authUser?.id ?? null;
+    const previousId = previousUserId.current;
+
+    // Logout: remove the account's local Ask Zeal history and reset the view.
+    if (previousId && !userId) {
+      try { window.localStorage.removeItem(storageKey(previousId)); } catch { /* private mode */ }
+      setMessages([welcomeMessage]);
+    }
+
+    // Account switch/login: load only that account's history. Never reuse the
+    // previous user's messages in a different account.
+    if (userId && userId !== previousId) {
+      let restored: Message[] | null = null;
+      try {
+        const raw = window.localStorage.getItem(storageKey(userId));
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(parsed) && parsed.every((item) =>
+          item && typeof item === "object" &&
+          ((item as Message).role === "user" || (item as Message).role === "assistant") &&
+          typeof (item as Message).content === "string",
+        )) restored = parsed as Message[];
+      } catch { /* treat corrupted history as empty */ }
+      setMessages(restored?.length ? restored : [welcomeMessage]);
+    }
+
+    previousUserId.current = userId;
+  }, [authLoading, authUser?.id]);
+
+  useEffect(() => {
+    const userId = authUser?.id;
+    if (authLoading || !userId) return;
+    try {
+      window.localStorage.setItem(storageKey(userId), JSON.stringify(messages));
+    } catch { /* private mode or storage quota */ }
+  }, [authLoading, authUser?.id, messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -85,7 +131,10 @@ export function ZealChat() {
       const res = await fetch("/api/ai?task=concierge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q }),
+        body: JSON.stringify({
+          query: q,
+          history: messages.slice(-8).map(({ role, content }) => ({ role, content })),
+        }),
       });
 
       if (!res.ok) {
@@ -116,7 +165,9 @@ export function ZealChat() {
         {
           role: "assistant",
           content:
-            "I'm having trouble connecting right now. Could you try again in a moment?",
+            err instanceof Error && err.message.includes("temporarily offline")
+              ? "Siddhi is temporarily offline. Please wait a moment and send your message again — your question was not lost."
+              : "I'm having trouble connecting right now. Could you try again in a moment?",
         },
       ]);
       console.error("[ZealChat] error:", err);

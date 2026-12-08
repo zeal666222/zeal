@@ -71,9 +71,10 @@ export function useRoomIntake(enabled: boolean): RoomIntake {
         const gaps = data.intake?.missing ?? [];
         setMissing(gaps);
         setPrefill(data.existingProfile ?? null);
-        // Always show the intake form when starting a chat — even with existing data,
-        // the seeker confirms/updates their birth details before the consultation begins.
-        setOpen(true);
+        // Reuse saved intake across every AI room. Only ask again when a required
+        // field is genuinely missing; existing values remain available as prefill
+        // for an explicit edit from the chart bar.
+        setOpen(gaps.length > 0);
       } catch (err) {
         // Not fatal: the conversation works, the consultant simply asks for what
         // it needs as the chat goes on.

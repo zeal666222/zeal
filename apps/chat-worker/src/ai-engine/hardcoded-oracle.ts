@@ -34,6 +34,25 @@ function hash32(s: string): number {
   }
   return h >>> 0;
 }
+function questionFocus(message: string): string {
+  const normalized = message.replace(/\s+/g, " ").trim();
+  if (!normalized) return "the question you shared";
+  const clipped = normalized.length > 160 ? `${normalized.slice(0, 157)}…` : normalized;
+  return `your question “${clipped}”`;
+}
+function followUpFor(topic: Topic, locale: "hi" | "en" | "hi-en"): string {
+  const questions: Partial<Record<Topic, { en: string; hi: string; "hi-en": string }>> = {
+    career: { en: "Which role or career decision are you considering right now?", hi: "अभी आप किस भूमिका या करियर निर्णय पर विचार कर रहे हैं?", "hi-en": "Aap abhi kis role ya career decision ko lekar soch rahe hain?" },
+    love: { en: "What part of this relationship feels most uncertain to you?", hi: "इस रिश्ते में आपको सबसे अधिक अनिश्चितता किस बात को लेकर है?", "hi-en": "Is relationship mein sabse zyada uncertainty kis baat ko lekar hai?" },
+    health: { en: "What practical change would feel easiest to begin this week?", hi: "इस सप्ताह कौन-सा व्यावहारिक बदलाव शुरू करना आपके लिए आसान होगा?", "hi-en": "Is hafte kaunsa practical change shuru karna aapke liye easy hoga?" },
+    finance: { en: "Is your main priority stability, income growth, or a specific decision?", hi: "आपकी मुख्य प्राथमिकता स्थिरता, आय बढ़ाना या कोई विशेष निर्णय है?", "hi-en": "Aapki priority stability, income growth, ya koi specific decision hai?" },
+    family: { en: "What conversation or boundary would help most right now?", hi: "अभी कौन-सी बातचीत या सीमा सबसे अधिक मदद करेगी?", "hi-en": "Abhi kaunsi conversation ya boundary sabse zyada help karegi?" },
+    spiritual: { en: "Are you looking for meaning, a practice, or clarity about a decision?", hi: "आप अर्थ, साधना या किसी निर्णय में स्पष्टता खोज रहे हैं?", "hi-en": "Aap meaning, practice, ya kisi decision ki clarity chahte hain?" },
+    decision: { en: "What are the two options you are weighing?", hi: "आप किन दो विकल्पों के बीच विचार कर रहे हैं?", "hi-en": "Aap kin do options ke beech decide kar rahe hain?" },
+    general: { en: "What detail would you like us to explore first?", hi: "आप किस पहलू को पहले समझना चाहेंगे?", "hi-en": "Aap kis aspect ko pehle explore karna chahenge?" },
+  } as const;
+  return questions[topic]?.[locale] ?? questions.general!.en;
+}
 function pick<T>(arr: readonly T[], seed: number): T {
   const idx = ((seed % arr.length) + arr.length) % arr.length;
   return arr[idx] as T;
@@ -703,11 +722,16 @@ export function generateHardcoded(input: HardcodedInput): string {
   return [
     opener,
     "",
+    `**Question focus**`,
+    `I’m responding to ${questionFocus(user)}. I’ll keep this focused and practical; it is reflective guidance, not a claim that I have verified a personal chart or future event.`,
+    "",
     `**${head1}**`,
     bodyA,
     "",
     `**${head2}**`,
     bodyB,
+    "",
+    followUpFor(topic, locale),
     "",
     closer,
     signoff,
