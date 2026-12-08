@@ -67,16 +67,29 @@ export function ZealChat() {
   const [messages, setMessages] = useState<Message[]>([welcomeMessage]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<{ query: string; history: Message[]; message: string } | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
   const [gateInfo, setGateInfo] = useState<LowBalanceInfo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const previousUserId = useRef<string | null>(null);
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
     const userId = authUser?.id ?? null;
     const previousId = previousUserId.current;
+    if (userId !== previousId) {
+      pending.current?.abort();
+      pending.current = null;
+      setLoading(false);
+      setFailure(null);
+    }
 
     // Logout: remove the account's local Ask Zeal history and reset the view.
     if (previousId && !userId) {
@@ -95,7 +108,7 @@ export function ZealChat() {
           item && typeof item === "object" &&
           ((item as Message).role === "user" || (item as Message).role === "assistant") &&
           typeof (item as Message).content === "string",
-        )) restored = parsed as Message[];
+        )) restored = (parsed as Message[]).filter(({ content }) => content.trim());
       } catch { /* treat corrupted history as empty */ }
       setMessages(restored?.length ? restored : [welcomeMessage]);
     }
@@ -120,38 +133,42 @@ export function ZealChat() {
     window.setTimeout(() => setToast(null), 3200);
   };
 
-  const send = useCallback(async (text?: string) => {
-    const q = (text ?? input).trim();
-    if (!q || loading) return;
-    setInput("");
-    setMessages((prev) => [...prev, { role: "user", content: q }]);
+  const requestReply = useCallback(async (query: string, history: Message[]) => {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setFailure(null);
     setLoading(true);
+    let errorMessage = "I'm having trouble connecting right now. Please try again.";
 
     try {
       const res = await fetch("/api/ai?task=concierge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60_000)]),
         body: JSON.stringify({
-          query: q,
-          history: messages.slice(-8).map(({ role, content }) => ({ role, content })),
+          query,
+          history: history.slice(-8).map(({ role, content }) => ({ role, content })),
         }),
       });
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(
-          (body as { error?: string }).error || `HTTP ${res.status}`,
-        );
+        if (res.status === 503) errorMessage = "Siddhi is temporarily offline. Please try again in a moment.";
+        if (res.status === 429) errorMessage = "Too many messages. Wait a moment before retrying.";
+        throw new Error("Ask Zeal request failed");
       }
 
       const data = (await res.json()) as Recommendation & { success: boolean };
+      const reply = typeof data?.response === "string" ? data.response.trim() : "";
+      if (!data?.success || !reply) throw new Error("Ask Zeal reply was empty");
+      if (pending.current !== controller) return;
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: data.response,
+          content: reply,
           recommendation: {
-            response: data.response,
+            response: reply,
             reason: data.reason,
             services: data.services ?? [],
             consultants: data.consultants ?? [],
@@ -159,22 +176,23 @@ export function ZealChat() {
           },
         },
       ]);
-    } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content:
-            err instanceof Error && err.message.includes("temporarily offline")
-              ? "Siddhi is temporarily offline. Please wait a moment and send your message again — your question was not lost."
-              : "I'm having trouble connecting right now. Could you try again in a moment?",
-        },
-      ]);
-      console.error("[ZealChat] error:", err);
+    } catch {
+      if (pending.current === controller) setFailure({ query, history, message: errorMessage });
     } finally {
-      setLoading(false);
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
-  }, [input, loading]);
+  }, []);
+
+  const send = (text?: string) => {
+    const query = (text ?? input).trim();
+    if (!query || pending.current) return;
+    setInput("");
+    setMessages((prev) => [...prev, { role: "user", content: query }]);
+    void requestReply(query, messages);
+  };
 
   const handleChat = useCallback(
     async (consultantId: string) => {
@@ -305,6 +323,14 @@ export function ZealChat() {
             </div>
           )}
 
+          {failure && (
+            <div role="status" className="text-sm text-muted-foreground">
+              {failure.message}{" "}
+              <button type="button" className="underline" onClick={() => void requestReply(failure.query, failure.history)}>
+                Retry
+              </button>
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 

@@ -8,7 +8,7 @@
 import { NextResponse } from "next/server";
 import {requireUserAPI} from "@/lib/auth/api-guard";
 import {withErrorHandler, AppError, ErrorCode} from "@/lib/errors";
-import { UnconfirmedUploadError, uploadWithFallback } from "@/lib/storage";
+import { UnconfirmedUploadError, UploadStorageError, uploadWithFallback } from "@/lib/storage";
 import { registerPostDraftUpload } from "@/lib/storage/post-drafts";
 import {randomUUID} from "crypto";
 
@@ -24,6 +24,11 @@ function isAllowedMime(mime: string) {
 }
 
 const MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const STORAGE_ERRORS = {
+  configuration: "Image storage is not configured correctly. Contact support if this continues.",
+  write: "Storage could not save the file. Try again later.",
+  delivery: "Storage could not make the image available. Try again later.",
+};
 
 function matchesAvatarFormat(mime: string, body: Buffer) {
   switch (mime) {
@@ -100,7 +105,9 @@ export const POST = withErrorHandler(async (req: Request) => {
     throw new AppError(
       error instanceof UnconfirmedUploadError
         ? "Storage could not confirm the upload. Please check before retrying."
-        : "Upload storage is unavailable. Please try again later.",
+        : error instanceof UploadStorageError
+          ? STORAGE_ERRORS[error.reason]
+          : "The upload could not be completed. Try again later.",
       503,
       ErrorCode.CONFIG_ERROR,
     );

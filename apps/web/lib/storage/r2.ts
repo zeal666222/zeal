@@ -198,10 +198,14 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
         });
       } catch (error) {
         const code = (error as { cause?: { code?: string } })?.cause?.code;
-        if (code && connectionFailures.has(code)) throw new Error("R2 is unreachable");
+        if (code && connectionFailures.has(code)) {
+          console.warn("[Storage] R2 connection failed.", { code });
+          throw new Error("R2 is unreachable");
+        }
       }
       if (!response?.ok) {
         if (response && definitelyRejected.has(response.status)) {
+          console.warn("[Storage] R2 rejected the upload.", { status: response.status });
           throw new Error(`R2 rejected the upload (HTTP ${response.status})`);
         }
         await confirmUpload(params.key, writeId);
@@ -213,6 +217,7 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
         }).catch(() => null);
         const publicType = publicRead?.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
         if (!publicRead?.ok || publicType !== params.contentType) {
+          console.warn("[Storage] R2 image URL failed verification.", { status: publicRead?.status });
           // A successful write with an unusable public URL must be removed
           // before allowing the same upload to be written to the fallback.
           try {

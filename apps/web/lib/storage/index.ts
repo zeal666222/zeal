@@ -5,7 +5,7 @@ export { createSupabaseStorageAdapter } from "./supabase";
 
 import {createR2Adapter} from "./r2";
 import {createSupabaseStorageAdapter} from "./supabase";
-import { parseStorageUrl, UnconfirmedUploadError, type StorageAdapter, type UploadParams } from "./adapter";
+import { parseStorageUrl, UnconfirmedUploadError, UploadStorageError, type StorageAdapter, type UploadParams } from "./adapter";
 
 let cachedR2: StorageAdapter | null | undefined;
 let cachedSupabase: StorageAdapter | null | undefined;
@@ -30,7 +30,8 @@ function getR2Adapter(): StorageAdapter | null {
     R2_BUCKET_NAME: /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket),
     R2_PUBLIC_URL: publicUrl?.protocol === "https:" && !publicUrl.username &&
       !publicUrl.password && !publicUrl.search && !publicUrl.hash &&
-      !publicUrl.hostname.endsWith(".r2.cloudflarestorage.com"),
+      /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(publicUrl.hostname) &&
+      !/\.r2(?:\.[a-z0-9-]+)?\.cloudflarestorage\.com$/i.test(publicUrl.hostname),
   };
   const invalid = Object.entries(checks).filter(([, valid]) => !valid).map(([name]) => name);
 
@@ -72,7 +73,7 @@ export async function uploadWithFallback(
   }
 
   const supabase = getSupabaseAdapter();
-  if (!supabase) throw new Error("Supabase Storage is not configured");
+  if (!supabase) throw new UploadStorageError("configuration");
   await beforeWrite?.("supabase", supabase.publicUrl(params.key));
   return supabase.upload(params);
 }

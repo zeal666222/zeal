@@ -3,7 +3,7 @@
 // usePWA — service worker registration + install prompt handling
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState, useCallback, useSyncExternalStore } from "react";
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -26,7 +26,7 @@ export function usePWA() {
   const [isInstallable, setIsInstallable] = useState(false);
   const isOffline = useSyncExternalStore(subscribeOnlineStatus, getOfflineStatus, getServerOfflineStatus);
   const [swReady, setSwReady] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const deferredPrompt = useRef<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
@@ -57,26 +57,36 @@ export function usePWA() {
 
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      deferredPrompt.current = e as BeforeInstallPromptEvent;
       setIsInstallable(true);
+    };
+    const onInstalled = () => {
+      deferredPrompt.current = null;
+      setIsInstallable(false);
     };
 
     void register();
     window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onInstalled);
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
   const promptInstall = useCallback(async () => {
-    if (!deferredPrompt) return false;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    setDeferredPrompt(null);
+    const event = deferredPrompt.current;
+    if (!event || navigator.userActivation?.isActive === false) return false;
+    deferredPrompt.current = null;
     setIsInstallable(false);
-    return outcome === "accepted";
-  }, [deferredPrompt]);
+    try {
+      await event.prompt();
+      return (await event.userChoice).outcome === "accepted";
+    } catch {
+      return false;
+    }
+  }, []);
 
   const updateServiceWorker = useCallback(async () => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
