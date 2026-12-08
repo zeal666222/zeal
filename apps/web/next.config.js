@@ -51,7 +51,8 @@ try {
   if (r2Public) {
     const url = new URL(r2Public);
     if (url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash &&
-        !url.hostname.endsWith(".r2.cloudflarestorage.com")) {
+        /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname) &&
+        !/\.r2(?:\.[a-z0-9-]+)?\.cloudflarestorage\.com$/i.test(url.hostname)) {
       imageHosts.push(url.origin);
       storageImagePatterns.push({
         protocol: "https", hostname: url.hostname, port: url.port,
@@ -70,7 +71,11 @@ try {
 const connectHosts = ["https://*.workers.dev", "wss://*.workers.dev"];
 try {
   const workerUrl = process.env.CHAT_WORKER_URL;
-  if (workerUrl) connectHosts.push(new URL(workerUrl).origin);
+  if (workerUrl) {
+    const url = new URL(workerUrl);
+    if (url.protocol === "https:" && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname) &&
+        !url.username && !url.password) connectHosts.push(url.origin);
+  }
 } catch {
   /* ignore malformed CHAT_WORKER_URL */
 }
@@ -80,7 +85,7 @@ const CSP = [
   `img-src 'self' data: blob: https://*.r2.dev https://*.supabase.co https://ui-avatars.com https://images.unsplash.com https://picsum.photos https://lh3.googleusercontent.com ${imageHosts.join(" ")}`,
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com",
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app https://api.groq.com ${connectHosts.join(" ")} https://vitals.vercel-insights.com https://api.razorpay.com`,
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app ${connectHosts.join(" ")} https://vitals.vercel-insights.com https://api.razorpay.com`,
   "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   "font-src 'self' data:",
   "worker-src 'self' blob:",

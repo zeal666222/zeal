@@ -122,7 +122,6 @@ const REPORT_ONLY_CSP = [
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
-  "report-to /api/csp-report",
 ].join("; ");
 
 const SECURITY_HEADERS: Record<string, string> = {

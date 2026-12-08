@@ -67,6 +67,8 @@ export interface CallAIOptions {
   temperature?: number;
   maxTokens?: number;
   stream?: boolean;
+  /** Request a JSON object from Groq for callers with a JSON response contract. */
+  groqJsonObject?: boolean;
   preferProvider?: ProviderName;
   maxRetriesPerProvider?: number;
   /** Abort signal from the caller. */

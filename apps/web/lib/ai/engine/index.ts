@@ -59,17 +59,17 @@ const PROVIDERS: Record<ProviderName, ProviderDef> = {
     keyless: true,
   },
   groqPro: {
-    name: "groqPro", label: "Groq 70B",
+    name: "groqPro", label: "Groq GPT-OSS 120B",
     url: "https://api.groq.com/openai/v1/chat/completions",
-    key: () => process.env.GROQ_API_KEY,
-    model: "llama-3.3-70b-versatile",
+    key: () => process.env.GROQ_API_KEY?.trim(),
+    model: "openai/gpt-oss-120b",
     maxConcurrent: 50, rpm: 30, tpm: 14_000, weight: 85,
   },
   groqFast: {
-    name: "groqFast", label: "Groq 8B",
+    name: "groqFast", label: "Groq GPT-OSS 20B",
     url: "https://api.groq.com/openai/v1/chat/completions",
-    key: () => process.env.GROQ_API_KEY,
-    model: "llama-3.1-8b-instant",
+    key: () => process.env.GROQ_API_KEY?.trim(),
+    model: "openai/gpt-oss-20b",
     maxConcurrent: 60, rpm: 30, tpm: 6_000, weight: 65,
   },
   zhipu: {
@@ -170,8 +170,9 @@ const DEDUP_TTL_MS = 5_000;
 const dedupMap = new Map<string, { promise: Promise<CallAIResult>; ts: number }>();
 
 function dedupKey(opts: CallAIOptions): string {
-  const msgHash = opts.messages.map((m) => `${m.role}:${contentToText(m.content).slice(0, 200)}`).join("|");
-  return `${msgHash}|${opts.temperature ?? 0.7}|${opts.maxTokens ?? 1200}|${opts.stream ? "s" : "n"}`;
+  return JSON.stringify([
+    opts.messages, opts.temperature, opts.maxTokens, opts.preferProvider, opts.groqJsonObject,
+  ]);
 }
 
 function purgeDedup(): void {
@@ -234,12 +235,17 @@ async function callProviderOnce(
           typeof m.content === "string" ? m : { ...m, content: contentToText(m.content) },
         );
 
+  const isGroq = provider.name === "groqPro" || provider.name === "groqFast";
   const body: Record<string, unknown> = {
     model: provider.model,
-    messages,
+    messages: isGroq ? messages.map(({ role, content }) => ({ role, content })) : messages,
     temperature: opts.temperature ?? 0.7,
     max_tokens: opts.maxTokens ?? 1200,
   };
+  if (isGroq) {
+    body.reasoning_effort = "low";
+    if (opts.groqJsonObject) body.response_format = { type: "json_object" };
+  }
   if (opts.stream) body.stream = true;
 
   // 40s hard timeout per attempt
@@ -289,7 +295,8 @@ export async function callAI(
     const dk = dedupKey(opts);
     const existing = dedupMap.get(dk);
     if (existing) {
-      return existing.promise;
+      const result = await existing.promise;
+      return { ...result, response: result.response.clone() };
     }
 
     const actualCall = _callAIInner(opts, emit, requestId, maxRetries);
@@ -297,7 +304,8 @@ export async function callAI(
     // Swallow on the cleanup chain — `p.finally(cb)` re-throws, and nothing
     // awaits that derived promise (unhandledRejection on every provider failure).
     void actualCall.catch(() => {}).finally(() => { dedupMap.delete(dk); });
-    return actualCall;
+    const result = await actualCall;
+    return { ...result, response: result.response.clone() };
   }
 
   return _callAIInner(opts, emit, requestId, maxRetries);
@@ -470,7 +478,7 @@ async function _callAIInner(
         }
 
         // ─── Other 4xx: not retryable on this provider ─────────────────
-        const text = await res.text().catch(() => "");
+        await res.body?.cancel().catch(() => {});
         breaker.recordFailure();
         limiter.refund();
         emit({
@@ -479,7 +487,7 @@ async function _callAIInner(
           reason: `http-${res.status}`,
           status: res.status,
         });
-        lastInternal = `${provider.label}: ${res.status} — ${text.slice(0, 120)}`;
+        lastInternal = `${provider.label}: HTTP ${res.status}`;
         attempts.push({ provider: key, reason: `http-${res.status}` });
         break;
       } catch (e: unknown) {
@@ -491,7 +499,7 @@ async function _callAIInner(
         emit({
           type: "provider:fail",
           provider: key,
-          reason: isTimeout ? "timeout" : msg.slice(0, 80),
+          reason: isTimeout ? "timeout" : "network-error",
         });
 
         if (attempt < maxRetries) {
@@ -505,7 +513,7 @@ async function _callAIInner(
           await sleep(delay);
           continue;
         }
-        lastInternal = `${provider.label}: ${isTimeout ? "timeout" : msg.slice(0, 80)}`;
+        lastInternal = `${provider.label}: ${isTimeout ? "timeout" : "network error"}`;
         attempts.push({
           provider: key,
           reason: isTimeout ? "timeout" : "network",

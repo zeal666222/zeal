@@ -16,6 +16,7 @@ export const SOUND_CHANGE_EVENT = "zeal:sound-change";
 type AudioCtor = typeof AudioContext;
 let ctx: AudioContext | null = null;
 let unlockBound = false;
+let resumePending = false;
 
 export function isSoundEnabled(): boolean {
   if (typeof window === "undefined") return false;
@@ -37,16 +38,26 @@ export function setSoundEnabled(on: boolean): void {
   if (on) getCtx();
 }
 
-function getCtx(): AudioContext | null {
+function getCtx(trustedGesture = false): AudioContext | null {
   if (typeof window === "undefined") return null;
+  if (ctx?.state === "running") return ctx;
+  if (!(navigator.userActivation?.isActive ?? trustedGesture)) {
+    bindUnlock();
+    return null;
+  }
   const AC: AudioCtor | undefined =
     window.AudioContext ??
     (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext;
   if (!AC) return null;
   try {
-    if (!ctx) ctx = new AC();
-    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-    return ctx;
+    if (!ctx || ctx.state === "closed") ctx = new AC();
+    if (ctx.state === "running") return ctx;
+    bindUnlock();
+    if (!resumePending) {
+      resumePending = true;
+      void ctx.resume().catch(() => {}).finally(() => { resumePending = false; });
+    }
+    return null;
   } catch {
     return null;
   }
@@ -58,10 +69,15 @@ function getCtx(): AudioContext | null {
 function bindUnlock(): void {
   if (unlockBound || typeof window === "undefined") return;
   unlockBound = true;
-  const unlock = () => getCtx();
-  window.addEventListener("pointerdown", unlock, { once: true, passive: true });
-  window.addEventListener("keydown", unlock, { once: true, passive: true });
-  window.addEventListener("touchstart", unlock, { once: true, passive: true });
+  const unlock = (event: Event) => {
+    if (!event.isTrusted || !isSoundEnabled()) return;
+    if (!getCtx(true)) return;
+    window.removeEventListener("click", unlock);
+    window.removeEventListener("keydown", unlock);
+    unlockBound = false;
+  };
+  window.addEventListener("click", unlock, { passive: true });
+  window.addEventListener("keydown", unlock, { passive: true });
 }
 
 interface ToneOpts {
@@ -91,7 +107,6 @@ function tone(ac: AudioContext, o: ToneOpts): void {
 // faint octave shimmer. Long soft decay so it reads as a chime, not an alarm.
 export function playNotificationChime(): void {
   if (!isSoundEnabled()) return;
-  bindUnlock();
   const ac = getCtx();
   if (!ac) return;
   try {
@@ -109,7 +124,6 @@ export function playNotificationChime(): void {
 // animation. Kept quiet (≤0.045 gain) so frequent navigations never grate.
 export function playLoaderTone(): void {
   if (!isSoundEnabled()) return;
-  bindUnlock();
   const ac = getCtx();
   if (!ac) return;
   try {

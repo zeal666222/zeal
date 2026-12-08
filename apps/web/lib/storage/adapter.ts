@@ -13,6 +13,12 @@ export interface UploadResult {
 
 export class UnconfirmedUploadError extends Error {}
 
+export class UploadStorageError extends Error {
+  constructor(readonly reason: "configuration" | "write" | "delivery") {
+    super(`Upload storage failure: ${reason}`);
+  }
+}
+
 export function parseStorageUrl(value: string | undefined): URL | null {
   try {
     return value ? new URL(value.trim()) : null;

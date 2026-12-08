@@ -554,7 +554,7 @@ const HANDLERS: Record<TaskName, (ctx: TaskCtx) => Promise<unknown>> = {
       "8. Raw JSON only — no markdown fences, no commentary.",
     ].join("\n");
 
-    // 6. Call the engine (Cloudflare Workers AI first, then the rest of the chain)
+    // 6. Prefer Groq for Ask Zeal and keep the existing provider fallbacks.
     const aiResult = await callAI({
       messages: [
         {
@@ -567,7 +567,8 @@ const HANDLERS: Record<TaskName, (ctx: TaskCtx) => Promise<unknown>> = {
       temperature: 0.7,
       maxTokens: 600,
       stream: false,
-      preferProvider: "cloudflareAi",
+      preferProvider: "groqPro",
+      groqJsonObject: true,
     });
     if (aiResult.provider === "hardcoded") {
       return new Response(JSON.stringify({
@@ -576,9 +577,6 @@ const HANDLERS: Record<TaskName, (ctx: TaskCtx) => Promise<unknown>> = {
         retryable: true,
       }), { status: 503, headers: { "Content-Type": "application/json", "Retry-After": "8" } });
     }
-    const aiBody = await aiResult.response.json() as { choices?: Array<{ message?: { content?: string } }> };
-    const raw = aiBody.choices?.[0]?.message?.content ?? "";
-
     // 7. Parse (defensive)
     let parsed: {
       response: string;
@@ -587,20 +585,21 @@ const HANDLERS: Record<TaskName, (ctx: TaskCtx) => Promise<unknown>> = {
       reason?: string;
     };
     try {
+      const aiBody = await aiResult.response.json();
+      const raw = aiBody?.choices?.[0]?.message?.content;
+      if (typeof raw !== "string" || !raw.trim()) throw new Error("Empty concierge completion");
       const candidate: unknown = JSON.parse(raw.replace(/```json|```/g, "").trim());
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
         throw new Error("Concierge response must be a JSON object");
       }
       parsed = candidate as typeof parsed;
+      if (typeof parsed.response !== "string" || !parsed.response.trim()) {
+        throw new Error("Empty concierge response");
+      }
+      parsed.response = parsed.response.trim();
     } catch {
-    const previousQuestion = history
-      .slice()
-      .reverse()
-      .find((item) => item.role === "user")?.content ?? "";
-    parsed = localConciergeFallback(query, freeServices, previousQuestion);
-    }
-    if (typeof parsed.response !== "string" || !parsed.response.trim()) {
-      parsed.response = "I couldn't choose a guide for that request. Try asking about tarot, kundali, numerology, horoscope, or palmistry.";
+      const previousQuestion = [...history].reverse().find((item) => item.role === "user")?.content ?? "";
+      parsed = localConciergeFallback(query, freeServices, previousQuestion);
     }
 
     // 8. Hydrate consultant rows
@@ -705,6 +704,13 @@ export async function POST(req: Request) {
       responseHeaders["Cache-Control"] = "no-store";
     }
 
+    if (result instanceof Response) {
+      for (const [key, value] of Object.entries(responseHeaders)) {
+        result.headers.set(key, value);
+      }
+      return result;
+    }
+
     return NextResponse.json(
       { success: true, task, ...(result as Record<string, unknown>) },
       { headers: responseHeaders },
@@ -726,10 +732,9 @@ export async function POST(req: Request) {
         { status: 503 },
       );
     }
-    const message = err instanceof Error ? err.message : "AI request failed";
-    console.error(`[ai/${taskForLog}]`, message);
+    console.error(`[ai/${taskForLog}] Unexpected request failure`);
     return NextResponse.json(
-      { error: message, code: "INTERNAL" },
+      { error: "AI request failed. Please try again.", code: "INTERNAL" },
       { status: 500 },
     );
   }
