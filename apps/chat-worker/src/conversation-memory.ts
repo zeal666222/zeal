@@ -12,6 +12,14 @@ const WINDOW = 20;
 
 export type MemoryMessage = { role: "user" | "assistant"; content: string };
 
+export function shortTurnIntent(text: string) {
+  const value = text.normalize("NFKC").trim().replace(/[.!?।\s]+$/u, "").toLowerCase();
+  if (/^(?:okay|ok|achha|accha|theek hai|got it|अच्छा|ठीक है)$/u.test(value)) return "acknowledgment";
+  if (/^(?:haan|han|ha|yes|sure|ji|हाँ|हां|जी)$/u.test(value)) return "affirmation";
+  if (/^(?:nahi|nahin|nhi|no|नहीं)$/u.test(value)) return "decline";
+  if (/^(?:batao|bataiye|continue|go on|haan batao|बताओ|बताइए|आगे बताइए)$/u.test(value)) return "continue";
+}
+
 const RESET = /^(?:\/?reset memory|clear (?:chat |conversation )?memory|forget (?:this|our) conversation|is chat ki memory reset karo|इस चैट की याददाश्त रीसेट करें)[.!।]?$/iu;
 const SWITCH = /^(?:new topic\b|(?:let['’]s |please )?switch (?:the )?topic\b|changing (?:the )?topic\b|unrelated question\b|naya topic\b|ab (?:ek )?alag (?:topic|sawaal)\b|अब (?:एक )?(?:अलग|नया) (?:विषय|सवाल))/iu;
 const CORRECTION = /^(?:actually\b|correction\b|i meant\b|to correct\b|small correction\b|mera matlab\b|sudhaar\b|सुधार\b|मेरा मतलब|असल में)/iu;
@@ -51,7 +59,7 @@ export function scopedMemoryRows<Row extends { id: string; conversation_id: stri
 
 export function allowMemoryText(text: string) {
   // Historical private passages are omitted as a whole rather than excerpted.
-  return Boolean(text && !PRIVATE_HISTORY.test(text) && !STORED_CONTROL.test(text));
+  return Boolean(text && text !== "Birth detail unavailable." && !PRIVATE_HISTORY.test(text) && !STORED_CONTROL.test(text));
 }
 
 function clip(text: string, bytes: number) {
@@ -60,12 +68,14 @@ function clip(text: string, bytes: number) {
   return decoder.decode(encoded.subarray(0, bytes - 3)).replace(/\uFFFD$/u, "").trimEnd() + "…";
 }
 
-export function buildConversationMemory(history: MemoryMessage[], request: string, tarotFollowUp = false, multilingual = true) {
+export function buildConversationMemory(history: MemoryMessage[], request: string, tarotFollowUp = false, multilingual = true, conversational = false) {
   const isCorrection = (text: string) => CORRECTION.test(text) && !(multilingual && isDeliveryChange(text));
   const deliveryChange = multilingual && isDeliveryChange(request);
   const correction = isCorrection(request);
   const switched = SWITCH.test(request);
-  const followUp = !correction && !switched && (tarotFollowUp || deliveryChange || FOLLOW.test(request) || (multilingual && /^(?:usi|phir|pichhl[ae]|uska|उसका|उसी|पहले वाले)(?:[\s?।]|$)/iu.test(request)));
+  const shortIntent = conversational ? shortTurnIntent(request) : undefined;
+  const contextual = conversational && /^(?:can you tell me (?:when|if)|when (?:will|can) i|ab batao|haan batao)\b/iu.test(request);
+  const followUp = !correction && !switched && (tarotFollowUp || deliveryChange || Boolean(shortIntent) || contextual || FOLLOW.test(request) || (multilingual && /^(?:usi|phir|pichhl[ae]|uska|उसका|उसी|पहले वाले)(?:[\s?।]|$)/iu.test(request)));
   const requestKey = key(request);
   const query = terms(requestKey);
   const groups: MemoryMessage[][] = [];
@@ -93,12 +103,21 @@ export function buildConversationMemory(history: MemoryMessage[], request: strin
     relevance.set(message, hits);
     return hits;
   }
+  const topicAnchor = shortIntent ? groups.map((group) => group.some(({ role, content }) =>
+    role === "user" && !shortTurnIntent(content) && !isDeliveryChange(content))).lastIndexOf(true) : -1;
+  const approachHistory = correction || switched ? [] : groups.flat().reverse();
+  const approach = conversational && [request, ...approachHistory.flatMap(({ role, content }) => role === "user" ? [content] : [])]
+    .map((text) => {
+      if (/\b(?:practical (?:advice|guidance|steps)(?: only)?|no astrology|without astrology|sirf practical)\b|सिर्फ व्यावहारिक/iu.test(text)) return "practical";
+      if (/\b(?:astrology only|(?:from|give me) an? astrolog(?:y|ical) perspective|sirf jyotish)\b|सिर्फ ज्योतिष/iu.test(text)) return "astrology";
+    }).find(Boolean);
   const ranked = correction || switched ? [] : groups.map((group, index) => {
     const relevance = Math.max(...group.map(overlap));
     const duplicate = Boolean(requestKey && group.some((m) => m.role === "user" && normalized.get(m) === requestKey));
     const distance = groups.length - 1 - index;
-    return { group, index, duplicate, score: (duplicate ? 100 : 0) + relevance * 4 + (followUp && distance < 2 ? 50 : 0),
-      keep: duplicate || relevance > 0 || distance === 0 || (followUp && distance < 2) };
+    const anchor = index === topicAnchor;
+    return { group, index, duplicate, score: (duplicate ? 100 : 0) + relevance * 4 + (followUp && distance < 2 ? 50 : 0) + (anchor ? 40 : 0),
+      keep: duplicate || relevance > 0 || distance === 0 || (followUp && distance < 2) || anchor };
   }).filter(({ keep }) => keep).sort((a,b) => b.score - a.score || b.index - a.index);
 
   const selected: { message: MemoryMessage; index: number; sequence: number }[] = [];
@@ -120,7 +139,7 @@ export function buildConversationMemory(history: MemoryMessage[], request: strin
       selected.push({ message: candidate, index, sequence });
     }
   }
-  const latest = ranked[0];
+  const latest = followUp ? ranked.find(({ index }) => index === groups.length - 1) : ranked[0];
   // At most one short extract from an older, relevant, explicit user goal.
   // No durable summary or inference about the user's preferences or identity.
   const goal = groups.slice(0, -1).flat().reverse().find((message) =>
@@ -130,6 +149,8 @@ export function buildConversationMemory(history: MemoryMessage[], request: strin
     ...(correction || superseded ? { correctionOrTopicBoundary: true } : {}),
     ...(switched ? { topicChanged: true } : {}),
     ...(followUp && latest ? { followUp: true } : {}),
+    ...(shortIntent ? { shortTurnIntent: shortIntent } : {}),
+    ...(!switched && approach ? { requestedApproach: approach } : {}),
     ...(ranked.some(({ duplicate, group }) => duplicate && group.some((m) => m.role === "assistant"))
       ? { priorReplyToRepeatedQuestion: true } : {}),
     ...(latest && latest.group.at(-1)?.role === "user" && /[?？]\s*$/u.test(latest.group.at(-1)!.content)

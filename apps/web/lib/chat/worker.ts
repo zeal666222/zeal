@@ -11,8 +11,21 @@
 // app knows to come here instead of Supabase without a lookup.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export const WORKER_URL =
-  process.env.CHAT_WORKER_URL ?? "https://zeal-chat.zeal666-app.workers.dev";
+import "server-only";
+import { requireLocalOrigin } from "../../../../packages/local-ai/mock";
+
+function workerOrigin() {
+  const configured = process.env.CHAT_WORKER_URL;
+  return process.env.AI_PROVIDER_MODE === "mock"
+    ? requireLocalOrigin(configured ?? "http://127.0.0.1:8788", 8788)
+    : configured ?? "https://zeal-chat.zeal666-app.workers.dev";
+}
+
+export function fetchChatWorker(path: `/${string}`, init?: RequestInit) {
+  return fetch(`${workerOrigin()}${path}`, process.env.AI_PROVIDER_MODE === "mock"
+    ? { ...init, redirect: "error" }
+    : init);
+}
 
 export { AI_CONVERSATION_PREFIX, isAiConversationId } from "./conversation-id";
 
@@ -27,10 +40,10 @@ export class WorkerError extends Error {
 
 async function call<T>(
   accessToken: string,
-  path: string,
+  path: `/${string}`,
   init: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const res = await fetch(`${WORKER_URL}${path}`, {
+  const res = await fetchChatWorker(path, {
     method: init.method ?? "GET",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -169,6 +182,6 @@ export function wsTicket(
 
 /** Upgrade URL handed to the browser. The ticket is the only credential. */
 export function wsUrl(conversationId: string, ticket: string): string {
-  const base = WORKER_URL.replace(/^http/, "ws").replace(/\/+$/, "");
+  const base = workerOrigin().replace(/^http/, "ws").replace(/\/+$/, "");
   return `${base}/api/conversations/${conversationId}/ws?ticket=${encodeURIComponent(ticket)}`;
 }

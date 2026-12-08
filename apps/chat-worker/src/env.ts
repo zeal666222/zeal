@@ -21,6 +21,8 @@ export interface Env {
   // Exact provider:model entries approved for minimized chat text and its retention.
   // Empty or missing means no model egress.
   AI_CHAT_APPROVED_PROVIDERS?: string;
+  AI_PROVIDER_MODE?: string;
+  AI_MOCK_SCENARIO?: string;
   // Opt in to the six source-versioned personas with the exact version.
   AI_CHAT_PERSONA_PILOT_VERSION?: string;
   // Exact legacy mode is reserved for replaying the Phase 9D.2 comparison.

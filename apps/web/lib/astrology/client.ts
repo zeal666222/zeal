@@ -18,7 +18,14 @@ import type {
   HouseSystem,
 } from "@zeal/astrology";
 
-const ASTRO_WORKER_URL = (process.env.ASTRO_WORKER_URL?.trim() || "http://localhost:8787").replace(/\/+$/, "");
+import { requireLocalOrigin } from "../../../../packages/local-ai/mock";
+
+export function astrologyWorkerOrigin() {
+  const configured = process.env.ASTRO_WORKER_URL?.trim();
+  return process.env.AI_PROVIDER_MODE === "mock"
+    ? requireLocalOrigin(configured || "http://127.0.0.1:8787", 8787)
+    : (configured || "http://localhost:8787").replace(/\/+$/, "");
+}
 
 interface ApiResponse<T> {
   success: boolean;
@@ -28,7 +35,7 @@ interface ApiResponse<T> {
 async function astroFetch<T>(path: string, body: Record<string, unknown>): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${ASTRO_WORKER_URL}${path}`, {
+    response = await fetch(`${astrologyWorkerOrigin()}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

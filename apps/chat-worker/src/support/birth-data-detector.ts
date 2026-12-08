@@ -154,10 +154,19 @@ const KNOWN_CITIES: Record<string, { lat: number; lng: number; timezone: string 
 
 // ─── Main detection function ──────────────────────────────────────────────────
 
-export function detectBirthData(message: string): DetectedBirthData | null {
-  const lower = message.toLowerCase();
+const cityMatchers = Object.entries(KNOWN_CITIES).sort(([a], [b]) => b.length - a.length)
+  .map(([city, data]) => ({
+    city, data,
+    pattern: new RegExp(`(?:^|[^\\p{L}])${city.replace(/[.*+?^$${}()|[\]\\]/g, "\\$&")}(?:$|[^\\p{L}])`, "u"),
+  }));
+const hindiMonths = ["जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+const englishMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const hindiMonth = new RegExp(hindiMonths.join("|"), "gu");
 
-  // Check if the message is likely about birth data / astrology
+export function extractBirthFields(message: string, placeOnly = false) {
+  const lower = message.normalize("NFKC").toLowerCase()
+    .replace(/[०-९]/gu, (digit) => String(digit.charCodeAt(0) - 0x966))
+    .replace(hindiMonth, (month) => englishMonths[hindiMonths.indexOf(month)]!.toLowerCase());
   const astrologyKeywords = [
     "born", "birth", "janam", "janma", "jatak",
     "ascendant", "rising sign", "moon sign", "sun sign",
@@ -196,8 +205,10 @@ export function detectBirthData(message: string): DetectedBirthData | null {
   let placeCoords: { lat: number; lng: number } | null = null;
   let timezone: string | undefined;
 
-  for (const [city, data] of Object.entries(KNOWN_CITIES)) {
-    if (lower.includes(city)) {
+  for (const { city, data, pattern } of cityMatchers) {
+    const match = placeOnly ? lower.trim().replace(/[.!?।]+$/u, "") === city
+      : pattern.test(lower);
+    if (match) {
       placeName = city;
       placeCoords = { lat: data.lat, lng: data.lng };
       timezone = data.timezone;
@@ -205,20 +216,14 @@ export function detectBirthData(message: string): DetectedBirthData | null {
     }
   }
 
-  // If no known city, try to extract a place name after "in" or "at"
-  if (!placeName) {
-    const placeMatch = lower.match(/\b(?:in|at|from)\s+([a-z][a-z\s]{2,25}?)(?:\s*,|\s*\.|\s*$|\s+on|\s+at)/i);
-    if (placeMatch) {
-      placeName = placeMatch[1]?.trim() ?? null;
-      // We can't geocode without an API, so skip if not a known city
-      placeName = null;
-    }
-  }
+  const approximate = /(?:\b(?:about|around|approx(?:imately)?|roughly)\s+\d|लगभग\s*[०-९0-9]|karib\s+\d)/iu.test(message);
+  return { birthDate, birthTime, placeName, placeCoords, timezone, approximate, hasAstrologyContext };
+}
 
-  // Determine confidence
+export function detectBirthData(message: string): DetectedBirthData | null {
+  const { birthDate, birthTime, placeName, placeCoords, timezone, approximate, hasAstrologyContext } = extractBirthFields(message);
   const hasDate = birthDate !== null;
   const hasTime = birthTime !== null;
-  const approximate = hasTime && /(?:\b(?:about|around|approx(?:imately)?|roughly)\s+\d|लगभग\s*[०-९0-9]|karib\s+\d)/iu.test(message);
   const hasPlace = placeName !== null && placeCoords !== null;
 
   if (!hasDate || !hasTime || !hasPlace) {

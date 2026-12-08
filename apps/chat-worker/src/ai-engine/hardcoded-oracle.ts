@@ -691,6 +691,10 @@ function computeSoulUrgeFromName(name: string): number | null {
 
 // ─── Main generator ───────────────────────────────────────────────────────────
 export function generateHardcoded(input: HardcodedInput): string {
+  if (/^astrologer$/iu.test(input.personaCategory?.trim() ?? "")) {
+    const locale = input.locale ?? detectLocale(input.userMessage);
+    return locale === "hi" ? "ठीक है।" : locale === "en" ? "I understand." : "Theek hai.";
+  }
   const sys = input.systemPrompt ?? "";
   const user = input.userMessage ?? "";
   const service = detectService(sys, user);

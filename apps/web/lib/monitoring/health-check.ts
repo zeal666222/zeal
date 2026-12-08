@@ -9,6 +9,8 @@ import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@zeal/database/server";
 import { logger } from "@/lib/logger";
 import { getPoolManager } from "@/lib/db/pool";
+import { fetchChatWorker } from "@/lib/chat/worker";
+import { astrologyWorkerOrigin } from "@/lib/astrology/client";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -110,10 +112,8 @@ async function checkAIEngine(): Promise<HealthCheck> {
   const start = Date.now();
   // The chat worker is what actually answers AI replies in production, so its
   // /api/health reports the live provider state instead of one hardcoded vendor.
-  const workerUrl = process.env.CHAT_WORKER_URL ?? "https://zeal-chat.zeal666-app.workers.dev";
-
   try {
-    const res = await fetch(`${workerUrl}/api/health`, {
+    const res = await fetchChatWorker("/api/health", {
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) {
@@ -230,8 +230,10 @@ async function checkAstroWorker(): Promise<HealthCheck> {
   try {
     // The worker serves /api/health; probing /health returned 404 and the panel
     // showed this as permanently degraded.
-    const res = await fetch(`${workerUrl}/api/health`, {
+    const mock = process.env.AI_PROVIDER_MODE === "mock";
+    const res = await fetch(`${mock ? astrologyWorkerOrigin() : workerUrl}/api/health`, {
       signal: AbortSignal.timeout(5000),
+      ...(mock ? { redirect: "error" } : {}),
     });
 
     return {

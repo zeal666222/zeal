@@ -373,7 +373,9 @@ export function useChat({
       const trimmed = content.trim();
       if ((!trimmed && !isOpener) || !conversationId || !consultantId) return;
 
-      const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const turnId = crypto.randomUUID();
+      const tempId = `tmp-${turnId}`;
+      const startedAt = performance.now();
       if (!isOpener) {
         const optimistic: ChatMessage = {
           id: tempId,
@@ -417,17 +419,16 @@ export function useChat({
       };
 
       try {
-        let lastEventId = "";
         let progressed = false;
+        let idempotent = false;
 
         const attempt = async (): Promise<void> => {
           const headers: Record<string, string> = { "Content-Type": "application/json" };
-          if (lastEventId) headers["Last-Event-ID"] = lastEventId;
 
           const res = await fetch(`/api/chat/ai/${consultantId}`, {
             method: "POST",
             headers,
-            body: JSON.stringify({ conversationId, content: trimmed, opener: isOpener }),
+            body: JSON.stringify({ conversationId, content: trimmed, opener: isOpener, turnId }),
             signal: abortCtrl.signal,
           });
           if (!res.ok || !res.body) {
@@ -442,10 +443,13 @@ export function useChat({
                 available: body.available,
               });
             }
-            const httpErr = new Error(body?.error || `HTTP ${res.status}`) as Error & { httpStatus?: number };
+            const httpErr = new Error(body?.error || `HTTP ${res.status}`) as Error & { httpStatus?: number; code?: string; retryAfter?: number };
             httpErr.httpStatus = res.status;
+            httpErr.code = body.code;
+            httpErr.retryAfter = Number(res.headers.get("Retry-After")) || undefined;
             throw httpErr;
           }
+          idempotent = res.headers.get("X-Zeal-Turn-Idempotency") === "1";
           const reader = res.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
@@ -459,13 +463,14 @@ export function useChat({
             const lines = buffer.split("\n");
             buffer = lines.pop() ?? "";
             for (const line of lines) {
-              if (line.startsWith("id: ")) { lastEventId = line.slice(4); continue; }
               if (!line.startsWith("data: ")) continue;
               const data = line.slice(6);
               if (!data || data === "[DONE]") continue;
+              let streamError: string | undefined;
               try {
                 const parsed = JSON.parse(data) as {
                   type?: string;
+                  error?: string;
                   birth?: {
                     name?: string;
                     dob: string;
@@ -488,6 +493,7 @@ export function useChat({
                   suggestions?: Suggestion[];
                   profileUpdated?: ProfileUpdate;
                 };
+                if (typeof parsed.error === "string") streamError = parsed.error;
                 if (parsed.type === "kundali_chart" && parsed.birth && onKundaliChart) {
                   onKundaliChart(parsed.birth);
                 }
@@ -497,9 +503,10 @@ export function useChat({
                 if (parsed.userMessageId) {
                   progressed = true;
                   seenIds.current.add(parsed.userMessageId);
-                  setMessages((prev) => prev.map((m) =>
-                    m.id === tempId ? { ...m, id: parsed.userMessageId!, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m,
-                  ));
+                  setMessages((prev) => prev.some((m) => m.id === parsed.userMessageId)
+                    ? prev.filter((m) => m.id !== tempId)
+                    : prev.map((m) => m.id === tempId
+                      ? { ...m, id: parsed.userMessageId!, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m));
                 }
                 if (parsed.billing && onBilling) onBilling(parsed.billing);
                 if (parsed.profileUpdated && onProfileUpdated) onProfileUpdated(parsed.profileUpdated);
@@ -520,9 +527,15 @@ export function useChat({
                   }
                 }
               } catch { /* malformed chunk — skip */ }
+              if (streamError) {
+                void reader.cancel().catch(() => {});
+                throw new Error(streamError);
+              }
             }
-            if (done) break;
+            if (done || gotDoneEvent) break;
           }
+          if (!gotDoneEvent) throw new Error("Chat stream ended before the final message");
+          void reader.cancel().catch(() => {});
           flushReveal();
 
           if (wasTruncated && acc) {
@@ -531,10 +544,12 @@ export function useChat({
 
           if (finalMessage?.id) {
             mergeIncoming(finalMessage);
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              performance.clearMeasures("zeal-chat-final-display");
+              performance.measure("zeal-chat-final-display", { start: startedAt, end: performance.now() });
+            }));
           } else if (acc) {
             setTimeout(() => setReloadKey((k) => k + 1), 500);
-          } else if (!gotDoneEvent && !progressed) {
-            onDelta("Connection dropped before the response started. Please try again.");
           }
         };
 
@@ -544,12 +559,16 @@ export function useChat({
             break;
           } catch (err) {
             if ((err as { name?: string }).name === "AbortError") break;
-            const status = (err as { httpStatus?: number }).httpStatus;
-            const retryable =
-              !progressed &&
-              (status === undefined || status === 408 || status === 429 || status >= 500);
+            const { httpStatus: status, code, retryAfter } = err as { httpStatus?: number; code?: string; retryAfter?: number };
+            const retryable = code === "turn_in_progress" || ((!progressed || idempotent)
+              && (status === undefined || status === 408 || status === 429 || status >= 500));
             if (retryable && attempt_num < MAX_RETRIES) {
-              await new Promise((r) => setTimeout(r, (attempt_num + 1) * 1000));
+              if (revealTimer !== null) clearTimeout(revealTimer);
+              revealTimer = null;
+              pending = "";
+              revealed = "";
+              lastPublished = -Infinity;
+              await new Promise((r) => setTimeout(r, Math.min(2000, (retryAfter ?? attempt_num + 1) * 1000)));
               continue;
             }
             if (progressed) {

@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {requireAdminAPI} from "@/lib/auth/api-guard";
 import {createAdminClient} from "@zeal/database/server";
 import {snapshotAi} from "@/lib/monitoring/ai-metrics";
+import { fetchChatWorker } from "@/lib/chat/worker";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,7 @@ export async function GET() {
   if (workerBase) {
     const wStart = Date.now();
     try {
-      const res = await fetch(`${workerBase.replace(/\/+$/, "")}/health`, {
+      const res = await fetchChatWorker("/health", {
         cache: "no-store",
         signal: AbortSignal.timeout(5000),
       });

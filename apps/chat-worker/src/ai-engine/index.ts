@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { mockAI } from "../../../../packages/local-ai/mock";
 import { getGate } from "./concurrency-gate";
 import { getLimiter } from "./token-bucket";
 import { getBreaker } from "./circuit-breaker";
@@ -74,7 +75,8 @@ function buildProviders(env: Env): Record<ProviderName, ProviderDef> {
 const FALLBACK_CHAIN: ProviderName[] = ["cfBinding", "cloudflareAi", "groqPro", "groqFast", "zhipu"];
 const TOTAL_WALL_MS = 45_000;
 
-export function approvedChatProviders(env: Env): ProviderName[] {
+export function approvedChatProviders(env: Env): Array<ProviderName | "mock"> {
+  if (env.AI_PROVIDER_MODE === "mock") return ["mock"];
   return approvedChain(env, buildProviders(env));
 }
 
@@ -104,7 +106,20 @@ function healthWeightedChain(chain: ProviderName[], providers: Record<ProviderNa
   });
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function sleep(ms: number, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
 
 function backoffMs(attempt: number, base = 500, cap = 16_000): number {
   const exp = Math.min(base * Math.pow(2, attempt), cap);
@@ -152,7 +167,7 @@ async function callProviderOnce(
 
 export interface CallAIResult {
   response: Response;
-  provider: ProviderName;
+  provider: ProviderName | "mock";
   attempts: Array<{ provider: ProviderName; reason: string }>;
 }
 
@@ -160,6 +175,8 @@ export async function callAI(
   env: Env,
   opts: CallAIOptions & { onEvent?: EngineEventHandler },
 ): Promise<CallAIResult> {
+  if (env.AI_PROVIDER_MODE === "mock") return mockAI(opts, env.AI_MOCK_SCENARIO);
+
   const emit = opts.onEvent ?? (() => {});
   const maxRetries = opts.maxRetriesPerProvider ?? 3;
   const providers = buildProviders(env);
@@ -207,6 +224,12 @@ export async function callAI(
       }
       emit({ type: "provider:attempt", provider: key, attempt });
       const t0 = Date.now();
+      const backoff = (delay: number) => {
+        release?.();
+        release = null;
+        emit({ type: "provider:retry", provider: key, attempt: attempt + 1, delayMs: delay });
+        return sleep(delay, opts.signal);
+      };
       try {
         opts.signal?.throwIfAborted();
         const res = await callProviderOnce(provider, opts);
@@ -232,8 +255,7 @@ export async function callAI(
           limiter.refund();
           if (attempt < maxRetries) {
             const delay = Math.min(2_000, Number(res.headers.get("retry-after") ?? "0") * 1000 || backoffMs(attempt));
-            emit({ type: "provider:retry", provider: key, attempt: attempt + 1, delayMs: delay });
-            await sleep(delay);
+            await backoff(delay);
             continue;
           }
           attempts.push({ provider: key, reason: "429-exhausted" });
@@ -243,8 +265,7 @@ export async function callAI(
           breaker.recordFailure();
           limiter.refund();
           if (attempt < maxRetries) {
-            await sleep(backoffMs(attempt));
-            emit({ type: "provider:retry", provider: key, attempt: attempt + 1, delayMs: backoffMs(attempt) });
+            await backoff(backoffMs(attempt));
             continue;
           }
           attempts.push({ provider: key, reason: `http-${res.status}` });
@@ -266,7 +287,7 @@ export async function callAI(
         }
         breaker.recordFailure();
         if (attempt < maxRetries) {
-          await sleep(backoffMs(attempt));
+          await backoff(backoffMs(attempt));
           continue;
         }
         attempts.push({ provider: key, reason: e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError") ? "timeout" : "network" });
