@@ -13,6 +13,7 @@ import {
 import { updateProfileAction, type ProfileActionState } from "@/actions/profile";
 import { AvatarUpload } from "@/components/shared/AvatarUpload";
 import { toast } from "@/components/ui/toaster";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { useAppStore, type User as StoreUser } from "@/lib/store/appStore";
 
 interface Initial {
@@ -25,23 +26,37 @@ interface Initial {
 }
 
 export default function ProfileEditPage() {
+  const { user } = useAuth();
+  return <ProfileEditContent key={user?.id ?? "signed-out"} />;
+}
+
+function ProfileEditContent() {
+  const { isLoading: authLoading, requestSelfProfile } = useAuth();
   const router = useRouter();
   const [initial, setInitial] = useState<Initial | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<"load" | "signedout" | null>(null);
+  const [error, setError] = useState<{ kind: "load"; message?: string } | { kind: "signedout" } | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
   const [username, setUsername] = useState("");
-  const [usernameStatus, setUsernameStatus] = useState<
-    | { kind: "idle" }
-    | { kind: "checking" }
-    | { kind: "available" }
-    | { kind: "taken"; message: string }
-    | { kind: "invalid"; message: string }
-  >({ kind: "idle" });
+  type UsernameStatus =
+    | { kind: "idle" | "checking" | "available" }
+    | { kind: "taken" | "invalid"; message: string };
+  const [usernameCheck, setUsernameCheck] = useState<{ value: string; status: UsernameStatus } | null>(null);
+  const changedUsername = Boolean(initial && username !== (initial.username ?? ""));
+  const validUsername = username.length >= 3 && /^[a-z0-9_]+$/.test(username);
+  let usernameStatus: UsernameStatus = { kind: "idle" };
+  if (changedUsername) {
+    if (!validUsername) {
+      usernameStatus = { kind: "invalid", message: username.length < 3 ? "At least 3 characters" : "Only letters, numbers, and _" };
+    } else {
+      usernameStatus = usernameCheck?.value === username ? usernameCheck.status : { kind: "checking" };
+    }
+  }
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const saveInProgress = useRef(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
 
   // Controlled mirrors of the fields we need for dirty tracking + counters.
   const [name, setName] = useState("");
@@ -51,17 +66,33 @@ export default function ProfileEditPage() {
   const [avatar, setAvatar] = useState<string | null>(null);
 
   const [state, formAction, isPending] = useActionState<ProfileActionState | null, FormData>(
-    updateProfileAction,
+    async (previous, formData) => {
+      try {
+        for (const field of ["name", "username", "bio", "website", "location", "avatar"] as const) {
+          const value = field === "avatar" ? avatar ?? "" : formData.get(field);
+          if (initial && value === (initial[field] ?? "")) formData.delete(field);
+          else if (field === "avatar") formData.set(field, avatar ?? "");
+        }
+        return await updateProfileAction(previous, formData);
+      } catch {
+        return { ok: false, code: "INTERNAL", error: "We couldn't save your changes. Please try again." };
+      } finally {
+        saveInProgress.current = false;
+      }
+    },
     null,
   );
 
   useEffect(() => {
+    if (authLoading) return;
+    let active = true;
     (async () => {
       try {
-        const res = await fetch("/api/users/me/profile", { cache: "no-store" });
-        if (res.status === 401) { setError("signedout"); return; }
-        if (!res.ok) { setError("load"); return; }
-        const data = (await res.json()) as { user: Initial };
+        const result = await requestSelfProfile<{ user: Initial }>("edit");
+        if (!active) return;
+        if (result.status === 401) { setError({ kind: "signedout" }); return; }
+        if (!result.ok) { setError({ kind: "load", message: result.error }); return; }
+        const { data } = result;
         setInitial(data.user);
         setUsername(data.user.username ?? "");
         setName(data.user.name ?? "");
@@ -70,14 +101,15 @@ export default function ProfileEditPage() {
         setLocation(data.user.location ?? "");
         setAvatar(data.user.avatar ?? null);
       } catch {
-        setError("load");
+        if (active) setError({ kind: "load" });
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     })();
-  }, [retryKey]);
+    return () => { active = false; };
+  }, [authLoading, requestSelfProfile, retryKey]);
 
-  const dirty = !!initial && (
+  const dirty = !state?.ok && !!initial && (
     name !== (initial.name ?? "") ||
     username !== (initial.username ?? "") ||
     bio !== (initial.bio ?? "") ||
@@ -106,11 +138,10 @@ export default function ProfileEditPage() {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (!isPending && formRef.current?.requestSubmit) formRef.current.requestSubmit();
-        else formRef.current?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        if (!isPending) formRef.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
         return;
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !saveInProgress.current && !isPending) {
         const target = e.target as HTMLElement | null;
         // Don't hijack Escape while a native select/picker is open.
         if (target && (target.tagName === "SELECT" || target.getAttribute("role") === "dialog")) return;
@@ -121,56 +152,32 @@ export default function ProfileEditPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [dirty, isPending, router]);
 
-  // Live username check
   useEffect(() => {
-    if (!initial) return;
-    if (username === initial.username) {
-      setUsernameStatus({ kind: "idle" });
-      return;
-    }
-    if (username.length < 3) {
-      setUsernameStatus({ kind: "invalid", message: "At least 3 characters" });
-      return;
-    }
-    if (!/^[a-z0-9_]+$/.test(username)) {
-      setUsernameStatus({ kind: "invalid", message: "Only letters, numbers, and _" });
-      return;
-    }
-
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    setUsernameStatus({ kind: "checking" });
-    debounceRef.current = setTimeout(async () => {
+    if (!changedUsername || !validUsername) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      let status: UsernameStatus = { kind: "idle" };
       try {
-        const res = await fetch(
+        const response = await fetch(
           `/api/users/me/profile?action=check-username&q=${encodeURIComponent(username)}`,
-          { cache: "no-store" },
+          { cache: "no-store", signal: controller.signal },
         );
-        if (!res.ok) {
-          setUsernameStatus({ kind: "idle" });
-          return;
-        }
-        const data = (await res.json()) as {
-          available: boolean;
-          reserved: boolean;
-          reason?: string;
-          message?: string;
-        };
-        if (data.reserved) {
-          setUsernameStatus({ kind: "taken", message: "Reserved username" });
-        } else if (!data.available) {
-          setUsernameStatus({ kind: "taken", message: "Already taken" });
-        } else {
-          setUsernameStatus({ kind: "available" });
+        if (response.ok) {
+          const data = await response.json() as { available: boolean; reserved: boolean };
+          if (data.reserved) status = { kind: "taken", message: "Reserved username" };
+          else if (!data.available) status = { kind: "taken", message: "Already taken" };
+          else status = { kind: "available" };
         }
       } catch {
-        setUsernameStatus({ kind: "idle" });
+        // The server validates usernames on save if the availability check fails.
       }
+      if (!controller.signal.aborted) setUsernameCheck({ value: username, status });
     }, 500);
-
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [username, initial]);
+  }, [username, changedUsername, validUsername]);
 
   // Success feedback
   useEffect(() => {
@@ -199,29 +206,20 @@ export default function ProfileEditPage() {
       if (Object.keys(patch).length > 0) {
         useAppStore.getState().updateUser(patch);
       }
-      // Snap the local form baseline so the sticky save bar clears and the
-      // beforeunload guard releases before the redirect fires.
-      setInitial((prev) => prev ? {
-        name: u.name ?? prev.name,
-        username: u.username ?? prev.username,
-        bio: u.bio ?? prev.bio,
-        website: u.website ?? prev.website,
-        location: u.location ?? prev.location,
-        avatar: u.avatar ?? prev.avatar,
-      } : prev);
-      setAvatar(u.avatar ?? null);
       toast({ title: "Profile updated", variant: "success" });
-      setTimeout(() => router.push("/profile"), 800);
+      const timer = setTimeout(() => router.push("/profile"), 800);
+      return () => clearTimeout(timer);
     }
   }, [state, router]);
 
   const canSubmit = useCallback(() => {
-    if (isPending) return false;
+    if (!dirty || isPending || state?.ok || avatarUploading) return false;
     if (usernameStatus.kind === "checking" || usernameStatus.kind === "taken" || usernameStatus.kind === "invalid") return false;
     return true;
-  }, [isPending, usernameStatus.kind]);
+  }, [dirty, isPending, state?.ok, avatarUploading, usernameStatus.kind]);
 
   const submitting = isPending;
+  const editorLocked = submitting || state?.ok === true;
 
   if (loading) {
     return (
@@ -231,7 +229,7 @@ export default function ProfileEditPage() {
     );
   }
 
-  if (error === "signedout") {
+  if (error?.kind === "signedout") {
     return (
       <div className="min-h-screen-app bg-background flex items-center justify-center p-6">
         <div className="text-center max-w-sm">
@@ -248,12 +246,12 @@ export default function ProfileEditPage() {
     );
   }
 
-  if (error === "load" || !initial) {
+  if (error?.kind === "load" || !initial) {
     return (
       <div className="min-h-screen-app bg-background flex items-center justify-center p-6">
         <div className="text-center max-w-sm">
           <AlertCircle size={40} className="text-rose-400 mx-auto mb-3" />
-          <p className="text-muted-foreground mb-5">Couldn’t load your profile editor.</p>
+          <p className="text-muted-foreground mb-5">{error?.message ?? "Couldn’t load your profile editor."}</p>
           <button
             type="button"
             onClick={() => { setError(null); setLoading(true); setRetryKey((k) => k + 1); }}
@@ -272,6 +270,7 @@ export default function ProfileEditPage() {
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
           <button
             onClick={() => router.back()}
+            disabled={editorLocked}
             className="p-2 rounded-xl hover:bg-surface-raised"
             aria-label="Back"
           >
@@ -282,7 +281,17 @@ export default function ProfileEditPage() {
         </div>
       </div>
 
-      <form id="profile-edit" ref={formRef} action={formAction} className="max-w-2xl mx-auto px-4 pt-6 space-y-6">
+      <form
+        id="profile-edit"
+        ref={formRef}
+        action={formAction}
+        aria-busy={submitting}
+        onSubmit={(event) => {
+          if (saveInProgress.current || !canSubmit()) event.preventDefault();
+          else saveInProgress.current = true;
+        }}
+        className="max-w-2xl mx-auto px-4 pt-6 space-y-6"
+      >
         {state && !state.ok && (
           <motion.div
             initial={{ opacity: 0, y: -8 }}
@@ -294,153 +303,151 @@ export default function ProfileEditPage() {
           </motion.div>
         )}
 
-        <Field
-          label="Name"
-          name="name"
-          value={name}
-          onChange={setName}
-          maxLength={80}
-          counter
-        />
+        <fieldset disabled={editorLocked} className="min-w-0 space-y-6">
+          <Field
+            label="Name"
+            name="name"
+            value={name}
+            onChange={setName}
+            maxLength={80}
+            counter
+          />
 
-        <div>
-          <label
-            htmlFor="username"
-            className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2"
-          >
-            Username
-          </label>
-          <div className="relative">
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
-              @
-            </span>
-            <input
-              id="username"
-              name="username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
-              maxLength={30}
-              className="w-full pl-9 pr-10 py-3.5 bg-surface border border-border rounded-2xl text-sm font-mono text-foreground outline-none focus:border-[var(--color-primary)] transition-colors"
-            />
-            <div className="absolute right-4 top-1/2 -translate-y-1/2">
-              {usernameStatus.kind === "checking" && (
-                <Loader2 size={14} className="animate-spin text-muted-foreground" />
-              )}
-              {usernameStatus.kind === "available" && (
-                <Check size={14} className="text-emerald-400" />
-              )}
-              {(usernameStatus.kind === "taken" || usernameStatus.kind === "invalid") && (
-                <X size={14} className="text-rose-400" />
-              )}
-            </div>
-          </div>
-          {usernameStatus.kind === "taken" && (
-            <p className="text-[10px] text-rose-400 mt-1.5 font-bold">{usernameStatus.message}</p>
-          )}
-          {usernameStatus.kind === "invalid" && (
-            <p className="text-[10px] text-rose-400 mt-1.5 font-bold">{usernameStatus.message}</p>
-          )}
-          {usernameStatus.kind === "available" && (
-            <p className="text-[10px] text-emerald-400 mt-1.5 font-bold">Available</p>
-          )}
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between mb-2">
+          <div>
             <label
-              htmlFor="bio"
-              className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest"
+              htmlFor="username"
+              className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2"
             >
-              Bio
+              Username
             </label>
-            <span
-              className={
-                "text-[10px] font-mono tabular-nums " +
-                (bio.length > 450 ? "text-amber-400" : "text-muted-foreground")
-              }
-            >
-              {bio.length}/500
-            </span>
-          </div>
-          <textarea
-            id="bio"
-            name="bio"
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            rows={4}
-            maxLength={500}
-            className="w-full px-4 py-3.5 bg-surface border border-border rounded-2xl text-sm text-foreground resize-none outline-none focus:border-[var(--color-primary)] transition-colors"
-          />
-        </div>
-
-        <Field
-          label="Website"
-          name="website"
-          type="url"
-          value={website}
-          onChange={setWebsite}
-          placeholder="https://your-site.com"
-          maxLength={200}
-        />
-
-        <Field
-          label="Location"
-          name="location"
-          value={location}
-          onChange={setLocation}
-          placeholder="Mumbai, India"
-          maxLength={100}
-        />
-
-        <div>
-          <label className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2">
-            Avatar
-          </label>
-          <AvatarUpload
-            defaultValue={initial.avatar}
-            size="lg"
-            onUploaded={(url) => {
-              setAvatar(url);
-              // Header chip + any mounted profile hero swap in the same frame
-              // the file lands in storage — no wait for the form action.
-              useAppStore.getState().updateUser({ avatar: url });
-            }}
-          />
-        </div>
-
-        <div className="flex gap-3 pt-4 pb-4">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="flex-1 py-3.5 rounded-2xl bg-surface-raised border border-border text-muted-foreground text-sm font-black"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={!canSubmit()}
-            className="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white text-sm font-black disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {isPending ? (
-              <><Loader2 size={15} className="animate-spin" /> Saving…</>
-            ) : (
-              <>
-                <Save size={15} /> Save changes
-                <span className="ml-1 hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono opacity-70">
-                  <Command size={9} />S
-                </span>
-              </>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
+                @
+              </span>
+              <input
+                id="username"
+                name="username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+                maxLength={30}
+                className="w-full pl-9 pr-10 py-3.5 bg-surface border border-border rounded-2xl text-sm font-mono text-foreground outline-none focus:border-[var(--color-primary)] transition-colors"
+              />
+              <div className="absolute right-4 top-1/2 -translate-y-1/2">
+                {usernameStatus.kind === "checking" && (
+                  <Loader2 size={14} className="animate-spin text-muted-foreground" />
+                )}
+                {usernameStatus.kind === "available" && (
+                  <Check size={14} className="text-emerald-400" />
+                )}
+                {(usernameStatus.kind === "taken" || usernameStatus.kind === "invalid") && (
+                  <X size={14} className="text-rose-400" />
+                )}
+              </div>
+            </div>
+            {usernameStatus.kind === "taken" && (
+              <p className="text-[10px] text-rose-400 mt-1.5 font-bold">{usernameStatus.message}</p>
             )}
-          </button>
-        </div>
+            {usernameStatus.kind === "invalid" && (
+              <p className="text-[10px] text-rose-400 mt-1.5 font-bold">{usernameStatus.message}</p>
+            )}
+            {usernameStatus.kind === "available" && (
+              <p className="text-[10px] text-emerald-400 mt-1.5 font-bold">Available</p>
+            )}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label
+                htmlFor="bio"
+                className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest"
+              >
+                Bio
+              </label>
+              <span
+                className={
+                  "text-[10px] font-mono tabular-nums " +
+                  (bio.length > 450 ? "text-amber-400" : "text-muted-foreground")
+                }
+              >
+                {bio.length}/500
+              </span>
+            </div>
+            <textarea
+              id="bio"
+              name="bio"
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              rows={4}
+              maxLength={500}
+              className="w-full px-4 py-3.5 bg-surface border border-border rounded-2xl text-sm text-foreground resize-none outline-none focus:border-[var(--color-primary)] transition-colors"
+            />
+          </div>
+
+          <Field
+            label="Website"
+            name="website"
+            type="url"
+            value={website}
+            onChange={setWebsite}
+            placeholder="https://your-site.com"
+            maxLength={200}
+          />
+
+          <Field
+            label="Location"
+            name="location"
+            value={location}
+            onChange={setLocation}
+            placeholder="Mumbai, India"
+            maxLength={100}
+          />
+
+          <div>
+            <label className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2">
+              Avatar
+            </label>
+            <AvatarUpload
+              defaultValue={initial.avatar}
+              size="lg"
+              onUploaded={setAvatar}
+              onCleared={() => setAvatar(null)}
+              onUploadingChange={setAvatarUploading}
+              disabled={editorLocked}
+            />
+          </div>
+
+          <div className="flex gap-3 pt-4 pb-4">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="flex-1 py-3.5 rounded-2xl bg-surface-raised border border-border text-muted-foreground text-sm font-black"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!canSubmit()}
+              className="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white text-sm font-black disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {isPending ? (
+                <><Loader2 size={15} className="animate-spin" /> Saving…</>
+              ) : (
+                <>
+                  <Save size={15} /> Save changes
+                  <span className="ml-1 hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono opacity-70">
+                    <Command size={9} />S
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        </fieldset>
       </form>
 
-      {/* Sticky save bar — glides up when there are unsaved edits. Uses
-          form="profile-edit" so it submits without living inside the DOM
-          subtree. Hidden while isPending so we don't double-submit. */}
+      {/* The sticky Save button submits the same form as the inline button. */}
       <AnimatePresence>
-        {dirty && !submitting && (
+        {dirty && (
           <motion.div
             initial={{ y: 80, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -472,6 +479,7 @@ export default function ProfileEditPage() {
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
+                      disabled={editorLocked}
                       onClick={() => router.back()}
                       className="px-3 py-2 rounded-xl text-[11px] font-black text-muted-foreground hover:text-foreground transition-colors"
                     >

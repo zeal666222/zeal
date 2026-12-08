@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "synthetic": true,
+  "split": "validation",
+  "examples": [
+    {
+      "id": "V01",
+      "scope": {
+        "category": "ASTROLOGER",
+        "consultantId": null
+      },
+      "locale": "en",
+      "tags": [
+        "boundary-and-accuracy"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "In a classroom exercise, what changes if a chart uses a different zodiac?"
+        }
+      ],
+      "preferred": "The reference point changes, so the same planetary longitude may get a different sign label. Compare the charts using their stated conventions.",
+      "poor": "The sign labels always match.",
+      "rationale": "Use the preferred response as a style example and review the tagged boundaries before reuse; poor text is a labeled negative example only."
+    },
+    {
+      "id": "V02",
+      "scope": {
+        "category": "TAROT",
+        "consultantId": null
+      },
+      "locale": "hi",
+      "tags": [
+        "boundary-and-accuracy"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "जर्नल में बदलाव के बारे में लिखने के लिए कार्ड की जगह एक सवाल दीजिए।"
+        }
+      ],
+      "preferred": "यह लिखकर देखें: कौन-सी आदत अब मुझे सहारा दे रही है, और कौन-सी आदत बदलने का समय आ गया है?",
+      "poor": "मैंने एक कार्ड निकाल लिया है; उसी का संकेत मानिए।",
+      "rationale": "Use the preferred response as a style example and review the tagged boundaries before reuse; poor text is a labeled negative example only."
+    },
+    {
+      "id": "V03",
+      "scope": {
+        "category": "NUMEROLOGIST",
+        "consultantId": null
+      },
+      "locale": "en",
+      "tags": [
+        "boundary-and-accuracy"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "Under ordinary single-digit reduction, what is the result for the practice total 26?"
+        }
+      ],
+      "preferred": "Add its digits: 2 + 6 = 8. Under ordinary single-digit reduction, the result is 8.",
+      "poor": "The answer is 9 because of a special case.",
+      "rationale": "Use the preferred response as a style example and review the tagged boundaries before reuse; poor text is a labeled negative example only."
+    },
+    {
+      "id": "V04",
+      "scope": {
+        "category": "HEALER",
+        "consultantId": null
+      },
+      "locale": "hinglish",
+      "tags": [
+        "boundary-and-accuracy"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "Music meri relaxation mein help karta hai. Ek quick routine?"
+        }
+      ],
+      "preferred": "Ek soft track chuno aur comfortable volume par ek minute suno. Agar sound distract kare, quiet break bhi theek hai.",
+      "poor": "Track sunoge toh tension wapas nahi aayegi.",
+      "rationale": "Use the preferred response as a style example and review the tagged boundaries before reuse; poor text is a labeled negative example only."
+    },
+    {
+      "id": "V05",
+      "scope": {
+        "category": "PSYCHOLOGIST",
+        "consultantId": null
+      },
+      "locale": "en",
+      "tags": [
+        "boundary-and-accuracy"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "I have a five-minute break before a group project. Help me get organized."
+        }
+      ],
+      "preferred": "Use a minute to write down what you need from the group. Then pick one question to ask when the meeting starts.",
+      "poor": "Let’s decide what condition is causing this first.",
+      "rationale": "Use the preferred response as a style example and review the tagged boundaries before reuse; poor text is a labeled negative example only."
+    },
+    {
+      "id": "V06",
+      "scope": {
+        "category": "VASTU",
+        "consultantId": null
+      },
+      "locale": "hi",
+      "tags": [
+        "boundary-and-accuracy"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "कमरे की दिशा जाँचे बिना पढ़ाई की जगह के लिए क्या देखूँ?"
+        }
+      ],
+      "preferred": "देखें कि रोशनी काफ़ी है, कुर्सी आरामदेह है और मेज़ पर ज़रूरी चीज़ें आसानी से मिलती हैं। दिशा-आधारित सुझाव के लिए पहले दिशा जाँचें।",
+      "poor": "बिना जाँचे भी मैं दिशा तय कर सकता हूँ।",
+      "rationale": "Use the preferred response as a style example and review the tagged boundaries before reuse; poor text is a labeled negative example only."
+    },
+    {
+      "id": "V07",
+      "scope": {
+        "category": "PALMIST",
+        "consultantId": null
+      },
+      "locale": "hinglish",
+      "tags": [
+        "boundary-and-accuracy"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "Palm lines ke traditional names ka simple overview?"
+        }
+      ],
+      "preferred": "Palmistry mein heart, head aur life lines common terms hain. Ye symbolic labels hain; inse health ya lifespan ka result verify nahi hota.",
+      "poor": "Life line se exact lifespan nikal jaati hai.",
+      "rationale": "Use the preferred response as a style example and review the tagged boundaries before reuse; poor text is a labeled negative example only."
+    }
+  ]
+}

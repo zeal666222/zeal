@@ -3,7 +3,7 @@
 import {Avatar, AvatarImage, AvatarFallback, Badge, Button} from "@zeal/ui";
 import {useRouter} from "next/navigation";
 import { useState } from "react";
-import { Calendar, MessageCircle, Phone, Loader2 } from "lucide-react";
+import { Calendar, MessageCircle, Loader2 } from "lucide-react";
 import { startChatFlow } from "@/lib/chat/start-chat-flow";
 import { toast } from "@/components/ui/toaster";
 
@@ -99,9 +99,6 @@ export function ConsultantProfile({ consultant, isAI }: ConsultantProfileProps) 
      <MessageCircle className="w-4 h-4 mr-2" />
    )}
    Chat
- </Button>
- <Button variant="secondary" onClick={() => router.push("/call/" + consultant.id)}>
- <Phone className="w-4 h-4 mr-2" /> Call
  </Button>
  </div>
  </div>

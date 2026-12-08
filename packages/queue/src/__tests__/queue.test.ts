@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { JobQueueClient, JobQueueError } from "../client";
+import { sendEmail } from "../workers/email-worker";
 
 // ─── Mock @zeal/database/server ──────────────────────────────────────────────
 const mockInsert = vi.fn();
@@ -123,7 +124,7 @@ describe("JobQueueClient", () => {
   });
 
   describe("dequeue", () => {
-    it("calls dequeue_jobs RPC with correct params", async () => {
+    it("calls claim_queue_jobs RPC with correct params", async () => {
       mockRpc.mockResolvedValueOnce({
         data: [
           {
@@ -138,7 +139,7 @@ describe("JobQueueClient", () => {
 
       const jobs = await queue.dequeue("send-email", 5);
 
-      expect(mockRpc).toHaveBeenCalledWith("dequeue_jobs", {
+      expect(mockRpc).toHaveBeenCalledWith("claim_queue_jobs", {
         p_type: "send-email",
         p_batch_size: 5,
       });
@@ -164,12 +165,12 @@ describe("JobQueueClient", () => {
   });
 
   describe("complete", () => {
-    it("calls complete_job RPC", async () => {
+    it("calls complete_queue_job RPC", async () => {
       mockRpc.mockResolvedValueOnce({ data: true, error: null });
 
       const result = await queue.complete("job-123");
 
-      expect(mockRpc).toHaveBeenCalledWith("complete_job", {
+      expect(mockRpc).toHaveBeenCalledWith("complete_queue_job", {
         p_job_id: "job-123",
       });
       expect(result).toBe(true);
@@ -177,12 +178,12 @@ describe("JobQueueClient", () => {
   });
 
   describe("fail", () => {
-    it("calls fail_job RPC with error message", async () => {
+    it("calls fail_queue_job RPC with error message", async () => {
       mockRpc.mockResolvedValueOnce({ data: true, error: null });
 
       const result = await queue.fail("job-123", "Network timeout");
 
-      expect(mockRpc).toHaveBeenCalledWith("fail_job", {
+      expect(mockRpc).toHaveBeenCalledWith("fail_queue_job", {
         p_job_id: "job-123",
         p_error_msg: "Network timeout",
       });
@@ -215,13 +216,52 @@ describe("JobQueueClient", () => {
     });
   });
 
+  it("skips polling when the worker starts with an aborted signal", () => {
+    queue.process("send-email", vi.fn(), { signal: AbortSignal.abort() });
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("does not retry a successful handler when completion could not be recorded", async () => {
+    mockRpc
+      .mockResolvedValueOnce({ data: [{ id: "job-123" }], error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "database timeout" } });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const worker = queue.process("send-email", async () => {});
+    try {
+      await vi.waitFor(() => expect(log).toHaveBeenCalled());
+      expect(mockRpc.mock.calls.map(([name]) => name)).toEqual(["claim_queue_jobs", "complete_queue_job"]);
+    } finally {
+      worker.stop();
+      log.mockRestore();
+    }
+  });
+
+  it("requires an email provider receipt and reuses the job id for delivery retries", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ id: "accepted" }));
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("RESEND_API_KEY", "test-only");
+    vi.stubEnv("RESEND_FROM_EMAIL", "sender@example.com");
+    const message = { to: "user@example.com", subject: "Hello", html: "<p>Hello</p>" };
+    try {
+      await expect(sendEmail(message, "job-123")).rejects.toThrow("no acceptance receipt");
+      await expect(sendEmail(message, "job-123")).resolves.toBeUndefined();
+      expect(fetch.mock.calls.map(([, options]) => options.headers["Idempotency-Key"]))
+        .toEqual(["zeal-queue-email/job-123", "zeal-queue-email/job-123"]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   describe("cleanupCompleted", () => {
-    it("calls cleanup_completed_jobs RPC", async () => {
+    it("calls cleanup_queue_jobs RPC", async () => {
       mockRpc.mockResolvedValueOnce({ data: 42, error: null });
 
       const deleted = await queue.cleanupCompleted(14);
 
-      expect(mockRpc).toHaveBeenCalledWith("cleanup_completed_jobs", {
+      expect(mockRpc).toHaveBeenCalledWith("cleanup_queue_jobs", {
         p_older_than_days: 14,
       });
       expect(deleted).toBe(42);

@@ -39,9 +39,23 @@ export async function GET(request: Request) {
     },
   );
 
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
     return NextResponse.redirect(`${origin}/login?error=exchange_failed`);
+  }
+
+  const user = data.user;
+  if (user?.identities?.some(identity => identity.provider === "google")) {
+    const { data: account, error: accountError } = await supabase.from("User").select("role").eq("id", user.id).maybeSingle();
+    if (accountError) return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+    if (account?.role === "USER") {
+      const { data: profile, error: profileError } = await supabase.from("BirthProfile")
+        .select("fullName,dateOfBirth,placeOfBirth,currentLocation,hometown").eq("userId", user.id).maybeSingle();
+      if (profileError) return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+      if (!profile?.fullName || !profile.dateOfBirth || !profile.placeOfBirth || !profile.currentLocation || !profile.hometown) {
+        return NextResponse.redirect(`${origin}/register/complete`);
+      }
+    }
   }
 
   const safeNext = next.startsWith("/") ? next : "/explore";

@@ -1,105 +1,102 @@
-import { jwtVerify, createRemoteJWKSet, decodeJwt, type JWTPayload as JosePayload } from "jose";
+import { createRemoteJWKSet, customFetch, decodeProtectedHeader, errors, jwtVerify, type JWTPayload as JosePayload } from "jose";
 
 import type { Env, JWTPayload } from "./env";
 
-// Supabase signs access tokens with either:
-//   * HS256  — symmetric, using the project `JWT Secret` (legacy shared secret)
-//   * ES256  — asymmetric ECDSA P-256, published at `${SUPABASE_URL}/auth/v1/keys`
-//     (Supabase flipped hosted projects onto ES256 in 2025; new projects get
-//     an "asymmetric JWT signing keys" pair and can no longer be verified with
-//     the shared secret alone.)
-// We sniff the `alg` header rather than blindly trying HS256 first — the
-// failure mode becomes visible in the counter snapshot and asymmetric tokens
-// skip the useless secret path entirely.
-
-let jwksCache: { fn: ReturnType<typeof createRemoteJWKSet>; at: number } | null = null;
+const AUDIENCE = "authenticated";
 const JWKS_CACHE_MS = 5 * 60 * 1000;
+let jwksCache: { issuer: string; resolve: ReturnType<typeof createRemoteJWKSet> } | null = null;
+class SigningKeyFetchError extends Error {}
 
-function getJWKS(env: Env) {
-  const now = Date.now();
-  if (jwksCache && now - jwksCache.at < JWKS_CACHE_MS) return jwksCache.fn;
-  const url = new URL(`${env.SUPABASE_URL}/auth/v1/keys`);
-  const fn = createRemoteJWKSet(url);
-  jwksCache = { fn, at: now };
-  return fn;
+function trustedIssuer(supabaseUrl: string): string | null {
+  const url = new URL(supabaseUrl);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return url.href.replace(/\/+$/, "") + "/auth/v1";
 }
 
-function shape(payload: JosePayload): JWTPayload {
-  return {
-    sub: payload.sub as string,
-    role: (payload.role ?? payload.aud) as string,
-    exp: payload.exp as number,
-    iat: payload.iat as number,
-    aud: typeof payload.aud === "string" ? payload.aud : undefined,
-  };
-}
-
-function readAlg(token: string): string | null {
-  try {
-    const seg = token.split(".")[0];
-    if (!seg) return null;
-    const b64 = seg.replace(/-/g, "+").replace(/_/g, "/");
-    const header = JSON.parse(atob(b64));
-    return typeof header?.alg === "string" ? header.alg : null;
-  } catch {
-    return null;
+function getJWKS(issuer: string) {
+  if (jwksCache?.issuer !== issuer) {
+    jwksCache = {
+      issuer,
+      resolve: createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"), {
+        cacheMaxAge: JWKS_CACHE_MS,
+        [customFetch]: async (url, options) => {
+          const response = await fetch(url, options).catch(() => { throw new SigningKeyFetchError(); });
+          if (response.status !== 200) throw new SigningKeyFetchError();
+          return response;
+        },
+      }),
+    };
   }
+  return jwksCache.resolve;
+}
+
+function authenticatedPayload(payload: JosePayload): JWTPayload | null {
+  const { sub, role, exp, iat, aud, nbf } = payload;
+  if (typeof sub !== "string" || !sub.trim() || role !== AUDIENCE) return null;
+  if (typeof exp !== "number" || !Number.isFinite(exp)) return null;
+  if (typeof iat !== "number" || !Number.isFinite(iat) || iat > Date.now() / 1000 || exp <= iat) return null;
+  if (nbf !== undefined && !Number.isFinite(nbf)) return null;
+  if (Array.isArray(aud) && aud.some((entry) => typeof entry !== "string")) return null;
+  return { sub, role, exp, iat, aud: typeof aud === "string" ? aud : undefined };
 }
 
 export async function validateJWT(env: Env, token: string): Promise<JWTPayload | null> {
-  const issuer = `${env.SUPABASE_URL}/auth/v1`;
-  const alg = readAlg(token);
-
-  if (alg === "HS256") {
-    if (!env.SUPABASE_JWT_SECRET) {
-      recordAuth("hs256-skip-no-secret");
-      return null;
-    }
-    try {
-      const secretKey = new TextEncoder().encode(env.SUPABASE_JWT_SECRET);
-      const { payload } = await jwtVerify(token, secretKey, { issuer, algorithms: ["HS256"] });
-      recordAuth("hs256-ok");
-      return shape(payload);
-    } catch (err) {
-      recordAuth("hs256-fail");
-      console.warn("[auth] HS256 verify failed:", err instanceof Error ? err.message : err);
-      return null;
-    }
-  }
-
   try {
-    const JWKS = getJWKS(env);
-    const { payload } = await jwtVerify(token, JWKS, { issuer });
-    recordAuth(alg ? `jwks-ok-${alg}` : "jwks-ok");
-    return shape(payload);
-  } catch (err) {
-    recordAuth(alg ? `jwks-fail-${alg}` : "jwks-fail");
-    console.warn("[auth] JWKS verify failed:", {
-      alg,
+    const issuer = trustedIssuer(env.SUPABASE_URL);
+    if (!issuer) {
+      recordAuth("invalid-issuer-config");
+      return null;
+    }
+
+    // The header selects a permitted verifier. Verification uses only the
+    // configured project and key material, never a URL or key from the token.
+    const { alg } = decodeProtectedHeader(token);
+    if (alg !== "HS256" && alg !== "ES256" && alg !== "RS256") {
+      recordAuth("unsupported-alg");
+      return null;
+    }
+
+    const options = {
       issuer,
-      msg: err instanceof Error ? err.message : String(err),
-    });
-    // Last-ditch: if the JWKS endpoint is briefly unreachable, accept a
-    // well-formed, unexpired token signed for the right issuer. Downstream
-    // every DB read still gates on RLS + participant checks, so an
-    // unverifiable-but-well-formed token cannot escalate privileges — worst
-    // case, a caller sees their own messages. This keeps chat usable when
-    // Supabase's `/auth/v1/keys` is cold.
-    try {
-      const payload = decodeJwt(token);
-      const now = Math.floor(Date.now() / 1000);
-      const role = (payload.role ?? payload.aud) as string | undefined;
-      const allowedRole = role === "authenticated" || role === "anon" || role === "USER";
-      if (
-        typeof payload.sub === "string" && payload.sub &&
-        typeof payload.exp === "number" && payload.exp > now &&
-        payload.iss === issuer && allowedRole
-      ) {
-        recordAuth("jwt-decoded-fallback");
-        console.warn("[auth] ACCEPTED UNVERIFIED JWT — JWKS unreachable.", { sub: payload.sub, exp: payload.exp });
-        return shape(payload);
+      audience: AUDIENCE,
+      algorithms: [alg],
+      requiredClaims: ["sub", "role", "exp", "iat"],
+    };
+    let payload: JosePayload;
+    if (alg === "HS256") {
+      if (!env.SUPABASE_JWT_SECRET?.trim()) {
+        recordAuth("hs256-skip-no-secret");
+        return null;
       }
-    } catch { /* not even decodable */ }
+      const secret = new TextEncoder().encode(env.SUPABASE_JWT_SECRET);
+      ({ payload } = await jwtVerify(token, secret, options));
+    } else {
+      ({ payload } = await jwtVerify(token, getJWKS(issuer), options));
+    }
+
+    const verified = authenticatedPayload(payload);
+    recordAuth(verified ? (alg === "HS256" ? "hs256-ok" : "jwks-ok") : "invalid-claims");
+    return verified;
+  } catch (error) {
+    // Never log JOSE error messages or payloads. Only emit fixed categories.
+    let reason = "verification-failed";
+    if (error instanceof errors.JWTClaimValidationFailed) {
+      reason = error.claim === "iss" ? "issuer-mismatch"
+        : error.claim === "aud" ? "audience-mismatch"
+        : "claim-validation-failed";
+    } else if (error instanceof errors.JWTExpired) {
+      reason = "token-expired";
+    } else if (error instanceof errors.JWKSNoMatchingKey) {
+      reason = "signing-key-not-found";
+    } else if (error instanceof SigningKeyFetchError || error instanceof errors.JWKSTimeout || error instanceof errors.JWKSInvalid) {
+      reason = "jwks-error";
+    } else if (error instanceof errors.JWSSignatureVerificationFailed) {
+      reason = "signature-verification-failed";
+    }
+    recordAuth(reason);
+    console.warn("[chat-auth] verification rejected", reason);
     return null;
   }
 }

@@ -1,5 +1,5 @@
 'use client';
-import {useEffect, useState} from 'react';
+import { useSyncExternalStore } from 'react';
 import {createPortal} from 'react-dom';
 import {motion, AnimatePresence} from 'framer-motion';
 
@@ -11,11 +11,19 @@ interface Toast {
 }
 
 let toasts: Toast[] = [];
-let listeners: ((toasts: Toast[]) => void)[] = [];
+const listeners = new Set<() => void>();
 
 function emit() {
-  listeners.forEach((fn) => fn([...toasts]));
+  listeners.forEach((notify) => notify());
 }
+
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  return () => { listeners.delete(notify); };
+}
+
+const getSnapshot = () => toasts;
+const getServerSnapshot = () => null;
 
 export function toast({
   title,
@@ -27,7 +35,7 @@ export function toast({
   variant?: 'default' | 'destructive' | 'success';
 }) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  toasts.push({ id, title, description, variant });
+  toasts = [...toasts, { id, title, description, variant }];
   emit();
   setTimeout(() => {
     toasts = toasts.filter((t) => t.id !== id);
@@ -36,19 +44,8 @@ export function toast({
 }
 
 export function Toaster() {
-  const [mounted, setMounted] = useState(false);
-  const [items, setItems] = useState<Toast[]>([]);
-
-  useEffect(() => {
-    setMounted(true);
-    const handler = (newToasts: Toast[]) => setItems(newToasts);
-    listeners.push(handler);
-    return () => {
-      listeners = listeners.filter((fn) => fn !== handler);
-    };
-  }, []);
-
-  if (!mounted) return null;
+  const items = useSyncExternalStore<Toast[] | null>(subscribe, getSnapshot, getServerSnapshot);
+  if (!items) return null;
 
   return createPortal(
     <div role="status" aria-live="polite" className="fixed bottom-20 right-4 z-50 space-y-2 max-w-sm w-full">

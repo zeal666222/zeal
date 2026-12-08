@@ -13,6 +13,7 @@
 import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { fetchUserConversations } from "@/lib/chat/fetch-conversations";
+import { AI_CONVERSATION_PREFIX, isHumanConversationId, readHumanConversationId } from "@/lib/chat/conversation-id";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import {
   createConversation,
@@ -23,8 +24,6 @@ import {
 import type { ConversationItem } from "@/hooks/useConversations";
 
 export const dynamic = "force-dynamic";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function workerItem(c: WorkerConversationSummary): ConversationItem {
   return {
@@ -47,28 +46,34 @@ function newestFirst(items: ConversationItem[]): ConversationItem[] {
     .map((e) => e.item);
 }
 
+async function loadWorkerInbox(accessToken: string | null): Promise<ConversationItem[]> {
+  if (!accessToken) return [];
+  try {
+    const { conversations } = await listConversations(accessToken);
+    return conversations.map(workerItem);
+  } catch (err) {
+    console.warn("[chat/conversations] worker inbox fetch failed:", errMessage(err));
+    return [];
+  }
+}
+
 export async function GET() {
+  const headers = { "Cache-Control": "private, no-store" };
   const auth = await resolveWorkerAuth();
   if (!auth.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const userId = auth.userId;
-
-  const human = await fetchUserConversations(userId);
-
-  // The inbox must survive the worker being unreachable — AI rooms are simply
-  // absent for that request rather than blanking the whole list.
-  let ai: ConversationItem[] = [];
-  if (auth.accessToken) {
-    try {
-      const { conversations } = await listConversations(auth.accessToken);
-      ai = conversations.map(workerItem);
-    } catch (err) {
-      console.warn("[chat/conversations] worker inbox fetch failed:", errMessage(err));
-    }
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
   }
 
-  return NextResponse.json({ items: newestFirst([...ai, ...human]) });
+  try {
+    const [human, ai] = await Promise.all([
+      fetchUserConversations(auth.userId),
+      loadWorkerInbox(auth.accessToken),
+    ]);
+    return NextResponse.json({ items: newestFirst([...ai, ...human]) }, { headers });
+  } catch (err) {
+    console.error("[chat/conversations] human inbox fetch failed:", errMessage(err));
+    return NextResponse.json({ error: "Unable to load conversations" }, { status: 503, headers });
+  }
 }
 
 export async function POST(req: Request) {
@@ -78,43 +83,58 @@ export async function POST(req: Request) {
   }
   const userId = auth.userId;
 
-  let body: { partnerId?: string; isAI?: boolean };
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const partnerId = typeof body.partnerId === "string" ? body.partnerId : "";
-  if (!partnerId || partnerId === userId) {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  }
+  const { partnerId, isAI: requestedAI } = body as { partnerId?: unknown; isAI?: unknown };
+  if (typeof partnerId !== "string" || !partnerId.trim() || partnerId.toLowerCase() === userId.toLowerCase()) {
     return NextResponse.json({ error: "Invalid partnerId" }, { status: 400 });
   }
 
   // A non-uuid partner can only be an AI consultant slug — the human RPC is
   // declared (uuid, uuid) and would reject it at the database.
-  const isAI = body.isAI === true || !UUID_RE.test(partnerId);
+  const isAI = requestedAI === true || !isHumanConversationId(partnerId);
 
   if (isAI) {
     if (!auth.accessToken) {
+      console.error("[chat/conversations] Signed-in user has no worker access token");
       return NextResponse.json(
         { error: "Session is warming up — please try again in a moment." },
         { status: 503 },
       );
     }
     try {
-      const { conversationId } = await createConversation(auth.accessToken, partnerId);
+      const result = await createConversation(auth.accessToken, partnerId);
+      const conversationId = result?.conversationId;
+      if (typeof conversationId !== "string" || !conversationId.startsWith(AI_CONVERSATION_PREFIX)
+        || !isHumanConversationId(conversationId.slice(AI_CONVERSATION_PREFIX.length))) {
+        console.error("[chat/conversations] worker returned an invalid room ID");
+        return NextResponse.json({ error: "Chat is temporarily unavailable. Please try again." }, { status: 502 });
+      }
       return NextResponse.json({ conversationId, isAI: true });
     } catch (err) {
-      const status = err instanceof WorkerError ? workerStatus(err.status) : 502;
-      const message = errMessage(err);
-      console.error("[chat/conversations] worker create failed:", status, message);
-      return NextResponse.json({ error: message, aiConsultantId: partnerId }, { status });
+      const upstreamStatus = err instanceof WorkerError ? err.status : null;
+      console.error("[chat/conversations] worker create failed:", upstreamStatus ?? "transport or response error");
+      if (upstreamStatus === 401) {
+        return NextResponse.json({ error: "Chat could not verify your session. Please try again." }, { status: 503 });
+      }
+      if (upstreamStatus === 404) {
+        return NextResponse.json({ error: "This astrologer is unavailable for chat." }, { status: 404 });
+      }
+      const status = upstreamStatus === null ? 502 : workerStatus(upstreamStatus);
+      const error = status === 429 ? "Too many chat requests. Please try again shortly."
+        : "Chat is temporarily unavailable. Please try again.";
+      return NextResponse.json({ error }, { status });
     }
   }
 
-  // Human-to-human conversation. The RPC RETURNS jsonb, so `data` is the
-  // {success, conversationId, isAI} envelope — reading it as the id sent
-  // every chat page to /chat/[object Object].
   const supabase = await createServerClientFromCookies();
   const { data, error } = await supabase.rpc("get_or_create_conversation", {
     p_user_a: userId,
@@ -122,11 +142,11 @@ export async function POST(req: Request) {
   });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[chat/conversations] human create failed:", error.code);
+    return NextResponse.json({ error: "Conversation could not be created. Please try again." }, { status: 503 });
   }
 
-  const envelope = (data ?? {}) as { conversationId?: string };
-  const conversationId = envelope.conversationId;
+  const conversationId = readHumanConversationId(data);
   if (!conversationId) {
     return NextResponse.json({ error: "Conversation could not be created" }, { status: 500 });
   }
@@ -135,7 +155,7 @@ export async function POST(req: Request) {
 
 /** The worker's own 4xx (no such consultant, paid room, rate-limited) is the caller's answer. */
 function workerStatus(status: number): number {
-  return status >= 400 && status < 500 ? status : 502;
+  return status === 503 || (status >= 400 && status < 500) ? status : 502;
 }
 
 function errMessage(err: unknown): string {

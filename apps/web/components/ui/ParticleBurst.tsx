@@ -1,5 +1,6 @@
 "use client";
 
+import { stableRand } from "@/lib/rand";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 
@@ -12,35 +13,35 @@ interface ParticleBurstProps {
   duration?: number;
 }
 
-export default function ParticleBurst({
-  active,
+export default function ParticleBurst({ active, ...props }: ParticleBurstProps) {
+  return active ? <Burst {...props} /> : null;
+}
+
+function Burst({
   count = 16,
   color = "#f59e0b",
   origin = { x: "50%", y: "50%" },
   radius = 80,
   duration = 0.8,
-}: ParticleBurstProps) {
-  const [visible, setVisible] = useState(false);
+}: Omit<ParticleBurstProps, "active">) {
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    if (active) {
-      setVisible(true);
-      const t = setTimeout(() => setVisible(false), duration * 1000 + 200);
-      return () => clearTimeout(t);
-    }
-  }, [active, duration]);
+    const timer = setTimeout(() => setVisible(false), duration * 1000 + 200);
+    return () => clearTimeout(timer);
+  }, [duration]);
 
   if (!visible) return null;
 
   const particles = Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * Math.PI * 2;
-    const r = radius * (0.6 + Math.random() * 0.6);
+    const r = radius * (0.6 + stableRand(i, 11) * 0.6);
     return {
       id: i,
       tx: Math.cos(angle) * r,
       ty: Math.sin(angle) * r,
-      size: 3 + Math.random() * 5,
-      delay: Math.random() * 0.15,
+      size: 3 + stableRand(i, 12) * 5,
+      delay: stableRand(i, 13) * 0.15,
     };
   });
 

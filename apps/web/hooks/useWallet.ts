@@ -86,20 +86,31 @@ const LEDGER_PAGE_SIZE = 30;
 export function useWallet(userId: string | null) {
   const [wallet, setWallet] = useState<WalletState>(EMPTY);
   const [transactions, setTransactions] = useState<LedgerEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(userId));
   const [error, setError] = useState<string | null>(null);
+  const [owner, setOwner] = useState(userId);
   const connectionState = useConnection();
   const wasDisconnectedRef = useRef(false);
-  const inFlightRef = useRef(false);
+  const requestRef = useRef<AbortController | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
-    try {
-      const [b, t] = await Promise.all([
-        fetch("/api/wallet/balance", { cache: "no-store" }),
-        fetch(`/api/wallet/transactions?limit=${LEDGER_PAGE_SIZE}`, { cache: "no-store" }),
-      ]);
+  if (owner !== userId) {
+    setOwner(userId);
+    setWallet(EMPTY);
+    setTransactions([]);
+    setError(null);
+    setLoading(Boolean(userId));
+  }
+
+  const refresh = useCallback((): Promise<void> => {
+    if (!userId || requestRef.current) return Promise.resolve();
+    const controller = new AbortController();
+    const { signal } = controller;
+    requestRef.current = controller;
+    return Promise.all([
+      fetch("/api/wallet/balance", { cache: "no-store", signal }),
+      fetch(`/api/wallet/transactions?limit=${LEDGER_PAGE_SIZE}`, { cache: "no-store", signal }),
+    ]).then(async ([b, t]) => {
+      if (signal.aborted) return;
       if (!b.ok && !t.ok) {
         setError(`Wallet fetch failed (${b.status})`);
       } else {
@@ -107,7 +118,7 @@ export function useWallet(userId: string | null) {
       }
       if (b.ok) {
         const j = (await b.json()) as { wallet?: Partial<WalletState> };
-        if (j.wallet) {
+        if (!signal.aborted && j.wallet) {
           setWallet({
             balance: Number(j.wallet.balance ?? 0),
             escrow: Number(j.wallet.escrow ?? 0),
@@ -119,21 +130,23 @@ export function useWallet(userId: string | null) {
       }
       if (t.ok) {
         const j = (await t.json()) as { transactions?: LedgerEntry[] };
-        if (Array.isArray(j.transactions)) setTransactions(j.transactions);
+        if (!signal.aborted && Array.isArray(j.transactions)) setTransactions(j.transactions);
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Wallet fetch failed");
-    } finally {
-      inFlightRef.current = false;
-    }
-  }, []);
+    }).catch((e: unknown) => {
+      if (!signal.aborted) setError(e instanceof Error ? e.message : "Wallet fetch failed");
+    }).finally(() => {
+      if (requestRef.current === controller) requestRef.current = null;
+      if (!signal.aborted) setLoading(false);
+    });
+  }, [userId]);
 
   useEffect(() => {
-    if (!userId) { setLoading(false); return; }
-    let cancelled = false;
-    setLoading(true);
-    void refresh().finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    if (!userId) return;
+    void refresh();
+    return () => {
+      requestRef.current?.abort();
+      requestRef.current = null;
+    };
   }, [userId, refresh]);
 
   useEffect(() => {
@@ -169,10 +182,15 @@ export function useWallet(userId: string | null) {
     onMessage: (p) => { if (p?.record?.status === "captured") void refresh(); },
   });
 
+  const topUpAttempt = useRef<{ userId: string | null; amount: number; key: string } | null>(null);
   const topUp = useCallback(
     async (amount: number, idempotencyKey?: string): Promise<TopUpOrder> => {
+      if (!idempotencyKey && (topUpAttempt.current?.userId !== userId || topUpAttempt.current?.amount !== amount)) {
+        topUpAttempt.current = { userId, amount, key: crypto.randomUUID() };
+      }
+      const key = idempotencyKey ?? topUpAttempt.current?.key;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+      if (key) headers["Idempotency-Key"] = key;
       const res = await fetch("/api/wallet/topup", {
         method: "POST",
         headers,
@@ -182,9 +200,11 @@ export function useWallet(userId: string | null) {
         const b = await res.json().catch(() => ({}));
         throw new Error((b as { error?: string }).error ?? `HTTP ${res.status}`);
       }
-      return (await res.json()) as TopUpOrder;
+      const order = (await res.json()) as TopUpOrder;
+      if (topUpAttempt.current?.key === key) topUpAttempt.current = null;
+      return order;
     },
-    [],
+    [userId],
   );
 
   const verifyPayment = useCallback(
@@ -215,10 +235,10 @@ export function useWallet(userId: string | null) {
           order_id: order.orderId,
           theme: { color: "#9D7DC5" },
           handler: (r) => {
-            void (async () => {
-              const verified = await verifyPayment(r);
-              resolve({ ...r, verified });
-            })();
+            void verifyPayment(r).then(
+              (verified) => resolve({ ...r, verified }),
+              () => resolve({ ...r, verified: false }),
+            );
           },
           modal: { ondismiss: () => resolve(null) },
         });

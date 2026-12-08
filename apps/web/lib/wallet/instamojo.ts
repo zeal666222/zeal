@@ -9,9 +9,13 @@ const KEY_SECRET = process.env.RAZORPAY_KEY_SECRET ?? "";
 const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET ?? "";
 
 let _client: Razorpay | null = null;
+export function hasRazorpayCredentials(): boolean {
+  return Boolean(KEY_ID && KEY_SECRET);
+}
+
 function getClient(): Razorpay {
   if (_client) return _client;
-  if (!KEY_ID || !KEY_SECRET) {
+  if (!hasRazorpayCredentials()) {
     throw new Error("[razorpay] RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET missing");
   }
   _client = new Razorpay({ key_id: KEY_ID, key_secret: KEY_SECRET });

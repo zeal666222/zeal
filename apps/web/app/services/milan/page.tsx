@@ -12,7 +12,8 @@
 // Inside packages/ui components the rule is inverted: use `m` (strict).
 // ============================================================================
 
-import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -120,10 +121,10 @@ function ConsultantFallback() {
     <div className="rounded-2xl border border-border/60 bg-surface/70 p-4">
       <p className="text-sm font-bold text-foreground inline-flex items-center gap-2">
         <Users size={14} className="text-[var(--color-primary)]" />
-        Want to know the 'why' behind this Milan?
+        Want to know the &apos;why&apos; behind this Milan?
       </p>
       <p className="text-xs text-muted-foreground mt-1.5">
-        The live consultant list couldn't load just now. You can find online Jyotishis on the explore
+        The live consultant list couldn&apos;t load just now. You can find online Jyotishis on the explore
         page — keep both kundalis and this 36-point breakdown handy when you ask.
       </p>
       <div className="flex flex-wrap items-center gap-2 mt-3">
@@ -243,13 +244,22 @@ function hash(i: number, salt: number): number {
 /* ─── Main ──────────────────────────────────────────────────────────────────── */
 
 export default function MilanPage() {
-  const [phase, setPhase] = useState<Phase>("intro");
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  return <Suspense><MilanShareLink /></Suspense>;
+}
+
+function MilanShareLink() {
+  const shared = useSearchParams().get("m");
+  return <MilanContent key={shared ?? ""} shared={shared ? decodeShare(shared) : null} />;
+}
+
+function MilanContent({ shared }: { shared: MilanMatchShare | null }) {
+  const [phase, setPhase] = useState<Phase>(shared ? "input" : "intro");
+  const [form, setForm] = useState<FormState>(() => shared ? shareToForm(shared) : EMPTY_FORM);
   const [match, setMatch] = useState<MilanMatch | null>(null);
   const [charts, setCharts] = useState<ChartsPayload | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [restored, setRestored] = useState(false);
+  const [restored, setRestored] = useState(Boolean(shared));
   const computeStartRef = useRef(0);
   const aliveRef = useRef(true);
 
@@ -258,21 +268,6 @@ export default function MilanPage() {
     return () => {
       aliveRef.current = false;
     };
-  }, []);
-
-  // Deep-link restore: ?m=<base64url JSON> (read from window, so no Suspense boundary needed).
-  useEffect(() => {
-    try {
-      const q = new URLSearchParams(window.location.search).get("m");
-      if (!q) return;
-      const shared = decodeShare(q);
-      if (!shared) return;
-      setForm(shareToForm(shared));
-      setRestored(true);
-      setPhase("input");
-    } catch {
-      /* malformed share link — stay on the normal flow */
-    }
   }, []);
 
   const handleSubmit = useCallback(
@@ -514,7 +509,7 @@ function IntroPhase({ onBegin }: { onBegin: () => void }) {
         <AlertTriangle size={14} className="text-amber-400 mt-0.5 shrink-0" />
         <p className="text-[11px] text-muted-foreground">
           Milan is supportive mathematics, not a verdict. Marriage decisions should be taken with the
-          families, practical compatibility and (where needed) an experienced Jyotishi's advice —
+          families, practical compatibility and (where needed) an experienced Jyotishi&apos;s advice —
           especially when Nadi/Bhakoot/Gana score low.
         </p>
       </div>
@@ -1047,7 +1042,7 @@ function KootBars({ koots }: { koots: KootScore[] }) {
         ))}
       </div>
       <p className="text-[10px] text-muted-foreground mt-4">
-        Hover or tap any chip — you'll see that koot's rule-level detail (Classical table:
+        Hover or tap any chip — you&apos;ll see that koot&apos;s rule-level detail (Classical table:
         Brihat Samhita, Phaladeepika, BPHS, Saravali).
       </p>
     </motion.div>
@@ -1135,7 +1130,7 @@ function MangalSection({ match }: { match: MilanMatch }) {
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, ...SPRING }} className="rounded-3xl bg-surface/80 backdrop-blur-xl border border-border/60 p-5 sm:p-8 milan-print-block">
       <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground mb-4 flex items-center gap-1.5">
-        <Flame size={12} className="text-rose-400" /> Mangal (Kuja) Dosha — both kundalis' side
+        <Flame size={12} className="text-rose-400" /> Mangal (Kuja) Dosha — both kundalis&apos; side
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <MangalCard title={`Vara — ${match.groom.signName}`} status={match.mangal.groom} />

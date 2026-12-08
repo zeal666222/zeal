@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "module": "ESNext",
+    "types": ["@cloudflare/workers-types", "node"]
+  },
+  "include": ["worker.ts", "protocol.ts", "adapter.ts"]
+}

@@ -112,12 +112,13 @@ function getRequestId(req: NextRequest): string {
 // 'unsafe-inline'/'unsafe-eval' keep Next.js hydration & inline scripts alive.
 const REPORT_ONLY_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "connect-src 'self' https: wss:",
   "font-src 'self' data:",
   "worker-src 'self' blob:",
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",

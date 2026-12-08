@@ -98,9 +98,13 @@ function reducer(s: State, a: Action): State {
 }
 
 function BookingContent() {
+  const consultantId = useSearchParams().get("consultantId") ?? "";
+  return <BookingFlow key={consultantId} consultantId={consultantId} />;
+}
+
+function BookingFlow({ consultantId }: { consultantId: string }) {
   const router = useRouter();
   const params = useSearchParams();
-  const consultantId = params.get("consultantId") ?? "";
 
   const [state, dispatch] = useReducer(reducer, {
     step: "duration",
@@ -112,9 +116,11 @@ function BookingContent() {
   });
 
   const [consultant, setConsultant] = useState<ConsultantSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(consultantId));
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    consultantId ? null : "Missing consultant. Please start again from Explore.",
+  );
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -128,11 +134,7 @@ function BookingContent() {
   }, []);
 
   useEffect(() => {
-    if (!consultantId) {
-      setError("Missing consultant. Please start again from Explore.");
-      setLoading(false);
-      return;
-    }
+    if (!consultantId) return;
     let cancelled = false;
     (async () => {
       try {

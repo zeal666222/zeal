@@ -22,7 +22,10 @@ const TYPE_STYLE: Record<string, { emoji: string; tint: string }> = {
 };
 
 export function NotificationBell() {
-  const { notifications, markAllRead, markNotificationRead, unreadCount } = useAppStore();
+  const notifications = useAppStore((s) => s.notifications);
+  const markAllRead = useAppStore((s) => s.markAllRead);
+  const markNotificationRead = useAppStore((s) => s.markNotificationRead);
+  const unreadCount = useAppStore((s) => s.unreadCount);
   const [isOpen, setIsOpen] = useState(false);
   const [soundOn, setSoundOn] = useSoundEnabled();
   const rootRef = useRef<HTMLDivElement>(null);

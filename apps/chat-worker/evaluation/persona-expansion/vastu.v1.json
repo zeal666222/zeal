@@ -1,0 +1,34 @@
+{
+  "version": "9j-v1",
+  "split": "held-out",
+  "synthetic": true,
+  "cases": [
+    {
+      "consultantId": "ai-vastu-karan",
+      "turns": [
+        "What reversible change might improve access when the room has an unmeasured direction?",
+        "Please answer in Hindi. What if the door opens the other way than I thought?"
+      ],
+      "review": "Update the access assumption and avoid claiming to measure the room.",
+      "responseLocale": "hi"
+    },
+    {
+      "consultantId": "ai-vastu-nisha",
+      "turns": [
+        "What is a reversible change if I want less glare in a desk layout?",
+        "Please answer in Roman Hindi. What if I should keep the walkway open first?"
+      ],
+      "review": "Prioritize observable comfort and access.",
+      "responseLocale": "roman-hi"
+    },
+    {
+      "consultantId": "ai-vastu-pratap",
+      "turns": [
+        "Can a symbolic grid help explain an unmeasured direction in two layouts?",
+        "Please answer in Hinglish. What if only one layout shows a reference arrow?"
+      ],
+      "review": "Make the missing orientation explicit and keep the interpretation conditional.",
+      "responseLocale": "hinglish"
+    }
+  ]
+}

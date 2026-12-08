@@ -1,7 +1,8 @@
 "use client";
 
+import { signOutAndRedirect } from "@/lib/auth/browser-signout";
 import Link from "next/link";
-import {usePathname, useRouter} from "next/navigation";
+import {usePathname} from "next/navigation";
 import {useState} from "react";
 import { Calendar, Check, Clock, Copy, DollarSign, LayoutDashboard, LogOut,
   type LucideIcon, Menu, MessageCircle, Palette, Settings, Users, X } from "lucide-react";
@@ -35,7 +36,6 @@ interface Props {
 
 export function WorkspaceSidebar({ user, consultant, completeness, pendingBookings = 0 }: Props) {
   const pathname = usePathname();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const active = (href: string) => pathname === href || pathname.startsWith(href + "/");
@@ -52,10 +52,7 @@ export function WorkspaceSidebar({ user, consultant, completeness, pendingBookin
     } catch { /* ignore */ }
   };
 
-  const logout = async () => {
-    try { await fetch("/api/auth/signout", { method: "POST" }); } catch { /* ignore */ }
-    router.push("/admin/login");
-  };
+  const logout = () => signOutAndRedirect("/admin/login");
 
   const Body = (
     <div className="flex flex-col h-full bg-background">

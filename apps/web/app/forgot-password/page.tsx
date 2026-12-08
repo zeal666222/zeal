@@ -6,6 +6,7 @@ import { AlertCircle, ArrowRight, Check, Loader2, Mail, ShieldCheck } from "luci
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Field } from "@/components/auth/Field";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import { passwordRecoveryError } from "@/lib/auth/password-errors";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -27,14 +28,20 @@ export default function ForgotPasswordPage() {
     try {
       const redirectTo = `${window.location.origin}/reset-password`;
       const { error: err } = await sb.auth.resetPasswordForEmail(
-        email.trim(),
+        email.trim().toLowerCase(),
         { redirectTo },
       );
       if (err) {
-        // Never leak whether the email exists.
-        console.warn("[forgot-password]", err.message);
+        console.warn("[forgot-password] Recovery request", { code: err.code, status: err.status });
+        const message = passwordRecoveryError(err);
+        if (message) {
+          setError(message);
+          return;
+        }
       }
       setSent(true);
+    } catch {
+      setError("We couldn't process your reset request. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -45,7 +52,7 @@ export default function ForgotPasswordPage() {
       <AuthShell
         mode="recovery"
         title="Check your inbox"
-        subtitle="We sent a reset link if that account exists"
+        subtitle="Password reset request received"
         brandIcon={ShieldCheck}
         footer={
           <p className="text-center text-xs text-muted-foreground">
@@ -62,10 +69,10 @@ export default function ForgotPasswordPage() {
         <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-sm flex items-start gap-3">
           <Check size={16} className="mt-0.5 shrink-0 text-emerald-400" />
           <div>
-            <p className="font-bold">Reset link sent</p>
+            <p className="font-bold">Check your email for a reset link</p>
             <p className="text-emerald-300/80 text-xs mt-1">
-              If an account exists for <strong>{email}</strong>, a reset link is
-              on its way. Link expires in 60 minutes.
+              If a reset link is available for <strong>{email}</strong>, it will arrive by email.
+              Check your spam folder or contact support if it does not arrive.
             </p>
           </div>
         </div>

@@ -12,6 +12,8 @@ import { serverPublish } from "@/lib/realtime/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { isAiConversationId, readMessages } from "@/lib/chat/worker";
 
+import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage } from "@/lib/chat/read-rpc";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -21,14 +23,17 @@ export async function GET(
 ) {
   const { id: conversationId } = await params;
   const url = new URL(req.url);
-  const limit = Math.min(
-    Math.max(parseInt(url.searchParams.get("limit") || "50", 10), 1),
-    200,
-  );
+  const limit = parseChatHistoryLimit(url.searchParams.get("limit"));
+
+  const before = url.searchParams.get("before");
+  const validCursor = before === null || isChatHistoryCursor(before);
 
   if (isAiConversationId(conversationId)) {
     const auth = await resolveWorkerAuth();
     if (!auth.userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isChatRoomUuid(conversationId.slice(3)) || limit === null || !validCursor) {
+      return NextResponse.json({ error: "Invalid history parameters" }, { status: 400 });
+    }
     if (!auth.accessToken) {
       return NextResponse.json(
         { error: "Session is warming up — please try again in a moment." },
@@ -51,36 +56,19 @@ export async function GET(
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: participant } = await supabase
-    .from("ConversationParticipant")
-    .select("userId")
-    .eq("conversationId", conversationId)
-    .eq("userId", user.id)
-    .maybeSingle();
-  if (!participant)
-    return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  if (!isChatRoomUuid(conversationId) || limit === null || !validCursor) {
+    return NextResponse.json({ error: "Invalid history parameters" }, { status: 400 });
+  }
 
-  // `before` is an ISO cursor for load-older pagination: fetch the page strictly
-  // older than the oldest message the client already holds.
-  const before = url.searchParams.get("before");
-  let query = supabase
-    .from("Message")
-    .select(
-      "id, conversationId, senderId, content, type, createdAt, editedAt, deletedAt",
-    )
-    .eq("conversationId", conversationId)
-    .order("createdAt", { ascending: false })
-    .limit(limit);
-  if (before) query = query.lt("createdAt", before);
-
-  const { data: messages, error } = await query;
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const rows = messages ?? [];
-  return NextResponse.json({
-    messages: rows.slice().reverse(),
-    hasMore: rows.length === limit,
+  const { data, error } = await supabase.rpc("chat_read_history", {
+    p_conversation_id: conversationId, p_before: before, p_limit: limit,
   });
+  const page = error ? null : readChatHistoryPage(data);
+  if (!page) return NextResponse.json({ error: "Failed to load messages" }, { status: 500 });
+  if (!page.isParticipant) {
+    return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  }
+  return NextResponse.json({ messages: page.messages, hasMore: page.messages.length === limit });
 }
 
 export async function POST(
@@ -102,31 +90,40 @@ export async function POST(
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  let body: { content?: string };
+  if (!isChatRoomUuid(conversationId)) {
+    return NextResponse.json({ error: "Invalid conversation ID" }, { status: 400 });
+  }
+
+  let body: unknown;
   try { body = await req.json(); } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-
-  const content = (body.content || "").trim();
+  const content = typeof body === "object" && body !== null && "content" in body
+    && typeof body.content === "string" ? body.content.trim() : "";
   if (!content) return NextResponse.json({ error: "Empty content" }, { status: 400 });
   if (content.length > 4000) return NextResponse.json({ error: "Too long" }, { status: 400 });
+
+  const { data: isParticipant, error: membershipError } = await supabase.rpc(
+    "user_is_in_conversation", { p_conversation_id: conversationId },
+  );
+  if (membershipError) {
+    return NextResponse.json({ error: "Could not check room access. Please retry." }, { status: 503 });
+  }
+  if (isParticipant !== true) {
+    return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  }
 
   // ─── Billing gate ─────────────────────────────────────────────────────────
   // Resolve the per-minute session BEFORE persisting. A paid human chat with an
   // unfunded wallet must not be delivered for free: `auto_start_chat_billing`
-  // returns a definitive `insufficient_balance` in that case, so reject (402)
-  // without inserting. Everything else — reused session, free/no-billable
-  // partner, or a transient RPC fault — proceeds.
-  let billing: Record<string, unknown> | null = null;
-  try {
-    const { data: billingData, error: billingErr } = await supabase.rpc(
-      "auto_start_chat_billing",
-      { p_conversation_id: conversationId, p_user_id: user.id },
-    );
-    if (billingErr) console.warn("[messages] auto_start_chat_billing:", billingErr.message);
-    billing = (billingData ?? null) as Record<string, unknown> | null;
-  } catch (err) {
-    console.warn("[messages] auto_start_chat_billing failed:", err);
+  // returns a definitive insufficient balance. Infrastructure errors are
+  // retryable and must be resolved before persisting the message.
+  const { data: billingData, error: billingError } = await supabase.rpc(
+    "auto_start_chat_billing", { p_conversation_id: conversationId, p_user_id: user.id },
+  );
+  const billing = billingData as Record<string, unknown> | null;
+  if (billingError || !billing || (billing.success !== true && billing.error !== "insufficient_balance")) {
+    return NextResponse.json({ error: "Chat is temporarily unavailable. Please retry." }, { status: 503 });
   }
 
   if (billing && billing.success === false && billing.error === "insufficient_balance") {

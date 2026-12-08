@@ -222,7 +222,7 @@ export function MfaEnrollment() {
           onClick={() => setState({ kind: "done" })}
           className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-bold"
         >
-          I've saved my codes
+          I&apos;ve saved my codes
         </button>
       </div>
     );

@@ -7,6 +7,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST() {
   const supabase = await createServerClientFromCookies();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) {
+    return NextResponse.json({ success: false }, { status: 503 });
+  }
   return NextResponse.json({ success: true });
 }

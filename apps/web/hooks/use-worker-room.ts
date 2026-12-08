@@ -11,7 +11,7 @@
 // events are deduped by message id upstream.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface RoomEvent {
   type: string;
@@ -29,85 +29,102 @@ const PING_MS = 25_000;
 const MAX_BACKOFF_MS = 15_000;
 
 export function useWorkerRoom({ conversationId, enabled, onMessage }: UseWorkerRoomOptions) {
-  const [connected, setConnected] = useState(false);
-  const onMessageRef = useRef(onMessage);
-  onMessageRef.current = onMessage;
+  const [connectedRoom, setConnectedRoom] = useState<string | null>(null);
+  const latest = useRef({ conversationId, enabled, onMessage });
+  useLayoutEffect(() => {
+    latest.current = { conversationId, enabled, onMessage };
+  }, [conversationId, enabled, onMessage]);
 
-  const connect = useCallback(() => {
-    if (!conversationId) return () => {};
+  useEffect(() => {
+    if (!enabled || !conversationId) return;
 
-    let disposed = false;
+    const lifetime = new AbortController();
     let socket: WebSocket | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
 
-    const scheduleReconnect = () => {
-      if (disposed) return;
-      setConnected(false);
-      const delay = Math.min(500 * 2 ** attempt++, MAX_BACKOFF_MS);
-      retryTimer = setTimeout(open, delay);
-    };
+    function currentRoom() {
+      return !lifetime.signal.aborted && latest.current.enabled
+        && latest.current.conversationId === conversationId;
+    }
 
-    const open = async () => {
-      if (disposed) return;
-      let ticket;
+    function clearPing() {
+      if (pingTimer !== null) clearInterval(pingTimer);
+      pingTimer = null;
+    }
+
+    function scheduleReconnect() {
+      if (!currentRoom() || retryTimer !== null) return;
+      setConnectedRoom(null);
+      const delay = Math.min(500 * 2 ** attempt++, MAX_BACKOFF_MS);
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void open();
+      }, delay);
+    }
+
+    async function open() {
+      if (!currentRoom()) return;
+      let next: WebSocket;
       try {
-        const res = await fetch(`/api/chat/${conversationId}/ws-ticket`, { cache: "no-store" });
+        const res = await fetch(`/api/chat/${conversationId}/ws-ticket`, {
+          cache: "no-store",
+          signal: lifetime.signal,
+        });
         if (!res.ok) throw new Error(`ticket HTTP ${res.status}`);
-        ticket = (await res.json()) as { url?: string };
+        const ticket = (await res.json()) as { url?: string } | null;
+        if (!currentRoom()) return;
+        if (!ticket?.url) throw new Error("Missing WebSocket URL");
+        next = new WebSocket(ticket.url);
       } catch {
         scheduleReconnect();
         return;
       }
-      if (disposed || !ticket.url) return;
-
-      socket = new WebSocket(ticket.url);
-      socket.onopen = () => {
-        if (disposed) return;
+      socket = next;
+      next.onopen = () => {
+        if (!currentRoom() || socket !== next) return;
         attempt = 0;
-        setConnected(true);
-        if (pingTimer) clearInterval(pingTimer);
+        setConnectedRoom(conversationId);
+        clearPing();
         pingTimer = setInterval(() => {
-          if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ping: 1 }));
+          if (next.readyState === WebSocket.OPEN) next.send(JSON.stringify({ ping: 1 }));
         }, PING_MS);
       };
-      socket.onmessage = (event) => {
-        if (typeof event.data !== "string") return;
+      next.onmessage = (event) => {
+        if (!currentRoom() || socket !== next || typeof event.data !== "string") return;
         try {
           const parsed = JSON.parse(event.data) as RoomEvent;
-          if (parsed.type === "message" && parsed.message) onMessageRef.current(parsed.message);
+          if (parsed.type === "message" && parsed.message) latest.current.onMessage(parsed.message);
         } catch { /* keepalive or malformed frame */ }
       };
-      socket.onclose = scheduleReconnect;
-      socket.onerror = () => {
-        try { socket?.close(); } catch { /* already gone */ }
+      next.onclose = () => {
+        if (socket !== next) return;
+        socket = null;
+        clearPing();
+        scheduleReconnect();
       };
-    };
+      next.onerror = () => {
+        try { next.close(); } catch { /* already gone */ }
+      };
+    }
 
     void open();
 
     return () => {
-      disposed = true;
-      if (pingTimer) clearInterval(pingTimer);
-      if (retryTimer) clearTimeout(retryTimer);
+      lifetime.abort();
+      clearPing();
+      if (retryTimer !== null) clearTimeout(retryTimer);
       if (socket) {
+        socket.onopen = null;
         socket.onclose = null;
         socket.onerror = null;
         socket.onmessage = null;
         try { socket.close(); } catch { /* already closed */ }
       }
-      setConnected(false);
+      setConnectedRoom(null);
     };
-  }, [conversationId]);
+  }, [conversationId, enabled]);
 
-  useEffect(() => {
-    if (!enabled || !conversationId) {
-      setConnected(false);
-      return;
-    }
-    return connect();
-  }, [conversationId, enabled, connect]);
-
-  return { connected };
+  return { connected: Boolean(enabled && conversationId && connectedRoom === conversationId) };
 }

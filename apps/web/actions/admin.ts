@@ -2,36 +2,13 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // Admin actions — canonical tables only
 // ═══════════════════════════════════════════════════════════════════════════════
-import {createServerClient} from "@supabase/ssr";
-import {cookies} from "next/headers";
-
-async function getSupabase() {
-  const cookieStore = await cookies();
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() { return cookieStore.getAll(); },
-        setAll(cs) {
-          try { cs.forEach(({name, value, options}) => cookieStore.set(name, value, options)); } catch {}
-        },
-      },
-    }
-  );
-}
+import { requireAdminAPI, logAdminAction } from "@/lib/auth/api-guard";
 
 export async function getAdminMetrics() {
   try {
-    const supabase = await getSupabase();
-    const {data: {user}} = await supabase.auth.getUser();
-    if (!user) return {userCount: 0, pendingAppsCount: 0, applications: [], auditLogs: [], error: "Unauthorized"};
-
-    const {data: profile} = await supabase.from("User").select("role").eq("id", user.id).maybeSingle();
-    const role = profile?.role as string | undefined;
-    if (!role || !["ADMIN", "SUPER_ADMIN", "SUPPORT"].includes(role)) {
-      return {userCount: 0, pendingAppsCount: 0, applications: [], auditLogs: [], error: "Forbidden access"};
-    }
+    const guard = await requireAdminAPI("SUPPORT");
+    if (!guard.ok) return {userCount: 0, pendingAppsCount: 0, applications: [], auditLogs: [], error: "Forbidden access"};
+    const { admin: supabase } = guard;
 
     const [usersRes, pendingRes, appsRes, auditRes] = await Promise.all([
       supabase.from("User").select("*", {count: "exact", head: true}),
@@ -55,32 +32,23 @@ export async function getAdminMetrics() {
   }
 }
 
-export async function processApplicationAction(consultantId: string, userId: string, approve: boolean) {
-  return reviewConsultantApplication(consultantId, userId, approve);
+export async function processApplicationAction(consultantId: string, approve: boolean) {
+  return reviewConsultantApplication(consultantId, approve);
 }
 
-export async function reviewConsultantApplication(consultantId: string, userId: string, approve: boolean) {
-  try {
-    const supabase = await getSupabase();
-    const {data: {user}} = await supabase.auth.getUser();
-    if (!user) return {success: false, error: "Unauthorized"};
+export async function reviewConsultantApplication(consultantId: string, approve: boolean) {
+  const guard = await requireAdminAPI("ADMIN");
+  if (!guard.ok) return { success: false, error: "Forbidden access" };
+  const { admin, userId } = guard;
+  const { data, error } = await admin.rpc("verify_consultant", {
+    p_consultant_id: consultantId, p_admin_id: userId, p_action: approve ? "APPROVE" : "REJECT", p_reason: null,
+  });
+  if (data?.error === "not_pending") return { success: false, error: "This application is no longer awaiting review" };
+  if (error || data?.success !== true) return { success: false, error: "Consultant review failed" };
 
-    const newStatus = approve ? "VERIFIED" : "REJECTED";
-
-    const {error: appError} = await supabase
-      .from("Consultant")
-      .update({status: newStatus, isActive: approve, isVerified: approve})
-      .eq("id", consultantId);
-    if (appError) return {success: false, error: appError.message};
-
-    if (approve && userId) {
-      const {error: userError} = await supabase.from("User").update({role: "CLIENT_ADMIN"}).eq("id", userId);
-      if (userError) return {success: false, error: userError.message};
-    }
-
-    return {success: true};
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Review action failed.";
-    return {success: false, error: message};
-  }
+  await logAdminAction(admin, {
+    adminId: userId, action: approve ? "CONSULTANT_APPROVE" : "CONSULTANT_REJECT",
+    targetType: "consultant", targetId: consultantId,
+  });
+  return { success: true };
 }

@@ -500,12 +500,11 @@ export function FreeServicesGrid() {
       {/* Grid */}
       <motion.div
         variants={staggerContainer}
-        initial="hidden"
-        whileInView="show"
-        viewport={{ once: true, margin: "-60px" }}
+        initial={false}
+        animate="show"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5"
       >
-        {SERVICES.map((service, i) => {
+        {SERVICES.map((service) => {
           const accent = ACCENT_HEX[service.accent];
           const Info = service.Info;
           return (
@@ -524,8 +523,8 @@ export function FreeServicesGrid() {
                       src={service.banner}
                       alt={`${service.title} artwork`}
                       fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      priority={i < 3}
+                      sizes="(min-width: 1280px) 384px, (min-width: 1024px) calc(33vw - 28px), (min-width: 768px) calc(50vw - 34px), (min-width: 640px) calc(50vw - 32px), calc(100vw - 48px)"
+                      loading="lazy"
                       className="object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.06]"
                       quality={82}
                     />

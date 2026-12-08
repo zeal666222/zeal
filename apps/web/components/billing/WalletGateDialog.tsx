@@ -8,7 +8,7 @@
 // is provided.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -44,6 +44,7 @@ export function WalletGateDialog({ open, onOpenChange, info, resume = true }: Pr
   const [busy, setBusy] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+  const checkoutAttempt = useRef<{ owner: string; amount: number; key: string } | null>(null);
 
   // Lazily resolve userId once when the dialog opens
   const ensureUserId = useCallback(async (): Promise<string | null> => {
@@ -72,10 +73,18 @@ export function WalletGateDialog({ open, onOpenChange, info, resume = true }: Pr
     try {
       const uid = await ensureUserId();
       if (!uid) throw new Error("Please sign in again.");
-      const order = await wallet.topUp(amount, crypto.randomUUID());
+      if (checkoutAttempt.current?.owner !== uid || checkoutAttempt.current.amount !== amount) {
+        checkoutAttempt.current = { owner: uid, amount, key: crypto.randomUUID() };
+      }
+      const key = checkoutAttempt.current.key;
+      const order = await wallet.topUp(amount, key);
+      if (checkoutAttempt.current?.key === key) checkoutAttempt.current = null;
       const result = await wallet.openCheckout(order, `Top up ₹${amount}`);
       if (!result?.verified) {
-        toast({ title: "Payment cancelled", variant: "default" });
+        toast({
+          title: result ? "Payment could not be confirmed. Check your wallet before retrying." : "Payment cancelled",
+          variant: "default",
+        });
         return;
       }
       setSucceeded(true);

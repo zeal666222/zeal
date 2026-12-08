@@ -122,7 +122,7 @@ export function playLoaderTone(): void {
 }
 
 export function useSoundEnabled(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(isSoundEnabled);
+  const [on, setOn] = useState(false);
 
   useEffect(() => {
     const sync = () => setOn(isSoundEnabled());
@@ -131,6 +131,7 @@ export function useSoundEnabled(): [boolean, (on: boolean) => void] {
     };
     window.addEventListener(SOUND_CHANGE_EVENT, sync);
     window.addEventListener("storage", onStorage);
+    sync();
     return () => {
       window.removeEventListener(SOUND_CHANGE_EVENT, sync);
       window.removeEventListener("storage", onStorage);

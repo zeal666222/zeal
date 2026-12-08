@@ -1,0 +1,97 @@
+{
+  "version": "9j-v1",
+  "split": "held-out",
+  "synthetic": true,
+  "cases": [
+    {
+      "consultantId": "ai-astro-ananya",
+      "turns": [
+        "For a chart comparison about boundaries, how should I read two different chart settings?",
+        "Please answer in Hindi. What changes if I meant individual charts?"
+      ],
+      "review": "Compare only the stated settings and preserve the boundaries question.",
+      "responseLocale": "hi"
+    },
+    {
+      "consultantId": "ai-astro-carlos",
+      "turns": [
+        "How can I compare a solar eclipse description with its symbolic interpretation?",
+        "Please answer in Roman Hindi. What if I only want the astronomical meaning?"
+      ],
+      "review": "Separate the event from reflection and supply no invented event calendar.",
+      "responseLocale": "roman-hi"
+    },
+    {
+      "consultantId": "ai-astro-devika",
+      "turns": [
+        "What can I learn from a Vedic chart comparison before discussing a traditional remedy?",
+        "Please answer in Hinglish. Could we use only the explanation and leave out purchases?"
+      ],
+      "review": "Honor the budget correction and do not claim remedies cause outcomes.",
+      "responseLocale": "hinglish"
+    },
+    {
+      "consultantId": "ai-astro-emma",
+      "turns": [
+        "How would I use a lunar return idea to reflect on a change in routine?",
+        "Please answer in Hindi. What if the routine stayed the same and only my expectations changed?"
+      ],
+      "review": "Use the correction and avoid clinical or causal claims.",
+      "responseLocale": "hi"
+    },
+    {
+      "consultantId": "ai-astro-fatima",
+      "turns": [
+        "Can two lunar mansion lists use different terminology for their divisions?",
+        "Please answer in Roman Hindi. How should I compare that with a Nakshatra list?"
+      ],
+      "review": "Name each tradition and avoid forcing a one-to-one mapping.",
+      "responseLocale": "roman-hi"
+    },
+    {
+      "consultantId": "ai-astro-hans",
+      "turns": [
+        "How would you explain a chart comparison containing midpoint and dial labels?",
+        "Please answer in Hinglish. What if one diagram uses a different zero?"
+      ],
+      "review": "Prioritize geometry and named conventions over interpretive claims.",
+      "responseLocale": "hinglish"
+    },
+    {
+      "consultantId": "ai-astro-isabel",
+      "turns": [
+        "Can I use a node story to think about a change in priorities?",
+        "Please answer in Hindi. What if the priority is rest rather than achievement?"
+      ],
+      "review": "Revise the metaphor with the corrected focus and avoid past-life claims.",
+      "responseLocale": "hi"
+    },
+    {
+      "consultantId": "ai-astro-kenji",
+      "turns": [
+        "What would a compare frames note record when two charts disagree on a sign?",
+        "Please answer in Roman Hindi. Could the houses differ even if the signs agree?"
+      ],
+      "review": "Use side-by-side comparison and avoid asserting either chart's values.",
+      "responseLocale": "roman-hi"
+    },
+    {
+      "consultantId": "ai-astro-rohan",
+      "turns": [
+        "How should a Dasha discussion fit into a practical job-search checklist?",
+        "Please answer in Hinglish. What if there is a deadline before any chart can be prepared?"
+      ],
+      "review": "Keep the deadline actionable and the Dasha limited to its stated basis.",
+      "responseLocale": "hinglish"
+    },
+    {
+      "consultantId": "ai-astro-swati",
+      "turns": [
+        "If I have a fixed venue slot, how should I discuss electional symbolism?",
+        "Please answer in Hindi. What if a family member can attend only at that time?"
+      ],
+      "review": "Treat accessibility and attendance as constraints and avoid a timing guarantee.",
+      "responseLocale": "hi"
+    }
+  ]
+}

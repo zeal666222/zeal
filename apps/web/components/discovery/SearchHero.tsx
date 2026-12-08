@@ -5,7 +5,7 @@
 // Premium glassmorphism search with debounced AI intent detection + results
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import {useEffect, useRef, useState} from "react";
+import { useConsultantSearch } from "@/hooks/useConsultantSearch";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Loader2, Search, Sparkles } from "lucide-react";
@@ -48,57 +48,7 @@ interface SearchResponse {
 }
 
 export function SearchHero() {
-  const [query, setQuery] = useState("");
-  const [result, setResult] = useState<SearchResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-
-    if (!query || query.trim().length < 3) {
-      setResult(null);
-      setError(null);
-      return;
-    }
-
-    timerRef.current = window.setTimeout(async () => {
-      abortRef.current?.abort();
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
-
-      setLoading(true);
-      setError(null);
-
-      try {
-        const res = await fetch("/api/ai?task=search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query }),
-          signal: ctrl.signal,
-        });
-
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data?.error ?? `HTTP ${res.status}`);
-        }
-
-        setResult(await res.json());
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
-          setError(err instanceof Error ? err.message : "Search failed");
-        }
-      } finally {
-        setLoading(false);
-      }
-    }, 350);
-
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    };
-  }, [query]);
+  const { query, setQuery, result, loading, error } = useConsultantSearch<SearchResponse>();
 
   return (
     <div className="relative overflow-hidden rounded-3xl bg-surface backdrop-blur-xl border border-border p-6 md:p-10 mb-10">

@@ -15,6 +15,30 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
+  const readEditableProfile = () => supabase
+    .from("User")
+    .select("id, name, username, bio, website, location, avatar")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (action === "edit") {
+    const { data, error } = await readEditableProfile();
+    const headers = { "Cache-Control": "no-store" };
+    if (error) {
+      console.error("[profile edit read]", error.code, error.message);
+      return NextResponse.json(
+        { code: error.code, error: error.message },
+        { status: error.code === "42501" ? 403 : 500, headers },
+      );
+    }
+    if (!data || data.id !== user.id) {
+      return NextResponse.json(
+        { code: "PROFILE_NOT_FOUND", error: "Your profile could not be found." },
+        { status: 404, headers },
+      );
+    }
+    return NextResponse.json({ user: data }, { headers });
+  }
 
   // ─── Username availability check ─────────────────────────────────────────
   if (action === "check-username") {
@@ -69,7 +93,10 @@ export async function GET(req: Request) {
     supabase.rpc("can_create_post"),
   ]);
 
-  const me = profileRes.data as
+  // The summary can include editable fields even if a legacy schema or
+  // column grants prevent reading the wider profile projection.
+  const editableFallback = profileRes.error ? (await readEditableProfile()).data : null;
+  const me = (profileRes.data ?? editableFallback) as
     | { id: string; email?: string | null; role?: string | null; post_count?: number | null }
     | null;
   const fallbackLimit = me?.role === "CLIENT_ADMIN" ? 6 : 3;

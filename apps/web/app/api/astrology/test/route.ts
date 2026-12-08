@@ -9,6 +9,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getVedicChart, getWesternChart, getChineseChart } from "@/lib/astrology/client";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   try {
     const body = await request.json();
     const { birthDate, birthTime, birthPlace, system } = body as {
@@ -49,7 +52,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
-    if (/fetch failed|failed to fetch|econnrefused|enotfound|networkerror/i.test(message)) {
+    if (message === "Astrology worker is unavailable") {
       return NextResponse.json(
         {
           success: false,

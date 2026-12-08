@@ -1,12 +1,17 @@
 name: Deploy
 
 on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Deployment environment'
+        description: Deployment environment
         required: true
-        default: 'staging'
+        default: staging
         type: choice
         options:
           - staging
@@ -15,22 +20,31 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID_WEB }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps
-
-      - name: Build
-        run: npm run build --workspaces --if-present
-
-      - name: Deploy to Vercel (${{ github.event.inputs.environment }})
-        uses: amondnet/vercel-action@v25
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID_WEB }}
-          vercel-args: '--${{ github.event.inputs.environment }}'
+          node-version: 22
+      - run: npm install --global vercel
+      - name: Build and deploy the merged web and admin app
+        run: |
+          case "$DEPLOY_ENVIRONMENT" in
+            production) target=production; flags=(--prod) ;;
+            staging) target=preview; flags=() ;;
+            *) exit 1 ;;
+          esac
+          vercel pull --yes --environment="$target" --token="$VERCEL_TOKEN"
+          vercel build "${flags[@]}" --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt "${flags[@]}" --token="$VERCEL_TOKEN"
+      - name: Smoke test production
+        if: inputs.environment == 'production'
+        env:
+          WEB_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+          ADMIN_URL: ${{ secrets.NEXT_PUBLIC_ADMIN_URL }}
+        run: bash scripts/smoke-test.sh "${WEB_URL:?Production web URL is required}" "$ADMIN_URL"

@@ -50,18 +50,10 @@ export async function serverPublish(
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const ch = sb.channel(channelName);
-      await ch.subscribe();
-      try {
-        const res = await ch.send({
-          type: "broadcast",
-          event: eventName,
-          payload: data,
-        });
-        if (res === "ok") return true;
-      } finally {
-        try { await sb.removeChannel(ch); } catch { /* ignore */ }
-      }
+      const { data: sent, error } = await sb.rpc("publish_server_event", {
+        p_topic: channelName, p_event: eventName, p_payload: data,
+      }).abortSignal(AbortSignal.timeout(2500));
+      if (!error && sent === true) return true;
     } catch (err) {
       console.warn(
         "[RealtimeServer] publish attempt " + (attempt + 1) + "/" + (retries + 1) + " failed:",

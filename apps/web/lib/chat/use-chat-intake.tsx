@@ -6,7 +6,7 @@
 //   <IntakeModal />
 "use client";
 
-import { useState, useCallback, useEffect, type ReactNode } from "react";
+import { useState, useCallback, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { startChatFlow, type StartChatOptions } from "./start-chat-flow";
 import { BirthIntakeModal, type IntakeData } from "@/components/chat/BirthIntakeModal";
@@ -15,6 +15,7 @@ interface IntakeState {
   open: boolean;
   consultantId: string;
   consultantName: string;
+  existingProfile: Partial<IntakeData> | null;
 }
 
 export function useChatIntake(
@@ -22,24 +23,24 @@ export function useChatIntake(
 ) {
   const router = useRouter();
   const [intake, setIntake] = useState<IntakeState | null>(null);
-  const [existingProfile, setExistingProfile] = useState<Partial<IntakeData> | null>(null);
   const [saving, setSaving] = useState(false);
 
   const startChat = useCallback(
     async (consultantId: string, consultantName: string) => {
+      let existingProfile: Partial<IntakeData> | null = null;
       try {
         const res = await fetch("/api/profile/birth", { cache: "no-store" });
         if (res.ok) {
           const data = (await res.json()) as { profile?: Partial<IntakeData> | null };
           if (data.profile?.fullName && data.profile?.dateOfBirth && data.profile?.placeOfBirth) {
-            setExistingProfile(data.profile);
+            existingProfile = data.profile;
           }
         }
       } catch {
         // Non-critical — just skip pre-population
       }
 
-      setIntake({ open: true, consultantId, consultantName });
+      setIntake({ open: true, consultantId, consultantName, existingProfile });
     },
     [],
   );
@@ -79,18 +80,12 @@ export function useChatIntake(
         open={intake.open}
         onOpenChange={(open) => { if (!open) setIntake(null); }}
         consultantName={intake.consultantName}
-        existingProfile={existingProfile}
+        existingProfile={intake.existingProfile}
         onSubmit={handleSubmit}
         isLoading={saving}
       />
     );
-  }, [intake, existingProfile, handleSubmit, saving]);
-
-  useEffect(() => {
-    if (!intake) {
-      setExistingProfile(null);
-    }
-  }, [intake]);
+  }, [intake, handleSubmit, saving]);
 
   return { startChat, IntakeModal };
 }

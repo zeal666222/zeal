@@ -1,5 +1,5 @@
 import {redirect} from "next/navigation";
-import {createServerClientFromCookies, evaluateConsultantProfile} from "@zeal/database/server";
+import {createAdminClient, createServerClientFromCookies, evaluateConsultantProfile} from "@zeal/database/server";
 import {WorkspaceSidebar} from "@/components/consultant/WorkspaceSidebar";
 
 export const dynamic = "force-dynamic";
@@ -19,25 +19,45 @@ export default async function ConsultantLayout({ children }: { children: React.R
 
   const [profileRes, consultantRes] = await Promise.all([
     supabase.from("User").select("id, name, email, avatar, role").eq("id", user.id).maybeSingle(),
-    supabase.from("Consultant")
+    createAdminClient().from("Consultant")
       .select("id, status, subdomain, isActive, bio, perMinuteRate, specialties, languages, availability, category")
       .eq("userId", user.id).maybeSingle(),
   ]);
 
   const profile = profileRes.data as ProfileRow | null;
   const consultant = consultantRes.data as ConsultantRow | null;
-  if (!consultant) redirect("/apply");
-  if (consultant.status === "SUSPENDED") redirect("/suspended");
+  if (consultantRes.error) throw new Error("Consultant profile is temporarily unavailable.");
+  if (!consultant) redirect("/consultant/onboarding");
+  if (consultant.status === "SUSPENDED") redirect("/consultant/suspended");
+
+  // Pending applications are not yet in the consultant workspace. Rendering
+  // the normal studio shell here exposed dashboard navigation, completeness,
+  // and live-status UI before staff approval. Keep the application/pending
+  // screens in a minimal shell until the consultant becomes VERIFIED.
+  if (consultant.status === "PENDING") {
+    return (
+      <main className="min-h-screen-app bg-background text-foreground">
+        {children}
+      </main>
+    );
+  }
 
   const { count: pendingCount } = await supabase
     .from("Booking").select("*", { count: "exact", head: true })
     .eq("consultantId", consultant.id).eq("status", "PENDING");
 
-  const completeness = evaluateConsultantProfile({
+  const profileCompleteness = evaluateConsultantProfile({
     bio: consultant.bio, perMinuteRate: consultant.perMinuteRate,
     specialties: consultant.specialties, languages: consultant.languages,
     availability: consultant.availability, category: consultant.category,
   });
+  // A complete profile is not verified until an administrator approves it.
+  // Keeping these states separate prevents a PENDING applicant from being
+  // labelled “Verified Guide” while the pending screen is shown.
+  const completeness = {
+    ...profileCompleteness,
+    isLive: profileCompleteness.isLive && consultant.status === "VERIFIED",
+  };
 
   return (
     <div className="min-h-screen-app bg-background text-foreground">

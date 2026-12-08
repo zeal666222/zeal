@@ -9,10 +9,11 @@
 
 export interface DetectedBirthData {
   birthDate: string; // YYYY-MM-DD
-  birthTime: string; // HH:MM (24h)
+  birthTime?: string; // HH:MM[:SS] (24h), absent when unknown
   birthPlace: { lat: number; lng: number };
   placeName: string;
   timezone?: string;
+  timePrecision?: "approximate";
   confidence: "high" | "medium" | "low";
 }
 
@@ -93,12 +94,13 @@ const TIME_PATTERNS: Array<{ regex: RegExp; extract: (m: RegExpMatchArray) => st
   },
   // 24h: 19:00 or 19:00:00
   {
-    regex: /\b(\d{1,2}):(\d{2})(?::\d{2})?\b/,
+    regex: /\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/,
     extract: (m) => {
       const h = parseInt(m[1] ?? "0", 10);
       const min = parseInt(m[2] ?? "0", 10);
-      if (h > 23 || min > 59) return null;
-      return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+      const seconds = m[3];
+      if (h > 23 || min > 59 || (seconds !== undefined && Number(seconds) > 59)) return null;
+      return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}${seconds ? ":" + seconds : ""}`;
     },
   },
 ];
@@ -185,10 +187,8 @@ export function detectBirthData(message: string): DetectedBirthData | null {
     const match = lower.match(pattern.regex);
     if (!match) continue;
     const extracted = pattern.extract(match);
-    if (extracted) {
-      birthTime = extracted;
-      break;
-    }
+    birthTime = extracted;
+    break;
   }
 
   // Extract place
@@ -218,6 +218,7 @@ export function detectBirthData(message: string): DetectedBirthData | null {
   // Determine confidence
   const hasDate = birthDate !== null;
   const hasTime = birthTime !== null;
+  const approximate = hasTime && /(?:\b(?:about|around|approx(?:imately)?|roughly)\s+\d|लगभग\s*[०-९0-9]|karib\s+\d)/iu.test(message);
   const hasPlace = placeName !== null && placeCoords !== null;
 
   if (!hasDate || !hasTime || !hasPlace) {
@@ -227,15 +228,12 @@ export function detectBirthData(message: string): DetectedBirthData | null {
     if (!hasTime && !hasAstrologyContext) return null;
   }
 
-  // If we have date but no time, default to noon
-  if (!birthTime) birthTime = "12:00";
-
   // If we have date + time but no place, we can't compute a chart
   if (!placeCoords) return null;
 
-  // Validate date is reasonable (1900-2025)
+  // Bound parsing to the local chart interface date range.
   const year = parseInt((birthDate ?? "").slice(0, 4), 10);
-  if (year < 1900 || year > 2025) return null;
+  if (year < 1900 || year > 2100) return null;
 
   const confidence = hasDate && hasTime && hasPlace && hasAstrologyContext
     ? "high"
@@ -245,10 +243,11 @@ export function detectBirthData(message: string): DetectedBirthData | null {
 
   return {
     birthDate: birthDate!,
-    birthTime: birthTime!,
+    birthTime: birthTime ?? undefined,
     birthPlace: placeCoords!,
     placeName: placeName!,
     timezone,
+    ...(approximate ? { timePrecision: "approximate" as const } : {}),
     confidence,
   };
 }

@@ -2,7 +2,7 @@
 // REPURPOSED: creates a Razorpay order for a booking.
 import { NextResponse } from "next/server";
 import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
-import { createRazorpayOrder, getPublicKeyId } from "@/lib/wallet/instamojo";
+import { createRazorpayOrder, getPublicKeyId, hasRazorpayCredentials } from "@/lib/wallet/instamojo";
 import { feeRate, getPlatformSettings } from "@/lib/config/platform-settings";
 import { z } from "zod";
 
@@ -33,12 +33,13 @@ export async function POST(req: Request) {
 
   const admin = createAdminClient();
 
-  const { data: consultantRaw } = await admin
+  const { data: consultantRaw, error: lookupError } = await admin
     .from("Consultant")
     .select('id, "perMinuteRate", "chatRate", "audioRate", "videoRate", "physicalRate", "isActive", status')
     .eq("id", consultantId)
     .maybeSingle();
 
+  if (lookupError) return NextResponse.json({ error: "Consultant lookup is unavailable" }, { status: 503 });
   if (!consultantRaw) {
     return NextResponse.json({ error: "Consultant not found" }, { status: 404 });
   }
@@ -68,82 +69,64 @@ export async function POST(req: Request) {
       ? rate
       : Math.round((rate * durationMinutes / 60) * 100) / 100;
 
-  const slotEnd = new Date(new Date(scheduledAt).getTime() + durationMinutes * 60_000).toISOString();
-  const { data: conflictRes, error: conflictErr } = await admin.rpc("check_booking_conflict", {
-    p_consultant_id: consultantId,
-    p_start: scheduledAt,
-    p_end: slotEnd,
-  });
-  // Fail closed: selling a slot we could not verify risks double-booking a paid
-  // consultation. The payer can retry in a moment.
-  if (conflictErr) {
-    return NextResponse.json({ error: "Could not verify the slot, please retry" }, { status: 503 });
+  const amountPaise = Math.round(amount * 100);
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+    return NextResponse.json({ error: "This booking does not have a valid checkout price" }, { status: 422 });
   }
-  const conflict = conflictRes === true
-    || (conflictRes as { conflict?: boolean } | null)?.conflict === true;
-  if (conflict) {
-    return NextResponse.json({ error: "Slot not available" }, { status: 409 });
+  if (!hasRazorpayCredentials()) {
+    return NextResponse.json({ error: "Payment service is unavailable" }, { status: 503 });
   }
 
-  // Stamp the platform's current cut on the row: settle_booking reads the
-  // booking's own "platformFeeRate", so a settings change governs bookings
-  // created after it and never re-prices one already paid for.
   const settings = await getPlatformSettings(admin);
-
-  const { data: bookingRaw, error: bookingErr } = await admin
-    .from("Booking")
-    .insert({
-      userId: user.id,
-      consultantId,
-      scheduledAt,
-      durationMinutes,
-      status: "PENDING_PAYMENT",
-      amount,
-      serviceType,
-      platformFeeRate: feeRate(settings),
-    } as never)
-    .select("id")
-    .single();
-
-  if (bookingErr || !bookingRaw) {
-    return NextResponse.json(
-      { error: bookingErr?.message ?? "Booking creation failed" },
-      { status: 500 },
-    );
+  const { data: reservation, error: reservationError } = await admin.rpc("reserve_booking_checkout", {
+    p_user_id: user.id, p_consultant_id: consultantId, p_start: scheduledAt,
+    p_duration: durationMinutes, p_service: serviceType, p_amount: amountPaise, p_fee_rate: feeRate(settings),
+  });
+  if (reservationError || !reservation) {
+    return NextResponse.json({ error: "Could not reserve the booking. Please retry." }, { status: 503 });
   }
-  const bookingId = (bookingRaw as { id: string }).id;
+  if (reservation.state === "ready") {
+    const { bookingId, orderId, amount, currency } = reservation;
+    return NextResponse.json({ bookingId, orderId, amount, currency, keyId: getPublicKeyId() });
+  }
+  if (reservation.state !== "reserved") {
+    switch (reservation.error) {
+      case "slot_conflict":
+        return NextResponse.json({ error: "Slot not available" }, { status: 409 });
+      case "checkout_pending":
+        return NextResponse.json({ error: "A checkout already exists for this request. Check your bookings or contact support before paying again." }, { status: 409 });
+      case "consultant_unavailable":
+        return NextResponse.json({ error: "Consultant unavailable" }, { status: 404 });
+      case "invalid_slot":
+        return NextResponse.json({ error: "Invalid booking slot" }, { status: 422 });
+      default:
+        return NextResponse.json({ error: "Could not reserve the booking" }, { status: 503 });
+    }
+  }
 
+  const bookingId = reservation.bookingId as string;
+  const incomplete = () => NextResponse.json({
+    error: "Checkout could not be confirmed. Check your bookings or contact support before paying again.",
+  }, { status: 503 });
   let order;
   try {
     order = await createRazorpayOrder({
       amount,
-      receipt: `booking_${bookingId}`,
+      receipt: `booking_${bookingId.replaceAll("-", "")}`,
       notes: { userId: user.id, purpose: "booking_payment", bookingId, consultantId },
     });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Payment service unavailable";
-    if (msg.includes("missing")) {
-      return NextResponse.json({ error: "Payment service is not configured yet. Please try again later." }, { status: 503 });
-    }
-    return NextResponse.json({ error: "Could not create payment order. Please try again." }, { status: 502 });
+  } catch {
+    return incomplete();
   }
 
-  await admin.from("RazorpayPayment").insert({
-    orderId: order.id, amount: order.amount, currency: order.currency,
-    status: "created", userId: user.id,
-    purpose: "booking_payment", referenceId: bookingId,
-  } as never);
+  if (!order.id || order.amount !== amountPaise || order.currency !== "INR") return incomplete();
 
-  await admin
-    .from("Booking")
-    .update({ razorpayOrderId: order.id, paymentStatus: "pending" } as never)
-    .eq("id", bookingId);
+  const { data: stored, error: storeError } = await admin.rpc("record_booking_checkout", {
+    p_booking_id: bookingId, p_user_id: user.id, p_order_id: order.id, p_amount: order.amount, p_currency: order.currency,
+  });
+  if (storeError || stored?.success !== true) return incomplete();
 
   return NextResponse.json({
-    bookingId,
-    orderId: order.id,
-    amount: order.amount,
-    currency: order.currency,
-    keyId: getPublicKeyId(),
+    bookingId, orderId: order.id, amount: order.amount, currency: order.currency, keyId: getPublicKeyId(),
   });
 }

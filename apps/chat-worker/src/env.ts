@@ -18,6 +18,19 @@ export interface Env {
   CF_ACCOUNT_ID: string;
   CF_AI_TOKEN: string;
   CF_AI_MODEL?: string;
+  // Exact provider:model entries approved for minimized chat text and its retention.
+  // Empty or missing means no model egress.
+  AI_CHAT_APPROVED_PROVIDERS?: string;
+  // Opt in to the six source-versioned personas with the exact version.
+  AI_CHAT_PERSONA_PILOT_VERSION?: string;
+  // Exact legacy mode is reserved for replaying the Phase 9D.2 comparison.
+  AI_CHAT_MEMORY_VERSION?: string;
+  // Exact legacy version is reserved for separately pinned evaluation replay.
+  AI_CHAT_DOMAIN_VERSION?: string;
+  AI_CHAT_COMMUNICATION_VERSION?: string;
+  AI_TRAINING_MODE?: string;
+  AI_TRAINING_BUNDLE_PIN?: string;
+  AI_TRAINING_BUNDLE_JSON?: string;
 }
 
 export interface JWTPayload {

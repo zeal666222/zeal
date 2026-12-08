@@ -1,3 +1,4 @@
+import { POST as cancelBooking } from "./cancel/route";
 import { NextResponse } from "next/server";
 import {getUserId} from "@/lib/auth";
 import {createServerClientFromCookies} from "@zeal/database/server";
@@ -48,33 +49,4 @@ export const GET = withErrorHandler(
   },
 );
 
-export const DELETE = withErrorHandler(
-  async (_req: Request, { params }: { params: Promise<{ id: string }> }) => {
-    const userId = await getUserId();
-    if (!userId) throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
-    const { id } = await params;
-
-    const supabase = await createServerClientFromCookies();
-
-    const { data: consultant } = await supabase
-      .from("Consultant").select("id").eq("userId", userId).maybeSingle();
-
-    const { data: booking } = await supabase
-      .from("Booking").select("id, userId, consultantId")
-      .eq("id", id).maybeSingle();
-
-    if (!booking) throw new AppError("Booking not found", 404, ErrorCode.BOOKING_NOT_FOUND);
-
-    const isOwner = booking.userId === userId;
-    const isConsultant = consultant?.id && booking.consultantId === consultant.id;
-    if (!isOwner && !isConsultant) {
-      throw new AppError("Booking not found", 404, ErrorCode.BOOKING_NOT_FOUND);
-    }
-
-    const { data: updated } = await supabase
-      .from("Booking").update({ status: "CANCELLED" })
-      .eq("id", id).select("*").single();
-
-    return NextResponse.json({ booking: updated });
-  },
-);
+export const DELETE = cancelBooking;

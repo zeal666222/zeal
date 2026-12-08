@@ -395,7 +395,7 @@ export async function endSession(params: {
   if (!sessionRaw) return { success: false, error: "Session not found." };
   const session = sessionRaw as BillingSession;
 
-  if (session.userId !== userId && session.consultantId !== userId) {
+  if (session.userId !== userId) {
     const { data: myConsultant } = await admin
       .from("Consultant")
       .select("id")
@@ -414,6 +414,10 @@ export async function endSession(params: {
       totalCost: session.amount,
       refunded: 0,
     };
+  }
+
+  if (session.status !== "INITIATED" && session.status !== "CONNECTED") {
+    return { success: false, error: "Session cannot be ended from its current status." };
   }
 
   const endMs = Date.now();

@@ -26,6 +26,7 @@ export default function ConsultantSettingsPage() {
   const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [avatarUploading, setAvatarUploading] = useState(false);
 
   const [state, formAction, isPending] = useActionState<ProfileActionState | null, FormData>(
     updateProfileAction,
@@ -49,12 +50,20 @@ export default function ConsultantSettingsPage() {
 
   useEffect(() => {
     if (state?.ok) {
+      setProfile((current) => current ? {
+        ...current,
+        name: String(state.user.name ?? current.name),
+        username: String(state.user.username ?? current.username),
+        bio: String(state.user.bio ?? current.bio),
+        avatar: String(state.user.avatar ?? ""),
+      } : current);
       toast({ title: "Profile updated", variant: "success" });
+      router.refresh();
     }
-  }, [state]);
+  }, [router, state]);
 
   const canSubmit = useCallback(() => {
-    if (isPending) return false;
+    if (isPending || avatarUploading) return false;
     return true;
   }, [isPending]);
 
@@ -114,7 +123,14 @@ export default function ConsultantSettingsPage() {
               <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
                 Profile Photo
               </label>
-              <AvatarUpload defaultValue={profile.avatar} size="lg" />
+              <AvatarUpload
+                defaultValue={profile.avatar}
+                size="lg"
+                disabled={isPending}
+                onUploaded={(url) => setProfile((current) => current ? { ...current, avatar: url } : current)}
+                onCleared={() => setProfile((current) => current ? { ...current, avatar: "" } : current)}
+                onUploadingChange={setAvatarUploading}
+              />
             </div>
 
             {/* Name */}

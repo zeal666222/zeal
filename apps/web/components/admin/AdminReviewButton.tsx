@@ -6,13 +6,13 @@ import {reviewConsultantApplication} from "@/actions/admin";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import {useRouter} from "next/navigation";
 
-export function AdminReviewButton({ appId, userId }: { appId: string; userId: string }) {
+export function AdminReviewButton({ appId }: { appId: string; userId: string }) {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
   const handleReview = async (approve: boolean) => {
     setLoading(true);
-    const res = await reviewConsultantApplication(appId, userId, approve);
+    const res = await reviewConsultantApplication(appId, approve);
     if (res.success) {
       router.refresh();
     } else {

@@ -105,10 +105,7 @@ export function ChatRoom({
     }).catch(() => {});
   }, [conversationId, messages.length]);
 
-  // Surface hook-level errors as friendly text
-  useEffect(() => {
-    if (error) setLocalError(friendlyChatError(error));
-  }, [error]);
+  const displayedError = localError ?? (error ? friendlyChatError(error) : null);
 
   // Keyboard shortcuts: Enter sends, Esc cancels stream
   useEffect(() => {
@@ -294,10 +291,10 @@ export function ChatRoom({
       </div>
 
       {/* Friendly error banner with retry */}
-      {localError && (
+      {displayedError && (
         <div className="flex-none mx-3 md:mx-4 mb-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
           <AlertCircle size={14} className="shrink-0" />
-          <span className="flex-1">{localError}</span>
+          <span className="flex-1">{displayedError}</span>
           <button
             onClick={handleRetry}
             className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-700 dark:text-rose-200 font-bold shrink-0"

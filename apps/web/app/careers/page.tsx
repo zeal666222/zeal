@@ -68,7 +68,7 @@ export default function CareersPage() {
         ))}
 
         <p className="pt-6 text-xs text-muted-foreground">
-          Don't see your role? Send a short note anyway. We read every one.
+          Don&apos;t see your role? Send a short note anyway. We read every one.
         </p>
       </main>
     </>

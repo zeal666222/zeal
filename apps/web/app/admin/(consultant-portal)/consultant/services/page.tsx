@@ -6,7 +6,7 @@
 // don't appear on service detail pages.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Check, Loader2, Save, Sparkles } from "lucide-react";
 
@@ -26,32 +26,33 @@ export default function ServicesPickerPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
-    try {
-      const [catRes, mineRes] = await Promise.all([
-        fetch("/api/consultants/service-catalog", { cache: "no-store" }),
-        fetch("/api/consultant-portal/services", { cache: "no-store" }),
-      ]);
-      if (catRes.ok) {
-        const d = (await catRes.json()) as { groups?: CatalogGroup[] };
-        setGroups(d.groups ?? []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { cache: "no-store" as const, signal: controller.signal };
+    Promise.all([
+      fetch("/api/consultants/service-catalog", options),
+      fetch("/api/consultant-portal/services", options),
+    ]).then(async ([catalog, mine]) => {
+      if (!catalog.ok || !mine.ok) throw new Error("Failed to load services");
+      const catalogData = await catalog.json() as { groups?: CatalogGroup[] };
+      const mineData = await mine.json() as { services?: Array<{ Service?: { slug?: string } }> };
+      if (controller.signal.aborted) return;
+
+      const slugs = new Set<string>();
+      for (const row of mineData.services ?? []) {
+        const slug = row.Service?.slug;
+        if (slug) slugs.add(slug);
       }
-      if (mineRes.ok) {
-        const d = (await mineRes.json()) as { services?: Array<{ Service?: { slug?: string } }> };
-        const slugs = new Set<string>();
-        for (const row of d.services ?? []) {
-          const slug = row.Service?.slug;
-          if (slug) slugs.add(slug);
-        }
-        setSelected(slugs);
-        setInitial(new Set(slugs));
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
-    } finally { setLoading(false); }
+      setGroups(catalogData.groups ?? []);
+      setSelected(slugs);
+      setInitial(new Set(slugs));
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "Failed to load");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
   }, []);
-  useEffect(() => { void load(); }, [load]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return groups;

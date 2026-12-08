@@ -1,3 +1,5 @@
+import { EXISTING_TAROT_TERMS } from "../support/domain-terms";
+
 // Compact tarot deck for chat worker — card names, keywords, and guidance only.
 // Full meanings live in apps/web/lib/tarot/deck.ts; the worker sends structured
 // data and the frontend renders the rich card UI.
@@ -119,25 +121,29 @@ export function drawCards(count: number, positions: string[], deck?: WorkerTarot
   }));
 }
 
-// Detect tarot intent in user message
-const TAROT_KEYWORDS = [
-  "tarot", "card", "cards", "draw", "reading", "spread",
-  "oracle", "deck", "major arcana", "minor arcana",
-  "pull a card", "pick a card", "what does the card say",
-  // Hinglish keywords
-  "tarot reading", "card nikalo", "card dikhao", "kya kehte hain cards",
-  "tarot batao", "reading karo", "spread karo", "oracle batao",
-];
+export type TarotIntent = "none" | "concept" | "spread-explanation" | "draw" | "follow-up";
 
-export function detectTarotIntent(message: string): boolean {
-  const lower = message.toLowerCase();
-  return TAROT_KEYWORDS.some((kw) => lower.includes(kw));
+const TAROT_TERMS = /\b(?:tarot|cards?|spread|deck|arcana|reversals?)\b|टैरो|कार्ड|स्प्रेड/iu;
+const NEGATED_DRAW = /\b(?:don['’]t|do not|no need to|without|instead of)\s+(?:draw(?:ing)?|pull(?:ing)?|pick(?:ing)?|deal(?:ing)?)\b|(?:mat\s+(?:nikalo|khincho)|(?:nikalo|khincho)\s+mat)|(?:कार्ड न निकाल|मत निकाल)/iu;
+const EXPLICIT_DRAW = /(?:^|[.!?]\s*|\band\s+)(?:(?:please|now)\s+|(?:can|could|would|will)\s+you\s+|(?:i['’]d like you to|i want you to)\s+)*(?:draw|pull|pick|deal)\s+(?:(?:me|us)\s+)?(?:\w+[ -]){0,5}(?:cards?|(?:tarot )?spread)\b|\b(?:tarot|cards?)\s+(?:nikal(?:o|iye|na)|khinch(?:o|iye)|draw karo)\b|(?:कार्ड|स्प्रेड)[\p{L}\p{M}\s]{0,35}(?:निकाल(?:ो|ें|िए)|खींच(?:ो|ें|िए))/iu;
+const FOLLOW_UP = /\b(?:existing|previous|last|this|that|these|those|second|first|third|middle|earlier|my|our)\s+(?:tarot\s+)?(?:cards?|spread|draw)\b|\b(?:already drew|you drew|we drew|card\s+(?:you drew|number \d)|(?:second|first|third) one|(?:past|present|future) position|what about (?:it|the reversal)|interpret (?:it|them)|read (?:it|them)|(?:pehla|doosra|dusra|teesra) card)\b|(?:पहला|दूसरा|तीसरा|पिछला|इस|उस) कार्ड|(?:पिछला|इस|उस) स्प्रेड/iu;
+
+const IMPLICIT_FOLLOW_UP = /^(?:(?:please )?(?:interpret|explain|read) the spread|what does (?:it|that) mean|tell me more|go deeper|how so|could you expand|aur batao|iska kya matlab|इसका क्या मतलब|और बताइए)/iu;
+
+export function classifyTarotIntent(message: string, justDiscussedSpread = false, multilingual = true): TarotIntent {
+  const text = message.normalize("NFKC").trim();
+  const explaining = /\b(?:how (?:do|does|should|to)|how can i|what (?:is|does)|explain)\b|कैसे|क्या मतलब|kaise|matlab/iu.test(text);
+  if (!explaining && !NEGATED_DRAW.test(text) && EXPLICIT_DRAW.test(text)) return "draw";
+  if (multilingual && justDiscussedSpread && EXISTING_TAROT_TERMS.test(text)) return "follow-up";
+  if (FOLLOW_UP.test(text) || (justDiscussedSpread && IMPLICIT_FOLLOW_UP.test(text))) return "follow-up";
+  if (!TAROT_TERMS.test(text)) return "none";
+  return /\bspread\b|स्प्रेड/iu.test(text) ? "spread-explanation" : "concept";
 }
 
 export function pickSpread(message: string): SpreadKey {
-  const lower = message.toLowerCase();
-  if (lower.includes("love") || lower.includes("relationship") || lower.includes("partner") || lower.includes("pyar") || lower.includes("ishq")) return "love";
-  if (lower.includes("celtic") || lower.includes("cross") || lower.includes("detailed") || lower.includes("detail") || lower.includes("pura")) return "celtic";
-  if (lower.includes("three") || lower.includes("past") || lower.includes("future") || lower.includes("teen")) return "three";
+  if (/\b(?:celtic cross|celtic spread)\b|सेल्टिक क्रॉस/iu.test(message)) return "celtic";
+  if (/\b(?:three|3|teen)\b|तीन/iu.test(message)) return "three";
+  if (/\b(?:one|single|1|ek)\b|एक/iu.test(message)) return "single";
+  if (/\b(?:love|relationship|partner|pyar|ishq)\b|रिश्ते|प्यार/iu.test(message)) return "love";
   return "single";
 }

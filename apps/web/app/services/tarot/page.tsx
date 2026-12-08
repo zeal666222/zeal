@@ -1,51 +1,27 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef, useMemo } from "react";
-import Image from "next/image";
+import { useAvailableConsultants } from "@/hooks/useAvailableConsultants";
+import { stableRand } from "@/lib/rand";
+import { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { fetchAIJson } from "@/lib/ai/json-fetch";
-import { BrandSpinner } from "@zeal/ui";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Layers, Loader2, RotateCcw, Sparkles, Star, Eye, Moon, Sun,
-  ChevronRight, Zap, Heart, Target, Shuffle, ArrowRight, MessageCircle,
-  Users, Clock, CheckCircle2, Wand2, Flame, Droplets, Wind, Mountain,
+  Layers, Loader2, RotateCcw, Sparkles, Star, Moon, Sun,
+  ChevronRight, Heart, Target, Shuffle, ArrowRight,
+  CheckCircle2,
 } from "lucide-react";
 import {
   FULL_DECK, MAJOR_ARCANA, SPREADS, ELEMENT_COLORS, SUIT_GRADIENTS, MAJOR_GRADIENT, MAJOR_ARCANA_IMAGES,
   shuffleDeck, buildTarotReading,
-  type TarotCard, type DrawnCard, type SpreadName, type TarotElement, type TarotReading,
+  type TarotCard, type DrawnCard, type SpreadName, type TarotElement,
 } from "@/lib/tarot/deck";
-import { ReadingMarkdown } from "@/components/astrology/ReadingMarkdown";
+import { TarotCardArt } from "./TarotCardArt";
+import type { ParsedReading } from "./ReadingPhase";
+
+const loadReadingPhase = () => import("./ReadingPhase");
+const ReadingPhase = lazy(loadReadingPhase);
 
 type Phase = "intro" | "spread-select" | "question" | "shuffling" | "picking" | "revealing" | "reading";
-
-interface CardDetail {
-  position: string;
-  cardName: string;
-  orientation: string;
-  coreMeaning: string;
-  symbolism: string;
-  elementalInfluence: string;
-  practicalGuidance: string;
-}
-
-interface ParsedReading {
-  cardDetails: CardDetail[];
-  synthesis: string;
-  actionStep: string;
-  overallEnergy: string;
-}
-
-interface AvailableConsultant {
-  id: string;
-  name: string;
-  avatar: string | null;
-  category: string;
-  perMinuteRate: number | null;
-  rating: number;
-  isOnline: boolean;
-  specialties: string[];
-}
 
 const SPREAD_ICONS: Record<SpreadName, typeof Layers> = {
   single: Sparkles,
@@ -61,12 +37,13 @@ const SPREAD_DESCRIPTIONS: Record<SpreadName, string> = {
   celtic: "A focused 5-card Celtic Cross for deeper insight.",
 };
 
-const ELEMENT_ICONS: Record<TarotElement, typeof Flame> = {
-  fire: Flame,
-  water: Droplets,
-  air: Wind,
-  earth: Mountain,
-};
+const GALLERY_IMAGE_SIZES = [
+  "(min-width: 1152px) 164px",
+  "(min-width: 1024px) calc((100vw - 168px) / 6)",
+  "(min-width: 768px) calc((100vw - 120px) / 4)",
+  "(min-width: 640px) calc((100vw - 96px) / 3)",
+  "calc((100vw - 48px) / 2)",
+].join(", ");
 
 function parseReading(raw: string): ParsedReading | null {
   try {
@@ -92,8 +69,6 @@ export default function TarotPage() {
   const [loadingReading, setLoadingReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loadingConsultants, setLoadingConsultants] = useState(false);
   const pickTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -102,30 +77,9 @@ export default function TarotPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (phase === "reading" || phase === "revealing") {
-      setLoadingConsultants(true);
-      fetch("/api/explore/consultants?category=TAROT&online=true&limit=6")
-        .then((r) => r.ok ? r.json() : { consultants: [] })
-        .then((d) => {
-          const items = (d.consultants ?? d.items ?? []) as Record<string, unknown>[];
-          setConsultants(
-            items.map((c) => ({
-              id: String(c.id ?? ""),
-              name: String(c.name ?? "Consultant"),
-              avatar: (c.avatar as string | null) ?? null,
-              category: String(c.category ?? "TAROT"),
-              perMinuteRate: typeof c.perMinuteRate === "number" ? c.perMinuteRate : null,
-              rating: typeof c.rating === "number" ? c.rating : 4.5,
-              isOnline: Boolean(c.isOnline ?? c.is_online),
-              specialties: Array.isArray(c.specialties) ? (c.specialties as string[]).slice(0, 3) : [],
-            })),
-          );
-        })
-        .catch(() => {})
-        .finally(() => setLoadingConsultants(false));
-    }
-  }, [phase]);
+  const readingSessionActive = phase === "revealing" || phase === "reading";
+
+  const { consultants, loadingConsultants } = useAvailableConsultants("TAROT", readingSessionActive, 6);
 
   const handleSpreadSelect = useCallback((name: SpreadName) => {
     setSelectedSpread(name);
@@ -133,6 +87,7 @@ export default function TarotPage() {
   }, []);
 
   const handleBeginShuffle = useCallback(() => {
+    void loadReadingPhase().catch(() => {});
     setPhase("shuffling");
     setShuffledDeck(shuffleDeck(FULL_DECK));
     setPickedIndices([]);
@@ -177,6 +132,8 @@ export default function TarotPage() {
       }
       if (!cancelled) {
         await new Promise((r) => setTimeout(r, 600));
+        if (cancelled) return;
+        setLoadingReading(true);
         setPhase("reading");
       }
     };
@@ -188,7 +145,6 @@ export default function TarotPage() {
   useEffect(() => {
     if (phase !== "reading" || drawnCards.length === 0) return;
     let cancelled = false;
-    setLoadingReading(true);
 
     const cardPayload = drawnCards.map((d) => ({
       name: d.card.name,
@@ -237,6 +193,7 @@ export default function TarotPage() {
   const handleRetryReading = () => {
     if (loadingReading) return;
     setError(null);
+    setLoadingReading(true);
     setRetryKey((k) => k + 1);
   };
 
@@ -288,19 +245,20 @@ export default function TarotPage() {
             <RevealPhase key="reveal" drawnCards={drawnCards} flippedSet={flippedSet} />
           )}
           {phase === "reading" && (
-            <ReadingPhase
-              key="reading"
-              drawnCards={drawnCards}
-              parsedReading={parsedReading}
-              fallback={localReading}
-              loading={loadingReading}
-              error={error}
-              question={question}
-              consultants={consultants}
-              loadingConsultants={loadingConsultants}
-              onReset={handleReset}
-              onRetry={handleRetryReading}
-            />
+            <Suspense key="reading" fallback={<p className="py-8 text-center text-sm text-muted-foreground" role="status">Preparing your reading…</p>}>
+              <ReadingPhase
+                drawnCards={drawnCards}
+                parsedReading={parsedReading}
+                fallback={localReading}
+                loading={loadingReading}
+                error={error}
+                question={question}
+                consultants={consultants}
+                loadingConsultants={loadingConsultants}
+                onReset={handleReset}
+                onRetry={handleRetryReading}
+              />
+            </Suspense>
           )}
         </AnimatePresence>
       </div>
@@ -309,7 +267,7 @@ export default function TarotPage() {
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
         <div className="text-center mb-10">
           <h2 className="text-3xl sm:text-4xl font-black text-foreground">The Major Arcana</h2>
-          <p className="text-muted-foreground mt-2 text-sm sm:text-base">22 cards · The Fool's Journey from innocence to enlightenment</p>
+          <p className="text-muted-foreground mt-2 text-sm sm:text-base">22 cards · The Fool&apos;s Journey from innocence to enlightenment</p>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
@@ -327,13 +285,7 @@ export default function TarotPage() {
               >
                 <div className="relative aspect-[9/16] rounded-2xl overflow-hidden border border-border/40 bg-surface shadow-lg group-hover:shadow-2xl group-hover:shadow-purple-500/20 transition-all">
                   {imagePath ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={imagePath}
-                      alt={card.name}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                    />
+                    <TarotCardArt src={imagePath} alt={card.name} sizes={GALLERY_IMAGE_SIZES} lazy />
                   ) : (
                     <div className={`w-full h-full bg-gradient-to-br ${MAJOR_GRADIENT} flex items-center justify-center`}>
                       <span className="text-5xl">{card.symbol}</span>
@@ -368,9 +320,9 @@ function ParticleBurst({ element, active }: { element: TarotElement; active: boo
   };
   const particles = useMemo(() => Array.from({ length: 16 }, (_, i) => ({
     angle: (i / 16) * Math.PI * 2,
-    distance: 40 + Math.random() * 30,
-    size: 2 + Math.random() * 3,
-    delay: Math.random() * 0.15,
+    distance: 40 + stableRand(i, 11) * 30,
+    size: 2 + stableRand(i, 12) * 3,
+    delay: stableRand(i, 13) * 0.15,
   })), []);
 
   if (!active) return null;
@@ -477,13 +429,6 @@ function HeroHeader({ phase, onReset }: { phase: Phase; onReset: () => void }) {
 }
 
 /* ─── Floating particles background ────────────────────────────────────────── */
-
-// Deterministic per-index pseudo-random: SSR and client must produce the same
-// initial style or React 19 hydration mismatches (Math.random() at render = error).
-function stableRand(i: number, salt: number): number {
-  const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
 
 function FloatingParticles() {
   const particles = Array.from({ length: 12 }, (_, i) => i);
@@ -770,23 +715,23 @@ function ShufflePhase({ deckSize }: { deckSize: number }) {
             animate={{
               x: [
                 0,
-                (Math.random() - 0.5) * 180,
-                (Math.random() - 0.5) * 120,
+                (stableRand(i, 14) - 0.5) * 180,
+                (stableRand(i, 15) - 0.5) * 120,
                 (i - cards.length / 2) * 8,
               ],
               y: [
                 0,
-                (Math.random() - 0.5) * 60,
-                (Math.random() - 0.5) * 40,
+                (stableRand(i, 16) - 0.5) * 60,
+                (stableRand(i, 17) - 0.5) * 40,
                 0,
               ],
               rotate: [
                 0,
-                (Math.random() - 0.5) * 40,
-                (Math.random() - 0.5) * 20,
+                (stableRand(i, 18) - 0.5) * 40,
+                (stableRand(i, 19) - 0.5) * 20,
                 (i - cards.length / 2) * 2,
               ],
-              zIndex: [0, Math.floor(Math.random() * 10), Math.floor(Math.random() * 10), i],
+              zIndex: [0, Math.floor(stableRand(i, 20) * 10), Math.floor(stableRand(i, 21) * 10), i],
             }}
             transition={{
               duration: 1.8,
@@ -847,7 +792,7 @@ function PickingPhase({
             : "All cards have been chosen!"}
         </motion.h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Trust your intuition — pick the cards that feel like they're calling to you
+          Trust your intuition — pick the cards that feel like they&apos;re calling to you
         </p>
       </div>
 
@@ -984,6 +929,7 @@ function CardReveal({
   isFlipped: boolean;
 }) {
   const { card, isReversed, position } = drawn;
+  const imagePath = card.arcana === "major" ? MAJOR_ARCANA_IMAGES[card.id] : undefined;
   const element = card.element ?? "air";
   const elColors = ELEMENT_COLORS[element];
   const gradient = card.arcana === "major" ? MAJOR_GRADIENT : card.suit ? SUIT_GRADIENTS[card.suit] : MAJOR_GRADIENT;
@@ -1024,14 +970,13 @@ function CardReveal({
             <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-10`} />
             <ShimmerOverlay active={isFlipped} />
             <div className="relative flex flex-col items-center gap-1 w-full h-full">
-              {card.arcana === "major" && MAJOR_ARCANA_IMAGES[card.id] ? (
+              {imagePath ? (
                 <div className="flex-1 w-full relative overflow-hidden rounded-xl mb-1">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={MAJOR_ARCANA_IMAGES[card.id]}
+                  <TarotCardArt
+                    src={imagePath}
                     alt={card.name}
-                    className="w-full h-full object-cover"
-                    style={{ transform: isReversed ? "rotate(180deg)" : "none" }}
+                    sizes="(min-width: 640px) 118px, 102px"
+                    reversed={isReversed}
                   />
                 </div>
               ) : (
@@ -1085,387 +1030,3 @@ function CardReveal({
 }
 
 /* ─── Phase 7: Reading + Consultant CTA ────────────────────────────────────── */
-
-function ReadingPhase({
-  drawnCards,
-  parsedReading,
-  fallback,
-  loading,
-  error,
-  question,
-  consultants,
-  loadingConsultants,
-  onReset,
-  onRetry,
-}: {
-  drawnCards: DrawnCard[];
-  parsedReading: ParsedReading | null;
-  fallback: TarotReading | null;
-  loading: boolean;
-  error: string | null;
-  question: string;
-  consultants: AvailableConsultant[];
-  loadingConsultants: boolean;
-  onReset: () => void;
-  onRetry: () => void;
-}) {
-  const overallEnergy = parsedReading?.overallEnergy || fallback?.overallEnergy;
-  const synthesis = parsedReading?.synthesis || fallback?.synthesis || "";
-  const actionStep = parsedReading?.actionStep || fallback?.actionStep;
-  const hasReading = drawnCards.length > 0;
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      transition={{ type: "spring", stiffness: 180, damping: 22 }}
-      className="space-y-8 py-4"
-    >
-      {/* Card summary strip */}
-      <div className="flex flex-wrap justify-center gap-3">
-        {drawnCards.map((d, i) => {
-          const element = d.card.element ?? "air";
-          const elColors = ELEMENT_COLORS[element];
-          return (
-            <motion.div
-              key={`${d.card.id}-${i}`}
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: i * 0.08 }}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${elColors.bg} ${elColors.border}`}
-            >
-              {d.card.arcana === "major" && MAJOR_ARCANA_IMAGES[d.card.id] ? (
-                <div className="w-8 h-11 rounded overflow-hidden shrink-0">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={MAJOR_ARCANA_IMAGES[d.card.id]}
-                    alt={d.card.name}
-                    className="w-full h-full object-cover"
-                    style={{ transform: d.isReversed ? "rotate(180deg)" : "none" }}
-                  />
-                </div>
-              ) : (
-                <span className="text-lg" style={{ transform: d.isReversed ? "rotate(180deg)" : "none", display: "inline-block" }}>
-                  {d.card.symbol}
-                </span>
-              )}
-              <div>
-                <p className="text-[10px] font-bold text-foreground">{d.card.name}</p>
-                <p className={`text-[8px] font-black uppercase ${elColors.text}`}>
-                  {d.position} {d.isReversed ? "· Rx" : ""}
-                </p>
-              </div>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      {question && (
-        <div className="text-center">
-          <p className="text-xs text-muted-foreground">Your question:</p>
-          <p className="text-sm text-foreground italic">&ldquo;{question}&rdquo;</p>
-        </div>
-      )}
-
-      {/* Overall Energy Badge */}
-      {overallEnergy && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-          className="flex justify-center"
-        >
-          <div className="px-5 py-2.5 rounded-full bg-gradient-to-r from-indigo-500/15 via-purple-500/15 to-violet-500/15 border border-indigo-500/25">
-            <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground mr-2">Energy</span>
-            <span className="text-sm font-bold text-foreground">{overallEnergy}</span>
-          </div>
-        </motion.div>
-      )}
-
-      {/* Soft AI-unavailable notice (reading below stays complete) */}
-      {error && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-amber-300 text-sm max-w-3xl mx-auto text-center"
-        >
-          <p className="mb-3">{error}</p>
-          <button
-            type="button"
-            onClick={onRetry}
-            disabled={loading}
-            aria-busy={loading}
-            className="px-4 py-2 bg-surface-raised border border-border/60 rounded-xl text-xs font-medium hover:bg-surface-overlay transition-colors text-foreground inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <RotateCcw size={12} /> Retry AI Deep-Dive
-          </button>
-        </motion.div>
-      )}
-
-      {/* Reading — deterministic pre-coded always renders; AI overlays it */}
-      {hasReading && (
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 180, damping: 22 }}
-          className="relative overflow-hidden rounded-3xl bg-surface/80 backdrop-blur-xl border border-border/60 p-6 sm:p-10 max-w-3xl mx-auto"
-        >
-          <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/[0.04] blur-3xl rounded-full pointer-events-none" />
-          <div className="relative">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold flex items-center gap-2 text-foreground">
-                <Sparkles className="text-indigo-400" /> Your Reading
-              </h2>
-              {loading && !parsedReading && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-[10px] font-bold uppercase tracking-wider text-indigo-300" role="status">
-                  <BrandSpinner size={10} /> AI deep-dive
-                </span>
-              )}
-            </div>
-
-            {/* Card-by-card breakdown */}
-            <div className="space-y-5 mb-6">
-              {drawnCards.map((d, i) => {
-                const element = d.card.element ?? "air";
-                const elColors = ELEMENT_COLORS[element];
-                const ElementIcon = ELEMENT_ICONS[element];
-                const detail = parsedReading?.cardDetails?.[i] ?? fallback?.cardDetails?.[i] ?? null;
-                const meaning = d.isReversed ? d.card.reversed : d.card.upright;
-
-                return (
-                  <motion.div
-                    key={`meaning-${d.card.id}-${i}`}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.2 + i * 0.15 }}
-                    className={`rounded-2xl border ${elColors.border} ${elColors.bg} p-5`}
-                  >
-                    <div className="flex items-center gap-2 mb-3">
-                      {d.card.arcana === "major" && MAJOR_ARCANA_IMAGES[d.card.id] ? (
-                        <div className="w-10 h-14 rounded-lg overflow-hidden shrink-0 border border-border/40">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={MAJOR_ARCANA_IMAGES[d.card.id]}
-                            alt={d.card.name}
-                            className="w-full h-full object-cover"
-                            style={{ transform: d.isReversed ? "rotate(180deg)" : "none" }}
-                          />
-                        </div>
-                      ) : (
-                        <span className="text-xl" style={{ transform: d.isReversed ? "rotate(180deg)" : "none", display: "inline-block" }}>
-                          {d.card.symbol}
-                        </span>
-                      )}
-                      <span className="text-sm font-bold text-foreground">{d.card.name}</span>
-                      {d.isReversed && (
-                        <span className="text-[8px] font-black uppercase text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded">Reversed</span>
-                      )}
-                      <span className="text-[9px] font-bold text-muted-foreground ml-auto">{d.position}</span>
-                    </div>
-
-                    {detail ? (
-                      <div className="space-y-3">
-                        <div>
-                          <p className="text-[10px] font-black uppercase tracking-wider text-indigo-400 mb-1">Core Meaning</p>
-                          <p className="text-sm text-foreground leading-relaxed">{detail.coreMeaning}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-black uppercase tracking-wider text-purple-400 mb-1">Symbolism</p>
-                          <p className="text-sm text-muted-foreground leading-relaxed">{detail.symbolism}</p>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <ElementIcon size={14} className={`${elColors.text} mt-0.5 shrink-0`} />
-                          <div>
-                            <p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground mb-0.5">Elemental Influence</p>
-                            <p className="text-sm text-muted-foreground leading-relaxed">{detail.elementalInfluence}</p>
-                          </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/10">
-                          <p className="text-[10px] font-black uppercase tracking-wider text-amber-400 mb-1">Guidance</p>
-                          <p className="text-sm text-foreground leading-relaxed">{detail.practicalGuidance}</p>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-muted-foreground leading-relaxed">{meaning}</p>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </div>
-
-            {/* Synthesis — AI narrative when available, pre-coded otherwise */}
-            {synthesis && (
-              <div className="border-t border-border/40 pt-6">
-                <h3 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
-                  <Eye size={14} className="text-indigo-400" /> The Full Picture
-                </h3>
-                <ReadingMarkdown source={synthesis} />
-              </div>
-            )}
-
-            {/* Action Step */}
-            {actionStep && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.8 }}
-                className="mt-6 p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 to-purple-500/10 border border-indigo-500/20"
-              >
-                <p className="text-[10px] font-black uppercase tracking-wider text-indigo-400 mb-1.5 flex items-center gap-1.5">
-                  <Zap size={10} /> Your Next Step
-                </p>
-                <p className="text-sm text-foreground leading-relaxed">{actionStep}</p>
-              </motion.div>
-            )}
-
-            <div className="mt-6 pt-4 border-t border-border/40 flex items-center justify-between">
-              <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Sparkles size={9} className="text-indigo-400" />
-                  {parsedReading ? "AI interpretation" : "Traditional 78-deck meanings"}
-                </span>
-                <span>·</span>
-                <span>78-card deck</span>
-                <span>·</span>
-                <span>Free</span>
-              </div>
-              <button
-                type="button"
-                onClick={onReset}
-                className="px-4 py-2 bg-surface-raised border border-border/60 rounded-xl text-xs font-medium hover:bg-surface-overlay transition-colors text-foreground flex items-center gap-1.5"
-              >
-                <RotateCcw size={12} /> New Reading
-              </button>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* Go Deeper CTA */}
-      {hasReading && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6, type: "spring", stiffness: 180, damping: 22 }}
-          className="space-y-6 max-w-3xl mx-auto"
-        >
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-500/10 via-purple-500/10 to-violet-500/10 border border-indigo-500/20 p-6 sm:p-8">
-            <div className="absolute top-0 left-0 w-48 h-48 bg-indigo-500/10 blur-[100px] rounded-full pointer-events-none" />
-            <div className="relative">
-              <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-                <Zap size={18} className="text-indigo-400" /> Want to Go Deeper?
-              </h3>
-              <p className="text-sm text-muted-foreground mt-1 mb-5">
-                Your reading is only the beginning. Keep exploring with AI, or connect with a live tarot expert.
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <a
-                  href="/services/tarot-consultation"
-                  className="group flex items-center gap-4 p-4 rounded-2xl bg-surface/80 border border-border/60 hover:border-indigo-500/30 hover:-translate-y-0.5 transition-all hover:shadow-lg hover:shadow-indigo-500/5"
-                >
-                  <div className="w-12 h-12 rounded-xl bg-indigo-500/15 flex items-center justify-center shrink-0">
-                    <MessageCircle size={20} className="text-indigo-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-foreground">AI Tarot Consultant</p>
-                    <p className="text-xs text-muted-foreground">Free · An instant deep-dive into your cards</p>
-                  </div>
-                  <ArrowRight size={14} className="text-muted-foreground group-hover:text-indigo-400 transition-colors shrink-0" />
-                </a>
-
-                <a
-                  href="/explore?category=TAROT"
-                  className="group flex items-center gap-4 p-4 rounded-2xl bg-surface/80 border border-border/60 hover:border-purple-500/30 hover:-translate-y-0.5 transition-all hover:shadow-lg hover:shadow-purple-500/5"
-                >
-                  <div className="w-12 h-12 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0">
-                    <Users size={20} className="text-purple-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-foreground">Live Tarot Expert</p>
-                    <p className="text-xs text-muted-foreground">Connect with a verified tarot reader</p>
-                  </div>
-                  <ArrowRight size={14} className="text-muted-foreground group-hover:text-purple-400 transition-colors shrink-0" />
-                </a>
-              </div>
-            </div>
-          </div>
-
-          {/* Available consultants */}
-          <div className="rounded-3xl bg-surface/80 backdrop-blur-xl border border-border/60 p-5 sm:p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Users size={14} className="text-purple-400" /> Online Tarot Experts
-              </h3>
-              {loadingConsultants && <BrandSpinner size={12} className="text-muted-foreground" aria-hidden />}
-            </div>
-
-            {consultants.length === 0 && !loadingConsultants ? (
-              <div className="text-center py-6">
-                <p className="text-sm text-muted-foreground mb-3">No tarot experts online right now</p>
-                <a
-                  href="/explore?category=TAROT"
-                  className="text-xs text-indigo-400 hover:text-indigo-300 font-medium inline-flex items-center gap-1"
-                >
-                  View all tarot consultants <ChevronRight size={10} />
-                </a>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {consultants.map((c, i) => (
-                  <motion.a
-                    key={c.id}
-                    href={`/consultant/${c.id}`}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.98 }}
-                    transition={{ delay: i * 0.08 }}
-                    className="flex items-center gap-3 p-3 rounded-xl border border-border/40 hover:border-purple-500/30 bg-surface-raised/30 hover:bg-surface-raised/60 transition-all group"
-                  >
-                    <div className="relative shrink-0">
-                      <div className="relative w-10 h-10 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-700 flex items-center justify-center text-white text-sm font-bold overflow-hidden">
-                        {c.avatar ? (
-                          <Image src={c.avatar} alt="" fill sizes="48px" className="object-cover" />
-                        ) : (
-                          c.name.charAt(0).toUpperCase()
-                        )}
-                      </div>
-                      {c.isOnline && (
-                        <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-surface" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-foreground truncate">{c.name}</p>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <div className="flex items-center gap-0.5">
-                          <Star size={8} className="text-amber-400 fill-amber-400" />
-                          <span className="text-[9px] font-bold text-foreground">{c.rating.toFixed(1)}</span>
-                        </div>
-                        {c.perMinuteRate !== null && (
-                          <span className="text-[9px] text-muted-foreground">₹{c.perMinuteRate}/min</span>
-                        )}
-                        {c.isOnline && (
-                          <span className="text-[8px] font-bold text-emerald-400 flex items-center gap-0.5">
-                            <Clock size={7} /> Online
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <ChevronRight size={12} className="text-muted-foreground group-hover:text-purple-400 transition-colors shrink-0" />
-                  </motion.a>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-4 pt-3 border-t border-border/30 text-center">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/5 border border-emerald-500/10 text-emerald-400 text-[10px] font-medium">
-                <Star size={9} /> Reading Completely Free · No sign-up required
-              </span>
-            </div>
-          </div>
-        </motion.div>
-      )}
-    </motion.div>
-  );
-}

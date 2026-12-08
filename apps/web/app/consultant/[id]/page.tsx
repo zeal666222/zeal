@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { createAdminClient } from "@zeal/database/server";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Flame, Star } from "lucide-react";
 import { ConsultantTabs } from "./ConsultantTabs";
@@ -22,7 +22,7 @@ const getConsultant = cache(async (id: string) => {
     .from("Consultant")
     .select(`
       id, "userId", category, specialties, languages, bio, "perMinuteRate",
-      rating, "totalConsultations", "sparkScore", "isVerified", status, subdomain,
+      rating, "totalConsultations", "sparkScore", "isVerified", status, subdomain, "introVideoUrl",
       user:User!userId(id, name, username, avatar, is_online)
     `)
     .eq("id", id)
@@ -53,6 +53,7 @@ interface ConsultantRow {
   specialties: string[] | null;
   languages: string[] | null;
   bio: string | null;
+  introVideoUrl: string | null;
   perMinuteRate: number;
   rating: number;
   totalConsultations: number;
@@ -101,7 +102,16 @@ export default async function ConsultantProfilePage({ params }: PageProps) {
 
   const profileData = await getConsultant(id);
 
-  if (!profileData) notFound();
+  if (!profileData) {
+    const { data: aiConsultant } = await admin
+      .from("AIConsultant")
+      .select("id")
+      .eq("id", id)
+      .eq("isActive", true)
+      .maybeSingle();
+    if (aiConsultant) redirect(`/ai-astrologers/${encodeURIComponent(id)}`);
+    notFound();
+  }
 
   const profileRow = profileData as unknown as ConsultantRow;
   const userRel = pickOne(profileRow.user);
@@ -242,6 +252,11 @@ export default async function ConsultantProfilePage({ params }: PageProps) {
         {/* Bio */}
         {profileRow.bio && (
           <p className="text-muted-foreground leading-relaxed mt-6">{profileRow.bio}</p>
+        )}
+        {profileRow.introVideoUrl && /^https:\/\//i.test(profileRow.introVideoUrl) && (
+          <a href={profileRow.introVideoUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-semibold underline">
+            Watch introduction
+          </a>
         )}
 
         {/* Chips */}

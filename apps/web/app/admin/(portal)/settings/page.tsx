@@ -11,7 +11,7 @@
 // read-only below rather than offered as a knob it isn't.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -91,10 +91,7 @@ function validate(field: keyof PlatformSettings, raw: string): number | string {
 
 export default function AdminSettingsPage() {
   const qc = useQueryClient();
-  const [form, setForm] = useState<Record<keyof PlatformSettings, string>>({
-    platformFeePercent: "",
-    minimumWithdrawalRupees: "",
-  });
+  const [edits, setForm] = useState<Partial<Record<keyof PlatformSettings, string>>>({});
 
   const { data, isLoading, isError, refetch } = useQuery<PlatformSettings>({
     queryKey: ["admin", "settings"],
@@ -105,20 +102,10 @@ export default function AdminSettingsPage() {
     },
   });
 
-  // Seed the inputs from the server. Only while untouched, so a background
-  // refetch cannot overwrite a half-typed value.
-  useEffect(() => {
-    if (!data) return;
-    setForm((prev) => {
-      const dirty =
-        prev.platformFeePercent !== "" || prev.minimumWithdrawalRupees !== "";
-      if (dirty) return prev;
-      return {
-        platformFeePercent: String(data.platformFeePercent),
-        minimumWithdrawalRupees: String(data.minimumWithdrawalRupees),
-      };
-    });
-  }, [data]);
+  const form = {
+    platformFeePercent: edits.platformFeePercent ?? (data ? String(data.platformFeePercent) : ""),
+    minimumWithdrawalRupees: edits.minimumWithdrawalRupees ?? (data ? String(data.minimumWithdrawalRupees) : ""),
+  };
 
   const save = useMutation({
     mutationFn: async (patch: Partial<PlatformSettings>) => {
@@ -135,10 +122,7 @@ export default function AdminSettingsPage() {
     },
     onSuccess: (next) => {
       qc.setQueryData(["admin", "settings"], next);
-      setForm({
-        platformFeePercent: String(next.platformFeePercent),
-        minimumWithdrawalRupees: String(next.minimumWithdrawalRupees),
-      });
+      setForm({});
       toast({ title: "Settings saved", variant: "success" });
     },
     onError: (err: Error) => {
@@ -153,7 +137,7 @@ export default function AdminSettingsPage() {
     onMessage: () => void refetch(),
   });
 
-  const pending = useMemo(() => {
+  const pending = (() => {
     if (!data) return {} as Partial<PlatformSettings>;
     const patch: Partial<PlatformSettings> = {};
     const fee = validate("platformFeePercent", form.platformFeePercent);
@@ -165,7 +149,7 @@ export default function AdminSettingsPage() {
       patch.minimumWithdrawalRupees = min;
     }
     return patch;
-  }, [data, form]);
+  })();
 
   const hasTypeError =
     typeof validate("platformFeePercent", form.platformFeePercent) === "string" ||

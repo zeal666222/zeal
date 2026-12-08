@@ -58,31 +58,29 @@ export async function getOrCreateConversation(
   userId: string,
   consultantId: string,
 ): Promise<{ conversationId: string; reused: boolean }> {
-  const existing = await env.DB.prepare(
-    `SELECT id FROM conversation WHERE user_id = ? AND ai_consultant_id = ? LIMIT 1`
-  ).bind(userId, consultantId).first<{ id: string }>();
-
-  if (existing) return { conversationId: existing.id, reused: true };
-
   const id = `${AI_CONVERSATION_PREFIX}${crypto.randomUUID()}`;
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO conversation (id, user_id, ai_consultant_id) VALUES (?, ?, ?)`
-  ).bind(id, userId, consultantId).run();
+  // D1 executes the batch in one transaction. Resolve participants from the
+  // persisted room so retries repair partial rooms and concurrent callers
+  // never insert participants for a discarded ID.
+  const [, , room] = await env.DB.batch<{ id: string }>([
+    env.DB.prepare(
+      `INSERT INTO conversation (id, user_id, ai_consultant_id) VALUES (?, ?, ?)
+       ON CONFLICT (user_id, ai_consultant_id) WHERE ai_consultant_id IS NOT NULL DO NOTHING`
+    ).bind(id, userId, consultantId),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO conversation_participant (conversation_id, user_id, role)
+       SELECT id, user_id, 'member' FROM conversation WHERE user_id = ?1 AND ai_consultant_id = ?2
+       UNION ALL
+       SELECT id, ai_consultant_id, 'ai' FROM conversation WHERE user_id = ?1 AND ai_consultant_id = ?2`
+    ).bind(userId, consultantId),
+    env.DB.prepare(
+      `SELECT id FROM conversation WHERE user_id = ? AND ai_consultant_id = ? LIMIT 1`
+    ).bind(userId, consultantId),
+  ]);
 
-  // Participants are recorded for both sides so a transcript read can attribute
-  // the AI bubble without re-deriving it from the consultant slug.
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO conversation_participant (conversation_id, user_id, role) VALUES (?, ?, 'member')`
-  ).bind(id, userId).run();
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO conversation_participant (conversation_id, user_id, role) VALUES (?, ?, 'ai')`
-  ).bind(id, consultantId).run();
-
-  const created = await env.DB.prepare(
-    `SELECT id FROM conversation WHERE user_id = ? AND ai_consultant_id = ? LIMIT 1`
-  ).bind(userId, consultantId).first<{ id: string }>();
-
-  return { conversationId: created?.id ?? id, reused: created?.id !== id };
+  const conversationId = room.results[0]?.id;
+  if (!conversationId) throw new Error("AI conversation was not created");
+  return { conversationId, reused: conversationId !== id };
 }
 
 export async function loadConversation(env: Env, conversationId: string): Promise<ConversationRow | null> {

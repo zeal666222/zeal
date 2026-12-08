@@ -165,6 +165,7 @@ export const useAppStore = create<AppState>()(
         isOnline: state.isOnline,
       }),
       version: 2,
+      skipHydration: true,
       migrate: (persistedState: unknown, version: number) => {
         if (version === 0 || version === 1) {
           return { ...(persistedState as Record<string, unknown>), activeCallSession: null, lastActivity: null };

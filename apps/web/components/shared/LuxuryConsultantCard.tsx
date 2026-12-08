@@ -23,6 +23,7 @@ interface Props {
   onBook?: (consultantId: string) => void;
   variant?: "default" | "compact";
   priority?: boolean;
+  pauseOffscreen?: boolean;
 }
 
 type PresenceTone = "online" | "away" | "offline";
@@ -58,7 +59,7 @@ const PRESENCE_STYLE: Record<PresenceTone, { pill: string; dot: string }> = {
 };
 
 export function LuxuryConsultantCard({
-  consultant, onChat, onBook, variant = "default", priority = false,
+  consultant, onChat, onBook, variant = "default", priority = false, pauseOffscreen = false,
 }: Props) {
   const isCompact = variant === "compact";
   const headingId = useId();
@@ -124,12 +125,19 @@ export function LuxuryConsultantCard({
       />
 
       {/* Bubble blob */}
-      <motion.span
-        aria-hidden
-        className="pointer-events-none absolute -bottom-16 -left-16 w-40 h-40 rounded-full bg-[var(--color-primary)]/[0.12] blur-[50px]"
-        animate={{ scale: [1, 1.2, 1], x: [0, 6, 0] }}
-        transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-      />
+      {pauseOffscreen ? (
+        <span
+          aria-hidden
+          className="ambient-animation guide-card-drift pointer-events-none absolute -bottom-16 -left-16 w-40 h-40 rounded-full bg-[var(--color-primary)]/[0.12] blur-[50px]"
+        />
+      ) : (
+        <motion.span
+          aria-hidden
+          className="pointer-events-none absolute -bottom-16 -left-16 w-40 h-40 rounded-full bg-[var(--color-primary)]/[0.12] blur-[50px]"
+          animate={{ scale: [1, 1.2, 1], x: [0, 6, 0] }}
+          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
+        />
+      )}
 
       {/* Presence pill */}
       <span
@@ -140,7 +148,7 @@ export function LuxuryConsultantCard({
           style.pill,
         )}
       >
-        <span className={cn("h-1.5 w-1.5 rounded-full", style.dot)} />
+        <span className={cn("h-1.5 w-1.5 rounded-full", style.dot, pauseOffscreen && "ambient-animation")} />
         {presence.label}
       </span>
 

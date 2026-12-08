@@ -141,16 +141,16 @@ function describePeriod(p: DashaPeriod): string {
  */
 export function computeKundaliBrief(
   birthData: BirthData,
-  opts: { name?: string; place?: string } = {},
+  opts: { name?: string; place?: string; resolvedUtc?: Date } = {},
 ): KundaliBrief {
-  const instant = parseBirthDateTime(birthData);
+  const instant = opts.resolvedUtc ?? parseBirthDateTime(birthData);
   const time = getAstroTime(instant);
   const ayanamsa = getAyanamsa(time, "lahiri");
 
-  const chart = computeRashiChart(birthData);
-  const navamsa = computeNavamsaChart(birthData);
-  const dasha = computeVimshottariDasha(birthData);
-  const panchanga = computePanchanga(birthData);
+  const chart = computeRashiChart(birthData, opts.resolvedUtc);
+  const navamsa = computeNavamsaChart(birthData, opts.resolvedUtc);
+  const dasha = computeVimshottariDasha(birthData, opts.resolvedUtc);
+  const panchanga = computePanchanga(birthData, opts.resolvedUtc);
 
   const states = getVedicPlanetPositions(time, ayanamsa);
   const lst = computeLST(instant, birthData.birthPlace.lng);
@@ -255,7 +255,7 @@ export function computeKundaliBrief(
       lat: birthData.birthPlace.lat,
       lng: birthData.birthPlace.lng,
       timezone: birthData.timezone ?? "UTC",
-      timeApproximate: !birthData.birthTime || birthData.birthTime === "12:00",
+      timeApproximate: !opts.resolvedUtc && (!birthData.birthTime || birthData.birthTime === "12:00"),
     },
     lagna: { sign: chart.ascendant.sign, degreeInSign: lagnaDeg },
     mc: { sign: mcData.sign, degreeInSign: mcDeg },

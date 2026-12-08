@@ -22,12 +22,10 @@ export function AppLayout({
   user: { id: string } | null;
   profile: Profile;
 }) {
-  // ZEAL_PHASE1_APPLIED: app-layout-scroll-root
-  // Non-immersive routes use document scroll so Lenis can attach to window.
-  // Immersive routes (chat, call) keep a fixed shell with internal scroll.
+  // Pages use native document scrolling. Chat and calls scroll inside the fixed shell.
   const pathname = usePathname();
   const balance = profile?.wallet_balance || 0;
-  const hideAppNav = pathname?.startsWith("/consultant");
+  const hideAppNav = pathname?.startsWith("/consultant") || pathname === "/profile/edit" || pathname === "/admin/register";
   const immersive =
     pathname?.startsWith("/chat") || pathname?.startsWith("/call");
 

@@ -11,6 +11,16 @@ export interface UploadResult {
   key: string;
 }
 
+export class UnconfirmedUploadError extends Error {}
+
+export function parseStorageUrl(value: string | undefined): URL | null {
+  try {
+    return value ? new URL(value.trim()) : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface StorageAdapter {
   upload(params: UploadParams): Promise<UploadResult>;
   delete(key: string): Promise<void>;

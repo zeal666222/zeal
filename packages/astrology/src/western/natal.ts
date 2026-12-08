@@ -21,9 +21,10 @@ import { degreesToSignDeg, getNakshatra } from "../vedic/rashi";
  */
 export function computeWesternNatalChart(
   birthData: BirthData,
-  houseSystem: HouseSystem = "placidus"
+  houseSystem: HouseSystem = "placidus",
+  resolvedUtc?: Date
 ): WesternNatalChart {
-  const dateTime = parseWesternBirthDateTime(birthData);
+  const dateTime = resolvedUtc ?? parseWesternBirthDateTime(birthData);
   const time = getAstroTime(dateTime);
 
   // Compute Local Sidereal Time

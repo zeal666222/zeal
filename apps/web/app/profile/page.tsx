@@ -4,19 +4,21 @@
 // Parallax cover · halo avatar · sliding tabs · mason-style grid
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import Image from "next/image";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
 import {
   AlertTriangle, ArrowLeft, Check, Copy, Edit3, Link as LinkIcon, Loader2, LogOut,
   MapPin, Plus, Shield, Sparkles, User, Wallet,
 } from "lucide-react";
 import { PostGrid } from "@/components/profile/PostGrid";
+import { ProfileImageViewer } from "@/components/shared/ProfileImageViewer";
 import { signOutAction } from "@/actions/auth";
+import { AccountDataSettings } from "@/components/profile/AccountDataSettings";
 import { cn } from "@zeal/ui";
 import { getImageUrl } from "@/lib/storage/r2";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { useAppStore } from "@/lib/store/appStore";
 
 interface SelfProfile {
@@ -46,12 +48,27 @@ interface Stats {
 type Tab = "posts" | "about" | "security";
 
 export default function ProfilePage() {
+  const { user } = useAuth();
+  return (
+    <Suspense>
+      <ProfileContent key={user?.id ?? "signed-out"} />
+    </Suspense>
+  );
+}
+
+function ProfileContent() {
+  const { isLoading: authLoading, requestSelfProfile } = useAuth();
   const router = useRouter();
-  const [profile, setProfile] = useState<SelfProfile | null>(null);
+  const requestedTab = useSearchParams().get("tab");
+  const initialTab: Tab = requestedTab === "about"
+    ? "about"
+    : requestedTab === "security" || requestedTab === "settings" ? "security" : "posts";
+  const [fetchedProfile, setFetchedProfile] = useState<SelfProfile | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [canPost, setCanPost] = useState<{ canPost: boolean; limit: number; current: number; remaining: number } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Tab>("posts");
+  const [tabSelection, setTabSelection] = useState<{ source: string | null; value: Tab } | null>(null);
+  const tab = tabSelection?.source === requestedTab ? tabSelection.value : initialTab;
   const [copied, setCopied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
@@ -62,70 +79,61 @@ export default function ProfilePage() {
   const headerOpacity = useTransform(scrollY, [80, 160], [0, 1]);
   const backOpacity = useTransform(scrollY, [0, 80], [1, 0]);
 
-  // Honour ?tab= (TopNavBar "Settings" links here); map settings → security.
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "about" || t === "security") setTab(t);
-    else if (t === "settings") setTab("security");
-  }, []);
-
-  useEffect(() => {
+    if (authLoading) return;
+    const controller = new AbortController();
+    const { signal } = controller;
     (async () => {
       try {
-        const meRes = await fetch("/api/users/me/profile", { cache: "no-store" });
-        if (meRes.status === 401) {
-          setProfile(null);
-          return;
-        }
-        if (!meRes.ok) {
-          setLoadError(`Could not load your profile (HTTP ${meRes.status}).`);
-          return;
-        }
-        const data = (await meRes.json()) as {
+        const result = await requestSelfProfile<{
           user: SelfProfile;
           canPost: { canPost: boolean; limit: number; current: number; remaining: number };
-        };
-        setProfile(data.user);
+        }>();
+        if (signal.aborted) return;
+        if (result.status === 401) {
+          setFetchedProfile(null);
+          return;
+        }
+        if (!result.ok) {
+          setLoadError(`Could not load your profile (HTTP ${result.status}).`);
+          return;
+        }
+        const { data } = result;
+        setFetchedProfile(data.user);
         setCanPost(data.canPost);
 
         if (data.user?.id) {
-          const sRes = await fetch(`/api/users/${data.user.id}/profile`, { cache: "no-store" });
+          const sRes = await fetch(`/api/users/${data.user.id}/profile`, { cache: "no-store", signal });
           if (sRes.ok) {
             const sd = (await sRes.json()) as { stats?: Stats };
-            if (sd.stats) setStats(sd.stats);
+            if (!signal.aborted && sd.stats) setStats(sd.stats);
           }
         }
       } catch {
-        setLoadError("Network error while loading your profile.");
+        if (!signal.aborted) setLoadError("Network error while loading your profile.");
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     })();
-  }, [retryKey]);
+    return () => controller.abort();
+  }, [authLoading, requestSelfProfile, retryKey]);
 
   // Live-sync the hero with anything the store knows (realtime broadcast from
   // the trg_broadcast_user_avatar trigger, or the optimistic patch the edit
   // page pushes on upload). The DB fetch above is the cold-start authority;
   // these keys are the hot-path overlay.
   const liveUser = useAppStore((s) => s.user);
-  useEffect(() => {
-    if (!profile || !liveUser || liveUser.id !== profile.id) return;
-    const next: SelfProfile = { ...profile };
-    let dirty = false;
-    if ((liveUser.avatar ?? null) !== profile.avatar) { next.avatar = liveUser.avatar ?? null; dirty = true; }
-    if ((liveUser.name ?? null) !== profile.name) { next.name = liveUser.name ?? null; dirty = true; }
-    if (typeof liveUser.username === "string" && liveUser.username !== profile.username) {
-      next.username = liveUser.username; dirty = true;
-    }
-    if ((liveUser.bio ?? null) !== profile.bio) { next.bio = liveUser.bio ?? null; dirty = true; }
-    if (typeof liveUser.sparks === "number" && liveUser.sparks !== profile.sparks) {
-      next.sparks = liveUser.sparks; dirty = true;
-    }
-    if (typeof liveUser.isVerified === "boolean" && liveUser.isVerified !== profile.isVerified) {
-      next.isVerified = liveUser.isVerified; dirty = true;
-    }
-    if (dirty) setProfile(next);
-  }, [liveUser, profile]);
+  const profile = fetchedProfile && liveUser?.id === fetchedProfile.id
+    ? {
+        ...fetchedProfile,
+        avatar: liveUser.avatar ?? null,
+        name: liveUser.name ?? null,
+        username: liveUser.username ?? fetchedProfile.username,
+        bio: liveUser.bio ?? null,
+        sparks: liveUser.sparks ?? fetchedProfile.sparks,
+        isVerified: liveUser.isVerified ?? fetchedProfile.isVerified,
+      }
+    : fetchedProfile;
 
   // Re-fetch when the tab regains focus — cheap safety net if the realtime
   // socket was down during a background upload.
@@ -283,7 +291,12 @@ export default function ProfilePage() {
               />
               <div className="relative w-28 h-28 md:w-36 md:h-36 rounded-full ring-4 ring-background overflow-hidden bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-hover)] flex items-center justify-center text-white font-black text-4xl">
                 {profile.avatar ? (
-                  <Image src={getImageUrl(profile.avatar, "avatar-md")} alt="" fill sizes="128px" className="object-cover" />
+                  <ProfileImageViewer
+                    src={profile.avatar}
+                    thumbnailSrc={getImageUrl(profile.avatar, "avatar-md")}
+                    alt={`${displayName} profile picture`}
+                    className="h-full w-full"
+                  />
                 ) : (
                   initial
                 )}
@@ -411,7 +424,7 @@ export default function ProfilePage() {
             {(["posts", "about", "security"] as Tab[]).map((t) => (
               <button
                 key={t}
-                onClick={() => setTab(t)}
+                onClick={() => setTabSelection({ source: requestedTab, value: t })}
                 className={cn(
                   "relative px-4 py-3.5 text-xs font-black uppercase tracking-widest transition-colors",
                   tab === t ? "text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -487,6 +500,7 @@ export default function ProfilePage() {
                 </div>
               </div>
 
+              <AccountDataSettings />
               <div className="p-5 rounded-3xl border border-rose-500/20 bg-rose-500/[0.04]">
                 <div className="flex items-center justify-between gap-4">
                   <div>

@@ -4,7 +4,9 @@
 // Consultant self-audit page — verifies their profile is live everywhere.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { motion } from "framer-motion";
 import { AlertCircle, Check, ExternalLink, Eye, Loader2, RefreshCw, ShieldCheck, Sparkles,
   X } from "lucide-react";
@@ -42,27 +44,19 @@ const CHECK_LABEL: Record<string, string> = {
 };
 
 export default function ConsultantVisibilityPage() {
-  const [report, setReport] = useState<Report | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/consultant-portal/visibility", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as Report;
-      if (!data.success) throw new Error(data.error ?? "Unknown error");
-      setReport(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
+  const { user, isLoading: authLoading } = useAuth();
+  const { data: report, isFetching, error, refetch } = useQuery({
+    queryKey: ["consultant", "visibility", user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async ({ signal }) => {
+      const response = await fetch("/api/consultant-portal/visibility", { cache: "no-store", signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json() as Report;
+      if (!data.success) throw new Error(data.error ?? "Unable to load report");
+      return data;
+    },
+  });
+  const loading = authLoading || isFetching;
 
   if (loading) {
     return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-purple-500" /></div>;
@@ -73,9 +67,9 @@ export default function ConsultantVisibilityPage() {
       <div className="max-w-3xl mx-auto space-y-4">
         <h1 className="text-2xl font-black text-foreground">Visibility Audit</h1>
         <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-sm flex items-center gap-2">
-          <AlertCircle size={16} /> {error ?? "Unable to load report"}
+          <AlertCircle size={16} /> {error?.message ?? "Unable to load report"}
         </div>
-        <button onClick={load} className="px-5 py-3 rounded-xl bg-purple-600 text-white text-sm font-bold flex items-center gap-2">
+        <button onClick={() => void refetch()} className="px-5 py-3 rounded-xl bg-purple-600 text-white text-sm font-bold flex items-center gap-2">
           <RefreshCw size={14} /> Retry
         </button>
       </div>
@@ -103,7 +97,7 @@ export default function ConsultantVisibilityPage() {
           </p>
         </div>
         <button
-          onClick={load}
+          onClick={() => void refetch()}
           className="shrink-0 p-3 rounded-xl bg-surface border border-border hover:border-purple-500/40 text-muted-foreground"
           aria-label="Refresh"
         >

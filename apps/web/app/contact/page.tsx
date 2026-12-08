@@ -29,7 +29,7 @@ export default function ContactPage() {
         <section className="rounded-2xl border border-border bg-surface p-6">
           <h2 className="text-sm font-black text-foreground mb-1">Product &amp; billing help</h2>
           <p className="text-xs text-muted-foreground mb-3">
-            Wallet, refunds, failed payments, "the consultant didn't join".
+            Wallet, refunds, failed payments, &quot;the consultant didn&apos;t join&quot;.
           </p>
           <a
             href="mailto:support@zealer.co.in"
@@ -70,7 +70,7 @@ export default function ContactPage() {
           <h2 className="text-sm font-black text-foreground mb-1">Grievance Officer (IT Act, 2000)</h2>
           <p className="text-xs text-muted-foreground mb-3">
             Required of every intermediary platform in India. Escalate here if
-            standard support didn't resolve your issue within 15 days.
+            standard support didn&apos;t resolve your issue within 15 days.
           </p>
           <a
             href="mailto:grievance@zealer.co.in"

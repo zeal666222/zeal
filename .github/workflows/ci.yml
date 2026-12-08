@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "20"
+  NODE_VERSION: "22"
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
 
@@ -28,9 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       web: ${{ steps.filter.outputs.web }}
-      admin: ${{ steps.filter.outputs.admin }}
-      ui: ${{ steps.filter.outputs.ui }}
-      db: ${{ steps.filter.outputs.db }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -38,23 +35,20 @@ jobs:
         with:
           filters: |
             web:
-              - 'apps/web/**'
+              - 'apps/**'
               - 'packages/**'
-              - 'package.json'
-            admin:
-              - 'apps/admin/**'
-              - 'packages/**'
-              - 'package.json'
-            ui:
-              - 'packages/ui/**'
-            db:
               - 'supabase/**'
+              - 'scripts/**'
+              - 'tooling/**'
+              - 'package*.json'
+              - 'vercel.json'
+              - '.github/workflows/**'
 
   lint:
     name: Lint
     runs-on: ubuntu-latest
     needs: detect-changes
-    if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.admin == 'true'
+    if: needs.detect-changes.outputs.web == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,7 +62,7 @@ jobs:
     name: Type-check
     runs-on: ubuntu-latest
     needs: detect-changes
-    if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.admin == 'true'
+    if: needs.detect-changes.outputs.web == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,13 +71,14 @@ jobs:
           cache: npm
       - run: npm ci --legacy-peer-deps
       - run: bash scripts/verify-packages.sh
-      - run: npm run type-check --workspaces --if-present
+      - run: npm run type-check
+      - run: npm test
 
   a11y:
     name: Accessibility scan
     runs-on: ubuntu-latest
     needs: detect-changes
-    if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.admin == 'true'
+    if: needs.detect-changes.outputs.web == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,7 +91,7 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     needs: [lint, typecheck, a11y]
-    if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.admin == 'true'
+    if: needs.detect-changes.outputs.web == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -114,30 +109,9 @@ jobs:
 
   deploy:
     name: Deploy
-    runs-on: ubuntu-latest
     needs: [build]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    environment:
-      name: production
-      url: ${{ secrets.NEXT_PUBLIC_APP_URL }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - run: npm i -g vercel@latest
-      - name: Deploy web
-        run: |
-          cd apps/web
-          vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-          vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-          vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
-      - name: Deploy admin
-        run: |
-          cd apps/admin
-          vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
-          vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-          vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
-      - name: Smoke test
-        run: bash scripts/smoke-test.sh "${{ secrets.NEXT_PUBLIC_APP_URL }}" "${{ secrets.NEXT_PUBLIC_ADMIN_URL }}"
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+    secrets: inherit

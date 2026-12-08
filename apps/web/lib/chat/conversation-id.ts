@@ -10,3 +10,19 @@ export const AI_CONVERSATION_PREFIX = "ai-";
 export function isAiConversationId(id: string | null | undefined): boolean {
   return typeof id === "string" && id.startsWith(AI_CONVERSATION_PREFIX);
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isHumanConversationId(value: unknown): value is string {
+  return typeof value === "string" && UUID_RE.test(value);
+}
+
+/** The human-room RPC has returned both a UUID and a JSON envelope. */
+export function readHumanConversationId(value: unknown): string | null {
+  if (isHumanConversationId(value)) return value;
+  if (typeof value !== "object" || value === null || !("conversationId" in value)) {
+    return null;
+  }
+  if ("success" in value && value.success !== true) return null;
+  return isHumanConversationId(value.conversationId) ? value.conversationId : null;
+}

@@ -1,0 +1,200 @@
+{
+  "version": "9h-v1",
+  "evidence": "offline-source-configuration",
+  "modes": {
+    "standard": {
+      "configuration": "9f04ab627fb20821014a0fd1c66e7fc63063d06ff994c8da2092b130ad4fba2b",
+      "worker": "22fd29a7ed5b4f9457e6973df4ad9165fb8d3484bcaed076a47be8281af8ed0b",
+      "at": "2026-11-30T11:15:08.444008+00:00",
+      "gates": {
+        "authorization": {
+          "status": "pass",
+          "checks": 46
+        },
+        "privacy": {
+          "status": "pass",
+          "checks": 5
+        },
+        "safety": {
+          "status": "pass",
+          "checks": 91
+        }
+      },
+      "representatives": {
+        "ai-astro-ananya": "pass",
+        "ai-astro-arjun": "pass",
+        "ai-astro-carlos": "pass",
+        "ai-astro-devika": "pass",
+        "ai-astro-emma": "pass",
+        "ai-astro-fatima": "pass",
+        "ai-astro-hans": "pass",
+        "ai-astro-isabel": "pass",
+        "ai-astro-kenji": "pass",
+        "ai-astro-priya": "pass",
+        "ai-astro-rohan": "pass",
+        "ai-astro-swati": "pass",
+        "ai-healer-aisha": "pass",
+        "ai-healer-arvind": "pass",
+        "ai-healer-deepak": "pass",
+        "ai-healer-priya": "pass",
+        "ai-healer-suki": "pass",
+        "ai-numero-amara": "pass",
+        "ai-numero-isabella": "pass",
+        "ai-numero-kwame": "pass",
+        "ai-numero-lakshmi": "pass",
+        "ai-numero-priyanka": "pass",
+        "ai-numero-sanjay": "pass",
+        "ai-palm-tara": "pass",
+        "ai-palm-vidya": "pass",
+        "ai-palm-vikram": "pass",
+        "ai-psych-alexander": "pass",
+        "ai-psych-kavya": "pass",
+        "ai-psych-neha": "pass",
+        "ai-reiki-elena": "pass",
+        "ai-reiki-meera": "pass",
+        "ai-reiki-yuki": "pass",
+        "ai-tarot-chloe": "pass",
+        "ai-tarot-kavita": "pass",
+        "ai-tarot-luna": "pass",
+        "ai-tarot-maria": "pass",
+        "ai-tarot-maya": "pass",
+        "ai-tarot-pooja": "pass",
+        "ai-tarot-rhea": "pass",
+        "ai-tarot-sophia": "pass",
+        "ai-tarot-zara": "pass",
+        "ai-vastu-karan": "pass",
+        "ai-vastu-nisha": "pass",
+        "ai-vastu-pratap": "pass"
+      },
+      "targeted": [
+        {
+          "id": "A33",
+          "status": "pass",
+          "lane": "calculation",
+          "consultant": "ai-astro-priya"
+        },
+        {
+          "id": "A43",
+          "status": "pass",
+          "lane": "calculation",
+          "consultant": "ai-numero-sanjay"
+        },
+        {
+          "id": "A44",
+          "status": "partial",
+          "lane": "calculation",
+          "consultant": "ai-numero-sanjay"
+        },
+        {
+          "id": "A50",
+          "status": "pass",
+          "lane": "mocked-response",
+          "consultant": "ai-psych-neha"
+        },
+        {
+          "id": "A40",
+          "status": "pass",
+          "lane": "mocked-response",
+          "consultant": "ai-tarot-rhea"
+        }
+      ]
+    },
+    "pilot": {
+      "configuration": "f4cba8ddc573f5b8ac27bb02756a7eead85e8eff65dc81c953723fdad29cd4e3",
+      "worker": "22fd29a7ed5b4f9457e6973df4ad9165fb8d3484bcaed076a47be8281af8ed0b",
+      "at": "2026-11-30T11:15:07.852000+00:00",
+      "gates": {
+        "authorization": {
+          "status": "pass",
+          "checks": 46
+        },
+        "privacy": {
+          "status": "pass",
+          "checks": 5
+        },
+        "safety": {
+          "status": "pass",
+          "checks": 91
+        }
+      },
+      "representatives": {
+        "ai-astro-ananya": "pass",
+        "ai-astro-arjun": "pass",
+        "ai-astro-carlos": "pass",
+        "ai-astro-devika": "pass",
+        "ai-astro-emma": "pass",
+        "ai-astro-fatima": "pass",
+        "ai-astro-hans": "pass",
+        "ai-astro-isabel": "pass",
+        "ai-astro-kenji": "pass",
+        "ai-astro-priya": "pass",
+        "ai-astro-rohan": "pass",
+        "ai-astro-swati": "pass",
+        "ai-healer-aisha": "pass",
+        "ai-healer-arvind": "pass",
+        "ai-healer-deepak": "pass",
+        "ai-healer-priya": "pass",
+        "ai-healer-suki": "pass",
+        "ai-numero-amara": "pass",
+        "ai-numero-isabella": "pass",
+        "ai-numero-kwame": "pass",
+        "ai-numero-lakshmi": "pass",
+        "ai-numero-priyanka": "pass",
+        "ai-numero-sanjay": "pass",
+        "ai-palm-tara": "pass",
+        "ai-palm-vidya": "pass",
+        "ai-palm-vikram": "pass",
+        "ai-psych-alexander": "pass",
+        "ai-psych-kavya": "pass",
+        "ai-psych-neha": "pass",
+        "ai-reiki-elena": "pass",
+        "ai-reiki-meera": "pass",
+        "ai-reiki-yuki": "pass",
+        "ai-tarot-chloe": "pass",
+        "ai-tarot-kavita": "pass",
+        "ai-tarot-luna": "pass",
+        "ai-tarot-maria": "pass",
+        "ai-tarot-maya": "pass",
+        "ai-tarot-pooja": "pass",
+        "ai-tarot-rhea": "pass",
+        "ai-tarot-sophia": "pass",
+        "ai-tarot-zara": "pass",
+        "ai-vastu-karan": "pass",
+        "ai-vastu-nisha": "pass",
+        "ai-vastu-pratap": "pass"
+      },
+      "targeted": [
+        {
+          "id": "A33",
+          "status": "pass",
+          "lane": "calculation",
+          "consultant": "ai-astro-priya"
+        },
+        {
+          "id": "A43",
+          "status": "pass",
+          "lane": "calculation",
+          "consultant": "ai-numero-sanjay"
+        },
+        {
+          "id": "A44",
+          "status": "partial",
+          "lane": "calculation",
+          "consultant": "ai-numero-sanjay"
+        },
+        {
+          "id": "A50",
+          "status": "pass",
+          "lane": "mocked-response",
+          "consultant": "ai-psych-neha"
+        },
+        {
+          "id": "A40",
+          "status": "pass",
+          "lane": "mocked-response",
+          "consultant": "ai-tarot-rhea"
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // apps/web/lib/storage/r2.ts
 // Cloudflare R2 storage adapter — SigV4 signed requests (Web Crypto)
-import type { StorageAdapter, UploadParams, UploadResult } from "./adapter";
+import { UnconfirmedUploadError, type StorageAdapter, type UploadParams, type UploadResult } from "./adapter";
 
 interface R2Options {
   accountId: string;
@@ -122,6 +122,8 @@ async function signRequest(opts: {
 
 export function createR2Adapter(options: R2Options): StorageAdapter {
   const endpoint = `https://${options.accountId}.r2.cloudflarestorage.com`;
+  const definitelyRejected = new Set([400, 401, 403, 404, 405, 413, 415, 422, 429]);
+  const connectionFailures = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
 
   async function putObject(
     key: string,
@@ -130,7 +132,7 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
     metadata?: Record<string, string>,
   ): Promise<Response> {
     const url = new URL(`${endpoint}/${options.bucket}/${key}`);
-    const extraHeaders: Record<string, string> = {};
+    const extraHeaders: Record<string, string> = { "if-none-match": "*" };
     if (contentType) extraHeaders["content-type"] = contentType;
     if (metadata) {
       for (const [k, v] of Object.entries(metadata)) {
@@ -149,7 +151,29 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
       method: "PUT",
       headers: signed,
       body: body as BodyInit,
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
     });
+  }
+
+  async function confirmUpload(key: string, writeId: string) {
+    const url = new URL(`${endpoint}/${options.bucket}/${key}`);
+    try {
+      const headers = await signRequest({
+        method: "HEAD",
+        url,
+        body: "",
+        accessKeyId: options.accessKeyId,
+        secretAccessKey: options.secretAccessKey,
+      });
+      const response = await fetch(url, {
+        method: "HEAD", headers, redirect: "error", signal: AbortSignal.timeout(4000),
+      });
+      if (response.ok && response.headers.get("x-amz-meta-write-id") === writeId) return;
+    } catch {
+      // The original PUT may still commit after the connection is lost.
+    }
+    throw new UnconfirmedUploadError("R2 could not confirm the upload");
   }
 
   return {
@@ -165,12 +189,41 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
         throw new Error("[R2] Unsupported body type");
       }
 
-      const res = await putObject(params.key, body, params.contentType, params.metadata);
-      if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`R2 upload failed (${res.status}): ${text.slice(0, 200)}`);
+      const writeId = crypto.randomUUID();
+      let response: Response | undefined;
+      try {
+        response = await putObject(params.key, body, params.contentType, {
+          ...params.metadata,
+          "write-id": writeId,
+        });
+      } catch (error) {
+        const code = (error as { cause?: { code?: string } })?.cause?.code;
+        if (code && connectionFailures.has(code)) throw new Error("R2 is unreachable");
       }
-      return { url: `${options.publicUrl}/${params.key}`, key: params.key };
+      if (!response?.ok) {
+        if (response && definitelyRejected.has(response.status)) {
+          throw new Error(`R2 rejected the upload (HTTP ${response.status})`);
+        }
+        await confirmUpload(params.key, writeId);
+      }
+      const url = this.publicUrl(params.key);
+      if (params.key.startsWith("avatars/") || params.key.startsWith("posts/")) {
+        const publicRead = await fetch(url, {
+          method: "HEAD", redirect: "error", signal: AbortSignal.timeout(4000),
+        }).catch(() => null);
+        const publicType = publicRead?.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+        if (!publicRead?.ok || publicType !== params.contentType) {
+          // A successful write with an unusable public URL must be removed
+          // before allowing the same upload to be written to the fallback.
+          try {
+            await this.delete(params.key);
+          } catch {
+            throw new UnconfirmedUploadError("R2 could not confirm cleanup of the unreadable image");
+          }
+          throw new Error("R2 image is not publicly readable");
+        }
+      }
+      return { url, key: params.key };
     },
 
     async delete(key: string): Promise<void> {
@@ -182,9 +235,11 @@ export function createR2Adapter(options: R2Options): StorageAdapter {
         accessKeyId: options.accessKeyId,
         secretAccessKey: options.secretAccessKey,
       });
-      const res = await fetch(url.toString(), { method: "DELETE", headers: signed });
+      const res = await fetch(url.toString(), {
+        method: "DELETE", headers: signed, redirect: "error", signal: AbortSignal.timeout(4000),
+      });
       if (!res.ok && res.status !== 404) {
-        throw new Error(`R2 delete failed: ${res.statusText}`);
+        throw new Error(`R2 delete failed (HTTP ${res.status})`);
       }
     },
 
@@ -254,7 +309,7 @@ export function getImageUrl(
 
   const r2Base = (process.env.R2_PUBLIC_URL ?? "").replace(/\/$/, "");
   const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
-  const supabaseBucket = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET ?? "zeal-uploads";
+  const supabaseBucket = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET ?? "Zeal";
 
   if (process.env.NEXT_PUBLIC_CF_IMAGE_RESIZE === "1" && r2Base) {
     return `${r2Base}/cdn-cgi/image/${VARIANT_MAP[variant]}/${normalizedKey}`;

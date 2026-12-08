@@ -12,6 +12,7 @@
 // Inside packages/ui components the rule is inverted: use `m` (strict LazyMotion).
 // ============================================================================
 
+import { useAvailableConsultants, type AvailableConsultant } from "@/hooks/useAvailableConsultants";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
@@ -36,17 +37,6 @@ interface FormData {
   tob: string;
   pob: string;
   question: string;
-}
-
-interface AvailableConsultant {
-  id: string;
-  name: string;
-  avatar: string | null;
-  category: string;
-  perMinuteRate: number | null;
-  rating: number;
-  isOnline: boolean;
-  specialties: string[];
 }
 
 interface PlanetTip {
@@ -423,8 +413,6 @@ export default function KundaliPage() {
   const [aiAvailable, setAiAvailable] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loadingConsultants, setLoadingConsultants] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const computeStartRef = useRef(0);
   const aliveRef = useRef(true);
@@ -445,25 +433,7 @@ export default function KundaliPage() {
     toastTimerRef.current = setTimeout(() => setToast(null), 2400);
   }, []);
 
-  useEffect(() => {
-    if (phase !== "reading") return;
-    let cancelled = false;
-    setLoadingConsultants(true);
-    fetch("/api/explore/consultants?category=ASTROLOGY&online=true&limit=4")
-      .then((r) => r.json())
-      .then((data) => {
-        if (cancelled) return;
-        const items = (data.consultants ?? data.items ?? (Array.isArray(data) ? data : [])) as AvailableConsultant[];
-        setConsultants(items);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoadingConsultants(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [phase]);
+  const { consultants, loadingConsultants } = useAvailableConsultants("ASTROLOGY", phase === "reading");
 
   // Core compute pipeline — used by the form submit AND by deep-link auto-restore.
   const runCompute = useCallback(async (form: FormData) => {
@@ -527,22 +497,20 @@ export default function KundaliPage() {
 
   // Deep-link restore: ?k=... → refill + auto-compute. Malformed → graceful ignore.
   useEffect(() => {
-    if (deepLinkHandledRef.current) return;
-    deepLinkHandledRef.current = true;
-    let raw: string | null = null;
-    try {
-      raw = new URLSearchParams(window.location.search).get(DEEP_LINK_KEY);
-    } catch {
-      return;
-    }
-    if (!raw) return;
-    const restored = decodeDeepLink(raw);
-    if (!restored) {
-      showToast("We couldn't read this share link — please fill in the details again");
-      return;
-    }
-    setFormData(restored);
-    void runCompute(restored);
+    const frame = requestAnimationFrame(() => {
+      if (deepLinkHandledRef.current) return;
+      deepLinkHandledRef.current = true;
+      const raw = new URLSearchParams(window.location.search).get(DEEP_LINK_KEY);
+      if (!raw) return;
+      const restored = decodeDeepLink(raw);
+      if (!restored) {
+        showToast("We couldn't read this share link — please fill in the details again");
+        return;
+      }
+      setFormData(restored);
+      void runCompute(restored);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [runCompute, showToast]);
 
   const handleReset = useCallback(() => {
@@ -958,7 +926,7 @@ function InputPhase({
   // Quick-fill sources: (1) account birth profile via existing GET /api/profile/birth,
   // (2) recent kundali profiles from localStorage. Read-only reuse — no new endpoints.
   useEffect(() => {
-    setRecents(readRecentProfiles());
+    const frame = requestAnimationFrame(() => setRecents(readRecentProfiles()));
     let cancelled = false;
     fetch("/api/profile/birth")
       .then((r) => (r.ok ? r.json() : null))
@@ -990,6 +958,7 @@ function InputPhase({
       .catch(() => {});
     return () => {
       cancelled = true;
+      cancelAnimationFrame(frame);
     };
   }, []);
 
@@ -2131,7 +2100,7 @@ function ReadingPhase({
           <div>
             <h2 className="text-xl sm:text-2xl font-black text-foreground flex items-center gap-2">
               <ScrollText size={20} className="text-[var(--color-primary)]" />
-              {k.input.name}'s Kundali — verify first, then trust
+              {k.input.name}&apos;s Kundali — verify first, then trust
             </h2>
             <p className="text-xs text-muted-foreground mt-1">
               The full chart was computed by the astronomical engine (Lahiri ayanamsa,
@@ -2247,7 +2216,7 @@ function ReadingPhase({
         <div className="relative">
           <h3 className="text-lg font-black text-foreground mb-1 flex items-center gap-2">
             <Sparkles size={18} className="text-[var(--color-primary)]" />
-            Jyotishi's Analysis
+            Jyotishi&apos;s Analysis
           </h3>
           <p className="text-[11px] text-muted-foreground mb-4">
             The AI read only your computed chart — every number comes from it; nothing was guessed.

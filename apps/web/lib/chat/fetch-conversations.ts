@@ -1,12 +1,38 @@
 import { createServerClientFromCookies, createAdminClient } from "@zeal/database/server";
 import type { ConversationItem } from "@/hooks/useConversations";
 
-interface MembershipRow { conversationId: string }
-interface ConversationRow {
+import type { ChatInboxRoom } from "./read-rpc";
+
+interface Partner {
   id: string;
-  metadata: Record<string, unknown> | null;
-  lastMessageAt: string | null;
-  lastMessageText: string | null;
+  name: string | null;
+  full_name: string | null;
+  username: string | null;
+  avatar: string | null;
+  avatar_url: string | null;
+  is_online: boolean | null;
+}
+
+interface AIConsultant {
+  id: string;
+  name: string | null;
+  avatar: string | null;
+}
+
+// Keep the profile filter URLs short even when the inbox contains many rooms.
+const PROFILE_BATCH_SIZE = 100;
+
+async function loadProfiles<T extends { id: string }>(
+  ids: Iterable<string>,
+  read: (batch: string[]) => PromiseLike<{ data: T[] | null }>,
+): Promise<Map<string, T>> {
+  const unique = [...new Set(ids)];
+  const profiles = new Map<string, T>();
+  for (let start = 0; start < unique.length; start += PROFILE_BATCH_SIZE) {
+    const { data } = await read(unique.slice(start, start + PROFILE_BATCH_SIZE));
+    for (const profile of data ?? []) profiles.set(profile.id, profile);
+  }
+  return profiles;
 }
 
 function iso(v: unknown): string | null {
@@ -15,107 +41,54 @@ function iso(v: unknown): string | null {
   return String(v);
 }
 
-export async function fetchUserConversations(userId: string): Promise<ConversationItem[]> {
+export async function fetchUserConversations(_userId: string): Promise<ConversationItem[]> {
   const supabase = await createServerClientFromCookies();
-  const admin = createAdminClient();
-
-  const { data: memberRaw, error: memberErr } = await supabase
-    .from("ConversationParticipant")
-    .select("conversationId")
-    .eq("userId", userId);
-  if (memberErr) {
-    console.error("[fetch-conversations] memberships:", memberErr.message);
-    return [];
+  const { data: convRaw, error: convErr } = await supabase.rpc("chat_read_inbox");
+  if (convErr || !Array.isArray(convRaw)) {
+    throw new Error("Chat inbox RPC failed", { cause: convErr });
   }
-  const ids = ((memberRaw ?? []) as MembershipRow[]).map((m) => m.conversationId);
-  if (ids.length === 0) return [];
+  if (convRaw.length === 0) return [];
 
-  const { data: convRaw, error: convErr } = await supabase
-    .from("Conversation")
-    .select("id, metadata, lastMessageAt, lastMessageText")
-    .in("id", ids)
-    .order("lastMessageAt", { ascending: false });
-  if (convErr) {
-    console.error("[fetch-conversations] conversations:", convErr.message);
-    return [];
-  }
-  const convs = (convRaw ?? []) as ConversationRow[];
+  const conversations = (convRaw as ChatInboxRoom[]).map((room) => {
+    const aiId = room.metadata?.aiConsultantId;
+    const aiConsultantId = typeof aiId === "string" && aiId ? aiId : null;
+    return { room, aiConsultantId, partnerId: room.partners[0]?.userId ?? "" };
+  });
 
-  const items = await Promise.all(
-    convs.map(async (c): Promise<ConversationItem> => {
-      const metadata = c.metadata ?? {};
-      const aiConsultantId = typeof metadata.aiConsultantId === "string" ? metadata.aiConsultantId : null;
-
-      if (aiConsultantId) {
-        const { data: aiRow } = await admin
-          .from("AIConsultant")
-          .select("id, name, username, avatar")
-          .eq("id", aiConsultantId)
-          .maybeSingle();
-        const ai = aiRow as { id: string; name: string; username: string | null; avatar: string | null } | null;
-        return {
-          sessionId: c.id,
-          partnerId: ai?.id ?? aiConsultantId,
-          partnerName: ai?.name ?? "AI Consultant",
-          partnerAvatar: ai?.avatar ?? null,
-          isOnline: true,
-          isAI: true,
-          lastMessage: c.lastMessageText ?? null,
-          lastMessageTime: iso(c.lastMessageAt),
-          lastMessageSenderId: null,
-        };
-      }
-
-      const { data: others } = await supabase
-        .from("ConversationParticipant")
-        .select("userId")
-        .eq("conversationId", c.id)
-        .neq("userId", userId)
-        .limit(1);
-      const partnerId = (others as { userId: string }[] | null)?.[0]?.userId;
-
-      if (!partnerId) {
-        return {
-          sessionId: c.id,
-          partnerId: "",
-          partnerName: "Zeal Member",
-          partnerAvatar: null,
-          isOnline: false,
-          isAI: false,
-          lastMessage: c.lastMessageText ?? null,
-          lastMessageTime: iso(c.lastMessageAt),
-          lastMessageSenderId: null,
-        };
-      }
-
-      const { data: uRow } = await admin
-        .from("User")
-        .select("id, name, full_name, username, avatar, avatar_url, is_online")
-        .eq("id", partnerId)
-        .maybeSingle();
-      const u = uRow as {
-        id: string;
-        name: string | null;
-        full_name: string | null;
-        username: string | null;
-        avatar: string | null;
-        avatar_url: string | null;
-        is_online: boolean | null;
-      } | null;
-
-      return {
-        sessionId: c.id,
-        partnerId: u?.id ?? partnerId,
-        partnerName: u?.name ?? u?.full_name ?? u?.username ?? "Zeal Member",
-        partnerAvatar: u?.avatar ?? u?.avatar_url ?? null,
-        isOnline: Boolean(u?.is_online),
-        isAI: false,
-        lastMessage: c.lastMessageText ?? null,
-        lastMessageTime: iso(c.lastMessageAt),
-        lastMessageSenderId: null,
-      };
-    }),
+  // Only IDs from session-authorized RPC rows reach these profile reads.
+  const partnerIds = conversations.flatMap(({ aiConsultantId, partnerId }) =>
+    !aiConsultantId && partnerId ? [partnerId] : [],
   );
+  const aiIds = conversations.flatMap(({ aiConsultantId }) =>
+    aiConsultantId ? [aiConsultantId] : [],
+  );
+  const admin = createAdminClient();
+  const [partners, aiConsultants] = await Promise.all([
+    loadProfiles<Partner>(partnerIds, (batch) =>
+      admin.from("User")
+        .select("id, name, full_name, username, avatar, avatar_url, is_online")
+        .in("id", batch),
+    ),
+    loadProfiles<AIConsultant>(aiIds, (batch) =>
+      admin.from("AIConsultant").select("id, name, avatar").in("id", batch),
+    ),
+  ]);
 
-  return items;
+  return conversations.map(({ room, aiConsultantId, partnerId }): ConversationItem => {
+    const partner = partners.get(partnerId);
+    const ai = aiConsultantId ? aiConsultants.get(aiConsultantId) : undefined;
+    return {
+      sessionId: room.id,
+      partnerId: aiConsultantId ?? partnerId,
+      partnerName: aiConsultantId
+        ? ai?.name ?? "AI Consultant"
+        : partner?.name ?? partner?.full_name ?? partner?.username ?? "Zeal Member",
+      partnerAvatar: aiConsultantId ? ai?.avatar ?? null : partner?.avatar ?? partner?.avatar_url ?? null,
+      isOnline: Boolean(aiConsultantId || partner?.is_online),
+      isAI: Boolean(aiConsultantId),
+      lastMessage: room.lastMessageText ?? null,
+      lastMessageTime: iso(room.lastMessageAt),
+      lastMessageSenderId: null,
+    };
+  });
 }

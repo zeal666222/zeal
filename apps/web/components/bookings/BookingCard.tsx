@@ -3,7 +3,7 @@
 // BookingCard — status timeline + contextual actions
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
@@ -62,7 +62,17 @@ export function BookingCard({ booking, role = "user", index = 0, onRefetch }: Pr
   const other = role === "user" ? booking.consultant.user : booking.user;
   const otherName = other?.name ?? other?.username ?? "—";
   const scheduled = new Date(booking.scheduledAt);
-  const isUpcoming = scheduled.getTime() > Date.now();
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const initial = setTimeout(update, 0);
+    const timer = setInterval(update, 30_000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, []);
+  const isUpcoming = now !== null && scheduled.getTime() > now;
   const canJoin =
     booking.status === "CONFIRMED" || booking.status === "IN_PROGRESS";
   const canCancel =
@@ -106,7 +116,7 @@ export function BookingCard({ booking, role = "user", index = 0, onRefetch }: Pr
     }
   }, [booking.id, onRefetch]);
 
-  const submitRating = useCallback(async () => {
+  async function submitRating() {
     if (rating < 1) return;
     setBusy(true);
     try {
@@ -127,9 +137,9 @@ export function BookingCard({ booking, role = "user", index = 0, onRefetch }: Pr
     } finally {
       setBusy(false);
     }
-  }, [booking.id, rating, review, onRefetch]);
+  }
 
-  const timeline = buildTimeline(booking.status, scheduled);
+  const timeline = buildTimeline(booking.status, scheduled, now);
 
   return (
     <motion.div
@@ -296,7 +306,7 @@ export function BookingCard({ booking, role = "user", index = 0, onRefetch }: Pr
   );
 }
 
-function buildTimeline(status: string, scheduled: Date): Array<{ done: boolean }> {
+function buildTimeline(status: string, scheduled: Date, now: number | null): Array<{ done: boolean }> {
   const created = true;
   const paid =
     status !== "PENDING_PAYMENT" && status !== "CANCELLED";
@@ -305,7 +315,7 @@ function buildTimeline(status: string, scheduled: Date): Array<{ done: boolean }
   const inSession =
     status === "IN_PROGRESS" || status === "COMPLETED";
   const completed =
-    status === "COMPLETED" || scheduled.getTime() < Date.now();
+    status === "COMPLETED" || (now !== null && scheduled.getTime() < now);
   return [
     { done: created },
     { done: paid },

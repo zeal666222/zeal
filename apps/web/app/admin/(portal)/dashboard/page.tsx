@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useEffect, useRef, useMemo } from "react";
+import { useCallback, useState, useRef, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -95,8 +95,6 @@ const ACTIVITY_COLORS: Record<ActivityEvent["type"], string> = {
 
 export default function AdminDashboardPage() {
   const qc = useQueryClient();
-  const [liveRevenue, setLiveRevenue] = useState(0);
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [revenueHistory, setRevenueHistory] = useState<number[]>([]);
 
   const { data, isLoading } = useQuery<Stats>({
@@ -196,15 +194,11 @@ export default function AdminDashboardPage() {
       staleTime: 30_000,
     });
 
-  useEffect(() => {
-    if (alertsData?.items) setAlerts(alertsData.items);
-  }, [alertsData]);
-
-  useEffect(() => {
-    if (!data?.revenueToday) return;
-    setLiveRevenue(data.revenueToday);
-    setRevenueHistory((prev) => [...prev.slice(-23), data.revenueToday]);
-  }, [data?.revenueToday]);
+  const alerts = alertsData?.items ?? [];
+  const liveRevenue = data?.revenueToday ?? 0;
+  if (data && revenueHistory.at(-1) !== liveRevenue) {
+    setRevenueHistory([...revenueHistory.slice(-23), liveRevenue]);
+  }
 
   const refresh = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ["admin", "stats"] });

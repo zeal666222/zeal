@@ -25,31 +25,38 @@ interface ConsultantCTAProps {
   active?: boolean;
 }
 
-export default function ConsultantCTA({
+export default function ConsultantCTA({ active = true, limit = 4, ...props }: ConsultantCTAProps) {
+  if (!active) return null;
+  return <ActiveConsultantCTA key={JSON.stringify([props.category, limit])} {...props} limit={limit} />;
+}
+
+function ActiveConsultantCTA({
   category,
   title = "Want a deeper reading?",
   description = "Connect with expert consultants for personalized guidance.",
   accentColor = "amber",
-  limit = 4,
-  active = true,
-}: ConsultantCTAProps) {
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loading, setLoading] = useState(false);
+  limit,
+}: Omit<ConsultantCTAProps, "active" | "limit"> & { limit: number }) {
+  const [consultants, setConsultants] = useState<AvailableConsultant[] | null>(null);
 
   useEffect(() => {
-    if (!active) return;
-    setLoading(true);
-    fetch(`/api/explore/consultants?category=${encodeURIComponent(category)}&online=true&limit=${limit}`)
-      .then((r) => r.json())
+    const request = new AbortController();
+    fetch(`/api/explore/consultants?category=${encodeURIComponent(category)}&online=true&limit=${limit}`, {
+      signal: request.signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error("Consultant search failed");
+        return response.json();
+      })
       .then((data) => {
         const items = (data.consultants ?? data.items ?? (Array.isArray(data) ? data : [])) as AvailableConsultant[];
-        setConsultants(items);
+        if (!request.signal.aborted) setConsultants(items);
       })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [category, limit, active]);
-
-  if (!active) return null;
+      .catch(() => {
+        if (!request.signal.aborted) setConsultants([]);
+      });
+    return () => request.abort();
+  }, [category, limit]);
 
   const colorMap: Record<string, { text: string; border: string; bg: string; badge: string }> = {
     amber: { text: "text-amber-400", border: "hover:border-amber-500/30", bg: "from-amber-500/20 to-orange-500/20", badge: "text-amber-400" },
@@ -73,7 +80,7 @@ export default function ConsultantCTA({
         <h3 className="text-sm font-bold text-foreground">{title}</h3>
       </div>
       <p className="text-xs text-muted-foreground">{description}</p>
-      {loading ? (
+      {consultants === null ? (
         <div className="flex items-center justify-center py-6">
           <Loader2 size={20} className={`${colors.text} animate-spin`} />
         </div>

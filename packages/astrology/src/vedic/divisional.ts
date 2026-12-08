@@ -76,17 +76,9 @@ export function computeDivisionalLongitude(rashiLongitude: number, division: num
     // All signs: own sign, 5th, 9th (step of 4)
     divSignIndex = (signIndex + partIndex * 4) % 12;
   } else if (division === 4) {
-    // Chaturthamsa (D4): 7.5° quarters
-    // Movable: own, 4th, 7th, 10th (step of 3)
-    // Fixed: 4th, 7th, 10th, own (step of 3, starting from 4th)
-    // Dual: 7th, 10th, own, 4th (step of 3, starting from 7th)
-    if (isMovable) {
-      divSignIndex = (signIndex + partIndex * 3) % 12;
-    } else if (isFixed) {
-      divSignIndex = (signIndex + 3 + partIndex * 3) % 12;
-    } else {
-      divSignIndex = (signIndex + 6 + partIndex * 3) % 12;
-    }
+    // BPHS 6.9: each 7°30′ quarter advances one kendra, starting
+    // from the occupied sign regardless of sign modality.
+    divSignIndex = (signIndex + partIndex * 3) % 12;
   } else if (division === 5) {
     // Panchamsa (D5): 6° fifths
     // Movable: same sign repeated (all 5 parts in own sign)
@@ -172,11 +164,12 @@ export function computeDivisionalLongitude(rashiLongitude: number, division: num
  */
 export function computeDivisionalChart(
   birthData: BirthData,
-  division: number
+  division: number,
+  resolvedUtc?: Date
 ): DivisionalChart {
   if (division === 1) {
     // D1 is the Rashi chart itself
-    const rashi = computeRashiChart(birthData);
+    const rashi = computeRashiChart(birthData, resolvedUtc);
     return {
       ...rashi,
       divisionalNumber: 1,
@@ -186,10 +179,10 @@ export function computeDivisionalChart(
 
   if (division === 9) {
     // D9 has its own optimized implementation
-    return computeNavamsaChart(birthData);
+    return computeNavamsaChart(birthData, resolvedUtc);
   }
 
-  const dateTime = parseBirthDateTime(birthData);
+  const dateTime = resolvedUtc ?? parseBirthDateTime(birthData);
   const time = getAstroTime(dateTime);
   const ayanamsa = getAyanamsa(time, "lahiri");
 
@@ -228,7 +221,7 @@ export function computeDivisionalChart(
   const mcSidereal = ((mcDegree - ayanamsa) % 360 + 360) % 360;
 
   // Get the rashi chart ascendant for the divisional ascendant
-  const rashiChart = computeRashiChart(birthData);
+  const rashiChart = computeRashiChart(birthData, resolvedUtc);
   const rashiAscLon = rashiChart.ascendant.degree;
   const divAscLon = computeDivisionalLongitude(rashiAscLon, division);
 

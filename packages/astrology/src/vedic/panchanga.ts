@@ -142,8 +142,8 @@ function sunMoonAt(date: Date): { sun: number; moon: number; nak: number } {
  * Compute the Panchanga for a birth (or any) instant, in the place's own
  * timezone — tithi/nakshatra/yoga/karana in effect, plus when each one ends.
  */
-export function computePanchanga(birthData: BirthData): Panchanga {
-  const instant = parseBirthDateTime(birthData);
+export function computePanchanga(birthData: BirthData, resolvedUtc?: Date): Panchanga {
+  const instant = resolvedUtc ?? parseBirthDateTime(birthData);
   const at = sunMoonAt(instant);
 
   const tithi = computeTithi(at.sun, at.moon);

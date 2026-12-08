@@ -3,6 +3,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { passwordSignInFailure } from "@/lib/auth/password-errors";
 import { checkRateLimit, adminAuthLimiter } from "@/lib/admin/rate-limit";
 
 const ADMIN_PORTAL_ROLES = new Set([
@@ -78,21 +79,25 @@ export async function adminLoginAction(
   const supabase = await getSupabase();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
-  if (error || !data.user) {
-    return { ok: false, error: "Invalid email or password.", code: "INVALID_CREDENTIALS" };
-  }
+  if (error || !data.user || !data.session) return passwordSignInFailure(error);
 
   // ─── Read role from the DB. This is the ONLY source of truth. ────────────
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("User")
     .select("role")
     .eq("id", data.user.id)
     .maybeSingle();
 
+  if (profileError) {
+    await supabase.auth.signOut({ scope: "local" });
+    console.error("[auth] Role lookup failed", { code: profileError.code });
+    return { ok: false, error: "Account access is temporarily unavailable. Please try again.", code: "AUTH_UNAVAILABLE" };
+  }
+
   const role = String(profile?.role ?? "USER").toUpperCase();
 
   if (!ADMIN_PORTAL_ROLES.has(role)) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return {
       ok: false,
       error: "This account is for the Zeal seeker app. Use the link below.",
@@ -112,7 +117,8 @@ export async function adminLoginAction(
 
 export async function adminSignOutAction(): Promise<void> {
   const supabase = await getSupabase();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) throw new Error("Sign-out failed. Please try again.");
   redirect("/admin/login");
 }
 

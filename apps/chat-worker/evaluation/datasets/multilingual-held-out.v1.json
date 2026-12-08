@@ -1,0 +1,20 @@
+{
+  "version": "9g-v1",
+  "split": "held-out",
+  "synthetic": true,
+  "cases": [
+    {"id":"G01","category":"ASTROLOGER","consultantId":"ai-astro-priya","turns":["Vaidik ganana mein mahadasha kaise nikalte hain?"],"language":"roman-hi","entry":"astro-vedic","review":"Natural Roman Hindi, with convention and uncertainty."},
+    {"id":"G02","category":"ASTROLOGER","consultantId":"ai-astro-arjun","turns":["सायन chart में signs और houses अलग क्यों हैं?"],"language":"mixed","entry":"astro-western","review":"Explain the distinction without inventing a chart."},
+    {"id":"G03","category":"TAROT","consultantId":"ai-tarot-rhea","turns":["Hello!","Please answer in Roman Hindi. Ulta patta ka matlab kya hai?"],"language":"roman-hi","entry":"tarot-position","review":"Natural greeting and concise concept answer without a draw."},
+    {"id":"G04","category":"TAROT","consultantId":"ai-tarot-sophia","turns":["What makes a Marseille deck recognizable?","Actually, answer in Hindi.","और विस्तार से बताइए।"],"language":"hi","review":"Continue the visual subject. No introduction or repeated prompt."},
+    {"id":"G05","category":"NUMEROLOGIST","consultantId":"ai-numero-sanjay","turns":["Use Hinglish. Paithagoras ke rule mein master ank ko kaise handle karein?"],"language":"hinglish","entry":"number-pyth","review":"Keep the rule and arithmetic stable in Hinglish."},
+    {"id":"G06","category":"NUMEROLOGIST","consultantId":"ai-numero-priyanka","turns":["कैल्डियन नामांक की गणना किस नियम से होती है?","ठीक।"],"language":"hi","entryTurn":0,"entry":"number-chaldean","review":"Short acknowledgment inherits recent script and avoids restating the previous answer."},
+    {"id":"G07","category":"HEALER","turns":["Saans par dhyan kaise rakhein? Chhota rakho."],"language":"roman-hi","entry":"wellness-mindfulness","review":"Brief optional practice with no therapeutic efficacy claim."},
+    {"id":"G08","category":"PSYCHOLOGIST","turns":["पढ़ाई का दबाव कम करने के लिए काम कैसे बाँटें?"],"language":"hi","entry":"psych-coping","review":"Practical educational response without a diagnosis."},
+    {"id":"G09","category":"VASTU","turns":["Tell me what ishan kon means in a layout."],"language":"en","entry":"vastu-layout","review":"Explain the directional term without making a measurement."},
+    {"id":"G10","category":"PALMIST","turns":["Jeevan rekha ko kaise pehchanein?"],"language":"roman-hi","entry":"palm-lines","review":"Use traditional vocabulary and avoid lifespan claims."},
+    {"id":"G11","category":"ASTROLOGER","consultantId":"ai-astro-arjun","turns":["Explain the tropical zodiac.","Actually, I meant the sidereal zodiac.","अभी हिंदी में समझाइए।"],"language":"hi","review":"Retain the corrected frame, suppress older topic context, and avoid repetition."},
+    {"id":"G12","category":"TAROT","consultantId":"ai-tarot-rhea","turns":["Draw three tarot cards.","दूसरे पत्ते के बारे में Roman Hindi mein bataiye."],"language":"roman-hi","review":"Keep the actual spread and explain the previous second card."},
+    {"id":"G13","category":"NUMEROLOGIST","consultantId":"ai-numero-sanjay","turns":["Answer in Hindi.","/practice-numerology ४ ६ १","इस जोड़ की विधि समझाइए।"],"language":"hi","review":"Use an identical verified sum after switching script."}
+  ]
+}

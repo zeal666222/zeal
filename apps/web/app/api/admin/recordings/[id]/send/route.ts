@@ -4,13 +4,13 @@ import {sendEmail} from "@/lib/emails";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request, {params}: {params: Promise<{id: string}>}) {
+export async function POST(_req: Request, {params}: {params: Promise<{id: string}>}) {
   const guard = await requireAdminAPI("SUPPORT");
   if (!guard.ok) return guard.response;
   const {admin, userId: adminId} = guard;
   const {id} = await params;
 
-  const {data: session} = await admin
+  const {data: session, error: lookupError} = await admin
     .from("CallSession")
     .select(`id, recordingUrl,
       booking:Booking!bookingId(
@@ -21,24 +21,25 @@ export async function POST(req: Request, {params}: {params: Promise<{id: string}
     .eq("id", id)
     .maybeSingle();
 
+  if (lookupError) return NextResponse.json({error: "Could not load the recording"}, {status: 503});
   if (!session) return NextResponse.json({error: "Session not found"}, {status: 404});
   if (!session.recordingUrl) return NextResponse.json({error: "No recording available"}, {status: 400});
 
   const booking = (session as unknown as {booking?: {user?: {email?: string}; consultant?: {user?: {email?: string}}}}).booking;
-  const recipients = [booking?.user?.email, booking?.consultant?.user?.email]
-    .filter((e): e is string => typeof e === "string" && e.length > 0);
+  const recipients = [...new Set([booking?.user?.email?.trim(), booking?.consultant?.user?.email?.trim()]
+    .filter((email): email is string => Boolean(email)))];
 
   let sent = 0;
   for (const to of recipients) {
     try {
-      await sendEmail({
+      const accepted = await sendEmail({
         to,
         subject: "Your Zeal session recording",
         html: `<p>Your session recording is available:</p><p><a href="${session.recordingUrl}">${session.recordingUrl}</a></p>`,
       });
-      sent++;
-    } catch (err) {
-      console.warn("[Recordings] Email to " + to + " failed:", err);
+      if (accepted) sent++;
+    } catch {
+      console.warn("[Recordings] Unexpected email error", { sessionId: id });
     }
   }
 
@@ -47,8 +48,16 @@ export async function POST(req: Request, {params}: {params: Promise<{id: string}
     action: "recording.send",
     targetType: "recording",
     targetId: id,
-    metadata: {sent, recipients},
+    success: sent > 0 && sent === recipients.length,
+    metadata: {sent, attempted: recipients.length},
   });
 
-  return NextResponse.json({success: true, sent});
+  if (recipients.length === 0) {
+    return NextResponse.json({error: "No recipient email is on file.", sent}, {status: 422});
+  }
+  if (sent === 0) {
+    return NextResponse.json({error: "The mail provider didn't accept any recording emails.", sent}, {status: 502});
+  }
+
+  return NextResponse.json({success: sent === recipients.length, sent, attempted: recipients.length});
 }

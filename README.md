@@ -67,18 +67,25 @@ npm run dev --workspace=admin
 npm run dev --workspace=api
 \`\`\`
 
+### Avatar storage
+
+The authenticated web upload route uses Cloudflare R2 first and falls back to Supabase Storage when R2 cannot accept the write. Configure the backend in a development or staging project before testing uploads.
+
+- **R2**. Set the server-only `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` from Cloudflare. Scope the S3 credentials to Object Read & Write on `R2_BUCKET_NAME`. The app signs requests to `https://<account-id>.r2.cloudflarestorage.com`. Set `R2_PUBLIC_URL` to the bucket's HTTPS public delivery domain. Avatar uploads verify the public URL with a HEAD request before returning it.
+- **Supabase**. In the approved project's Storage dashboard, use the public `Zeal` bucket (or set `SUPABASE_STORAGE_BUCKET` / `NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET` to another bucket). Set a file size limit of 5 MiB. The bucket is shared by the existing upload route, so any bucket-level MIME allowlist should account for the other supported uploads. Leave client INSERT, UPDATE, and DELETE access ungranted. The authenticated route uses the server-only `SUPABASE_SERVICE_ROLE_KEY` to upload into paths scoped to the signed-in user.
+- **Verify**. Sign in with a test account, choose a JPEG, PNG, or WebP avatar, and save the profile. Open the returned image URL, confirm the object exists at `avatars/<test-user-id>/<generated-id>.<ext>` in the selected provider, and refresh the profile to check that the image persists.
+
 ## 📦 Deployment
 
 \`\`\`bash
 # Run production build
 npm run build
 
-# Deploy to Vercel (web & admin)
-./scripts/deploy-production.sh
-
-# Or deploy with Docker
-docker-compose up -d
+# Build the merged web and admin Docker image from the repository root
+docker build -f docker/web/Dockerfile -t zeal-web .
 \`\`\`
+
+The GitHub Actions **Deploy** workflow deploys the merged app to Vercel. The admin portal is served under `/admin`. Docker builds accept the public `NEXT_PUBLIC_*` settings as build arguments. Supply server credentials at runtime.
 
 ## 📁 Project Structure
 
@@ -110,8 +117,7 @@ zeal/
 | `npm test` | Run tests |
 | `./scripts/audit.sh` | Run full project audit |
 | `./scripts/health-check.sh` | Check service health |
-| `./scripts/deploy-production.sh` | Deploy to production |
-| `./scripts/rollback.sh` | Rollback deployment |
+| GitHub Actions **Deploy** | Deploy the merged app to Vercel |
 | `./scripts/alerting.sh` | Run health checks and send alerts |
 
 ## 🛡️ Security

@@ -1,31 +1,24 @@
-FROM node:20-alpine AS builder
+FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
-COPY apps/web/package*.json ./apps/web/
-COPY packages/*/package*.json ./packages/
+COPY package.json package-lock.json .npmrc ./
+COPY apps ./apps
+COPY packages ./packages
+COPY tooling ./tooling
 
-# Install dependencies
 RUN npm ci --legacy-peer-deps
-
-# Copy source
-COPY . .
-
-# Build web app
+ENV NEXT_TELEMETRY_DISABLED=1
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG NEXT_PUBLIC_APP_URL
+ARG NEXT_PUBLIC_ADMIN_URL
+ARG NEXT_PUBLIC_SITE_URL
 RUN npm run build --workspace=web
 
-FROM node:20-alpine AS runner
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app
-
-# Copy built assets
-COPY --from=builder /app/apps/web/.next ./.next
-COPY --from=builder /app/apps/web/public ./public
-COPY --from=builder /app/apps/web/package.json ./
-COPY --from=builder /app/apps/web/next.config.js ./
-
-# Install production dependencies
-RUN npm ci --legacy-peer-deps --omit=dev
-
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000
+COPY --from=builder --chown=node:node /app /app
+USER node
 EXPOSE 3000
-CMD ["npm", "start"]
+CMD ["npm", "run", "start", "--workspace=web", "--", "--hostname", "0.0.0.0"]

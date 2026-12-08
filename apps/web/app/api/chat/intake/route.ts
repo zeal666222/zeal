@@ -120,7 +120,7 @@ export async function PUT(req: Request) {
     intake = await saveSeekerIntake(ctx.userId, ctx.accessToken, input);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    console.error("[chat-intake] worker save failed:", reason);
+    console.error("[chat-intake] Worker intake save failed");
     return NextResponse.json(
       { error: "Could not save your birth details just now — please try again." },
       { status: reason.includes("Unauthorized") ? 401 : 502 },
@@ -145,8 +145,8 @@ export async function PUT(req: Request) {
       p_gender: null,
       p_primary_concern: input.concern ?? "",
     });
-  } catch (err) {
-    console.warn("[chat-intake] app profile mirror failed:", err instanceof Error ? err.message : err);
+  } catch {
+    console.warn("[chat-intake] App profile mirror failed");
   }
 
   return NextResponse.json(

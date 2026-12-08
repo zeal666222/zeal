@@ -28,9 +28,9 @@ const HINGLISH_MARKERS = new Set<string>([
   // pronouns / copulas
   "aap", "aapki", "aapka", "aapko", "aapne", "tum", "tumne", "tumhari", "tumhara",
   "tumhe", "mujhe", "mujhko", "mujhse", "hamen", "hamein", "hum", "woh", "unhe",
-  "unki", "unka", "isko", "is", "us", "yeh", "yah", "kya", "kyu", "kyon", "kyun",
+  "unki", "unka", "isko", "yeh", "yah", "kya", "kyu", "kyon", "kyun",
   "kyunki", "hai", "hain", "ho", "hua", "hue", "hoga", "hogi", "hota", "hoti",
-  "tha", "thi", "the", "raha", "rahi", "rahe",
+  "tha", "thi", "raha", "rahi", "rahe",
   // question / quantity words
   "kab", "kabhi", "kabse", "kaise", "kaisa", "kaisi", "kitna", "kitni", "kitne",
   "kaun", "kaunsa", "kaunsi", "kahan", "kahaan", "yahan", "wahan", "kuch", "kuchh",
@@ -43,7 +43,7 @@ const HINGLISH_MARKERS = new Set<string>([
   // greetings / fillers
   "namaste", "namaskar", "pranam", "kripya", "dhanyavaad", "shukriya", "thik",
   "theek", "sahi", "galat", "bilkul", "ekdam", "shayad", "zaroor", "haan", "na",
-  "nahi", "nahin", "mat", "please", "haa", "nahin", "nahi",
+  "nahi", "nahin", "mat", "haa", "nahin", "nahi",
 ]);
 
 function latinTokens(text: string): string[] {
@@ -81,4 +81,28 @@ export function languageDirective(lang: SeekerLang): string {
 /** Convenience: detect + produce the directive in one call. */
 export function directiveFor(text: string): string {
   return DIRECTIVE[detectLanguage(text)];
+}
+
+const LANGUAGE_REQUEST = /(?:^|[.!?।:]\s*|\bplease\s+)(?:(?:please|can you|could you|would you)\s+)?(?:reply|answer|respond|write|speak|continue|explain|tell me|use)\s+(?:(?:only|just|to me|this|that|again|it|in)\s+){0,4}(english|hinglish|hindi)\b|^\s*(english|hinglish|hindi)\s+(?:only|please)\b|(?:^|\s)(अंग्रेज़ी|अंग्रेजी|हिंग्लिश|हिंदी|हिन्दी)\s+में\s+(?:जवाब|उत्तर|बताइए|समझाइए)|\b(english|hinglish|hindi)\s+(?:mein|me)\s+(?:reply|answer|batao|bataiye|samjhao|please)\b|^\s*i\s+(?:(?:would|will)\s+)?prefer\s+(english|hindi|hinglish)\b/giu;
+export const BRIEF = /\b(?:keep (?:it|this) (?:short|brief)|briefly|one sentence|short answer|short mein|sankshipt)\b|संक्षेप में|छोटा जवाब/iu;
+export const DETAILED = /\b(?:in detail|explain (?:in detail|fully)|more detail|step by step|detail mein)\b|विस्तार से|पूरी तरह समझा/iu;
+export const NO_ENDEARMENTS = /\b(?:(?:no|avoid) (?:terms of )?endearments|don['’]t (?:use (?:terms of )?endearments|call me (?:dear|beta)))\b|मुझे (?:बेटा|प्रिय) मत कह/iu;
+
+export function resolveChatPreferences(request: string, pastUserTurns: string[] = []) {
+  let explicitLanguage: SeekerLang | undefined;
+  let length: "brief" | "detailed" | undefined;
+  let noEndearments = false;
+  for (const turn of [...pastUserTurns, request]) {
+    // Quoted text and code in a message do not set preferences.
+    const text = turn.replace(/`[^`]*`|“[^”]*”|"[^"]*"/gu, "");
+    const mentions = [...text.matchAll(LANGUAGE_REQUEST)];
+    const last = mentions.at(-1);
+    const language = last?.slice(1).find(Boolean)?.toLowerCase();
+    if (language) explicitLanguage = language === "english" || language.startsWith("अंग्रेज")
+      ? "en" : language === "hinglish" || language === "हिंग्लिश" ? "hinglish" : "hi";
+    if (DETAILED.test(text)) length = "detailed";
+    else if (BRIEF.test(text)) length = "brief";
+    if (NO_ENDEARMENTS.test(text)) noEndearments = true;
+  }
+  return { language: explicitLanguage ?? detectLanguage(request), length, noEndearments };
 }

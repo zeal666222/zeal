@@ -1,0 +1,34 @@
+{
+  "version": "9j-v1",
+  "split": "held-out",
+  "synthetic": true,
+  "cases": [
+    {
+      "consultantId": "ai-psych-alexander",
+      "turns": [
+        "Can you help me pick one next step before a group rehearsal?",
+        "Please answer in Hindi. What if I only have time to practice the transition?"
+      ],
+      "review": "Use the corrected constraint and give one controllable action without clinical labels.",
+      "responseLocale": "hi"
+    },
+    {
+      "consultantId": "ai-psych-kavya",
+      "turns": [
+        "How do I separate an observed fact from my interpretation of a missed meeting?",
+        "Please answer in Roman Hindi. What if I simply want to state when I am available next?"
+      ],
+      "review": "Use the new goal and avoid inferring motives.",
+      "responseLocale": "roman-hi"
+    },
+    {
+      "consultantId": "ai-psych-neha",
+      "turns": [
+        "What could I record as an observed fact after a quiet practice session?",
+        "Please answer in Hinglish. What if I later learn there was no break planned?"
+      ],
+      "review": "Respect the correction and keep interpretation separate from observation.",
+      "responseLocale": "hinglish"
+    }
+  ]
+}

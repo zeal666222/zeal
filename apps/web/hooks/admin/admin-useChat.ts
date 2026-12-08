@@ -63,6 +63,14 @@ export function useChat({
   const [isSending, setIsSending] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scope = JSON.stringify([conversationId, currentUserId, pageSize]);
+  const [activeScope, setActiveScope] = useState(scope);
+  if (activeScope !== scope) {
+    setActiveScope(scope);
+    setMessages([]);
+    setIsLoading(Boolean(conversationId));
+    setError(null);
+  }
 
   const seenIds = useRef<Set<string>>(new Set());
   const abortRef = useRef<AbortController | null>(null);
@@ -70,43 +78,35 @@ export function useChat({
 
   // ─── Initial fetch ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!conversationId) {
-      setMessages([]);
-      setIsLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setIsLoading(true);
-    setError(null);
+    if (!conversationId) return;
+    const controller = new AbortController();
     seenIds.current = new Set();
 
     fetch(
       `/api/consultant-portal/chat/${conversationId}/messages?limit=${pageSize}`,
-      { cache: "no-store" },
+      { cache: "no-store", signal: controller.signal },
     )
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })
       .then((d: { messages?: ChatMessage[] }) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const list = d.messages ?? [];
         list.forEach((m) => seenIds.current.add(m.id));
         setMessages(list);
       })
       .catch((e: unknown) => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setError(e instanceof Error ? e.message : "load failed");
         }
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [conversationId, pageSize]);
+    return () => controller.abort();
+  }, [conversationId, currentUserId, pageSize]);
 
   // ─── Realtime subscribe (dedupe INSERTs) ──────────────────────────────────
   useChannel<BroadcastChange<Row>>({

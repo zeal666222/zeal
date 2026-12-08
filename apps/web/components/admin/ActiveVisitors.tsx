@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { usePresence, channels } from "@zeal/realtime";
 import { Eye, Globe, ShieldCheck } from "lucide-react";
 import { cn } from "@zeal/ui";
@@ -38,8 +38,9 @@ function pathLabel(path: string): string {
 // the humans currently browsing — staff included, flagged by route.
 export function ActiveVisitors({ className }: { className?: string }) {
   const [state, setState] = useState<Record<string, VisitorMeta[]>>({});
+  const observerId = useId();
 
-  usePresence<VisitorMeta>(channels.sitePresence(), `admin-observer-${Math.random().toString(36).slice(2, 8)}`, setState);
+  usePresence<VisitorMeta>(channels.sitePresence(), `admin-observer-${observerId}`, setState);
 
   const visitors = useMemo<VisitorRow[]>(() => {
     const rows: VisitorRow[] = [];

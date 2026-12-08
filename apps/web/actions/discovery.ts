@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 import {createServerClient} from "@supabase/ssr";
 import {cookies} from "next/headers";
+import {readHumanConversationId} from "@/lib/chat/conversation-id";
 
 async function getSupabase() {
   const cookieStore = await cookies();
@@ -60,10 +61,11 @@ export async function requestConsultationSession(consultantId: string) {
     if (!user) return {success: false, error: "Authentication required."};
     if (user.id === consultantId) return {success: false, error: "Cannot consult yourself."};
 
-    const {data: conversationId, error} = await supabase.rpc("get_or_create_conversation", {
+    const {data, error} = await supabase.rpc("get_or_create_conversation", {
       p_user_a: user.id, p_user_b: consultantId,
     });
-    if (error) return {success: false, error: error.message};
+    const conversationId = readHumanConversationId(data);
+    if (error || !conversationId) return {success: false, error: "Could not start the session. Please try again."};
     return {success: true, sessionId: conversationId};
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to initiate session.";

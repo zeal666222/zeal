@@ -1,84 +1,57 @@
-// Tarot orchestrator — detects tarot intent, draws cards, builds SSE events.
-// The ai-chat-handler calls this BEFORE the AI stream; if tarot is detected,
-// it injects a tarot_spread event into the SSE stream and enriches the AI
-// prompt with the drawn cards so the consultant interprets them.
+import { pickSpread, drawCards, FULL_DECK, SPREADS, type WorkerDrawnCard, type SpreadKey } from "./tarot-deck";
 
-import { detectTarotIntent, pickSpread, drawCards, type WorkerDrawnCard, type SpreadKey } from "./tarot-deck";
-
+type Card = WorkerDrawnCard["card"] & { isReversed: boolean; position: string };
 export interface TarotSpreadPayload {
   spread: SpreadKey;
   spreadName: string;
-  cards: Array<{
-    id: string;
-    name: string;
-    arcana: "major" | "minor";
-    suit?: string;
-    symbol: string;
-    keywords: string[];
-    upright: string;
-    reversed: string;
-    guidance: string;
-    isReversed: boolean;
-    position: string;
-  }>;
+  cards: Card[];
   userMessage: string;
 }
 
 export function buildTarotSSEEvent(payload: TarotSpreadPayload) {
+  return { type: "tarot_spread", ...payload };
+}
+
+export function tarotFacts(payload: TarotSpreadPayload) {
   return {
-    type: "tarot_spread",
-    spread: payload.spread,
-    spreadName: payload.spreadName,
-    cards: payload.cards,
-    userMessage: payload.userMessage,
+    spread: payload.spreadName,
+    cards: payload.cards.map(({ id, name, isReversed, position }) =>
+      ({ id, name, orientation: isReversed ? "reversed" : "upright", position })),
   };
 }
 
-export function buildTarotPromptDirective(payload: TarotSpreadPayload): string {
-  const cardLines = payload.cards.map((c) => {
-    const orientation = c.isReversed ? "REVERSED" : "upright";
-    return `• ${c.position}: ${c.name} (${orientation}) — ${c.isReversed ? c.reversed : c.upright}`;
-  }).join("\n");
-
-  return `\n\n[TAROT SPREAD DRAWN — interpret these cards for the seeker]
-Spread: ${payload.spreadName}
-Cards drawn:
-${cardLines}
-
-INSTRUCTIONS: You have just drawn these cards for the seeker. Weave their meanings naturally into your response — name each card and its position, explain what it reveals, and connect the cards into a coherent narrative. Keep it conversational, not clinical. The seeker chose to ask about tarot, so honour that with a real, specific reading. Do NOT just list meanings — tell a story with the cards.`;
-}
-
-export interface TarotDetectionResult {
-  detected: boolean;
-  payload?: TarotSpreadPayload;
-}
-
-export function detectAndDrawTarot(userMessage: string): TarotDetectionResult {
-  if (!detectTarotIntent(userMessage)) return { detected: false };
-
-  const spreadKey = pickSpread(userMessage);
-  const spread = { single: { name: "Single Card", count: 1, positions: ["Guidance"] }, three: { name: "Three-Card Spread", count: 3, positions: ["Past", "Present", "Future"] }, love: { name: "Love Spread", count: 5, positions: ["You", "Your Partner", "The Bond", "Challenge", "Outcome"] }, celtic: { name: "Celtic Cross", count: 5, positions: ["Present", "Challenge", "Subconscious", "Recent Past", "Possible Future"] } } as const;
-  const spreadDef = spread[spreadKey];
-  const drawn = drawCards(spreadDef.count, [...spreadDef.positions]);
-
-  const payload: TarotSpreadPayload = {
-    spread: spreadKey,
-    spreadName: spreadDef.name,
-    cards: drawn.map((d: WorkerDrawnCard) => ({
-      id: d.card.id,
-      name: d.card.name,
-      arcana: d.card.arcana,
-      suit: d.card.suit,
-      symbol: d.card.symbol,
-      keywords: d.card.keywords,
-      upright: d.card.upright,
-      reversed: d.card.reversed,
-      guidance: d.card.guidance,
-      isReversed: d.isReversed,
-      position: d.position,
-    })),
+export function drawTarot(userMessage: string): TarotSpreadPayload {
+  const spread = pickSpread(userMessage);
+  const definition = SPREADS[spread];
+  return {
+    spread,
+    spreadName: definition.name,
+    cards: drawCards(definition.count, [...definition.positions])
+      .map(({ card, isReversed, position }) => ({ ...card, isReversed, position })),
     userMessage,
   };
+}
 
-  return { detected: true, payload };
+// Only called for assistant-owned tarot_spread rows from this room. Rebuild
+// canonical names and positions from the deck rather than trusting stored text.
+export function restoreTarot(content: string): TarotSpreadPayload | undefined {
+  const match = /^<!--tarot:([^\n]{1,12000}?)-->\n/.exec(content);
+  if (!match) return;
+  try {
+    const value = JSON.parse(match[1]!);
+    if (!value || !Object.hasOwn(SPREADS, value.spread)) return;
+    const spread = value.spread as SpreadKey;
+    const definition = SPREADS[spread];
+    if (!Array.isArray(value.cards) || value.cards.length !== definition.count) return;
+    const cards: Card[] = [];
+    for (const [index, item] of value.cards.entries()) {
+      const card = FULL_DECK.find(({ id }) => id === item?.id);
+      if (!card || typeof item.isReversed !== "boolean" || item.position !== definition.positions[index]
+        || cards.some(({ id }) => id === card.id)) return;
+      cards.push({ ...card, isReversed: item.isReversed, position: definition.positions[index]! });
+    }
+    return { spread, spreadName: definition.name, cards, userMessage: "" };
+  } catch {
+    return;
+  }
 }

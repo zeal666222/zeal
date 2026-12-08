@@ -2,7 +2,7 @@
 
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { CustomerRegistrationDetails } from "@/components/auth/CustomerRegistrationDetails";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertCircle, ArrowRight, Briefcase, Check, Loader2, Lock, Mail, MailCheck,
@@ -11,6 +11,7 @@ import {
 import { ThemeToggle } from "@zeal/ui";
 import { registerAction } from "@/actions/auth";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import { useCapsLock } from "@/hooks/useCapsLock";
 
 const ADMIN_REGISTER_URL = "/admin/register";
 
@@ -29,14 +30,14 @@ function friendlyRegisterError(raw: string | null | undefined): string {
 }
 
 function RegisterContent() {
-  const router = useRouter();
-
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [touched, setTouched] = useState({ name: false, email: false, confirm: false });
+  const passwordCapsLock = useCapsLock();
+  const confirmCapsLock = useCapsLock();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +64,7 @@ function RegisterContent() {
       const res = await registerAction(fd);
 
       if (!res.ok) {
-        setError(friendlyRegisterError(res.error));
+        setError(res.code === "VALIDATION" ? res.error : friendlyRegisterError(res.error));
         setLoading(false);
         return;
       }
@@ -99,7 +100,7 @@ function RegisterContent() {
           <h1 className="text-2xl font-black text-foreground mb-2">Check your inbox</h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
             We sent a confirmation link to <strong className="text-foreground">{email}</strong>.
-            Click it, then come back and sign in.
+            Open it in this browser to confirm your account and continue setup.
           </p>
           <Link
             href="/login?registered=1"
@@ -235,7 +236,7 @@ function RegisterContent() {
             )}
           </AnimatePresence>
 
-          <form onSubmit={submit} className="space-y-4" noValidate>
+          <form onSubmit={submit} className="space-y-4">
             <div>
               <label htmlFor="reg-name" className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2">
                 Full name
@@ -250,6 +251,7 @@ function RegisterContent() {
                   name="fullName"
                   type="text"
                   required
+                  maxLength={160}
                   autoComplete="name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -259,6 +261,8 @@ function RegisterContent() {
                 />
               </div>
             </div>
+
+            <CustomerRegistrationDetails />
 
             <div>
               <label htmlFor="reg-email" className="block text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-2">
@@ -305,12 +309,21 @@ function RegisterContent() {
                   required
                   minLength={12}
                   autoComplete="new-password"
+                  autoCapitalize="none"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={passwordCapsLock.onKeyEvent}
+                  onKeyUp={passwordCapsLock.onKeyEvent}
+                  onBlur={passwordCapsLock.clearCapsLock}
                   placeholder="Min. 12 characters"
                   className="w-full pl-12 pr-4 py-3.5 bg-surface border border-border rounded-2xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:bg-surface focus:border-purple-500 transition-colors"
                 />
               </div>
+              {passwordCapsLock.capsLockOn && (
+                <p role="status" className="mt-2 text-xs font-medium text-amber-400">
+                  Caps Lock is on. Passwords are case-sensitive.
+                </p>
+              )}
             </div>
 
             <div>
@@ -328,9 +341,15 @@ function RegisterContent() {
                   type="password"
                   required
                   autoComplete="new-password"
+                  autoCapitalize="none"
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  onBlur={() => setTouched((t) => ({ ...t, confirm: true }))}
+                  onKeyDown={confirmCapsLock.onKeyEvent}
+                  onKeyUp={confirmCapsLock.onKeyEvent}
+                  onBlur={() => {
+                    setTouched((t) => ({ ...t, confirm: true }));
+                    confirmCapsLock.clearCapsLock();
+                  }}
                   placeholder="Repeat password"
                   className={
                     "w-full pl-12 pr-4 py-3.5 bg-surface border rounded-2xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:bg-surface transition-colors " +
@@ -340,6 +359,11 @@ function RegisterContent() {
                   }
                 />
               </div>
+              {confirmCapsLock.capsLockOn && (
+                <p role="status" className="mt-2 text-xs font-medium text-amber-400">
+                  Caps Lock is on. Passwords are case-sensitive.
+                </p>
+              )}
               {matches && (
                 <p className="text-[10px] text-emerald-400 mt-1.5 font-medium flex items-center gap-1">
                   <Check size={10} /> Passwords match
@@ -351,6 +375,7 @@ function RegisterContent() {
               <div className="relative mt-0.5">
                 <input
                   type="checkbox"
+                  name="terms"
                   checked={agreed}
                   onChange={(e) => setAgreed(e.target.checked)}
                   className="peer sr-only"

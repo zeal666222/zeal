@@ -32,7 +32,7 @@ async function sendAlert(text: string): Promise<void> {
 export const GET = withErrorHandler(async (req: Request) => {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.get("authorization");
-  if (secret && auth !== "Bearer " + secret) {
+  if (!secret?.trim() || auth !== "Bearer " + secret) {
     throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
   }
 

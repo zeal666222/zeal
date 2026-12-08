@@ -42,13 +42,17 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const { data, isLoading, isError, refetch } = useQuery<{ items: PostItem[] }>({
+  const { data, error: queryError, isLoading, isError, refetch } = useQuery<{ items: PostItem[] }>({
     queryKey: ["profile", "posts", userId],
     queryFn: async () => {
       const res = await fetch(`/api/users/${userId}/posts?limit=${GRID_LIMIT}`, {
         cache: "no-store",
       });
-      if (!res.ok) throw new Error("Failed to load");
+      if (!res.ok) {
+        const body = await res.json().catch(() => null) as { error?: unknown } | null;
+        const message = typeof body?.error === "string" ? body.error : `Failed to load posts (${res.status})`;
+        throw new Error(message);
+      }
       return res.json();
     },
     enabled: Boolean(userId),
@@ -89,7 +93,6 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
   };
 
   // Reset the carousel when a different post is opened.
-  useEffect(() => { setSlide(0); }, [selected?.id]);
 
   // Escape-to-close for the detail modal.
   useEffect(() => {
@@ -115,7 +118,9 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
   if (isError) {
     return (
       <div className="text-center py-10 px-4 rounded-3xl border border-rose-500/20 bg-rose-500/[0.04]">
-        <p className="text-rose-400 text-sm mb-3">Couldn’t load these posts.</p>
+        <p className="text-rose-400 text-sm mb-3">
+          {queryError instanceof Error ? queryError.message : "Couldn’t load these posts."}
+        </p>
         <button
           type="button"
           onClick={() => void refetch()}
@@ -152,7 +157,10 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: Math.min(idx * 0.03, 0.3) }}
-              onClick={() => setSelected(post)}
+              onClick={() => {
+                setSlide(0);
+                setSelected(post);
+              }}
               className="relative aspect-square rounded-lg md:rounded-xl overflow-hidden bg-surface-raised group"
             >
               {thumb ? (

@@ -16,11 +16,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Compass, Home, MessageCircle, User } from "lucide-react";
-import { ZealMark, ZealBurst, cn } from "@zeal/ui";
+import { ZealMark, ZealBurst } from "@zeal/ui/brand";
+import { cn } from "@zeal/ui/utils";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useAmbientAnimations } from "@/hooks/useAmbientAnimations";
 
 interface MessageRow {
   senderId?: string;
@@ -109,7 +111,7 @@ function DockItem({ href, icon: Icon, label, active, badge = 0 }: DockItemProps)
 // mark on a deep tile, one rotating conic aura, one bloom ring. Ambient loops
 // are CSS (they survive HMR, never touch layout, and cost no JS); only press
 // feedback stays spring-driven.
-function BrandOrb({ reduced, active }: { reduced: boolean; active: boolean }) {
+function BrandOrb({ active }: { active: boolean }) {
   const [burstKey, setBurstKey] = useState(0);
 
   return (
@@ -132,17 +134,13 @@ function BrandOrb({ reduced, active }: { reduced: boolean; active: boolean }) {
 
       <span
         aria-hidden
-        className="orb-aura"
+        className="ambient-animation orb-aura"
         style={{ opacity: active ? 0.95 : 0.68 }}
       />
-      <span aria-hidden className="orb-aura orb-aura--counter" />
+      <span aria-hidden className="ambient-animation orb-aura orb-aura--counter" />
 
-      {!reduced && (
-        <>
-          <span aria-hidden className="orb-pulse" />
-          <span aria-hidden className="orb-pulse orb-pulse--late" />
-        </>
-      )}
+      <span aria-hidden className="ambient-animation orb-pulse" />
+      <span aria-hidden className="ambient-animation orb-pulse orb-pulse--late" />
 
       {burstKey > 0 && <ZealBurst key={burstKey} radius={30} />}
 
@@ -160,32 +158,40 @@ function BrandOrb({ reduced, active }: { reduced: boolean; active: boolean }) {
 
 export function BottomNavBar({ userId }: { userId?: string | null }) {
   const pathname = usePathname();
-  const reduced = useReducedMotion() === true;
+  const isChat = pathname?.startsWith("/chat") ?? false;
+  return (
+    <AccountBottomNav
+      key={`${userId ?? "signed-out"}:${isChat ? "chat" : "other"}`}
+      userId={userId}
+    />
+  );
+}
+
+function AccountBottomNav({ userId }: { userId?: string | null }) {
+  const pathname = usePathname();
+  const isChat = pathname?.startsWith("/chat") ?? false;
+  const ambientRegion = useAmbientAnimations<HTMLDivElement>();
   const [unreadChat, setUnreadChat] = useState(0);
 
   useChannel<BroadcastChange<MessageRow>>({
     channel: userId ? channels.userInbox(userId) : null,
     event: "*",
     onMessage: (p) => {
-      if (p?.record?.senderId && p.record.senderId !== userId) {
+      if (!isChat && p?.record?.senderId && p.record.senderId !== userId) {
         setUnreadChat((n) => Math.min(99, n + 1));
       }
     },
   });
 
-  useEffect(() => {
-    if (pathname?.startsWith("/chat")) setUnreadChat(0);
-  }, [pathname]);
-
   const isHome = pathname === "/";
   const isExplore = pathname?.startsWith("/explore") ?? false;
   const isServices = pathname?.startsWith("/services") ?? false;
-  const isChat = pathname?.startsWith("/chat") ?? false;
   const isMe = pathname?.startsWith("/profile") ?? false;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center">
+    <div ref={ambientRegion} className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center">
       <div
+        data-ambient="paused"
         className={cn(
           "dock-entry pointer-events-auto relative",
           "mb-[max(env(safe-area-inset-bottom),12px)] w-[min(calc(100%-16px),460px)]",
@@ -207,15 +213,10 @@ export function BottomNavBar({ userId }: { userId?: string | null }) {
               className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[var(--appdock-hairline)] to-transparent"
             />
             {/* Sweeping edge light along the top hairline */}
-            {!reduced && (
-              <motion.span
-                aria-hidden
-                className="pointer-events-none absolute top-0 left-0 h-px w-1/3 bg-gradient-to-r from-transparent via-[var(--color-luxury-gold)] to-transparent"
-                initial={{ x: "-140%" }}
-                animate={{ x: "360%" }}
-                transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut", repeatDelay: 1.6 }}
-              />
-            )}
+            <span
+              aria-hidden
+              className="ambient-animation dock-edge-sweep pointer-events-none absolute top-0 left-0 h-px w-1/3 bg-gradient-to-r from-transparent via-[var(--color-luxury-gold)] to-transparent"
+            />
             {/* Warm floor glow beneath the brand orb */}
             <span
               aria-hidden
@@ -252,7 +253,7 @@ export function BottomNavBar({ userId }: { userId?: string | null }) {
             the dock without being cut off. Centered on the bar, raised upward. */}
         <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center">
           <div className="pointer-events-auto">
-            <BrandOrb reduced={reduced} active={isServices} />
+            <BrandOrb active={isServices} />
           </div>
         </div>
       </div>

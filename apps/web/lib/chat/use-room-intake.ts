@@ -45,41 +45,47 @@ export interface RoomIntake {
 }
 
 export function useRoomIntake(enabled: boolean): RoomIntake {
-  const [ready, setReady] = useState(!enabled);
+  const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const [missing, setMissing] = useState<MissingField[]>([]);
   const [prefill, setPrefill] = useState<Partial<IntakeData> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previousEnabled, setPreviousEnabled] = useState(enabled);
+  if (previousEnabled !== enabled) {
+    setPreviousEnabled(enabled);
+    setReady(false);
+    setOpen(false);
+  }
 
   useEffect(() => {
-    if (!enabled) {
-      setReady(true);
-      return;
-    }
-    let cancelled = false;
+    if (!enabled) return;
+    const controller = new AbortController();
     void (async () => {
       try {
-        const res = await fetch("/api/chat/intake", { cache: "no-store" });
+        const res = await fetch("/api/chat/intake", { cache: "no-store", signal: controller.signal });
         if (!res.ok) throw new Error(`intake HTTP ${res.status}`);
         const data = (await res.json()) as IntakeResponse;
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const gaps = data.intake?.missing ?? [];
         setMissing(gaps);
         setPrefill(data.existingProfile ?? null);
-        // Always show the intake form when starting a chat — even with existing data,
-        // the seeker confirms/updates their birth details before the consultation begins.
-        setOpen(true);
+        // Reuse saved intake across every AI room. Only ask again when a required
+        // field is genuinely missing; existing values remain available as prefill
+        // for an explicit edit from the chart bar.
+        setOpen(gaps.length > 0);
       } catch (err) {
         // Not fatal: the conversation works, the consultant simply asks for what
         // it needs as the chat goes on.
-        console.warn("[useRoomIntake] load failed:", err instanceof Error ? err.message : err);
+        if (!controller.signal.aborted) {
+          console.warn("[useRoomIntake] load failed:", err instanceof Error ? err.message : err);
+        }
       } finally {
-        if (!cancelled) setReady(true);
+        if (!controller.signal.aborted) setReady(true);
       }
     })();
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [enabled]);
 
   const dismiss = useCallback(() => {
@@ -125,5 +131,5 @@ export function useRoomIntake(enabled: boolean): RoomIntake {
     setTransitioning(false);
   }, []);
 
-  return { ready, open, transitioning, missing, prefill, saving, error, dismiss, submit, applyProfileUpdate, clearTransition };
+  return { ready: !enabled || ready, open, transitioning, missing, prefill, saving, error, dismiss, submit, applyProfileUpdate, clearTransition };
 }

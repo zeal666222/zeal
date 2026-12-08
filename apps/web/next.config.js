@@ -45,9 +45,20 @@ const IS_PROD = process.env.NODE_ENV === "production";
 // must be allowed for <img> and next/image. imagedelivery.net is allowed for the
 // optional Cloudflare Images delivery strategy.
 const imageHosts = ["https://imagedelivery.net"];
+const storageImagePatterns = [];
 try {
   const r2Public = process.env.R2_PUBLIC_URL;
-  if (r2Public) imageHosts.push(new URL(r2Public).origin);
+  if (r2Public) {
+    const url = new URL(r2Public);
+    if (url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash &&
+        !url.hostname.endsWith(".r2.cloudflarestorage.com")) {
+      imageHosts.push(url.origin);
+      storageImagePatterns.push({
+        protocol: "https", hostname: url.hostname, port: url.port,
+        pathname: `${url.pathname.replace(/\/+$/, "")}/**`,
+      });
+    }
+  }
 } catch {
   /* ignore malformed R2_PUBLIC_URL */
 }
@@ -67,9 +78,10 @@ try {
 const CSP = [
   "default-src 'self'",
   `img-src 'self' data: blob: https://*.r2.dev https://*.supabase.co https://ui-avatars.com https://images.unsplash.com https://picsum.photos https://lh3.googleusercontent.com ${imageHosts.join(" ")}`,
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com",
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app https://api.groq.com ${connectHosts.join(" ")} https://vitals.vercel-insights.com`,
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app https://api.groq.com ${connectHosts.join(" ")} https://vitals.vercel-insights.com https://api.razorpay.com`,
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
   "font-src 'self' data:",
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
@@ -94,6 +106,7 @@ const nextConfig = {
   transpilePackages: ["@zeal/ui", "@zeal/types", "@zeal/database", "@zeal/utils", "@zeal/realtime"],
   images: {
     remotePatterns: [
+      ...storageImagePatterns,
       { protocol: "https", hostname: "ui-avatars.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "picsum.photos" },
@@ -156,18 +169,14 @@ const nextConfig = {
           { key: "CDN-Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
-      // Static, non-user-specific marketing / service catalog pages. Cached
-      // at Cloudflare's edge with soft-revalidation so first paint is instant
-      // but content never goes stale by more than ~10 min. Kept PRIVATE-safe:
-      // NO `public` on anything under the authed dashboard / account surface.
-      // (Next 16 headers sources don't support `(a|b)` alternations — list each.)
+      // These routes share the root layout, which can render a signed-in profile
+      // and wallet balance. Keep both HTML and RSC responses out of shared caches.
       ...["/services", "/astrology", "/ai-astrologers", "/explore", "/sparks"].map(
         (source) => ({
           source,
           headers: [
-            { key: "Cache-Control", value: "public, max-age=0, s-maxage=120, stale-while-revalidate=600" },
-            { key: "CDN-Cache-Control", value: "public, s-maxage=120, stale-while-revalidate=600" },
-            { key: "Vary", value: "Accept-Language, Cookie" },
+            { key: "Cache-Control", value: "private, no-store, max-age=0, must-revalidate" },
+            { key: "CDN-Cache-Control", value: "private, no-store" },
           ],
         }),
       ),

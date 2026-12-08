@@ -23,7 +23,7 @@ export default function BlogPage() {
           </h1>
           <p className="mt-4 text-sm text-muted-foreground max-w-2xl leading-relaxed">
             Long-form pieces from our astrologers, therapists, and engineering team.
-            No listicles, no "top 10 gems for 2026", no astrology-as-marketing.
+            No listicles, no &quot;top 10 gems for 2026&quot;, no astrology-as-marketing.
           </p>
         </div>
       </header>

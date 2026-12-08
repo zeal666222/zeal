@@ -1,7 +1,8 @@
 "use client";
+import { signOutAndRedirect } from "@/lib/auth/browser-signout";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useRouter} from "next/navigation";
+import { usePathname} from "next/navigation";
 import {useEffect, useState} from "react";
 import { Calendar, Check, Clock, Copy, DollarSign, ExternalLink, LayoutDashboard, LogOut, Menu, Palette, Settings, Users, X, Eye } from "lucide-react";
 import {cn} from "@zeal/ui";
@@ -29,7 +30,6 @@ interface Props {
 
 export function WorkspaceSidebar({ user, consultant, completeness, pendingBookings = 0 }: Props) {
   const pathname = usePathname();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const active = (href: string) => pathname === href || pathname.startsWith(href + "/");
@@ -42,10 +42,7 @@ export function WorkspaceSidebar({ user, consultant, completeness, pendingBookin
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
   };
 
-  const logout = async () => {
-    try { await fetch("/api/auth/signout", { method: "POST" }); } catch {}
-    router.push("/login");
-  };
+  const logout = () => signOutAndRedirect("/admin/login");
 
   const Body = (
     <div className="flex flex-col h-full bg-background">
@@ -87,7 +84,7 @@ export function WorkspaceSidebar({ user, consultant, completeness, pendingBookin
           const Icon = item.icon;
           const on = active(item.href);
           return (
-            <Link key={item.href} href={item.href} onClick={() => setOpen(false)}
+            <Link key={`${item.label}-${item.href}`} href={item.href} onClick={() => setOpen(false)}
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200",
                 on ? "bg-gradient-to-r from-[var(--color-primary)]/20 to-[var(--color-primary-hover)]/10 text-[var(--color-primary)]" : "text-muted-foreground hover:bg-surface-raised hover:text-foreground",

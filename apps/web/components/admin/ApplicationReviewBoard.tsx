@@ -6,7 +6,7 @@ import {processApplicationAction} from "@/actions/admin";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import {useRouter} from "next/navigation";
 
-export function ApplicationReviewBoard({ appId, userId }: { appId: string; userId: string }) {
+export function ApplicationReviewBoard({ appId }: { appId: string; userId: string }) {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
@@ -16,7 +16,7 @@ export function ApplicationReviewBoard({ appId, userId }: { appId: string; userI
     // Explicitly cast string actions ("approve" / "true") into a strict boolean
     const isApproved = typeof action === "boolean" ? action : action === "approve" || action === "true";
 
-    const res = await processApplicationAction(appId, userId, isApproved);
+    const res = await processApplicationAction(appId, isApproved);
     if (res.success) {
       router.refresh();
     } else {

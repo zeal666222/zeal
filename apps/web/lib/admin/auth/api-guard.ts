@@ -14,6 +14,7 @@ import { headers } from "next/headers";
 import {
   createServerClientFromCookies,
   createAdminClient,
+  readVerifiedProfileRole,
 } from "@zeal/database/server";
 
 export type Role =
@@ -75,17 +76,7 @@ async function verifyAccessToken(token: string): Promise<Verified | null> {
     if (error || !data?.user) return null;
 
     const user = data.user;
-    let role = (user.app_metadata?.role as string) || "";
-
-    // Always read canonical role from DB — JWT may be stale
-    const { data: profile } = await admin
-      .from("User")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (profile?.role) role = profile.role as string;
-    if (!role) role = "USER";
+    const role = await readVerifiedProfileRole(user);
 
     return {
       userId: user.id,
@@ -194,16 +185,7 @@ export async function requireAdminAPI(
       if (!error && user) {
         resolvedUserId = user.id;
         resolvedEmail = user.email ?? null;
-
-        const { data: profile } = await supabase
-          .from("User")
-          .select("role")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        resolvedRole = ((profile?.role as string) ??
-          (user.app_metadata?.role as string) ??
-          "USER") as Role;
+        resolvedRole = await readVerifiedProfileRole(user) as Role;
       }
     }
 

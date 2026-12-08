@@ -3,6 +3,7 @@
 // ZEAL — Palmistry Service — Industry-grade digital palm reading
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import { useAvailableConsultants, type AvailableConsultant } from "@/hooks/useAvailableConsultants";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { BrandSpinner } from "@zeal/ui";
@@ -25,17 +26,6 @@ import ShimmerOverlay from "@/components/ui/ShimmerOverlay";
 
 type Phase = "intro" | "upload" | "analyzing" | "visualizing" | "reading";
 
-interface AvailableConsultant {
-  id: string;
-  name: string;
-  avatar: string | null;
-  category: string;
-  perMinuteRate: number | null;
-  rating: number;
-  isOnline: boolean;
-  specialties: string[];
-}
-
 const spring = { type: "spring" as const, stiffness: 400, damping: 38 };
 const fadeSlide = { initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -20 } };
 
@@ -50,8 +40,6 @@ export default function PalmistryPage() {
   const [aiSynthesis, setAiSynthesis] = useState("");
   const [loadingAI, setLoadingAI] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [consultants, setConsultants] = useState<AvailableConsultant[]>([]);
-  const [loadingConsultants, setLoadingConsultants] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [activeLineIdx, setActiveLineIdx] = useState(0);
   const [showBurst, setShowBurst] = useState(false);
@@ -96,6 +84,7 @@ export default function PalmistryPage() {
     reader.onload = async (e) => {
       const src = e.target?.result as string;
       setImage(src);
+      setScanProgress(0);
       setPhase("analyzing");
     };
     reader.onerror = () => {
@@ -107,7 +96,6 @@ export default function PalmistryPage() {
 
   useEffect(() => {
     if (phase !== "analyzing" || !image) return;
-    setScanProgress(0);
     const progressInterval = setInterval(() => {
       setScanProgress((p) => Math.min(p + Math.random() * 8, 90));
     }, 200);
@@ -177,15 +165,7 @@ export default function PalmistryPage() {
     }
   }, [analysis, handSide, primaryFocus]);
 
-  useEffect(() => {
-    if (phase !== "reading") return;
-    setLoadingConsultants(true);
-    fetch("/api/explore/consultants?category=PALMIST&online=true&limit=4")
-      .then((r) => r.json())
-      .then((data) => setConsultants(Array.isArray(data) ? data : []))
-      .catch(() => {})
-      .finally(() => setLoadingConsultants(false));
-  }, [phase]);
+  const { consultants, loadingConsultants } = useAvailableConsultants("PALMIST", phase === "reading");
 
   return (
     <div className="min-h-screen bg-background text-foreground relative overflow-hidden">

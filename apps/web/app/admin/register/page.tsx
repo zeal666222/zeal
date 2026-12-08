@@ -11,6 +11,8 @@ import {
 import { ThemeToggle } from "@zeal/ui";
 import { registerConsultantAction } from "@/actions/admin/register";
 import { PostAuthTransition } from "@/components/admin/auth/PostAuthTransition";
+import { ConsultantApplicationFields } from "@/components/auth/ConsultantApplicationFields";
+import { formatConsultantApplicationError, readConsultantApplication } from "@/lib/auth/consultant-application";
 
 type Strength = 0 | 1 | 2 | 3 | 4;
 
@@ -32,8 +34,6 @@ function score(pw: string): Strength {
   return Math.min(s, 4) as Strength;
 }
 
-const WEB_URL =
-  process.env.NEXT_PUBLIC_APP_URL || "https://zealer.co.in";
 
 function Content() {
   const router = useRouter();
@@ -43,12 +43,14 @@ function Content() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [touched, setTouched] = useState({ name: false, email: false });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [signupWarning, setSignupWarning] = useState<string>();
   const [transition, setTransition] = useState(false);
 
   const strength = useMemo(() => score(password), [password]);
@@ -61,29 +63,42 @@ function Content() {
   );
   const nameOk = fullName.trim().length >= 2;
   const canSubmit = nameOk && emailOk && pwOk && matches && agreed && !loading;
+  const updateCapsLock = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLockOn(e.getModifierState("CapsLock"));
+  };
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setTouched({ name: true, email: true });
     setError(null);
     if (!canSubmit) return;
+    const fd = new FormData(e.currentTarget);
+    fd.set("fullName", fullName.trim());
+    fd.set("email", email.trim().toLowerCase());
+    fd.set("password", password);
+    fd.set("confirmPassword", confirm);
+    if (agreed) fd.set("terms", "on");
+
+    const application = readConsultantApplication(fd);
+    if (!application.success) {
+      setError(formatConsultantApplicationError(application.error));
+      return;
+    }
     setLoading(true);
 
-    const fd = new FormData();
-    fd.append("fullName", fullName.trim());
-    fd.append("email", email.trim().toLowerCase());
-    fd.append("password", password);
-
-    const res = await registerConsultantAction(fd);
+    const res = await registerConsultantAction(fd).catch(() => ({
+      ok: false as const, error: "Registration is temporarily unavailable. Please try again.",
+    }));
     if (res.ok) {
       if ("needsConfirmation" in res && res.needsConfirmation) {
+        setSignupWarning(res.warning);
         setNeedsConfirm(true);
         setLoading(false);
         return;
       }
       setTransition(true);
       window.setTimeout(() => {
-        router.push(("destination" in res && res.destination) || "/admin/consultant/dashboard");
+        router.push(("destination" in res && res.destination) || "/consultant/onboarding");
         router.refresh();
       }, 950);
       return;
@@ -105,11 +120,12 @@ function Content() {
           </div>
           <h1 className="text-2xl font-black text-foreground mb-2">Check your inbox</h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
-            We sent a confirmation link to <strong className="text-foreground">{email}</strong>.
-            Click it, then come back and sign in.
+            If you receive a confirmation link at <strong className="text-foreground">{email}</strong>,
+            open it in this browser to continue your application. If you already have an account, sign in below.
           </p>
+          {signupWarning && <p role="alert" className="mt-3 text-sm text-amber-500">{signupWarning}</p>}
           <Link
-            href="/admin/login?registered=1"
+            href="/login?next=/consultant/onboarding"
             className="inline-flex items-center gap-2 mt-8 px-6 py-3.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-2xl font-black text-sm"
           >
             Go to Sign In <ArrowRight size={15} />
@@ -170,12 +186,12 @@ function Content() {
             >
               Serve seekers across every faith and healing tradition — Vedic,
               Islamic, Buddhist, Christian, Taoist, and modern wellness.
-              Instant activation, no approval queue.
+              Complete your application for staff review.
             </motion.p>
 
             <ul className="mt-10 space-y-3.5">
               {[
-                "Verified instantly — start earning today",
+                "Applications reviewed by ZEAL staff",
                 "90% revenue share on every session",
                 "Realtime queue, chat, and payouts",
                 "White-label subdomain included",
@@ -228,35 +244,18 @@ function Content() {
                 Create your account
               </h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Instant activation · 90% revenue share
+                Consultant registration and application
               </p>
             </div>
 
             <div className="mb-6 p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-300 text-xs">
               <div className="font-black flex items-center gap-2 text-indigo-700 dark:text-indigo-200 mb-1.5">
-                <ShieldCheck size={14} /> Instant activation
+                <ShieldCheck size={14} /> Application review
               </div>
               <p className="text-[11px] leading-relaxed text-indigo-700 dark:text-indigo-300/80">
-                No approval queue. You'll be live the moment you sign up — complete
-                your profile to maximize visibility.
+                Enter your application details below. After signing in, review and submit them for approval.
               </p>
             </div>
-
-            <AnimatePresence>
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: "auto" }}
-                  exit={{ opacity: 0, y: -8, height: 0 }}
-                  className="mb-5 overflow-hidden"
-                >
-                  <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-medium flex items-start gap-2.5">
-                    <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
 
             <form onSubmit={submit} className="space-y-4">
               {/* Name */}
@@ -329,6 +328,9 @@ function Content() {
                     minLength={12}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={updateCapsLock}
+                    onKeyUp={updateCapsLock}
+                    onBlur={() => setCapsLockOn(false)}
                     placeholder="Min. 12 characters"
                     autoComplete="new-password"
                     className="w-full pl-12 pr-12 py-3.5 bg-surface border border-border rounded-2xl text-sm text-foreground placeholder:text-muted-foreground outline-none focus:bg-surface/90 focus:border-purple-500 transition-colors"
@@ -345,6 +347,7 @@ function Content() {
                 </div>
                 {password.length > 0 && (
                   <div className="mt-2 space-y-1.5">
+                    {capsLockOn && <p role="status" className="text-[10px] font-bold text-amber-500">Caps Lock is on.</p>}
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-1 bg-surface-raised rounded-full overflow-hidden">
                         <motion.div
@@ -386,6 +389,9 @@ function Content() {
                     required
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
+                    onKeyDown={updateCapsLock}
+                    onKeyUp={updateCapsLock}
+                    onBlur={() => setCapsLockOn(false)}
                     placeholder="Repeat password"
                     autoComplete="new-password"
                     className={
@@ -402,6 +408,9 @@ function Content() {
                   )}
                 </div>
               </div>
+
+              <ConsultantApplicationFields signup disabled={loading} />
+              <p className="text-sm text-muted-foreground">You can add an optional profile photo after signing in.</p>
 
               {/* Terms */}
               <label className="flex items-start gap-3 cursor-pointer group py-2">
@@ -429,6 +438,12 @@ function Content() {
                 </span>
               </label>
 
+              {error && (
+                <div role="alert" className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-sm flex items-start gap-2.5">
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={!canSubmit}
@@ -448,7 +463,7 @@ function Content() {
 
             <p className="text-center text-xs text-muted-foreground mt-7">
               Already have an account?{" "}
-              <Link href="/admin/login" className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-bold">
+              <Link href="/login?next=/consultant/onboarding" className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-bold">
                 Sign in
               </Link>
             </p>
@@ -456,14 +471,12 @@ function Content() {
             <p className="text-center text-[10px] text-subtle-foreground mt-4 pt-4 border-t border-border">
               <Sparkles size={10} className="inline mr-1.5 text-purple-600 dark:text-purple-400" />
               Just looking for guidance?{" "}
-              <a
-                href="https://zealer.co.in"
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/register"
                 className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-bold"
               >
                 Join as a Seeker
-              </a>
+              </Link>
             </p>
           </motion.div>
         </main>

@@ -12,6 +12,7 @@ out/
 # Caches
 node_modules/.cache/
 .vercel/
+.netlify/
 
 # Local backups
 .backups/
