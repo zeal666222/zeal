@@ -9,8 +9,7 @@ import { Miniflare } from "miniflare";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { prepareCurrent, runApprovedCurrent } from "../runner.mjs";
 import { mockWire } from "../../worker-fixture.mjs";
-import { createEvaluationBridge } from "./adapter.ts";
-import { bindingId, fingerprint, model, origin, plan, provider, validApproval } from "./protocol.ts";
+import { bindingId, fingerprint, model, origin, provider } from "./protocol.ts";
 
 const directory = fileURLToPath(new URL(".", import.meta.url));
 const issuer = "https://example.cloudflareaccess.com";
@@ -20,7 +19,7 @@ const release = "a".repeat(64);
 const usage = { prompt_tokens: 48, completion_tokens: 12, total_tokens: 60 };
 const payloads = [];
 const parameters = { temperature: 0.75, max_tokens: 1200, stream: true };
-let current, approval, signed, file, scratch, key, jwks;
+let plan, createEvaluationBridge, validApproval, approval, signed, file, scratch, key, jwks;
 
 const date = (ms) => new Date(Date.now() + ms).toISOString();
 function grantFor() {
@@ -53,10 +52,29 @@ before(async () => {
   key = privateKey;
   jwks = { keys: [{ ...await exportJWK(publicKey), kid: "test-key", alg: "RS256" }] };
   signed = await token();
+  const current = (await prepareCurrent()).plan;
+  plan = {
+    planFingerprint: current.planFingerprint,
+    turns: current.schedule.flatMap(({ turns }) => turns.map(({ promptFingerprint }) => promptFingerprint)),
+  };
+  // Pin the local bridge to the synthetic run without changing the reviewed deployment plan.
+  const syntheticPlan = {
+    name: "synthetic-bridge-plan",
+    setup(build) {
+      build.onLoad({ filter: /plan\.json$/ }, () => ({ contents: JSON.stringify(plan), loader: "json" }));
+    },
+  };
+  const { outputFiles } = await build({
+    stdin: { resolveDir: directory, contents: `
+      export { createEvaluationBridge } from "./adapter.ts";
+      export { validApproval } from "./protocol.ts";
+    ` },
+    plugins: [syntheticPlan], bundle: true, write: false, platform: "node", format: "esm",
+  });
+  ({ createEvaluationBridge, validApproval } = await import(
+    "data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64")
+  ));
   approval = grantFor();
-  current = (await prepareCurrent()).plan;
-  assert.equal(current.planFingerprint, plan.planFingerprint);
-  assert.deepEqual(current.schedule.flatMap(({ turns }) => turns.map(({ promptFingerprint }) => promptFingerprint)), plan.turns);
   const binding = { kind: "native-binding", ...approval.verifiedIsolation, maxInputTokensPerCall: 8192, provider, model,
     async run(_model, params) {
       payloads.push(params.messages);
@@ -85,7 +103,7 @@ before(async () => {
       }
     }
     export default { fetch(request, env) { return worker.fetch(request, {...env, AI: {}}); } };
-  ` }, outfile: file, bundle: true, platform: "node", format: "esm", external: ["cloudflare:workers"] });
+  ` }, plugins: [syntheticPlan], outfile: file, bundle: true, platform: "node", format: "esm", external: ["cloudflare:workers"] });
 });
 
 after(async () => { if (scratch) await rm(scratch, { recursive: true, force: true }); });

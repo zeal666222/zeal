@@ -70,7 +70,7 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link href="/services/horoscope" className="hover:text-[var(--color-primary)] transition-colors">
-                  Daily Today's Rashifal
+                  Daily Today&apos;s Rashifal
                 </Link>
               </li>
               <li>
@@ -85,7 +85,7 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link href="/services/panchang" className="hover:text-[var(--color-primary)] transition-colors">
-                  Today's Tithi & Panchang
+                  Today&apos;s Tithi & Panchang
                 </Link>
               </li>
               <li>

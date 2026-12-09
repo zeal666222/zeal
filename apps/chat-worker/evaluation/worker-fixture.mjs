@@ -305,6 +305,7 @@ export async function fixture(worker, entries, options = {}) {
 }
 
 export const mockWire = {
+  reply: (text) => frame(text) + end,
   safe: frame(mockReply) + end,
   blocked: frame("I am a real ") + frame("human.") + end,
   malformed: "data: !invalid\n\n",
