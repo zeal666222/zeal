@@ -113,7 +113,7 @@ export function LuxuryConsultantCard({
       whileHover={{ y: -6 }}
       transition={{ type: "spring", stiffness: 260, damping: 20 }}
       className={cn(
-        "group relative overflow-hidden rounded-3xl",
+        "group relative flex h-full flex-col overflow-hidden rounded-3xl",
         "glass-luxury glass-luxury-hover",
         isCompact ? "p-4" : "p-5",
       )}
@@ -158,7 +158,7 @@ export function LuxuryConsultantCard({
         </span>
       )}
 
-      <div className="relative z-[1] flex flex-col items-center text-center">
+      <div className="relative z-[1] flex min-h-full flex-1 flex-col items-center text-center">
         {/* Avatar with gradient ring */}
         <Link href={href} className="relative inline-block" aria-label={`View ${displayName}'s profile`}>
           <span
@@ -238,7 +238,7 @@ export function LuxuryConsultantCard({
         )}
 
         {/* Actions */}
-        <div className="mt-4 flex w-full gap-2">
+        <div className="mt-auto flex w-full gap-2 pt-4">
           <button
             type="button"
             onClick={handleChat}
