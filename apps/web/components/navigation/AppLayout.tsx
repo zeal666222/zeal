@@ -36,7 +36,7 @@ export function AppLayout({
         <main
           id="main-content"
           data-lenis-prevent
-          className="flex-1 w-full overflow-y-auto custom-scrollbar pt-16"
+          className="flex-1 w-full overflow-y-auto custom-scrollbar"
         >
           {children}
         </main>
@@ -47,7 +47,7 @@ export function AppLayout({
   return (
     <div className="min-h-screen-app bg-[var(--color-background)] w-full relative flex flex-col justify-between">
       <TopNavBar userId={user?.id ?? null} initialBalance={balance} />
-      <main id="main-content" className="w-full pt-16 pb-12 flex-1">
+      <main id="main-content" className="w-full pb-12 flex-1">
         {children}
       </main>
       <SiteFooter />

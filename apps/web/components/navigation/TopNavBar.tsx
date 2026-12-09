@@ -96,7 +96,7 @@ export function TopNavBar({ userId, initialBalance }: Props) {
       initial={{ y: -72, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className="top-nav fixed top-0 left-0 right-0 z-50 h-16 border-b border-transparent bg-transparent transition-colors duration-300"
+      className="top-nav sticky top-0 left-0 right-0 z-50 h-16 border-b border-transparent bg-transparent transition-colors duration-300"
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
       <div className="mx-auto max-w-7xl h-full px-3 sm:px-6 flex items-center justify-between gap-3">
