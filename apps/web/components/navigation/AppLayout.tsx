@@ -47,7 +47,7 @@ export function AppLayout({
   return (
     <div className="min-h-screen-app bg-[var(--color-background)] w-full relative flex flex-col justify-between">
       <TopNavBar userId={user?.id ?? null} initialBalance={balance} />
-      <main id="main-content" className="w-full pb-12 flex-1">
+      <main id="main-content" className="w-full pb-32 flex-1">
         {children}
       </main>
       <SiteFooter />
