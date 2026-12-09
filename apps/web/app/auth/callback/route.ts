@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { hasSupabaseEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,22 @@ export async function GET(request: Request) {
 
   const user = data.user;
   if (user?.identities?.some(identity => identity.provider === "google")) {
-    const { data: account, error: accountError } = await supabase.from("User").select("role").eq("id", user.id).maybeSingle();
+    // Profile checks happen after a valid Auth session is established. Use the
+    // server-only key here so a stale/missing RLS policy cannot turn a
+    // successful Google login into the misleading profile_unavailable error.
+    const profileClient = process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? createClient(
+          process.env.NEXT_PUBLIC_SUPABASE_URL!,
+          process.env.SUPABASE_SERVICE_ROLE_KEY,
+          { auth: { autoRefreshToken: false, persistSession: false } },
+        )
+      : supabase;
+
+    let { data: account, error: accountError } = await profileClient
+      .from("User")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
     if (accountError) {
       console.error("[auth/callback] User profile lookup failed", {
         userId: user.id,
@@ -57,8 +73,42 @@ export async function GET(request: Request) {
       });
       return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
     }
+    if (!account) {
+      const displayName = user.user_metadata?.full_name ?? user.user_metadata?.name ?? null;
+      const { error: createProfileError } = await profileClient.from("User").insert({
+        id: user.id,
+        email: user.email ?? null,
+        name: displayName,
+        full_name: displayName,
+        avatar: user.user_metadata?.avatar_url ?? null,
+        role: "USER",
+      });
+      if (createProfileError && createProfileError.code !== "23505") {
+        console.error("[auth/callback] User profile creation failed", {
+          userId: user.id,
+          code: createProfileError.code,
+          message: createProfileError.message,
+          details: createProfileError.details,
+          hint: createProfileError.hint,
+        });
+        return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+      }
+      ({ data: account, error: accountError } = await profileClient
+        .from("User")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle());
+      if (accountError) {
+        console.error("[auth/callback] User profile recheck failed", {
+          userId: user.id,
+          code: accountError.code,
+          message: accountError.message,
+        });
+        return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+      }
+    }
     if (account?.role === "USER") {
-      const { data: profile, error: profileError } = await supabase.from("BirthProfile")
+      const { data: profile, error: profileError } = await profileClient.from("BirthProfile")
         .select("fullName,dateOfBirth,placeOfBirth,currentLocation,hometown").eq("userId", user.id).maybeSingle();
       if (profileError) {
         console.error("[auth/callback] Birth profile lookup failed", {
