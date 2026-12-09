@@ -2821,38 +2821,31 @@ BEGIN
   END LOOP;
 END $$;
 
--- RLS on realtime.messages (requires ownership — skip gracefully if not owner)
-DO $$
-BEGIN
-  ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+-- RLS on realtime.messages
+ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
 
-  DROP POLICY IF EXISTS "realtime_public_channels" ON realtime.messages;
-  CREATE POLICY "realtime_public_channels" ON realtime.messages
-    FOR SELECT TO anon, authenticated
-    USING (realtime.topic() IN ('consultant:ai:updates', 'consultants:live'));
+DROP POLICY IF EXISTS "realtime_public_channels" ON realtime.messages;
+CREATE POLICY "realtime_public_channels" ON realtime.messages
+  FOR SELECT TO anon, authenticated
+  USING (realtime.topic() IN ('consultant:ai:updates', 'consultants:live'));
 
-  DROP POLICY IF EXISTS "realtime_user_channels" ON realtime.messages;
-  CREATE POLICY "realtime_user_channels" ON realtime.messages
-    FOR SELECT TO authenticated
-    USING (
-      realtime.topic() LIKE 'user:' || (SELECT auth.uid())::text || ':%'
-      OR realtime.topic() LIKE 'consultant:' || (SELECT auth.uid())::text || ':%'
-      OR (realtime.topic() LIKE 'room:%' AND public.user_is_in_conversation(
-        SUBSTRING(realtime.topic() FROM 'room:([0-9a-f-]{36}):')::uuid))
-      OR (realtime.topic() LIKE 'booking:%' AND public.user_can_view_booking(
-        SUBSTRING(realtime.topic() FROM 'booking:([0-9a-f-]{36}):')::uuid))
-      OR realtime.topic() LIKE 'presence:%'
-    );
+DROP POLICY IF EXISTS "realtime_user_channels" ON realtime.messages;
+CREATE POLICY "realtime_user_channels" ON realtime.messages
+  FOR SELECT TO authenticated
+  USING (
+    realtime.topic() LIKE 'user:' || (SELECT auth.uid())::text || ':%'
+    OR realtime.topic() LIKE 'consultant:' || (SELECT auth.uid())::text || ':%'
+    OR (realtime.topic() LIKE 'room:%' AND public.user_is_in_conversation(
+      SUBSTRING(realtime.topic() FROM 'room:([0-9a-f-]{36}):')::uuid))
+    OR (realtime.topic() LIKE 'booking:%' AND public.user_can_view_booking(
+      SUBSTRING(realtime.topic() FROM 'booking:([0-9a-f-]{36}):')::uuid))
+    OR realtime.topic() LIKE 'presence:%'
+  );
 
-  DROP POLICY IF EXISTS "realtime_admin_all" ON realtime.messages;
-  CREATE POLICY "realtime_admin_all" ON realtime.messages
-    FOR SELECT TO authenticated
-    USING (COALESCE(auth.jwt() -> 'app_metadata' ->> 'role', 'USER') IN ('ADMIN','SUPER_ADMIN','SUPPORT','VIEWER'));
-
-  RAISE NOTICE 'realtime.messages RLS policies applied';
-EXCEPTION WHEN OTHERS THEN
-  RAISE NOTICE 'Skipping realtime.messages RLS — not owner of table (safe to ignore)';
-END $$;
+DROP POLICY IF EXISTS "realtime_admin_all" ON realtime.messages;
+CREATE POLICY "realtime_admin_all" ON realtime.messages
+  FOR SELECT TO authenticated
+  USING (COALESCE(auth.jwt() -> 'app_metadata' ->> 'role', 'USER') IN ('ADMIN','SUPER_ADMIN','SUPPORT','VIEWER'));
 -- ============================================================================
 -- SECTION 24 - GRANTS / SECURITY FIXES
 -- ============================================================================
@@ -2875,6 +2868,766 @@ GRANT EXECUTE ON FUNCTION public.self_heal_user() TO service_role;
 -- Ensure ensure_ai_user is restricted
 REVOKE ALL ON FUNCTION public.ensure_ai_user(text) FROM anon, PUBLIC;
 GRANT EXECUTE ON FUNCTION public.ensure_ai_user(text) TO authenticated, service_role;
+
+-- ============================================================================
+-- Included development migration: 20261020140000_pricing_requests.sql
+-- ============================================================================
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- 20261020140000_pricing_requests.sql
+--
+-- Consultant self-service rate changes + the super-admin "Pricing Requests"
+-- queue. A live-schema probe found the truth behind the dead buttons:
+--
+--   * The table and all three RPCs already exist in prod (created outside the
+--     migration history, like ~25 other live tables). So this file must MATCH
+--     that shape, not invent a new one: id is `uuid DEFAULT gen_random_uuid()`,
+--     there is no `note` column, `reason` carries CHECK (length >= 30), and
+--     status is limited to PENDING/APPROVED/REJECTED/WITHDRAWN.
+--   * All three deployed functions gate on auth.uid() / auth_is_admin(). Both
+--     routes call them with the service-role client, where auth.uid() is always
+--     NULL, so every call returned not_authenticated: the consultant POST said
+--     "Failed" and the admin Approve/Reject did nothing.
+--   * Worse, the admin route passes p_actor_id, which the deployed 2-argument
+--     functions do not accept → PGRST202 "could not find the function".
+--   * All three are granted to anon. Their auth.uid() gate was the only thing
+--     standing between an anonymous internet caller and an admin-only mutation;
+--     once an explicit actor parameter exists that gate disappears, so anon must
+--     be revoked here in the same breath.
+--
+-- The new overloads keep every behaviour prod already has (rate snapshot,
+-- numeric range validation, RateChangeLog audit rows, requester Notification,
+-- FOR UPDATE row locking) and add: an explicit vetted actor, a real role check
+-- read from "User".role instead of auth_is_admin(), admin:pricing broadcasts for
+-- the realtime queue, and an error envelope that reports SQLSTATE without
+-- echoing raw database internals to the client.
+--
+-- Idempotent + additive: the deployed functions stay in place for any other
+-- caller. p_actor_id is deliberately REQUIRED, not DEFAULT NULL: a trailing
+-- default makes the old and new overload positionally indistinguishable
+-- ("function request_pricing_change(uuid, jsonb, unknown) is not unique"), and
+-- an ambiguous call is a dead button again. Both routes pass the actor. Apply with
+-- `supabase db query --linked -f supabase/migrations/20261020140000_pricing_requests.sql`.
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS public."PricingChangeRequest" (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  "consultantId"   UUID NOT NULL REFERENCES public."Consultant"(id) ON DELETE CASCADE,
+  "requestedBy"    UUID NOT NULL REFERENCES public."User"(id) ON DELETE CASCADE,
+  "currentRates"   JSONB NOT NULL DEFAULT '{}'::jsonb,
+  "requestedRates" JSONB NOT NULL,
+  reason           TEXT NOT NULL CHECK (length(reason) >= 30),
+  status           TEXT NOT NULL DEFAULT 'PENDING'
+                   CHECK (status IN ('PENDING','APPROVED','REJECTED','WITHDRAWN')),
+  "reviewedBy"     UUID REFERENCES public."User"(id) ON DELETE SET NULL,
+  "reviewedAt"     TIMESTAMPTZ,
+  "rejectionReason" TEXT,
+  "createdAt"      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  "updatedAt"      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Backfill for any environment where this table exists with an older, narrower
+-- shape; a no-op against prod.
+ALTER TABLE public."PricingChangeRequest" ADD COLUMN IF NOT EXISTS "currentRates"    JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public."PricingChangeRequest" ADD COLUMN IF NOT EXISTS "rejectionReason" TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_pcr_consultant ON public."PricingChangeRequest"("consultantId");
+CREATE INDEX IF NOT EXISTS idx_pcr_status     ON public."PricingChangeRequest"(status, "createdAt" DESC);
+
+-- Both routes read this table through the service-role client (which bypasses
+-- RLS), so no policy is needed; enabling it just keeps anon/authenticated out.
+ALTER TABLE public."PricingChangeRequest" ENABLE ROW LEVEL SECURITY;
+
+-- ── request_pricing_change: consultant files a rate-change request ─────────────
+CREATE OR REPLACE FUNCTION public.request_pricing_change(
+  p_consultant_id uuid,
+  p_requested     jsonb,
+  p_reason        text,
+  p_actor_id      uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $func$
+DECLARE
+  v_uid     uuid := auth.uid();
+  v_caller  uuid;
+  v_consult record;
+  v_req     record;
+  v_key     text;
+  v_val     text;
+BEGIN
+  IF p_consultant_id IS NULL OR p_requested IS NULL OR p_requested = '{}'::jsonb THEN
+    RETURN jsonb_build_object('success', false, 'error', 'no_rates_requested');
+  END IF;
+
+  SELECT * INTO v_consult FROM public."Consultant" WHERE id = p_consultant_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'consultant_not_found');
+  END IF;
+
+  -- A session caller may only file for their own consultant profile, and may
+  -- not file on behalf of someone else. With no session (the service-role
+  -- route, which resolves userId -> consultant before calling) the requester
+  -- is taken from the consultant row itself.
+  IF v_uid IS NOT NULL AND (v_consult."userId" <> v_uid
+                             OR COALESCE(p_actor_id, v_uid) <> v_uid) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'forbidden');
+  END IF;
+  v_caller := COALESCE(p_actor_id, v_uid, v_consult."userId");
+  IF v_caller IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_authenticated');
+  END IF;
+
+  -- One live request per consultant: filing twice would let two approvals race.
+  IF EXISTS (SELECT 1 FROM public."PricingChangeRequest"
+              WHERE "consultantId" = p_consultant_id AND status = 'PENDING') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'already_pending');
+  END IF;
+
+  IF length(COALESCE(p_reason, '')) < 30 THEN
+    RETURN jsonb_build_object('success', false, 'error', 'reason_too_short');
+  END IF;
+
+  -- Only the five rate fields are meaningful, and each must be a plain positive
+  -- number: a text value here would abort the whole call on cast.
+  FOR v_key IN SELECT jsonb_object_keys(p_requested) LOOP
+    IF v_key NOT IN ('perMinuteRate','chatRate','audioRate','videoRate','physicalRate') THEN
+      CONTINUE;
+    END IF;
+    v_val := trim(p_requested ->> v_key);
+    IF v_val !~ '^[0-9]+(\.[0-9]+)?$' OR v_val::numeric NOT BETWEEN 10 AND 5000 THEN
+      RETURN jsonb_build_object('success', false, 'error', 'invalid_rate_' || v_key);
+    END IF;
+  END LOOP;
+
+  IF NOT EXISTS (SELECT 1 FROM jsonb_object_keys(p_requested) k
+                  WHERE k IN ('perMinuteRate','chatRate','audioRate','videoRate','physicalRate')) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'no_rates_requested');
+  END IF;
+
+  INSERT INTO public."PricingChangeRequest" (
+    "consultantId", "requestedBy", "currentRates", "requestedRates", reason
+  ) VALUES (
+    p_consultant_id, v_caller,
+    jsonb_build_object(
+      'perMinuteRate', v_consult."perMinuteRate",
+      'chatRate',      v_consult."chatRate",
+      'audioRate',     v_consult."audioRate",
+      'videoRate',     v_consult."videoRate",
+      'physicalRate',  v_consult."physicalRate"
+    ),
+    p_requested, p_reason
+  )
+  RETURNING * INTO v_req;
+
+  PERFORM public.safe_broadcast('admin:pricing', 'INSERT', 'PricingChangeRequest',
+                                'public', to_jsonb(v_req), NULL);
+  -- The consultant's own rate page shows the pending request and locks the form
+  -- until it is decided; without their channel only a reload reveals it.
+  PERFORM public.safe_broadcast('user:' || v_caller::text || ':pricing', 'INSERT',
+                                'PricingChangeRequest', 'public', to_jsonb(v_req), NULL);
+  RETURN jsonb_build_object('success', true, 'requestId', v_req.id);
+EXCEPTION WHEN OTHERS THEN
+  RETURN jsonb_build_object('success', false, 'error', 'internal_error', 'code', SQLSTATE);
+END;
+$func$;
+
+-- ── approve_pricing_change: admin applies the requested rates ─────────────────
+CREATE OR REPLACE FUNCTION public.approve_pricing_change(
+  p_request_id uuid,
+  p_note       text,
+  p_actor_id   uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $func$
+DECLARE
+  v_actor uuid := COALESCE(p_actor_id, auth.uid());
+  v_role  text;
+  v_req   record;
+  v_field text;
+  v_val   text;
+  v_old   numeric;
+  v_new   numeric;
+BEGIN
+  SELECT role::text INTO v_role FROM public."User" WHERE id = v_actor;
+  IF v_role IS NULL OR v_role NOT IN ('SUPER_ADMIN','ADMIN','SUPPORT') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'forbidden');
+  END IF;
+
+  SELECT * INTO v_req FROM public."PricingChangeRequest"
+   WHERE id = p_request_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'request_not_found');
+  END IF;
+  IF v_req.status <> 'PENDING' THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_pending');
+  END IF;
+
+  FOR v_field IN SELECT jsonb_object_keys(v_req."requestedRates") LOOP
+    IF v_field NOT IN ('perMinuteRate','chatRate','audioRate','videoRate','physicalRate') THEN
+      CONTINUE;
+    END IF;
+    -- Rows filed before this function existed can hold junk; skip rather than
+    -- abort the whole approval on one bad field.
+    v_val := trim(v_req."requestedRates" ->> v_field);
+    IF v_val IS NULL OR v_val !~ '^[0-9]+(\.[0-9]+)?$' THEN
+      CONTINUE;
+    END IF;
+    v_new := v_val::numeric;
+    v_old := CASE WHEN v_req."currentRates" ->> v_field ~ '^[0-9]+(\.[0-9]+)?$'
+                  THEN (v_req."currentRates" ->> v_field)::numeric ELSE 0 END;
+
+    EXECUTE format('UPDATE public."Consultant" SET %I = $1 WHERE id = $2', v_field)
+      USING v_new, v_req."consultantId";
+
+    INSERT INTO public."RateChangeLog" (
+      "targetType", "targetId", field, "oldValue", "newValue", "changedBy", reason, "requestId"
+    ) VALUES (
+      'CONSULTANT', v_req."consultantId", v_field, v_old, v_new,
+      v_actor, COALESCE(NULLIF(trim(p_note), ''), 'Approved request ' || p_request_id), p_request_id
+    );
+  END LOOP;
+
+  UPDATE public."PricingChangeRequest"
+     SET status = 'APPROVED', "reviewedBy" = v_actor,
+         "reviewedAt" = now(), "updatedAt" = now()
+   WHERE id = p_request_id
+  RETURNING * INTO v_req;
+
+  INSERT INTO public."Notification" ("userId", type, message, "redirectUrl", "actorId")
+  VALUES (
+    v_req."requestedBy", 'system',
+    'Your pricing change request was approved.', '/consultant/settings', v_actor
+  );
+
+  PERFORM public.safe_broadcast('admin:pricing', 'UPDATE', 'PricingChangeRequest',
+                                'public', to_jsonb(v_req), NULL);
+  PERFORM public.safe_broadcast('user:' || v_req."requestedBy"::text || ':pricing', 'UPDATE',
+                                'PricingChangeRequest', 'public', to_jsonb(v_req), NULL);
+  RETURN jsonb_build_object('success', true, 'status', v_req.status,
+                            'consultantId', v_req."consultantId");
+EXCEPTION WHEN OTHERS THEN
+  RETURN jsonb_build_object('success', false, 'error', 'internal_error', 'code', SQLSTATE);
+END;
+$func$;
+
+-- ── reject_pricing_change: admin declines with a reason ───────────────────────
+CREATE OR REPLACE FUNCTION public.reject_pricing_change(
+  p_request_id uuid,
+  p_reason     text,
+  p_actor_id   uuid
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $func$
+DECLARE
+  v_actor uuid := COALESCE(p_actor_id, auth.uid());
+  v_role  text;
+  v_req   record;
+BEGIN
+  SELECT role::text INTO v_role FROM public."User" WHERE id = v_actor;
+  IF v_role IS NULL OR v_role NOT IN ('SUPER_ADMIN','ADMIN','SUPPORT') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'forbidden');
+  END IF;
+
+  IF length(COALESCE(p_reason, '')) < 10 THEN
+    RETURN jsonb_build_object('success', false, 'error', 'reason_too_short');
+  END IF;
+
+  SELECT * INTO v_req FROM public."PricingChangeRequest"
+   WHERE id = p_request_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'request_not_found');
+  END IF;
+  IF v_req.status <> 'PENDING' THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_pending');
+  END IF;
+
+  UPDATE public."PricingChangeRequest"
+     SET status = 'REJECTED', "reviewedBy" = v_actor, "reviewedAt" = now(),
+         "rejectionReason" = trim(p_reason), "updatedAt" = now()
+   WHERE id = p_request_id
+  RETURNING * INTO v_req;
+
+  INSERT INTO public."Notification" ("userId", type, message, "redirectUrl", "actorId")
+  VALUES (
+    v_req."requestedBy", 'system',
+    'Your pricing change request was rejected: ' || trim(p_reason),
+    '/consultant/settings', v_actor
+  );
+
+  PERFORM public.safe_broadcast('admin:pricing', 'UPDATE', 'PricingChangeRequest',
+                                'public', to_jsonb(v_req), NULL);
+  PERFORM public.safe_broadcast('user:' || v_req."requestedBy"::text || ':pricing', 'UPDATE',
+                                'PricingChangeRequest', 'public', to_jsonb(v_req), NULL);
+  RETURN jsonb_build_object('success', true, 'status', v_req.status);
+EXCEPTION WHEN OTHERS THEN
+  RETURN jsonb_build_object('success', false, 'error', 'internal_error', 'code', SQLSTATE);
+END;
+$func$;
+
+-- Postgres created these functions with EXECUTE granted to PUBLIC, and the
+-- deployed ones also carry an explicit `anon=X` entry: a REVOKE aimed at one
+-- grantee leaves the other alone, so both have to go. Strip PUBLIC and anon from
+-- every overload (deployed signatures included), then hand EXECUTE back to
+-- exactly the two roles that need it.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public'
+       AND p.proname IN ('request_pricing_change','approve_pricing_change','reject_pricing_change')
+  LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%I(%s) FROM PUBLIC, anon', r.proname, r.args);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION public.%I(%s) TO authenticated, service_role',
+                   r.proname, r.args);
+  END LOOP;
+END;
+$$;
+
+NOTIFY pgrst, 'reload schema';
+
+
+-- ============================================================================
+-- Included development migration: 20261020170000_admin_settings.sql
+-- ============================================================================
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- 20261020170000_admin_settings.sql
+-- ───────────────────────────────────────────────────────────────────────────────
+-- A real store for platform settings.
+--
+-- Before this, GET /api/admin/settings returned three hardcoded numbers and the
+-- PUT only wrote an audit row, so the Settings screen looked like a control panel
+-- and behaved like a screenshot. The values below are the ones the application
+-- code can actually honour: the fee stamped on a booking at creation time, and
+-- the floor enforced on a withdrawal request.
+--
+-- Deliberately NOT here: the AI-session platform fee. That 20% is applied inside
+-- the money-moving `process_per_minute_deduction` RPC, so an app-level toggle
+-- would change the report without changing the ledger. Add it when the RPC reads
+-- this table.
+--
+-- Additive and idempotent: safe to re-run, never drops anything.
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS public."AdminSetting" (
+  key          text PRIMARY KEY,
+  value        jsonb NOT NULL,
+  "updatedAt"  timestamptz NOT NULL DEFAULT now(),
+  "updatedBy"  uuid REFERENCES public."User"(id) ON DELETE SET NULL
+);
+
+ALTER TABLE public."AdminSetting" ENABLE ROW LEVEL SECURITY;
+
+-- No policies on purpose: anon and authenticated cannot read or write this table
+-- at all. Only the service role (which the admin API routes use) bypasses RLS.
+REVOKE ALL ON public."AdminSetting" FROM anon, authenticated;
+
+-- Seed with the behaviour that already ships, so applying this migration changes
+-- nothing about what any user is charged.
+INSERT INTO public."AdminSetting" (key, value) VALUES
+  ('platform_fee_percent', '10'::jsonb),
+  ('minimum_withdrawal_rupees', '100'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
+
+-- ============================================================================
+-- Included development migration: 20261029110837_consultant_landing_pages.sql
+-- ============================================================================
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- 805 — Consultant Landing Pages + Bank Details
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Adds:
+--   1. ConsultantPage table: stores landing page content per consultant
+--   2. Bank details columns on Consultant: account_number, ifsc, account_holder
+--   3. RPCs for CRUD on landing pages
+--   4. Realtime publication for ConsultantPage
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+-- ─── 1. Bank details on Consultant ───────────────────────────────────────────
+ALTER TABLE public."Consultant"
+  ADD COLUMN IF NOT EXISTS "bankAccountNumber" TEXT,
+  ADD COLUMN IF NOT EXISTS "bankIfsc" TEXT,
+  ADD COLUMN IF NOT EXISTS "bankAccountHolder" TEXT;
+
+-- ─── 2. ConsultantPage table ─────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public."ConsultantPage" (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  "consultantId" UUID NOT NULL UNIQUE REFERENCES public."Consultant"(id) ON DELETE CASCADE,
+  -- Hero section
+  "heroTitle" TEXT,
+  "heroSubtitle" TEXT,
+  "heroImageUrl" TEXT,
+  "coverImageUrl" TEXT,
+  -- About section
+  "aboutHeading" TEXT,
+  "aboutBody" TEXT,
+  -- Services showcase
+  "showServices" BOOLEAN DEFAULT true,
+  "servicesHeading" TEXT DEFAULT 'Services',
+  -- Testimonials
+  "showTestimonials" BOOLEAN DEFAULT true,
+  "testimonialsHeading" TEXT DEFAULT 'What Clients Say',
+  -- Contact
+  "showContact" BOOLEAN DEFAULT true,
+  "contactWhatsapp" TEXT,
+  "contactEmail" TEXT,
+  "contactPhone" TEXT,
+  -- SEO
+  "seoTitle" TEXT,
+  "seoDescription" TEXT,
+  "seoKeywords" TEXT[] DEFAULT '{}',
+  -- Theme / design
+  "themeConfig" JSONB DEFAULT '{}'::jsonb,
+  -- Custom sections (array of {type, heading, body, imageUrl} objects)
+  "customSections" JSONB DEFAULT '[]'::jsonb,
+  -- Status
+  "isPublished" BOOLEAN DEFAULT false,
+  "publishedAt" TIMESTAMPTZ,
+  -- Audit
+  "createdAt" TIMESTAMPTZ DEFAULT NOW(),
+  "updatedAt" TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_consultant_page_consultant
+  ON public."ConsultantPage"("consultantId");
+CREATE INDEX IF NOT EXISTS idx_consultant_page_published
+  ON public."ConsultantPage"("isPublished") WHERE "isPublished" = true;
+
+-- ─── 3. RLS ──────────────────────────────────────────────────────────────────
+ALTER TABLE public."ConsultantPage" ENABLE ROW LEVEL SECURITY;
+
+-- Public read for published pages
+DROP POLICY IF EXISTS "consultant_page_public_read" ON public."ConsultantPage";
+CREATE POLICY "consultant_page_public_read" ON public."ConsultantPage"
+  FOR SELECT TO authenticated, anon, service_role
+  USING ("isPublished" = true);
+
+-- Consultant can manage their own page
+DROP POLICY IF EXISTS "consultant_page_self_manage" ON public."ConsultantPage";
+CREATE POLICY "consultant_page_self_manage" ON public."ConsultantPage"
+  FOR ALL TO authenticated
+  USING (
+    "consultantId" IN (
+      SELECT c.id FROM public."Consultant" c WHERE c."userId" = (SELECT auth.uid())
+    )
+  );
+
+-- Admin full access
+DROP POLICY IF EXISTS "consultant_page_admin" ON public."ConsultantPage";
+CREATE POLICY "consultant_page_admin" ON public."ConsultantPage"
+  FOR ALL TO service_role
+  USING (true)
+  WITH CHECK (true);
+
+-- ─── 4. RPC: Upsert landing page ────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.upsert_consultant_page(
+  p_consultant_id UUID,
+  p_hero_title TEXT DEFAULT NULL,
+  p_hero_subtitle TEXT DEFAULT NULL,
+  p_hero_image_url TEXT DEFAULT NULL,
+  p_cover_image_url TEXT DEFAULT NULL,
+  p_about_heading TEXT DEFAULT NULL,
+  p_about_body TEXT DEFAULT NULL,
+  p_show_services BOOLEAN DEFAULT NULL,
+  p_services_heading TEXT DEFAULT NULL,
+  p_show_testimonials BOOLEAN DEFAULT NULL,
+  p_testimonials_heading TEXT DEFAULT NULL,
+  p_show_contact BOOLEAN DEFAULT NULL,
+  p_contact_whatsapp TEXT DEFAULT NULL,
+  p_contact_email TEXT DEFAULT NULL,
+  p_contact_phone TEXT DEFAULT NULL,
+  p_seo_title TEXT DEFAULT NULL,
+  p_seo_description TEXT DEFAULT NULL,
+  p_seo_keywords TEXT[] DEFAULT NULL,
+  p_theme_config JSONB DEFAULT NULL,
+  p_custom_sections JSONB DEFAULT NULL,
+  p_is_published BOOLEAN DEFAULT NULL
+) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $func$
+DECLARE
+  v_uid UUID := (SELECT auth.uid());
+  v_is_admin BOOLEAN;
+  v_id UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_authenticated');
+  END IF;
+
+  -- Check if user is admin or owns the consultant
+  SELECT EXISTS(
+    SELECT 1 FROM public."User" WHERE id = v_uid
+    AND upper(coalesce(role::text, 'USER')) IN ('SUPER_ADMIN', 'ADMIN', 'SUPPORT')
+  ) INTO v_is_admin;
+
+  IF NOT v_is_admin AND NOT EXISTS(
+    SELECT 1 FROM public."Consultant" WHERE id = p_consultant_id AND "userId" = v_uid
+  ) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'forbidden');
+  END IF;
+
+  INSERT INTO public."ConsultantPage" (
+    "consultantId", "heroTitle", "heroSubtitle", "heroImageUrl", "coverImageUrl",
+    "aboutHeading", "aboutBody", "showServices", "servicesHeading",
+    "showTestimonials", "testimonialsHeading", "showContact",
+    "contactWhatsapp", "contactEmail", "contactPhone",
+    "seoTitle", "seoDescription", "seoKeywords",
+    "themeConfig", "customSections", "isPublished", "publishedAt"
+  ) VALUES (
+    p_consultant_id,
+    COALESCE(p_hero_title, ''),
+    COALESCE(p_hero_subtitle, ''),
+    p_hero_image_url,
+    p_cover_image_url,
+    COALESCE(p_about_heading, ''),
+    COALESCE(p_about_body, ''),
+    COALESCE(p_show_services, true),
+    COALESCE(p_services_heading, 'Services'),
+    COALESCE(p_show_testimonials, true),
+    COALESCE(p_testimonials_heading, 'What Clients Say'),
+    COALESCE(p_show_contact, true),
+    p_contact_whatsapp,
+    p_contact_email,
+    p_contact_phone,
+    COALESCE(p_seo_title, ''),
+    COALESCE(p_seo_description, ''),
+    COALESCE(p_seo_keywords, '{}'),
+    COALESCE(p_theme_config, '{}'::jsonb),
+    COALESCE(p_custom_sections, '[]'::jsonb),
+    COALESCE(p_is_published, false),
+    CASE WHEN COALESCE(p_is_published, false) THEN NOW() ELSE NULL END
+  )
+  ON CONFLICT ("consultantId") DO UPDATE SET
+    "heroTitle" = COALESCE(p_hero_title, public."ConsultantPage"."heroTitle"),
+    "heroSubtitle" = COALESCE(p_hero_subtitle, public."ConsultantPage"."heroSubtitle"),
+    "heroImageUrl" = COALESCE(p_hero_image_url, public."ConsultantPage"."heroImageUrl"),
+    "coverImageUrl" = COALESCE(p_cover_image_url, public."ConsultantPage"."coverImageUrl"),
+    "aboutHeading" = COALESCE(p_about_heading, public."ConsultantPage"."aboutHeading"),
+    "aboutBody" = COALESCE(p_about_body, public."ConsultantPage"."aboutBody"),
+    "showServices" = COALESCE(p_show_services, public."ConsultantPage"."showServices"),
+    "servicesHeading" = COALESCE(p_services_heading, public."ConsultantPage"."servicesHeading"),
+    "showTestimonials" = COALESCE(p_show_testimonials, public."ConsultantPage"."showTestimonials"),
+    "testimonialsHeading" = COALESCE(p_testimonials_heading, public."ConsultantPage"."testimonialsHeading"),
+    "showContact" = COALESCE(p_show_contact, public."ConsultantPage"."showContact"),
+    "contactWhatsapp" = COALESCE(p_contact_whatsapp, public."ConsultantPage"."contactWhatsapp"),
+    "contactEmail" = COALESCE(p_contact_email, public."ConsultantPage"."contactEmail"),
+    "contactPhone" = COALESCE(p_contact_phone, public."ConsultantPage"."contactPhone"),
+    "seoTitle" = COALESCE(p_seo_title, public."ConsultantPage"."seoTitle"),
+    "seoDescription" = COALESCE(p_seo_description, public."ConsultantPage"."seoDescription"),
+    "seoKeywords" = COALESCE(p_seo_keywords, public."ConsultantPage"."seoKeywords"),
+    "themeConfig" = COALESCE(p_theme_config, public."ConsultantPage"."themeConfig"),
+    "customSections" = COALESCE(p_custom_sections, public."ConsultantPage"."customSections"),
+    "isPublished" = COALESCE(p_is_published, public."ConsultantPage"."isPublished"),
+    "publishedAt" = CASE
+      WHEN COALESCE(p_is_published, false) AND NOT public."ConsultantPage"."isPublished" THEN NOW()
+      ELSE public."ConsultantPage"."publishedAt"
+    END,
+    "updatedAt" = NOW()
+  RETURNING id INTO v_id;
+
+  RETURN jsonb_build_object('success', true, 'id', v_id);
+END;
+$func$;
+
+GRANT EXECUTE ON FUNCTION public.upsert_consultant_page(
+  UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN, TEXT,
+  BOOLEAN, TEXT, BOOLEAN, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT[],
+  JSONB, JSONB, BOOLEAN
+) TO authenticated, service_role;
+
+-- ─── 5. RPC: Get landing page by consultant ID ──────────────────────────────
+CREATE OR REPLACE FUNCTION public.get_consultant_page(p_consultant_id UUID)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $func$
+DECLARE v_page RECORD;
+BEGIN
+  SELECT * INTO v_page FROM public."ConsultantPage"
+  WHERE "consultantId" = p_consultant_id;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', true, 'page', NULL);
+  END IF;
+
+  RETURN jsonb_build_object('success', true, 'page', jsonb_build_object(
+    'id', v_page.id,
+    'consultantId', v_page."consultantId",
+    'heroTitle', v_page."heroTitle",
+    'heroSubtitle', v_page."heroSubtitle",
+    'heroImageUrl', v_page."heroImageUrl",
+    'coverImageUrl', v_page."coverImageUrl",
+    'aboutHeading', v_page."aboutHeading",
+    'aboutBody', v_page."aboutBody",
+    'showServices', v_page."showServices",
+    'servicesHeading', v_page."servicesHeading",
+    'showTestimonials', v_page."showTestimonials",
+    'testimonialsHeading', v_page."testimonialsHeading",
+    'showContact', v_page."showContact",
+    'contactWhatsapp', v_page."contactWhatsapp",
+    'contactEmail', v_page."contactEmail",
+    'contactPhone', v_page."contactPhone",
+    'seoTitle', v_page."seoTitle",
+    'seoDescription', v_page."seoDescription",
+    'seoKeywords', v_page."seoKeywords",
+    'themeConfig', v_page."themeConfig",
+    'customSections', v_page."customSections",
+    'isPublished', v_page."isPublished",
+    'publishedAt', v_page."publishedAt",
+    'createdAt', v_page."createdAt",
+    'updatedAt', v_page."updatedAt"
+  ));
+END;
+$func$;
+
+GRANT EXECUTE ON FUNCTION public.get_consultant_page(UUID) TO authenticated, anon, service_role;
+
+-- ─── 6. RPC: Update bank details ────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.update_consultant_bank(
+  p_account_number TEXT,
+  p_ifsc TEXT,
+  p_account_holder TEXT
+) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $func$
+DECLARE
+  v_uid UUID := (SELECT auth.uid());
+  v_consultant_id UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_authenticated');
+  END IF;
+
+  SELECT id INTO v_consultant_id FROM public."Consultant" WHERE "userId" = v_uid;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'no_consultant_profile');
+  END IF;
+
+  UPDATE public."Consultant"
+  SET "bankAccountNumber" = p_account_number,
+      "bankIfsc" = p_ifsc,
+      "bankAccountHolder" = p_account_holder,
+      "updatedAt" = NOW()
+  WHERE id = v_consultant_id;
+
+  RETURN jsonb_build_object('success', true);
+END;
+$func$;
+
+GRANT EXECUTE ON FUNCTION public.update_consultant_bank(TEXT, TEXT, TEXT) TO authenticated, service_role;
+
+-- ─── 7. RPC: Get bank details (consultant own only) ─────────────────────────
+CREATE OR REPLACE FUNCTION public.get_consultant_bank()
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $func$
+DECLARE
+  v_uid UUID := (SELECT auth.uid());
+  v_row RECORD;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_authenticated');
+  END IF;
+
+  SELECT "bankAccountNumber", "bankIfsc", "bankAccountHolder"
+  INTO v_row
+  FROM public."Consultant" WHERE "userId" = v_uid;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('success', false, 'error', 'no_consultant_profile');
+  END IF;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'accountNumber', v_row."bankAccountNumber",
+    'ifsc', v_row."bankIfsc",
+    'accountHolder', v_row."bankAccountHolder"
+  );
+END;
+$func$;
+
+GRANT EXECUTE ON FUNCTION public.get_consultant_bank() TO authenticated, service_role;
+
+-- ─── 8. Realtime publication ─────────────────────────────────────────────────
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication WHERE pubname = 'consultant_pages'
+  ) THEN
+    CREATE PUBLICATION consultant_pages FOR TABLE public."ConsultantPage";
+  END IF;
+END $$;
+
+-- ─── 9. Auto-update timestamp trigger ───────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.consultant_page_updated_at()
+RETURNS TRIGGER LANGUAGE plpgsql AS $func$
+BEGIN
+  NEW."updatedAt" = NOW();
+  RETURN NEW;
+END;
+$func$;
+
+DROP TRIGGER IF EXISTS trg_consultant_page_updated_at ON public."ConsultantPage";
+CREATE TRIGGER trg_consultant_page_updated_at
+  BEFORE UPDATE ON public."ConsultantPage"
+  FOR EACH ROW EXECUTE FUNCTION public.consultant_page_updated_at();
+
+
+-- ============================================================================
+-- Included development migration: 20261202000400_consultant_application_details.sql
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public."ConsultantApplicationDetails" (
+  "userId" uuid PRIMARY KEY REFERENCES public."User"(id) ON DELETE CASCADE,
+  details jsonb NOT NULL
+);
+ALTER TABLE public."ConsultantApplicationDetails" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public."ConsultantApplicationDetails" FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."ConsultantApplicationDetails" TO service_role;
+
+ALTER TABLE public."Consultant"
+  ADD COLUMN IF NOT EXISTS faith text DEFAULT 'HINDU',
+  ADD COLUMN IF NOT EXISTS availability jsonb DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS "yearsOfExperience" integer,
+  ADD COLUMN IF NOT EXISTS "areasOfExpertise" text[],
+  ADD COLUMN IF NOT EXISTS "introVideoUrl" text;
+
+CREATE OR REPLACE FUNCTION public.submit_consultant_application(
+  p_user_id uuid, p_profile jsonb, p_details jsonb
+)
+RETURNS jsonb LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+DECLARE
+  profile public."Consultant" := jsonb_populate_record(NULL::public."Consultant", p_profile);
+  application_id uuid;
+BEGIN
+  INSERT INTO public."Consultant" AS existing (
+    "userId", category, specialties, languages, bio, "perMinuteRate", faith,
+    availability, "yearsOfExperience", "areasOfExpertise", "introVideoUrl",
+    status, "isVerified", "isActive", "updatedAt"
+  ) VALUES (
+    p_user_id, profile.category, profile.specialties, profile.languages, profile.bio,
+    profile."perMinuteRate", profile.faith, profile.availability, profile."yearsOfExperience",
+    profile."areasOfExpertise", profile."introVideoUrl", 'PENDING', false, false, now()
+  )
+  ON CONFLICT ("userId") DO UPDATE SET
+    category = excluded.category, specialties = excluded.specialties, languages = excluded.languages,
+    bio = excluded.bio, "perMinuteRate" = excluded."perMinuteRate", faith = excluded.faith,
+    "yearsOfExperience" = excluded."yearsOfExperience", "areasOfExpertise" = excluded."areasOfExpertise",
+    "introVideoUrl" = excluded."introVideoUrl", "updatedAt" = excluded."updatedAt"
+  WHERE existing.status = 'PENDING'
+  RETURNING id INTO application_id;
+
+  IF application_id IS NULL THEN RETURN NULL; END IF;
+
+  INSERT INTO public."ConsultantApplicationDetails" ("userId", details) VALUES (p_user_id, p_details)
+  ON CONFLICT ("userId") DO UPDATE SET details = excluded.details;
+  UPDATE public."User" SET name = p_details->>'displayName', "updatedAt" = now() WHERE id = p_user_id;
+
+  RETURN jsonb_build_object('id', application_id, 'status', 'PENDING');
+END;
+$$;
+REVOKE ALL ON FUNCTION public.submit_consultant_application(uuid, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_consultant_application(uuid, jsonb, jsonb) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
+
 -- ============================================================================
 -- SECTION 25 - FINALIZE
 -- ============================================================================

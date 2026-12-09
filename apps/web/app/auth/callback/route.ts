@@ -47,11 +47,29 @@ export async function GET(request: Request) {
   const user = data.user;
   if (user?.identities?.some(identity => identity.provider === "google")) {
     const { data: account, error: accountError } = await supabase.from("User").select("role").eq("id", user.id).maybeSingle();
-    if (accountError) return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+    if (accountError) {
+      console.error("[auth/callback] User profile lookup failed", {
+        userId: user.id,
+        code: accountError.code,
+        message: accountError.message,
+        details: accountError.details,
+        hint: accountError.hint,
+      });
+      return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+    }
     if (account?.role === "USER") {
       const { data: profile, error: profileError } = await supabase.from("BirthProfile")
         .select("fullName,dateOfBirth,placeOfBirth,currentLocation,hometown").eq("userId", user.id).maybeSingle();
-      if (profileError) return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+      if (profileError) {
+        console.error("[auth/callback] Birth profile lookup failed", {
+          userId: user.id,
+          code: profileError.code,
+          message: profileError.message,
+          details: profileError.details,
+          hint: profileError.hint,
+        });
+        return NextResponse.redirect(`${origin}/login?error=profile_unavailable`);
+      }
       if (!profile?.fullName || !profile.dateOfBirth || !profile.placeOfBirth || !profile.currentLocation || !profile.hometown) {
         return NextResponse.redirect(`${origin}/register/complete`);
       }

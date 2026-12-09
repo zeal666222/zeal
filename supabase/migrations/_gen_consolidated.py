@@ -3028,6 +3028,28 @@ GRANT EXECUTE ON FUNCTION public.ensure_ai_user(text) TO authenticated, service_
 """)
 
 # =========================================================================
+# SECTION 24B - DEVELOPMENT ADDITIONS
+# =========================================================================
+# Keep the standalone master migration in sync with additive migrations that
+# were introduced after the original consolidation was generated.
+for filename in (
+    '20261020140000_pricing_requests.sql',
+    '20261020170000_admin_settings.sql',
+    '20261029110837_consultant_landing_pages.sql',
+    '20261202000400_consultant_application_details.sql',
+):
+    source = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+    with open(source, encoding='utf-8') as f:
+        sql = f.read()
+    sql = sql.replace('BEGIN;\n', '').replace('\nCOMMIT;\n', '\n')
+    sections.append(
+        f"\n-- ============================================================================\n"
+        f"-- Included development migration: {filename}\n"
+        f"-- ============================================================================\n"
+        f"{sql}\n"
+    )
+
+# =========================================================================
 # SECTION 25 - FINALIZE
 # =========================================================================
 sections.append("""\
