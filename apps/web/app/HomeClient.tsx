@@ -435,7 +435,7 @@ function AICard({
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5, delay: Math.min(index * 0.06, 0.3) }}
       whileHover={{ y: -4 }}
-      className="group relative overflow-hidden rounded-3xl glass-luxury p-6 transition-all duration-500"
+      className="group relative flex h-full flex-col overflow-hidden rounded-3xl glass-luxury p-6 transition-all duration-500"
     >
       <div
         aria-hidden
@@ -453,7 +453,7 @@ function AICard({
         </span>
       )}
 
-      <div className="relative z-10">
+      <div className="relative z-10 flex min-h-full flex-1 flex-col">
         <div className="flex items-start gap-4">
           <div className="relative shrink-0">
             <div
@@ -503,7 +503,7 @@ function AICard({
           {consultant.bio}
         </p>
 
-        <div className="flex gap-2 mt-5">
+        <div className="mt-auto flex gap-2 pt-5">
           <button
             type="button"
             onClick={() => onChat(consultant.id)}
