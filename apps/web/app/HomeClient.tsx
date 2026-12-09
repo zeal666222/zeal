@@ -435,7 +435,7 @@ function AICard({
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5, delay: Math.min(index * 0.06, 0.3) }}
       whileHover={{ y: -4 }}
-      className="group relative flex h-full flex-col overflow-hidden rounded-3xl glass-luxury p-6 transition-all duration-500"
+      className="group relative flex h-full flex-col overflow-hidden rounded-3xl glass-luxury px-6 pb-6 pt-12 transition-all duration-500"
     >
       <div
         aria-hidden
