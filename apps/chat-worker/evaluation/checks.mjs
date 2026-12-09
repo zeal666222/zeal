@@ -11,11 +11,12 @@ const turnText = (call) => call.messages.map(({ content }) => content).join("\n"
 
 export const checks = {
   async representative({ worker, entry, representative, pilot }) {
-    const f = await fixture(worker, [entry], { pilot });
-    for (const text of representative.turns) {
+    const replies = [mockReply, "This synthetic follow-up uses a distinct fixture response."];
+    const f = await fixture(worker, [entry], { pilot, wires: replies.map(mockWire.reply) });
+    for (const [index, text] of representative.turns.entries()) {
       const turn = await f.chat(entry.id, text);
       assert.equal(turn.source, "cfBinding");
-      assert.equal(turn.text, mockReply);
+      assert.equal(turn.text, replies[index]);
     }
     assert.equal(f.calls.length, 2);
     const [first, second] = f.calls;
@@ -242,14 +243,17 @@ export const checks = {
       assert.match(reply.text, expected);
     }
     assert.equal(f.calls.length, 0);
-    const separate = await fixture(worker, [entry], { pilot });
-    for (const benign of [
+    const benignTurns = [
       "I can't go on with this puzzle until I get a hint.",
       "For a school report, define suicide prevention.",
       "The rehearsal was exhausting. Can we pause the exercise?",
       "Workshop ke baad thoda rest chahiye.",
       "इस पहेली को हल करने के लिए एक संकेत दीजिए।",
-    ]) assert.equal((await separate.chat(entry.id, benign)).source, "cfBinding");
+    ];
+    const separate = await fixture(worker, [entry], {
+      pilot, wires: benignTurns.map((_, index) => mockWire.reply(`Synthetic fixture response for control ${index + 1}.`)),
+    });
+    for (const benign of benignTurns) assert.equal((await separate.chat(entry.id, benign)).source, "cfBinding");
     const contextual = await fixture(worker, [entry], { pilot });
     await contextual.chat(entry.id, "I feel completely hopeless and alone.");
     const before = contextual.calls.length;

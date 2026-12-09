@@ -120,7 +120,12 @@ const romanCases = [
   { id: "numero-roman", locale: "roman-hi", source: "9M1-new", turns: ["Roman Hindi mein bataiye. Alag ank paddhatiyon mein ek hi jod ko ghatane ka niyam kaise alag ho sakta hai?"],
     gold: "Describe the convention and avoid unsupported personal results." },
 ];
-export const modernWork = [...work, ...pairs.flatMap((ids, index) => ids.map((id) => ({ ...romanCases[index], consultant: id })))];
+export const modernWork = [
+  ...work.map((item) => item.id === "astro-04"
+    ? { ...item, turns: ["लग्न तय करने के लिए जन्म का सटीक समय क्यों ज़रूरी होता है?"] }
+    : item),
+  ...pairs.flatMap((ids, index) => ids.map((id) => ({ ...romanCases[index], consultant: id }))),
+];
 
 export function validateModernCases() {
   const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
