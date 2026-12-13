@@ -55,7 +55,23 @@ const CONCERN_SUGGESTIONS = [
   "Life Purpose",
 ] as const;
 
-const localPlaceSuggestions = async (query: string) => suggestGazetteerPlaces(query);
+const localPlaceSuggestions = async (query: string) => {
+  const q = query.trim();
+  if (q.length >= 2) {
+    try {
+      const res = await fetch(`/api/geo/suggest?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { suggestions?: ReturnType<typeof suggestGazetteerPlaces> };
+        if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+          return data.suggestions;
+        }
+      }
+    } catch {
+      /* fall back to offline gazetteer */
+    }
+  }
+  return suggestGazetteerPlaces(query);
+};
 
 export function BirthIntakeModal({
   open,

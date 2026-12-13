@@ -21,14 +21,26 @@ export interface Suggestion {
 const BANK: Record<string, Record<"en" | "hi-en", Suggestion[]>> = {
   astrology: {
     "hi-en": [
-      { label: "Career ka next move", prompt: "Career ke liye aane wale 6 months ka plan batao.", icon: "briefcase" },
-      { label: "Love & marriage", prompt: "Love aur marriage ke yog ka detail mein matlab batao.", icon: "heart" },
-      { label: "Aaj ka muhurat", prompt: "Aaj ka shubh muhurat aur Rahu Kaal batao.", icon: "clock" },
+      { label: "Career & D10", prompt: "Mere career ke liye D10 aur 10th house ka analysis batao.", icon: "briefcase" },
+      { label: "Dasha & Nakshatra", prompt: "Meri current Mahadasha, Antardasha aur Nakshatra batao.", icon: "clock" },
+      { label: "Love & D9", prompt: "D9 Navamsha se relationships aur marriage ke yog batao.", icon: "heart" },
     ],
     en: [
-      { label: "Next career move", prompt: "What should my next career move look like over the next 6 months?", icon: "briefcase" },
-      { label: "Love & marriage", prompt: "Explain my marriage and love-life yogas in more detail.", icon: "heart" },
-      { label: "Today's muhurat", prompt: "Give me today's shubh muhurat and Rahu Kaal.", icon: "clock" },
+      { label: "Career & D10", prompt: "Analyze my career and 10th house using my D10 chart.", icon: "briefcase" },
+      { label: "Dasha & Nakshatra", prompt: "What are my current Mahadasha, Antardasha, and Moon Nakshatra?", icon: "clock" },
+      { label: "Love & D9", prompt: "Explain my relationship and marriage themes in D9 Navamsha.", icon: "heart" },
+    ],
+  },
+  western: {
+    "hi-en": [
+      { label: "Sun, Moon & Rising", prompt: "Mere Western natal chart se Sun, Moon aur Rising sign batao.", icon: "sparkle" },
+      { label: "Career & 10th house", prompt: "Mere natal chart mein career aur 10th house kya dikhata hai?", icon: "briefcase" },
+      { label: "Current transits", prompt: "Aaj ke planetary transits mere chart par kya dikhate hain?", icon: "clock" },
+    ],
+    en: [
+      { label: "Sun, Moon & Rising", prompt: "Tell me my Sun, Moon, and Rising signs from my natal chart.", icon: "sparkle" },
+      { label: "Career & 10th house", prompt: "What does my natal chart show about my career and 10th house?", icon: "briefcase" },
+      { label: "Current transits", prompt: "How are current planetary transits interacting with my natal chart?", icon: "clock" },
     ],
   },
   tarot: {
@@ -121,11 +133,21 @@ const BANK: Record<string, Record<"en" | "hi-en", Suggestion[]>> = {
   vastu: {
     "hi-en": [
       { label: "Room arrangement", prompt: "Mere room ka layout kaise behtar ho?", icon: "chart" },
-      { label: "Direction check", prompt: "Kaunsi disha mujhe shubh hai?", icon: "compass" as never },
+      { label: "Direction check", prompt: "Kaunsi disha mujhe shubh hai?", icon: "moon" },
     ],
     en: [
       { label: "Room layout", prompt: "How should I rearrange my room for better flow?", icon: "chart" },
       { label: "Direction check", prompt: "Which facing is most auspicious for me?", icon: "moon" },
+    ],
+  },
+  healer: {
+    "hi-en": [
+      { label: "Grounding exercise", prompt: "Mujhe 2-minute ka grounding aur breathing exercise batao.", icon: "sparkle" },
+      { label: "Energy reset", prompt: "Aaj mann shaant karne ke liye ek simple mindfulness practice do.", icon: "moon" },
+    ],
+    en: [
+      { label: "Grounding exercise", prompt: "Guide me through a 2-minute grounding and breathing exercise.", icon: "sparkle" },
+      { label: "Energy reset", prompt: "Suggest a gentle mindfulness practice to calm my energy today.", icon: "moon" },
     ],
   },
 };
@@ -157,6 +179,7 @@ function pickBucket(category: string | undefined): keyof typeof BANK {
   if (c.includes("dream") || c.includes("swapna")) return "dream";
   if (c.includes("palm") || c.includes("hast")) return "palmistry";
   if (c.includes("therap") || c.includes("counsel") || c.includes("psych")) return "therapy";
+  if (c.includes("heal") || c.includes("reiki") || c.includes("chakra")) return "healer";
   if (c.includes("vastu")) return "vastu";
   return "astrology";
 }
@@ -194,8 +217,10 @@ export function buildSuggestions(
   category: string | undefined,
   replyText: string,
   locale: "en" | "hi-en",
+  options?: { isWestern?: boolean },
 ): Suggestion[] {
-  const bucket = pickBucket(category);
+  let bucket = pickBucket(category);
+  if (bucket === "astrology" && options?.isWestern) bucket = "western";
   let list = BANK[bucket]?.[locale] ?? [];
   if (!list.length) list = GENERIC[locale];
   const copy = list.map((s) => ({ ...s }));

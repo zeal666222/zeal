@@ -1285,7 +1285,8 @@ export function ChatInterface({
                       {activeChartType === "D1" ? "Ascendant Chart (D1)" : activeChartType === "D9"
                         ? "Navamsha Chart (D9)" : PRIVATE_CHART_LABELS[activeChartType]}
                     </p>
-                    <ChatKundaliChart key={activeChartType} data={panelChart} seekerName={panelBirth.name ?? seekerName} />
+                    <ChatKundaliChart key={activeChartType} data={panelChart} seekerName={panelBirth.name ?? seekerName}
+                      western={currentSnapshot?.provenance.method === "western-tropical-whole-sign"} />
                   </div>
                   {calculationSummaries && (
                     <dl className="space-y-2 text-xs text-amber-100/80">

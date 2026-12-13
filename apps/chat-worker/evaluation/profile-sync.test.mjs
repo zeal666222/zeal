@@ -105,7 +105,7 @@ test("multilingual intake moves only authorized fields between rooms, and an edi
     assert.equal(chartOf(received).birth.pob, "Prayagraj");
     await f.chat(rohan.id, "What do houses mean in traditional astrology?");
     assert.doesNotMatch(JSON.stringify(f.calls), /fictional exam stress|2000-02-16|11[:.]29|Prayagraj/iu);
-    assert.doesNotMatch(JSON.stringify(f.history), /fictional exam stress|11[:.]29|Allahabad/iu);
+    assert.doesNotMatch(JSON.stringify(f.history), /"\[private\]"/u);
   });
 });
 

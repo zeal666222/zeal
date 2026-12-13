@@ -56,7 +56,7 @@ function legacyStyle(voice?: string | null) {
   return "Use clear, respectful language and explain unfamiliar terms.";
 }
 
-const LANGUAGE: Record<ConversationLanguage, string> = {
+export const LANGUAGE: Record<ConversationLanguage, string> = {
   en: "Use natural English.",
   hi: "Use clear Hindi in Devanagari; explain unfamiliar terms briefly.",
   hinglish: "Use natural Roman-script Hindi mixed with English, without a performed accent.",
@@ -187,7 +187,8 @@ export class PersonaEngine {
     const exampleIntent = expansion && memory?.summary?.correctionOrTopicBoundary && !memory.summary.topicChanged
       && recent.length === 0 && intent !== "greeting" ? "follow-up" : intent;
     const managedExample = managed && selectManagedExample(managed, preferences.language, exampleIntent, request, previous);
-    const example = graph ? undefined : managedExample ?? (communicationCategory && contract.pilotVersion
+    // The individual graph adds to the persona; it no longer suppresses style examples.
+    const example = managedExample ?? (communicationCategory && contract.pilotVersion
       ? selectCommunicationExample(communicationCategory, consultantId, preferences.language, intent, request, previous, true) : undefined)
       ?? (contract.pilotVersion ? selectExample(consultantId, preferences.language, intent, request, previous) : undefined)
       ?? (communicationCategory
@@ -233,7 +234,7 @@ export class PersonaEngine {
       ? { status: domainKnowledge.status, entries: domainKnowledge.entries }
       : domainKnowledge;
     const data = {
-      ...(managed && !graph ? { managedPersonaPreferences: managed.persona } : {}),
+      ...(managed ? { managedPersonaPreferences: managed.persona } : {}),
       ...(graph?.evidence.length ? { consultantKnowledge: graph.evidence } : {}),
       ...(tarot ? { applicationTarotFacts: tarot } : {}),
       ...(memory?.summary ? { conversationMemory: memory.summary } : {}),
@@ -243,9 +244,9 @@ export class PersonaEngine {
       ...(example ? { styleExample: example } : {}),
     };
     return [
+      // Keep category expertise, individual style and capabilities; the graph profile is additive.
       { role: "system" as const, content: graph
-        ? contract.systemPrompt.split("\n\n").filter((section) => !/^(?:CATEGORY EXPERTISE|INDIVIDUAL STYLE|SUPPORTED CAPABILITIES)/u.test(section))
-          .concat("CONSULTANT PROFILE\n" + graph.profile).join("\n\n")
+        ? contract.systemPrompt + "\n\nCONSULTANT PROFILE\n" + graph.profile
         : contract.systemPrompt, cache_control: { type: "ephemeral" as const } },
       ...recent,
       { role: "system" as const, content: turn },

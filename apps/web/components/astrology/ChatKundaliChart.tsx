@@ -27,6 +27,12 @@ const SIGN_FULL_NAMES: Record<string, string> = {
 const PLANET_ABBR: Record<string, string> = {
   Sun: "Su", Moon: "Mo", Mars: "Ma", Mercury: "Me",
   Jupiter: "Ju", Venus: "Ve", Saturn: "Sa", Rahu: "Ra", Ketu: "Ke",
+  Uranus: "Ur", Neptune: "Ne", Pluto: "Pl", NorthNode: "NN", SouthNode: "SN",
+};
+
+const PLANET_LABELS: Record<string, string> = {
+  NorthNode: "North Node",
+  SouthNode: "South Node",
 };
 
 const SIGN_COLORS: Record<string, string> = {
@@ -64,18 +70,30 @@ const HOUSE_CENTROIDS = [
   { n: 12, x: 100, y: 98 },
 ];
 
-// Planet slot offsets within a house region
-const PLANET_SLOTS = [
-  { dx: -10, dy: 0 },
-  { dx: 10, dy: 0 },
-  { dx: 0, dy: 9 },
-  { dx: -10, dy: 18 },
-  { dx: 10, dy: 18 },
-];
+function planetOffset(index: number, total: number): { dx: number; dy: number } {
+  if (total <= 1) return { dx: 0, dy: 2 };
+  if (total <= 4) {
+    const col = index % 2;
+    const row = Math.floor(index / 2);
+    return { dx: col === 0 ? -7 : 7, dy: row * 7 };
+  }
+  if (total <= 6) {
+    const col = index % 2;
+    const row = Math.floor(index / 2);
+    return { dx: col === 0 ? -7 : 7, dy: row * 5.5 - 1 };
+  }
+  const col = index % 3;
+  const row = Math.floor(index / 3);
+  return { dx: (col - 1) * 9, dy: row * 4.8 - 2 };
+}
 
-function fmtDeg(d: number): string {
+function fmtDeg(d: number, minute?: number): string {
+  if (minute !== undefined && Number.isInteger(minute) && minute >= 0 && minute < 60) {
+    return `${Math.floor(d)}\u00B0${minute.toString().padStart(2, "0")}\u2032`;
+  }
   const deg = Math.floor(d);
   const min = Math.round((d - deg) * 60);
+  if (min === 60) return `${deg + 1}\u00B000\u2032`;
   return `${deg}\u00B0${min.toString().padStart(2, "0")}\u2032`;
 }
 
@@ -84,10 +102,11 @@ export type ChatKundaliData = PrivateChartFacts;
 interface ChatKundaliChartProps {
   data: ChatKundaliData;
   seekerName?: string;
+  western?: boolean;
   onClose?: () => void;
 }
 
-export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChartProps) {
+export function ChatKundaliChart({ data, seekerName, western = false, onClose }: ChatKundaliChartProps) {
   const [expanded, setExpanded] = useState(false);
 
   const signOfHouse = useMemo(() => {
@@ -162,7 +181,9 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
             >
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/10 via-violet-500/10 to-amber-500/10 border border-amber-500/20">
                 <Sparkles size={10} className="text-amber-400" />
-                <span className="text-[10px] font-black tracking-widest text-amber-400/90">JANAM KUNDALI</span>
+                <span className="text-[10px] font-black tracking-widest text-amber-400/90">
+                  {western ? "WESTERN NATAL" : "JANAM KUNDALI"}
+                </span>
               </div>
               {seekerName && (
                 <p className="text-xs text-muted-foreground mt-1.5 font-medium">{seekerName}</p>
@@ -172,7 +193,7 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
             {/* SVG Diamond Chart */}
             <motion.svg
               role="img"
-              aria-label={`Kundali chart with ${data.ascendantSign} ascendant`}
+              aria-label={`${western ? "Western natal" : "Kundali"} chart with ${data.ascendantSign} ascendant`}
               viewBox="0 0 200 160"
               className="w-full h-auto"
               initial={{ opacity: 0 }}
@@ -306,11 +327,14 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
               {data.planets.map((planet: ChatKundaliData["planets"][number], idx: number) => {
                 const house = planetsByHouse.get(planet.house) ?? [];
                 const pIdx = house.findIndex((p: typeof planet) => p.planet === planet.planet);
-                const slot = PLANET_SLOTS[pIdx] ?? PLANET_SLOTS[0]!;
+                const slot = planetOffset(Math.max(0, pIdx), house.length);
                 const centroid = HOUSE_CENTROIDS.find((h) => h.n === planet.house);
                 if (!centroid) return null;
                 const px = centroid.x + slot.dx;
                 const py = centroid.y + slot.dy + (expanded ? 4 : 2);
+                const crowded = house.length > 6;
+                const fontSize = crowded ? (expanded ? "4" : "3.6") : (expanded ? "5" : "4.5");
+                const rxOffset = crowded ? (expanded ? 5.2 : 4.6) : (expanded ? 7 : 6);
 
                 return (
                   <motion.g
@@ -327,15 +351,15 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
                       x={px} y={py}
                       textAnchor="middle" dominantBaseline="middle"
                       fill="rgba(255,255,255,0.88)"
-                      fontSize={expanded ? "5" : "4.5"}
+                      fontSize={fontSize}
                       fontWeight="700"
                     >
                       {PLANET_ABBR[planet.planet] ?? planet.planet.slice(0, 2)}
                     </text>
                     {planet.isRetrograde && (
                       <circle
-                        cx={px + (expanded ? 7 : 6)} cy={py - 2}
-                        r="1.8"
+                        cx={px + rxOffset} cy={py - 2}
+                        r={crowded ? "1.4" : "1.8"}
                         fill="none"
                         stroke="rgba(239,68,68,0.6)"
                         strokeWidth="0.5"
@@ -394,7 +418,7 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
                   <div className="mt-3 rounded-xl bg-surface/60 border border-border/50 overflow-hidden">
                     <div className="px-3 py-1.5 border-b border-border/30">
                       <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                        Graha Sthiti
+                        {western ? "Planetary Positions" : "Graha Sthiti"}
                       </span>
                     </div>
                     <div className="divide-y divide-border/20">
@@ -403,8 +427,8 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
                         const sColor = SIGN_COLORS[signAbbr] ?? "#94a3b8";
                         return (
                           <div key={p.planet} className="flex items-center gap-2 px-3 py-1.5">
-                            <span className="text-[11px] font-bold text-foreground w-14 truncate">
-                              {p.planet}
+                            <span className="text-[11px] font-bold text-foreground w-20 truncate">
+                              {PLANET_LABELS[p.planet] ?? p.planet}
                               {p.isRetrograde && (
                                 <span className="text-red-400 ml-0.5 text-[8px] font-black">R</span>
                               )}
@@ -416,7 +440,7 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
                               {SIGN_FULL_NAMES[signAbbr] ?? p.sign}
                             </span>
                             <span className="text-[10px] text-muted-foreground flex-1 text-right">
-                              {fmtDeg(p.degree)} · H{p.house}
+                              {fmtDeg(p.degree, p.minute)} · H{p.house}
                             </span>
                           </div>
                         );
@@ -434,7 +458,7 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
               transition={{ delay: 2.2 }}
               className="text-center text-[8px] text-muted-foreground/50 mt-2.5 font-medium"
             >
-              Computed from your birth details · VSOP87 + Lahiri ayanamsa
+              {western ? "Computed from your birth details · VSOP87 + Tropical" : "Computed from your birth details · VSOP87 + Lahiri ayanamsa"}
             </motion.p>
           </div>
         </div>

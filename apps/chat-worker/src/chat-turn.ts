@@ -57,11 +57,11 @@ export async function releaseChatTurn(env: Env, turn: ChatTurn) {
     .bind(turn.id, turn.lease).run();
 }
 
-export async function insertTurnUser(env: Env, turn: ChatTurn, room: string, owner: string, content: string, stamp: string) {
+export async function insertTurnUser(env: Env, turn: ChatTurn, room: string, owner: string, content: string, stamp: string, type = "text") {
   const inserted = await env.DB.prepare(
     `INSERT INTO message (id, conversation_id, sender_id, content, type, created_at)
-     VALUES (?, ?, ?, ?, 'text', ?) ON CONFLICT(id) DO NOTHING`,
-  ).bind(turn.userMessageId, room, owner, content, stamp).run();
+     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+  ).bind(turn.userMessageId, room, owner, content, type, stamp).run();
   if (inserted.meta.changes === 1) return true;
   const original = await env.DB.prepare("SELECT content FROM message WHERE id = ?")
     .bind(turn.userMessageId).first<{ content: string }>();

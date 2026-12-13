@@ -10,13 +10,21 @@ import { bundleWorker, fixture, offline } from "../../chat-worker/evaluation/wor
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const extended = process.env.ZEAL_TEST_PRIVATE_TOOLKIT === "1";
+const birthplaceCase = process.env.ZEAL_TEST_BIRTHPLACE;
+const headed = process.env.ZEAL_TEST_HEADED === "1";
 const origin = "https://zeal-kundali-fixture.invalid";
 const { worker, ChatRoom } = await bundleWorker();
 const catalogue = loadCatalog().manifest.consultants;
 const priya = catalogue.find(({ id }) => id === "ai-astro-priya");
 const rohan = catalogue.find(({ id }) => id === "ai-astro-rohan");
 const western = catalogue.find(({ id }) => id === "ai-astro-ananya");
-const consultants = extended ? [priya, rohan, western] : [priya, rohan];
+const chloe = catalogue.find(({ id }) => id === "ai-tarot-chloe");
+const lakshmi = catalogue.find(({ id }) => id === "ai-numero-lakshmi");
+const tara = catalogue.find(({ id }) => id === "ai-palm-tara");
+const nisha = catalogue.find(({ id }) => id === "ai-vastu-nisha");
+const neha = catalogue.find(({ id }) => id === "ai-psych-neha");
+const meera = catalogue.find(({ id }) => id === "ai-reiki-meera");
+const consultants = extended ? [priya, rohan, western, chloe, lakshmi, tara, nisha, neha, meera] : [priya, rohan];
 const mocks = {
   "next/navigation": "export const useRouter = () => ({ push() {}, refresh() {}, back() {} }); export const useSearchParams = () => new URLSearchParams();",
   "next/image": 'import { createElement } from "react"; export default ({ alt }) => createElement("span", {}, alt);',
@@ -55,8 +63,8 @@ const client = (await build({
     globalThis.roomSocketCount = () => sockets.length;
     createRoot(document.getElementById("app")).render(<ChatInterface
       conversationId={"ai-phase9c-" + consultantId} currentUserId="00000000-0000-4000-8000-000000000001"
-      partnerId={consultantId} partnerName={consultantId.endsWith("rohan") ? "Rohan Sharma" : "Priya Sharma"}
-      isAI privateKundali={consultantId.endsWith("priya")} sharedProfile profileSyncEnabled />);
+      partnerId={consultantId} partnerName={consultantId}
+      isAI privateKundali={consultantId.endsWith("priya")} sharedProfile={consultantId.startsWith("ai-astro-")} profileSyncEnabled />);
 
   ` },
   tsconfig: "apps/web/tsconfig.json", jsx: "automatic", platform: "browser",
@@ -71,13 +79,29 @@ const client = (await build({
 })).outputFiles.find(({ path }) => path === "<stdout>").contents;
 
 await offline(async () => {
+  const lookups = [];
+  const city = birthplaceCase === "bulandshahr" ? "Bulandshahr" : "Muzaffarnagar";
+  if (birthplaceCase) {
+    const blockedFetch = globalThis.fetch;
+    globalThis.fetch = async (input, options) => {
+      const url = new URL(input);
+      if (url.origin !== "https://nominatim.openstreetmap.org") return blockedFetch(input, options);
+      assert.equal(url.pathname, "/search");
+      assert.equal(url.searchParams.get("q")?.toLowerCase(), city.toLowerCase());
+      assert.equal(options.body, undefined);
+      lookups.push(url.searchParams.get("q").toLowerCase());
+      const [lat, lon] = city === "Bulandshahr" ? ["28.4069", "77.8498"] : ["29.4727", "77.7085"];
+      return Response.json([{ lat, lon, address: { city, state: "Uttar Pradesh", country: "India", country_code: "in" } }]);
+    };
+  }
   const f = await fixture(worker, consultants, {
     roomClass: ChatRoom, privateKundali: true, sharedProfile: true, providerMode: "mock", idempotency: true,
-    chartSecurity: { mode: extended ? "local-v1" : "offline-v1", policy: "synthetic-only-v1", model: "mock:zeal-local-mock-v1" },
+    geocoder: birthplaceCase ? "online" : "offline",
+    chartSecurity: { mode: extended || birthplaceCase ? "local-v1" : "offline-v1", policy: "synthetic-only-v1", model: "mock:zeal-local-mock-v1" },
   });
   const profile = await mkdtemp(join(tmpdir(), "zeal-kundali-browser-"));
   const browser = spawn(process.env.ZEAL_TEST_CHROME ?? "google-chrome",
-    ["--headless", "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking",
+    [...(headed ? [] : ["--headless"]), "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking",
       "--disable-component-update", "--disable-sync", "--no-first-run", "--host-resolver-rules=MAP * ~NOTFOUND",
       "--proxy-server=direct://", "--no-sandbox", "--user-data-dir=" + profile, "--remote-debugging-pipe", "about:blank"],
     { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
@@ -165,8 +189,10 @@ await offline(async () => {
         await deliverInvalidations();
       }
     } catch (error) {
-      // A profile refresh can abort an older browser request before its body arrives.
-      if (url.pathname !== "/api/chat/intake" || !error.message.includes("Invalid InterceptionId")) throw error;
+      // Navigating or refreshing a profile can cancel an in-flight browser read.
+      if (request.method !== "GET" || !error.message.includes("Invalid InterceptionId")) {
+        throw new Error(request.method + " " + url.pathname + " " + error.message, { cause: error });
+      }
     }
   };
   browser.stdio[4].on("data", (data) => {
@@ -203,27 +229,88 @@ await offline(async () => {
           if (value) return value;
           await new Promise((resolve) => setTimeout(resolve, 40));
         }
-        throw new Error("Browser assertion timed out: " + label);
+        const transcript = birthplaceCase ? "\n" + await js("document.body.innerText") : "";
+        throw new Error("Browser assertion timed out: " + label + transcript);
       };
-      return { js, until };
+      return { js, until, cdp: (method, params) => send(method, params, sessionId) };
     };
-    const { js, until } = await openTab(priya);
-    const submit = async (value) => {
-      await until("Boolean(document.querySelector('form textarea') && document.querySelector('form button[type=submit]'))", "composer");
-      await js(`(() => {
+    const submitTab = async (tab, value) => {
+      await tab.until("Boolean(document.querySelector('form textarea') && document.querySelector('form button[type=submit]'))", "composer");
+      await tab.js(`(() => {
         const input = document.querySelector("form textarea");
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
         input.dispatchEvent(new Event("input", { bubbles: true }));
       })()`);
-      await until("!document.querySelector('form button[type=submit]').disabled", "enabled Send");
-      await js("document.querySelector('form button[type=submit]').click()");
+      await tab.until("!document.querySelector('form button[type=submit]').disabled", "enabled Send");
+      await tab.js("document.querySelector('form button[type=submit]').click()");
     };
-    await until("(document.body.innerText.includes('a gender') || document.body.innerText.includes('gender nahi hai'))", "initial chat opener");
+    if (birthplaceCase) {
+      let tab = await openTab(priya);
+      const textVisible = (value) => `document.body?.innerText.includes(${JSON.stringify(value)})`;
+      const typeAndSend = async (value) => {
+        await tab.until("Boolean(document.querySelector('form textarea'))", "chat composer");
+        await tab.js("document.querySelector('form textarea').focus()");
+        await tab.cdp("Input.insertText", { text: value });
+        await tab.until("!document.querySelector('form button[type=submit]').disabled", "Send enabled");
+        await tab.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+        await tab.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+        await tab.until(textVisible(value), "original chat message visible");
+      };
+      await tab.until(textVisible("AI Vedic astrology guide"), "fresh Priya chat");
+      assert.equal(f.profile(), undefined);
+      await typeAndSend("Analyze my D9 chart");
+      await tab.until(textVisible("birth date"), "birth details prompt");
+      const details = "16 February 2000, 11.29 AM, " + city;
+      await typeAndSend(details);
+      await tab.until(textVisible("May I send just your birth city"), "one-time map consent");
+      assert.equal(lookups.length, 0);
+      assert.equal(f.profile().pob, null);
+      assert.equal(f.profile().consultant_consent, null);
+      assert.equal((await (await f.privateChart(priya.id)).json()).chart, null);
+
+      // A new browser tab has no client-side state from the consent request.
+      tab = await openTab(priya);
+      await tab.until(textVisible(details), "original details visible from transcript");
+      await tab.until(textVisible("May I send just your birth city"), "consent question visible from transcript");
+      if (birthplaceCase === "deny" || birthplaceCase === "withdraw") {
+        await typeAndSend(birthplaceCase === "deny" ? "No, thanks" : "Withdraw geocoding permission");
+        await tab.until(textVisible("pending birthplace lookup is cancelled"), "lookup cancelled");
+        await typeAndSend("Yes");
+        await tab.until(textVisible("next missing detail is your birthplace"), "late confirmation handled");
+        await f.drain();
+        assert.equal(lookups.length, 0);
+        assert.equal((await (await f.privateChart(priya.id)).json()).chart, null);
+        assert.equal(f.profile().consultant_consent, null);
+      } else {
+        await typeAndSend("Yes, please");
+        await tab.until(textVisible("Traditional Jyotish interpretation"), "resumed D9 interpretation");
+        const { chart } = await (await f.privateChart(priya.id)).json();
+        assert.equal(chart.birth.pob, city + ", Uttar Pradesh, India");
+        assert.equal(f.profile().timezone, "Asia/Kolkata");
+        assert.equal(f.profile().consultant_consent, null);
+        assert.equal((await (await f.privateChart(rohan.id)).json()).chart, null);
+        await tab.until(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Kundali'))`, "private Kundali panel");
+        await tab.js(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Kundali')).click()`);
+        const chartSvg = (sign) => `Boolean(document.querySelector(${JSON.stringify(`svg[aria-label="Kundali chart with ${sign} ascendant"]`)}))`;
+        await tab.until(chartSvg(chart.chart.ascendantSign), "D1 chart rendered");
+        await tab.js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Navamsha (D9)').click()`);
+        await tab.until(chartSvg(chart.divisionalCharts.find(({ division }) => division === 9).ascendantSign), "D9 chart rendered");
+        assert.deepEqual(lookups, [city.toLowerCase()]);
+      }
+      assert.equal(f.history.filter(({ content }) => content.includes("May I send just your birth city")).length, 1);
+      assert.equal(f.calls.length, 0);
+      console.info("PASS " + (headed ? "headed" : "headless") + " Chrome birthplace " + birthplaceCase + " · " + city);
+      return;
+    }
+    const { js, until } = await openTab(priya);
+    const submit = (value) => submitTab({ js, until }, value);
+    await until("(document.body.innerText.includes('AI Vedic astrology guide') || document.body.innerText.includes('AI astrology guide') || document.body.innerText.includes('AI वैदिक ज्योतिष गाइड') || document.body.innerText.includes('AI ज्योतिष गाइड'))", "initial chat opener");
     await submit("Analyze my D9 chart");
     await until("document.body.innerText.includes('birth date')", "private intake question");
     await submit("16 February 2000, 11.29 AM, Prayagraj");
     await until("document.body.innerText.includes('Traditional Jyotish interpretation')", "grounded reply");
-    assert.equal(await js("document.body.innerText.includes('11.29 AM')"), false);
+    assert.equal(await js("document.body.innerText.includes('16 February 2000, 11.29 AM, Prayagraj')"), true);
+    assert.equal(await js("document.body.innerText.includes('[private]')"), false);
     const { chart } = await (await f.privateChart(priya.id)).json();
     await until(`document.body.innerText.includes(${JSON.stringify(chart.chart.ascendantSign)})`, "private chart loaded");
     await js('[...document.querySelectorAll("button")].find(b => b.textContent.includes("Kundali")).click()');
@@ -281,10 +368,53 @@ await offline(async () => {
       const { chart: westernChart } = await (await f.privateChart(western.id)).json();
       await westernTab.until(`document.body.innerText.includes(${JSON.stringify(westernChart.chart.ascendantSign)})`, "Western natal snapshot");
       await westernTab.js('[...document.querySelectorAll("button")].find(b => b.textContent.includes("Kundali")).click()');
-      await westernTab.until(svg(westernChart.chart.ascendantSign), "Western natal SVG");
+      const westernSvg = `Boolean(document.querySelector(${JSON.stringify(`svg[aria-label="Western natal chart with ${westernChart.chart.ascendantSign} ascendant"]`)}))`;
+      await westernTab.until(westernSvg, "Western natal SVG");
       assert.equal(await westernTab.js("document.body.innerText.includes('Western Natal')"), true);
+      assert.equal(await westernTab.js("document.body.innerText.includes('WESTERN NATAL')"), true);
       assert.equal(await westernTab.js("document.body.innerText.includes('Navamsha (D9)')"), false);
       assert.equal(await westernTab.js("document.body.innerText.includes('Transits')"), true);
+      await westernTab.js('[...document.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Expand chart").click()');
+      await westernTab.until("document.body.innerText.includes('North Node') && document.body.innerText.includes('Planetary Positions')", "Western expanded table");
+
+      const tarotTab = await openTab(chloe);
+      await tarotTab.until("Boolean(document.querySelector('form textarea'))", "tarot composer");
+      await submitTab(tarotTab, "Draw a Celtic Cross");
+      await tarotTab.until("document.body.textContent.includes('Celtic Cross') && document.body.textContent.includes('0/10 revealed')", "Tarot Celtic Cross spread");
+
+      const numTab = await openTab(lakshmi);
+      await numTab.until("Boolean(document.querySelector('form textarea'))", "numerology composer");
+      await submitTab(numTab, "Calculate my Life Path");
+      await numTab.until("document.body.textContent.includes('Use my saved profile for this numerology reading')", "Numerology consent prompt");
+      await submitTab(numTab, "Use my saved profile for this numerology reading");
+      await numTab.until("document.body.textContent.includes('Life Path — 11')", "Numerology Life Path result");
+
+      const palmTab = await openTab(tara);
+      await palmTab.until("Boolean(document.querySelector('form textarea'))", "palmistry composer");
+      await submitTab(palmTab, "Line: heart");
+      await palmTab.until("document.body.textContent.includes('Retained fields: Line: heart')", "Palmistry retained field");
+      await submitTab(palmTab, "Shape: curved");
+      await palmTab.until("document.body.textContent.includes('express or receive care')", "Palmistry reflection");
+      await submitTab(palmTab, "![palm](https://fictional.invalid/hand.png)");
+      await palmTab.until("document.body.textContent.includes('cannot inspect attachments')", "Attachment restriction");
+      assert.equal(await palmTab.js("document.body.textContent.includes('fictional.invalid')"), false);
+
+      const vastuTab = await openTab(nisha);
+      await vastuTab.until("Boolean(document.querySelector('form textarea'))", "vastu composer");
+      await submitTab(vastuTab, "Room: kitchen");
+      await vastuTab.until("document.body.textContent.includes('Retained fields: Room: kitchen')", "Vastu retained field");
+      await submitTab(vastuTab, "Facing: east");
+      await vastuTab.until("document.body.textContent.includes('earlier daylight')", "Vastu reflection");
+
+      const psychTab = await openTab(neha);
+      await psychTab.until("Boolean(document.querySelector('form textarea'))", "psychology composer");
+      await submitTab(psychTab, "Guide a CBT exercise");
+      await psychTab.until("document.body.textContent.includes('nonclinical self-reflection')", "Psychology CBT exercise");
+
+      const healTab = await openTab(meera);
+      await healTab.until("Boolean(document.querySelector('form textarea'))", "healer composer");
+      await submitTab(healTab, "Guide a grounding exercise");
+      await healTab.until("document.body.textContent.includes('energy language as a metaphor')", "Healer grounding exercise");
     }
     await other.js("roomDisconnect()");
     assert.equal((await f.editPrivateChart(priya.id, { tob: null, expectedRevision: f.profile().revision })).status, 200);

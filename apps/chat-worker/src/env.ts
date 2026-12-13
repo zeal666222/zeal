@@ -27,7 +27,18 @@ export interface Env {
   AI_CHAT_PERSONA_PILOT_VERSION?: string;
   AI_CHAT_PRIVATE_KUNDALI?: string;
   AI_CHAT_SHARED_PROFILE?: string;
+  /** "online" enables consented third-party geocoding; anything else stays offline. */
+  AI_CHAT_GEOCODER?: string;
+  /** Set by local-mock and live-test configs; requires loopback requests and an isolated D1 marker. */
+  RESOURCE_SCOPE?: string;
+  /** Live-test only: ISO expiry of the operator's approval (max 7 days ahead). Unset means no provider calls. */
+  AI_LIVE_TEST_APPROVED_UNTIL?: string;
+  AI_LIVE_TEST_MAX_REQUESTS_PER_DAY?: string;
+  AI_LIVE_TEST_MAX_TOKENS_PER_DAY?: string;
+  AI_LIVE_TEST_MAX_OUTPUT_TOKENS?: string;
   AI_CHART_INTERPRETATION_MODE?: string;
+  /** "approved-v1" enables LLM narration of verified D1/D9 facts; also needs DB approval + consent receipts. */
+  AI_CHART_NARRATION?: string;
   AI_CHART_INTERPRETATION_POLICY?: string;
   AI_CHART_INTERPRETATION_APPROVED_MODEL?: string;
   // Exact legacy mode is reserved for replaying the Phase 9D.2 comparison.

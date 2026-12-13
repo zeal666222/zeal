@@ -384,12 +384,14 @@ export function useChat({
       const turnId = crypto.randomUUID();
       const tempId = `tmp-${turnId}`;
       const startedAt = performance.now();
+      // The seeker sees the original text they typed for this session; the server keeps a minimized copy.
+      const hasAttachmentSyntax = /!?\[[^\]\n]{0,240}\]\(\s*(?:https?:\/\/|\/)[^\s)]+\)|<\s*(?:img|attachment|image)\b/iu.test(trimmed);
       if (!isOpener) {
         const optimistic: ChatMessage = {
           id: tempId,
           conversationId,
           senderId: currentUserId,
-          content: privateKundali ? "…" : trimmed,
+          content: privateKundali || (isAI && hasAttachmentSyntax) ? "…" : trimmed,
           type: "text",
           createdAt: new Date().toISOString(),
           _optimistic: true,
@@ -516,7 +518,7 @@ export function useChat({
                   setMessages((prev) => prev.some((m) => m.id === parsed.userMessageId)
                     ? prev.filter((m) => m.id !== tempId)
                     : prev.map((m) => m.id === tempId
-                      ? { ...m, id: parsed.userMessageId!, content: parsed.userMessageContent ?? trimmed, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m));
+                      ? { ...m, id: parsed.userMessageId!, content: hasAttachmentSyntax ? parsed.userMessageContent ?? trimmed : trimmed, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m));
                 }
                 if (parsed.billing && onBilling) onBilling(parsed.billing);
                 if (parsed.profileUpdated && onProfileUpdated) onProfileUpdated(parsed.profileUpdated);

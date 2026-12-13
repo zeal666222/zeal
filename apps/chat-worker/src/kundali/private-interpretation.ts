@@ -30,16 +30,28 @@ export function projectVerifiedChart(chart: PrivateKundaliChart, intent: Interpr
   return projectChartFacts(division, intent, chart.provenance.version);
 }
 
+type Planets = PrivateChartFacts["planets"];
+function topicPlanets(planets: Planets, topic: InterpretationIntent["topic"]): Planets {
+  return topic === "career"
+      ? planets.filter(({ planet, house }) => house === 10 || planet === "Saturn" || planet === "Sun" || planet === "Mercury")
+        .sort((a, b) => Number(b.house === 10) - Number(a.house === 10)).slice(0, 3)
+      : topic === "wealth"
+        ? planets.filter(({ planet, house }) => house === 2 || house === 11 || planet === "Jupiter" || planet === "Venus")
+          .sort((a, b) => Number(b.house === 2 || b.house === 11) - Number(a.house === 2 || a.house === 11)).slice(0, 3)
+        : topic === "relationships"
+          ? planets.filter(({ planet, house }) => planet === "Venus" || house === 7)
+            .sort((a, b) => Number(b.planet === "Venus") - Number(a.planet === "Venus")).slice(0, 2)
+          : planets.filter(({ planet }) => planet === "Moon");
+}
+
 export function projectChartFacts(division: PrivateChartFacts, intent: InterpretationIntent, version: string): ChartProjection | null {
+  const topics = intent.topics?.length ? intent.topics : [intent.topic];
   const selected = intent.planets.length
     ? division.planets.filter(({ planet }) => intent.planets.some((requested) => requested === planet))
-    : intent.topic === "relationships"
-      ? division.planets.filter(({ planet, house }) => planet === "Venus" || house === 7)
-        .sort((a, b) => Number(b.planet === "Venus") - Number(a.planet === "Venus")).slice(0, 2)
-      : division.planets.filter(({ planet }) => planet === "Moon");
-  const planets = selected.slice(0, 2);
+    : [...new Map(topics.flatMap((topic) => topicPlanets(division.planets, topic)).map((p) => [p.planet, p])).values()];
+  const planets = selected.slice(0, 4);
   const facts: Fact[] = [];
-  if (!intent.planets.length && intent.topic === "overview") {
+  if (intent.includeAscendant || (!intent.planets.length && intent.topic === "overview")) {
     facts.push({ id: crypto.randomUUID(), kind: "ascendant", sign: division.ascendantSign });
   }
   for (const { planet, sign, house, degree, minute, second } of planets) {
@@ -65,6 +77,28 @@ export function projectChartFacts(division: PrivateChartFacts, intent: Interpret
     convention: { calculatorVersion: version, zodiac: "sidereal-lahiri", houses: "whole-sign", node: "mean" },
     facts,
   };
+}
+
+const RULERS: Record<string, string> = {
+  Aries: "Mars", Taurus: "Venus", Gemini: "Mercury", Cancer: "Moon", Leo: "Sun", Virgo: "Mercury",
+  Libra: "Venus", Scorpio: "Mars", Sagittarius: "Jupiter", Capricorn: "Saturn", Aquarius: "Saturn", Pisces: "Jupiter",
+};
+const TOPIC_HOUSES = { career: [10], relationships: [7], wealth: [2, 11] } as const;
+export type TopicFocus = { topic: keyof typeof TOPIC_HOUSES; house: number; sign: string; lord?: string; lordHouse?: number; occupants: string[] };
+
+/** Question-specific house facts, read only from the verified division (whole-sign houses). */
+export function topicFocus(division: PrivateChartFacts, intent: InterpretationIntent): TopicFocus[] {
+  if (intent.planets.length) return [];
+  const topics = (intent.topics?.length ? intent.topics : [intent.topic])
+    .filter((topic): topic is TopicFocus["topic"] => topic in TOPIC_HOUSES);
+  return topics.flatMap((topic) => TOPIC_HOUSES[topic].flatMap((house) => {
+    const sign = division.houses.find((entry) => entry.house === house)?.sign;
+    if (!sign) return [];
+    const lord = RULERS[sign];
+    const lordHouse = lord ? division.planets.find(({ planet }) => planet === lord)?.house : undefined;
+    return [{ topic, house, sign, lord, lordHouse,
+      occupants: division.planets.filter((planet) => planet.house === house).map(({ planet }) => planet) }];
+  }));
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -118,20 +152,24 @@ function localeIndex(language: ConversationLanguage) {
 
 // Every rendered placement comes from a validated fact. Model text is never rendered.
 export function renderChartSelection(projection: ChartProjection, facts: Fact[], language: ConversationLanguage,
-  label = `D${projection.division}`, western = false) {
+  label = `D${projection.division}`, western = false, focus: TopicFocus[] = [], explained?: Set<string>) {
   const index = localeIndex(language);
   const calculated = ["Calculated placements", "गणना से प्राप्त स्थितियाँ", "Ganana se mili sthitiyan"][index];
   const tradition = (western ? ["Western symbolic interpretation", "पाश्चात्य प्रतीकात्मक व्याख्या", "Western symbolic interpretation"]
     : ["Traditional Jyotish interpretation", "पारंपरिक ज्योतिष व्याख्या", "Paramparik Jyotish ki vyakhya"])[index];
   const placements = facts.map((fact) => {
-    if (fact.kind === "ascendant") return (["Ascendant", "लग्न", "Lagna"][index]) + " — " + fact.sign;
+    if (fact.kind === "ascendant") return (western ? ["Ascendant (Rising)", "लग्न (Rising)", "Rising / Ascendant"][index] : ["Ascendant", "लग्न", "Lagna"][index]) + " — " + fact.sign;
     const house = ["house", "भाव", "bhav"][index];
     return fact.kind === "planet"
       ? `${fact.planet} — ${fact.sign}, ${house} ${fact.house}${fact.position === undefined ? "" : `, ${fact.position.degree}° ${fact.position.minute}′ ${fact.position.second}″`}`
       : `${fact.planets.join(" / ")} — ${fact.sign}, ${house} ${fact.house}`;
   });
   const reflections = facts.map((fact) => {
-    if (fact.kind === "ascendant") return [
+    if (fact.kind === "ascendant") return western ? [
+      `The ${fact.sign} Rising sign sets the starting point for reading the houses in this natal chart.`,
+      `${fact.sign} राइजिंग साइन इस जन्म कुंडली के भावों को पढ़ने का शुरुआती बिंदु है।`,
+      `${fact.sign} Rising sign is natal chart ke houses padhne ki shuruaat hai.`,
+    ][index] : [
       `The ${fact.sign} ascendant is the starting point for reading the houses in this division.`,
       `${fact.sign} लग्न इस वर्ग के भावों को पढ़ने का शुरुआती बिंदु है।`,
       `${fact.sign} lagna se is varga ke bhav padhne ki shuruaat hoti hai.`,
@@ -143,6 +181,13 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
       `Ek bhav mein dono grah ${topic} se judte hain. Isse anshon par aadharit yuti tay nahi hoti.`,
     ][index];
     const theme = PLANET_THEMES[fact.planet]?.[index];
+    // Across several divisions, explain a planet's symbolism once and then only its placement.
+    if (explained?.has(fact.planet)) return [
+      `Here ${fact.planet} falls in house ${fact.house}, which points to ${topic}.`,
+      `यहाँ ${fact.planet} भाव ${fact.house} में है, जो ${topic} की ओर संकेत करता है।`,
+      `Yahan ${fact.planet} bhav ${fact.house} mein hai, jo ${topic} ki taraf ishara karta hai.`,
+    ][index];
+    explained?.add(fact.planet);
     return [
       `${fact.planet} is read as a symbol of ${theme}. In this house, that invites reflection on ${topic}.`,
       `परंपरा में ${fact.planet} ${theme} का प्रतीक है। इस भाव में यह ${topic} पर विचार का संकेत देता है।`,
@@ -158,17 +203,43 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
     "यह चिंतन के लिए पारंपरिक व्याख्या है। इससे घटनाओं की भविष्यवाणी नहीं होती।",
     "Yeh chintan ke liye paramparik vyakhya hai. Isse ghatnaon ki bhavishyavani nahi hoti.",
   ][index];
-  return `**${label}**\n${calculated}\n${placements.map((line) => "- " + line).join("\n")}\n\n**${tradition}**\n${reflections.join(" ")} ${limit}`;
+  const topicName: Record<TopicFocus["topic"], [string, string, string]> = {
+    career: ["career", "करियर", "career"], relationships: ["relationships", "रिश्ते", "rishte"], wealth: ["finances", "धन", "dhan"],
+  };
+  const focusLines = focus.map(({ topic, house, sign, lord, lordHouse, occupants }) => {
+    const name = topicName[topic][index];
+    const houseTheme = HOUSE_TOPICS[house - 1]?.[index];
+    const lordTheme = lordHouse ? HOUSE_TOPICS[lordHouse - 1]?.[index] : undefined;
+    const who = occupants.length ? occupants.join(", ") : ["no planets", "कोई ग्रह नहीं", "koi grah nahi"][index];
+    const fact = [
+      `House ${house} (${houseTheme}) — ${sign}; ruler ${lord ?? "—"}${lordHouse ? ` in house ${lordHouse}` : ""}; occupants: ${who}.`,
+      `भाव ${house} (${houseTheme}) — ${sign}; स्वामी ${lord ?? "—"}${lordHouse ? `, भाव ${lordHouse} में` : ""}; स्थित ग्रह: ${who}।`,
+      `Bhav ${house} (${houseTheme}) — ${sign}; swami ${lord ?? "—"}${lordHouse ? `, bhav ${lordHouse} mein` : ""}; grah: ${who}.`,
+    ][index];
+    const reading = lordTheme && lordHouse !== house ? [
+      `For ${name}, the ruler sitting in house ${lordHouse} links this theme with ${lordTheme}; that connection is worth reflecting on.`,
+      `${name} के लिए, स्वामी का भाव ${lordHouse} में होना इस विषय को ${lordTheme} से जोड़ता है; इस संबंध पर विचार करें।`,
+      `${name} ke liye, swami ka bhav ${lordHouse} mein hona is vishay ko ${lordTheme} se jodta hai; is jod par sochiye.`,
+    ][index] : "";
+    return "- " + fact + (reading ? " " + reading : "");
+  });
+  const focusBlock = focusLines.length
+    ? `\n\n**${["For your question", "आपके प्रश्न के लिए", "Aapke sawal ke liye"][index]}**\n${focusLines.join("\n")}` : "";
+  return `**${label}**\n${calculated}\n${placements.map((line) => "- " + line).join("\n")}${focusBlock}\n\n**${tradition}**\n${reflections.join(" ")} ${limit}`;
 }
 
 export const isPrivateChartReply = (text: string) => /^\*\*(?:D[19]|Private astrology)\*\*\n/u.test(text);
 
-export function chartInterpretationUnavailable(language: ConversationLanguage, unsupported = false) {
-  return (unsupported ? [
+export function chartInterpretationUnavailable(language: ConversationLanguage, unsupported = false, western = false) {
+  return (unsupported ? (western ? [
+    "I can explain verified Western tropical natal placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
+    "मैं सत्यापित पाश्चात्य जन्म स्थितियाँ समझा सकती हूँ। इस सुविधा से घटना की तारीख या गारंटी नहीं दी जा सकती।",
+    "Main verified Western natal placements samjha sakti hoon. Isse event ki tareekh ya guarantee nahi di ja sakti.",
+  ] : [
     "I can explain verified D1 and D9 placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
     "मैं सत्यापित D1 और D9 स्थितियाँ समझा सकती हूँ। इस सुविधा से घटना की तारीख, दशा का पूर्वानुमान या गारंटी नहीं दी जा सकती।",
     "Main verified D1 aur D9 sthitiyan samjha sakti hoon. Isse event ki tareekh, dasha ka forecast ya guarantee nahi di ja sakti.",
-  ] : [
+  ]) : [
     "I couldn’t verify a personalized interpretation for this turn. Please try again.",
     "इस बार व्यक्तिगत व्याख्या की पुष्टि नहीं हो सकी। कृपया फिर कोशिश करें।",
     "Is baar vyaktigat vyakhya ki pushti nahi hui. Phir koshish karein.",

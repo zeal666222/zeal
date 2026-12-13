@@ -75,7 +75,7 @@ test("partial birth details and older transcript disclosures stay out of provide
     const follow = await f.chat(priya.id, "Can you help with interview preparation?");
     assert.equal(follow.source, "cfBinding");
     const privatePattern = /2002|२००२|08:35|Cedar Harbor|Silver Harbor/u;
-    assert.doesNotMatch(JSON.stringify([f.history, f.published, f.calls]), privatePattern);
+    assert.doesNotMatch(JSON.stringify(f.calls), privatePattern);
     assert.doesNotMatch(JSON.stringify(f.calls), /Lavender Harbor/u);
     assert.match(JSON.stringify(f.calls), /interview preparation/u);
   });

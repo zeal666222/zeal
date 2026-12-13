@@ -8,7 +8,9 @@
     "deploy": "wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply zeal-chat-db --local",
     "db:seed": "wrangler d1 execute zeal-chat-db --local --file=seed/ai-consultants.sql && wrangler d1 execute zeal-chat-db --local --file=seed/ai-consultants-missing-7.sql && wrangler d1 execute zeal-chat-db --local --file=seed/ai-consultant-identity.sql",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+    "db:setup": "npm run db:migrate && npm run db:seed",
+    "db:mark:local-mock": "wrangler d1 execute zeal-chat-db --local --config wrangler.local-mock.toml --command \"CREATE TABLE IF NOT EXISTS zeal_resource_scope (scope TEXT PRIMARY KEY); INSERT OR IGNORE INTO zeal_resource_scope VALUES ('local-mock')\"",
+    "db:setup:live-test": "wrangler d1 migrations apply zeal-chat-live-test-db --local --config wrangler.live-test.toml && wrangler d1 execute zeal-chat-live-test-db --local --config wrangler.live-test.toml --file=seed/ai-consultants.sql && wrangler d1 execute zeal-chat-live-test-db --local --config wrangler.live-test.toml --file=seed/ai-consultants-missing-7.sql && wrangler d1 execute zeal-chat-live-test-db --local --config wrangler.live-test.toml --file=seed/ai-consultant-identity.sql && wrangler d1 execute zeal-chat-live-test-db --local --config wrangler.live-test.toml --command \"CREATE TABLE IF NOT EXISTS zeal_resource_scope (scope TEXT PRIMARY KEY); INSERT OR IGNORE INTO zeal_resource_scope VALUES ('live-test')\""
   },
   "dependencies": {
     "@zeal/astrology": "*",

@@ -53,6 +53,12 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { drawCards, FULL_DECK } from "./src/tarot/tarot-deck";
         export { computeNavamsaLongitude } from "../../packages/astrology/src/vedic/navamsa";
         export { parseBirthDateTime } from "../../packages/astrology/src/vedic/rashi";
+        export { interpretationIntent } from "./src/kundali/interpretation-intent";
+        export { classifyPrivateIntake, resolveIntakePlaceWithGeocoder } from "./src/kundali/private-intake";
+        export { chartNarrationEnabled, prepareChartNarration, validateChartNarration } from "./src/kundali/chart-narration";
+        export { ianaZoneFor } from "./src/kundali/geo-timezone";
+        export { admitLiveTestCall, liveTestApproved, liveTestLimits, LIVE_TEST_HARD_LIMITS } from "./src/ai-engine/live-test-guard";
+        export { resourceScopeAllows } from "./src/resource-scope";
       `,
       resolveDir: root, loader: "ts",
     },
@@ -140,9 +146,8 @@ export async function fixture(worker, entries, options = {}) {
   }
   const mirrorTurnMessage = (query, args, result) => {
     if (!query.includes("INSERT INTO message") || !result.changes) return;
-    const assistant = query.includes("SELECT");
     history.push({ id: args[0], conversation_id: args[1], sender_id: args[2], content: args[3],
-      type: assistant ? args[4] : "text", created_at: args[assistant ? 5 : 4] });
+      type: args[4], created_at: args[5] });
   };
   const model = options.model ?? fixtureModel;
   const binding = options.binding ?? (async (_model, _opts, index) => {
@@ -167,6 +172,7 @@ export async function fixture(worker, entries, options = {}) {
     AI_CHAT_MEMORY_VERSION: options.memoryVersion,
     AI_CHAT_PRIVATE_KUNDALI: options.privateKundali && "priya-v1",
     AI_CHAT_SHARED_PROFILE: options.sharedProfile && "v1",
+    AI_CHAT_GEOCODER: options.geocoder ?? "offline",
     SUPABASE_SERVICE_ROLE_KEY: options.serviceMirror ? "synthetic-mirror-role" : undefined,
     AI_CHAT_PERSONA_PILOT_VERSION: options.pilot === true ? "9d1-v1" : options.pilotVersion,
     AI_CHAT_APPROVED_PROVIDERS: options.approval ?? "cfBinding:" + model,
@@ -186,12 +192,20 @@ export async function fixture(worker, entries, options = {}) {
             assert.ok(ChatRoom, "Private intake requires the actual room class");
             let room = roomObjects.get(id);
             if (!room) {
+              let alarm = null;
               const storage = {
                 get: async (key) => intakeStorage.get(id + ":" + key),
                 put: async (key, value) => intakeStorage.set(id + ":" + key, value),
                 delete: async (key) => intakeStorage.delete(id + ":" + key),
+                getAlarm: async () => alarm,
+                setAlarm: async (time) => { alarm = time; },
               };
-              room = new ChatRoom({ storage }, env);
+              let queue = Promise.resolve();
+              room = new ChatRoom({ storage, blockConcurrencyWhile(callback) {
+                const result = queue.then(callback);
+                queue = result.catch(() => {});
+                return result;
+              } }, env);
               roomObjects.set(id, room);
             }
             return room.fetch(request);

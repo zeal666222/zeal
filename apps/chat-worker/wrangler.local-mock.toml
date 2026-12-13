@@ -1,4 +1,9 @@
-name = "zeal-chat"
+# Local mock only. Distinct worker name so a mistaken deploy cannot replace production "zeal-chat".
+# RESOURCE_SCOPE makes the Worker refuse non-loopback requests and any D1 database without the
+# local isolation marker (create it once with `npm run db:mark:local-mock`).
+name = "zeal-chat-local-mock"
+workers_dev = false
+send_metrics = false
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
@@ -6,8 +11,11 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 AI_CHAT_PRIVATE_KUNDALI = "priya-v1"
 AI_CHAT_SHARED_PROFILE = "v1"
+AI_CHART_INTERPRETATION_MODE = "local-v1"
 ENVIRONMENT = "development"
 AI_PROVIDER_MODE = "mock"
+RESOURCE_SCOPE = "local-mock"
+AI_CHAT_GEOCODER = "offline"
 SUPABASE_URL = "http://127.0.0.1:54321"
 ASTRO_WORKER_URL = "http://127.0.0.1:8787"
 

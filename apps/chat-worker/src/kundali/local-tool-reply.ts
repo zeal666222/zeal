@@ -1,7 +1,7 @@
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { ConversationLanguage } from "../support/multilingual";
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
-import { projectChartFacts, renderChartSelection } from "./private-interpretation";
+import { projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 
 const names: Record<PrivateAstrologyTool, string> = {
   d1: "D1 · Rashi", d2: "D2 · Hora", d3: "D3 · Drekkana", d7: "D7 · Saptamsha", d9: "D9 · Navamsha",
@@ -22,8 +22,16 @@ const vargaThemes: Partial<Record<PrivateAstrologyTool, [string, string, string]
   d12: ["Dwadashamsha invites reflection on family background without making claims about relatives.", "द्वादशांश से पारिवारिक पृष्ठभूमि पर विचार किया जाता है। इससे रिश्तेदारों के बारे में तथ्य तय नहीं होते।", "Dwadashamsha family background par sochne ka tareeka hai, relatives ke bare mein facts nahi."],
 };
 
+const VARGA_TOPIC: Partial<Record<PrivateAstrologyTool, NonNullable<InterpretationIntent["topics"]>[number]>> = {
+  d10: "career", d9: "relationships", d2: "wealth",
+};
+
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
-  language: ConversationLanguage, knowledgeTitle?: string) {
+  language: ConversationLanguage, knowledge?: string | { title: string; summary?: string }) {
+  const knowledgeTitle = typeof knowledge === "string" ? knowledge : knowledge?.title;
+  const knowledgeSummary = typeof knowledge === "string" ? undefined : knowledge?.summary;
+  const explained = new Set<string>();
+  const asked = new Set(intent.topics?.length ? intent.topics : [intent.topic]);
   const i = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
   const western = snapshot.provenance.method === "western-tropical-whole-sign";
   const summaries = snapshot.summaries;
@@ -36,8 +44,15 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
       const division = Number(tool.slice(1));
       const chart = western ? tool === "western" ? snapshot.chart : null
         : tool === "d1" ? snapshot.chart : snapshot.divisionalCharts.find(c => c.division === division);
-      const placement = chart && projectChartFacts(chart, intent, snapshot.provenance.version);
-      return placement ? renderChartSelection(placement, placement.facts.slice(0, 2), language, names[tool], western)
+      // A topic varga answers its own topic; D1 answers every topic asked.
+      const vargaTopic = VARGA_TOPIC[tool];
+      const scoped: InterpretationIntent = vargaTopic && asked.has(vargaTopic)
+        ? { ...intent, topic: vargaTopic, topics: undefined } : intent;
+      const placement = chart && projectChartFacts(chart, scoped, snapshot.provenance.version);
+      const limit = scoped.includeAscendant || scoped.planets.length > 1 || (scoped.topics?.length ?? 0) > 1
+        || scoped.topic === "career" || scoped.topic === "wealth" ? 4 : 2;
+      return placement ? renderChartSelection(placement, placement.facts.slice(0, limit), language, names[tool], western,
+        chart ? topicFocus(chart, scoped) : [], explained)
         + (vargaThemes[tool] ? "\n" + vargaThemes[tool][i] : "")
         : "**" + names[tool] + "**\n" + unavailable;
     }
@@ -68,5 +83,6 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   });
 
   return "**Private astrology**\n" + sections.join("\n\n") + "\n\n" + traditions[i]
-    + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle : "");
+    + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle
+      + (knowledgeSummary ? ": " + knowledgeSummary : "") : "");
 }

@@ -10,6 +10,7 @@ import { verifyRoomTicket } from "./auth";
 import { INTAKE_TTL, type IntakeState } from "./kundali/private-intake";
 
 const TAG = "room";
+const INTAKE_PREFIX = "kundali-intake:";
 
 export class ChatRoom {
   state: DurableObjectState;
@@ -27,21 +28,46 @@ export class ChatRoom {
       return this.handleUpgrade(url);
     }
     if (url.pathname === "/kundali-intake" && req.method === "POST") {
-      const { user, mode, interpretation, revision } = await req.json() as {
+      const { user, mode, interpretation, revision, placeLookup, consumeLookup, expectedLookup } = await req.json() as {
         user: string; mode?: IntakeState["mode"] | null; interpretation?: IntakeState["interpretation"]; revision?: number;
+        placeLookup?: IntakeState["placeLookup"]; consumeLookup?: string; expectedLookup?: string;
       };
-      const key = "kundali-intake:" + user;
-      if (mode === null) {
-        await this.state.storage.delete(key);
-        return Response.json(null);
-      }
-      if (mode === "ready" || mode === "pending") {
-        const intake: IntakeState = { mode, expiresAt: Date.now() + INTAKE_TTL, interpretation, revision };
-        await this.state.storage.put(key, intake);
+      return this.state.blockConcurrencyWhile(async () => {
+        const storage = this.state.storage;
+        const key = INTAKE_PREFIX + user;
+        if (mode === null) {
+          await storage.delete(key);
+          return Response.json(null);
+        }
+        if (mode === "ready" || mode === "pending") {
+          const now = Date.now();
+          let expiresAt = now + INTAKE_TTL;
+          if (expectedLookup) {
+            const current = await storage.get<IntakeState>(key);
+            if (!current || current.placeLookup?.id !== expectedLookup || current.expiresAt <= now) return Response.json(null);
+            expiresAt = current.expiresAt;
+          }
+          const intake: IntakeState = { mode, expiresAt, interpretation, revision, placeLookup };
+          if (placeLookup) {
+            const alarm = await storage.getAlarm();
+            if (alarm === null || alarm > intake.expiresAt) await storage.setAlarm(intake.expiresAt);
+          }
+          await storage.put(key, intake);
+          return Response.json(intake);
+        }
+        const intake = await storage.get<IntakeState>(key);
+        if (!intake) return Response.json(null);
+        if (intake.expiresAt <= Date.now()) {
+          await storage.delete(key);
+          return Response.json(null);
+        }
+        if (consumeLookup) {
+          if (intake.placeLookup?.id !== consumeLookup) return Response.json(null);
+          const { placeLookup: _, ...remaining } = intake;
+          await storage.put(key, remaining);
+        }
         return Response.json(intake);
-      }
-      const intake = await this.state.storage.get<IntakeState>(key);
-      return Response.json(intake && intake.expiresAt > Date.now() ? intake : null);
+      });
     }
 
     if (url.pathname === "/publish" && req.method === "POST") {
@@ -51,6 +77,20 @@ export class ChatRoom {
       return Response.json({ peers: this.state.getWebSockets(TAG).length });
     }
     return new Response("not found", { status: 404 });
+  }
+
+  async alarm() {
+    await this.state.blockConcurrencyWhile(async () => {
+      const storage = this.state.storage;
+      const now = Date.now();
+      let next: number | undefined;
+      for (const [key, intake] of await storage.list<IntakeState>({ prefix: INTAKE_PREFIX })) {
+        if (!intake.placeLookup) continue;
+        if (intake.expiresAt <= now) await storage.delete(key);
+        else next = Math.min(next ?? intake.expiresAt, intake.expiresAt);
+      }
+      if (next !== undefined) await storage.setAlarm(next);
+    });
   }
 
   private async handleUpgrade(url: URL): Promise<Response> {

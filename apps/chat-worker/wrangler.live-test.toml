@@ -1,0 +1,60 @@
+# Isolated live-provider test config. Run only with `wrangler dev --local --config wrangler.live-test.toml`.
+# Fails closed:
+#  - distinct worker name, no workers.dev route, no cron, no R2, no Supabase or astro-worker URLs;
+#  - its own D1 database id (not a real Cloudflare database), so `--remote` or a deploy has no data;
+#  - RESOURCE_SCOPE refuses non-loopback requests and any D1 without the live-test marker
+#    (create it once with `npm run db:setup:live-test`);
+#  - no provider call happens until an operator passes AI_LIVE_TEST_APPROVED_UNTIL (<= 7 days ahead), e.g.
+#    `--var AI_LIVE_TEST_APPROVED_UNTIL:2026-12-15T00:00:00Z`;
+#  - every call reserves a durable daily request/token budget, uses one provider and no retries.
+# Workers AI (the [ai] binding) is billed even under `wrangler dev`.
+name = "zeal-chat-live-test"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+send_metrics = false
+
+[vars]
+ENVIRONMENT = "live-test"
+RESOURCE_SCOPE = "live-test"
+AI_CHAT_PRIVATE_KUNDALI = "priya-v1"
+AI_CHAT_SHARED_PROFILE = "v1"
+AI_CHART_INTERPRETATION_MODE = "local-v1"
+AI_CHAT_GEOCODER = "offline"
+CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_CHAT_APPROVED_PROVIDERS = "cfBinding:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_LIVE_TEST_MAX_REQUESTS_PER_DAY = "25"
+AI_LIVE_TEST_MAX_TOKENS_PER_DAY = "25000"
+AI_LIVE_TEST_MAX_OUTPUT_TOKENS = "400"
+# AI_CHART_NARRATION stays unset: chart-derived egress needs separate approval and consent receipts.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zeal-chat-live-test-db"
+database_id = "00000000-0000-4000-8000-00000000c0de"
+
+[ai]
+binding = "AI"
+
+[durable_objects]
+bindings = [
+  { name = "CHAT_GATE", class_name = "ChatGate" },
+  { name = "CHAT_ROOM", class_name = "ChatRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatGate"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["ChatRoom"]
+
+[observability]
+enabled = false
+
+[dev]
+ip = "127.0.0.1"
+port = 8789
+local_protocol = "http"

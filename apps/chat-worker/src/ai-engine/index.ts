@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { admitLiveTestCall, isLiveTest } from "./live-test-guard";
 import { LOCAL_MOCK_MODEL, mockAI } from "../../../../packages/local-ai/mock";
 import { getGate } from "./concurrency-gate";
 import { getLimiter } from "./token-bucket";
@@ -183,9 +184,17 @@ export async function callAI(
   }
 
   const emit = opts.onEvent ?? (() => {});
-  const maxRetries = opts.maxRetriesPerProvider ?? 3;
   const providers = buildProviders(env);
-  const chain = healthWeightedChain(approvedChain(env, providers), providers);
+  let chain = healthWeightedChain(approvedChain(env, providers), providers);
+  let maxRetries = opts.maxRetriesPerProvider ?? 3;
+  if (isLiveTest(env)) {
+    // Live testing: approved window, durable daily request/token budget, one provider, no retries.
+    const admitted = await admitLiveTestCall(env, opts.messages, opts.maxTokens);
+    if (!admitted) throw new AIUnavailableError([], true);
+    opts = { ...opts, maxTokens: admitted.maxTokens };
+    chain = chain.slice(0, 1);
+    maxRetries = 0;
+  }
   const attempts: Array<{ provider: ProviderName; reason: string }> = [];
   const start = Date.now();
   const totalWallMs = opts.totalWallMs ?? TOTAL_WALL_MS;

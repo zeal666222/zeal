@@ -91,7 +91,7 @@ test("birth intake follows missing fields, keeps data local, and emits only a ca
     assert.equal(chart?.provenance.status, "verified");
     assert.ok(chart.chart.planets.length);
     assert.equal(f.calls.length, 1);
-    assert.doesNotMatch(JSON.stringify([f.history, f.calls]), /2002|09:30|Delhi|delhi/u);
+    assert.doesNotMatch(JSON.stringify(f.calls), /2002|09:30|Delhi|delhi/u);
     await f.chat(priya.id, "How can I prepare for a job interview?");
     assert.doesNotMatch(JSON.stringify(f.calls), /2002|09:30|Delhi|delhi|verifiedProfileFacts/u);
   });

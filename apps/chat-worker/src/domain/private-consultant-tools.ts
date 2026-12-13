@@ -64,7 +64,9 @@ export function localConsultantRequest(category: string, text: string, previous?
     if (category !== "NUMEROLOGIST") return { kind: "out-of-scope", text: "" };
     if (thirdParty.test(text)) return { kind: "third-party", text: "" };
     if (confirmation && !previousReply?.startsWith(NUM)) return { kind: "numerology", text: "", granted: false, safeRequest: NUM_PROMPT };
-    const original = confirmation && previous?.startsWith(NUM_PROMPT) ? previous.slice(NUM_PROMPT.length) : text;
+    const original = confirmation
+      ? (previous?.startsWith(NUM_PROMPT) ? previous.slice(NUM_PROMPT.length) : (previous ?? text))
+      : text;
     const methods: string[] = numerologyMethods.filter(([, , pattern]) => pattern.test(original)).map(([, name]) => name);
     if (oldNumbers.test(original)) methods.push("Lo Shu");
     const year = /\b(?:in|for|year|saal)\s+(\d{4})\b|(?:वर्ष|साल)\s*(\d{4})/iu.exec(original);
@@ -88,6 +90,11 @@ export function localConsultantRequest(category: string, text: string, previous?
 }
 
 const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-sanjay"]);
+export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "numerology"}>, id: string) {
+  if (!request.granted || oldNumbers.test(request.text)) return false;
+  if (!numerologyMethods.some(([, , pattern]) => pattern.test(request.text))) return false;
+  return !/\bChaldean\b/u.test(request.text) || CHALDEAN.has(id);
+}
 export function localNumerology(request: Extract<LocalRequest, {kind: "numerology"}>, id: string,
   profile: SeekerProfileRow | null | undefined, language: ConversationLanguage) {
   const label = NUM + "\n";

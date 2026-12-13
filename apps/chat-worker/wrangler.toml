@@ -6,6 +6,12 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 AI_CHAT_PRIVATE_KUNDALI = "priya-v1"
 AI_CHAT_SHARED_PROFILE = "v1"
+# External birthplace lookup is currently offline. A future release can set this to
+# "online" to allow one-time, consented city lookups from private astrology chat.
+AI_CHAT_GEOCODER = "offline"
+# Phase 7A-7B deterministic local tools (Vargas D2/D3/D7/D10/D12, Panchang, Transits, Western).
+# Activate in production only after staging validation and release approval:
+# AI_CHART_INTERPRETATION_MODE = "local-v1"
 ENVIRONMENT = "production"
 ASTRO_WORKER_URL = "https://zeal-astro.zeal666-app.workers.dev"
 CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"

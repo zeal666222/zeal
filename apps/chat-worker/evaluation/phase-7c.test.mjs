@@ -108,3 +108,39 @@ test("all 44 consultants handle in-scope, negative, follow-up and cross-category
     assert.doesNotMatch(urgent.text, /optional, nonclinical reflection/u);
   });
 });
+
+test("numerologist loads legacy profile only when authorized and required", async () => {
+  await offline(async () => {
+    const lakshmi = find("numero-lakshmi");
+    const amara = find("numero-amara");
+    const f = await setup([lakshmi, amara], { serviceMirror: true, profile: undefined });
+    const disabledNetwork = globalThis.fetch;
+    let birthFetches = 0;
+    globalThis.fetch = async (url) => {
+      const target = new URL(url);
+      if (target.pathname === "/rest/v1/BirthProfile") {
+        birthFetches++;
+        return Response.json([{ d1Revision: null, fullName: "Fictional Indigo", dateOfBirth: "2000-02-16",
+          timeOfBirth: "11:29", placeOfBirth: "Prayagraj", latitude: 25.43, longitude: 81.84, timezone: "Asia/Kolkata" }]);
+      }
+      if (target.pathname === "/rest/v1/rpc/mirror_chat_birth_profile") return Response.json(true);
+      return disabledNetwork(url);
+    };
+    try {
+      await f.chat(lakshmi.id, "What is a Life Path number?");
+      await f.chat(lakshmi.id, "Calculate my Life Path");
+      await f.chat(lakshmi.id, "Calculate my Lo Shu. Use my saved profile.");
+      await f.chat(amara.id, "Calculate my Chaldean Expression. Use my saved profile.");
+      assert.equal(birthFetches, 0);
+      assert.equal(f.profile(), undefined);
+
+      const authorized = await f.chat(lakshmi.id, "Calculate my Life Path. Use my saved profile.");
+      assert.match(authorized.text, /Life Path — 11/u);
+      assert.equal(birthFetches, 1);
+      await f.drain();
+      assert.doesNotMatch(providerInput(f), /Fictional Indigo|2000-02-16|Life Path — 11/u);
+    } finally {
+      globalThis.fetch = disabledNetwork;
+    }
+  });
+});

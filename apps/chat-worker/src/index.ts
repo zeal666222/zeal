@@ -26,13 +26,20 @@ import { afterProfileWrite, loadCanonicalProfile, retryPendingProfiles } from ".
 import { ensureChart } from "./kundali/service";
 
 export { ChatGate, ChatRoom };
+import { resourceScopeAllows, scopedConfig } from "./resource-scope";
 
 export default {
   scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // Isolated configs never run background sync against external services.
+    if (scopedConfig(env)) return;
     ctx.waitUntil(retryPendingProfiles(env));
   },
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    if (!(await resourceScopeAllows(env, url))) {
+      return new Response(JSON.stringify({ error: "Isolated configuration refused: loopback host and isolated database required" }),
+        { status: 503, headers: { "Content-Type": "application/json" } });
+    }
     const corsHeaders = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "POST, GET, PUT, DELETE, OPTIONS",
@@ -275,8 +282,7 @@ async function handleChatRequest(
       turn = claim.turn;
     }
 
-    const needsProfile = privateKundaliEnabled(env, persona.id) || sharedAstrologyProfile(env, persona.category)
-      || persona.category === "NUMEROLOGIST";
+    const needsProfile = privateKundaliEnabled(env, persona.id) || sharedAstrologyProfile(env, persona.category);
     let seeker = await readSeekerProfile(env, userId);
     let profileUnavailable = false;
     if (needsProfile && !seeker) {
@@ -297,6 +303,7 @@ async function handleChatRequest(
       privateValues,
       privateProfile: seeker,
       profileUnavailable,
+      loadProfile: () => loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)),
       waitUntil: (job) => ctx.waitUntil(job),
       opener: opener === true,
       turn,

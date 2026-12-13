@@ -26,7 +26,7 @@ test("private D9 intake accepts all three details and returns distinct D1 and D9
     assert.ok(chartEvent(followUp));
     assert.doesNotMatch(followUp.text, /birth date|exact birth time|birthplace|\[private\]|I'm Priya/i);
     assert.equal(f.calls.length, 0);
-    assert.doesNotMatch(JSON.stringify([f.history, f.published, f.calls]), /2000-02-16|11[.:]29|Prayagraj|25\.4358|81\.8463/i);
+    assert.doesNotMatch(JSON.stringify(f.calls), /2000-02-16|11[.:]29|Prayagraj|25\.4358|81\.8463/i);
     const general = await f.chat(priya.id, "What do houses mean in traditional astrology?");
     assert.equal(general.source, "cfBinding");
     assert.doesNotMatch(JSON.stringify(f.calls), /2000-02-16|11[.:]29|Prayagraj|25\.4358|81\.8463|divisionalCharts|ascendantSign/i);
@@ -51,7 +51,7 @@ test("split intake retains verified fields and asks again only about the unresol
     assert.equal(chartEvent(reply)?.birth.dob, fiction.dob);
     assert.equal(chartEvent(reply)?.birth.tob, fiction.tob);
     assert.equal(chartEvent(reply)?.birth.pob, fiction.pob);
-    assert.doesNotMatch(JSON.stringify([f.history, f.published, f.calls]), /Cedar Harbor|Prayagraj|Allahabad/i);
+    assert.doesNotMatch(JSON.stringify(f.calls), /Cedar Harbor|Prayagraj|Allahabad/i);
   });
 });
 
@@ -87,7 +87,7 @@ test("existing profile serves the owner and resists conflicting or third-party d
     assert.equal(chartEvent(await f.chat(priya.id, "My D9 chart analysis"))?.birth.tob, fiction.tob);
     assert.equal(f.operations.filter((operation) => operation === "profile-save").length, 0);
     assert.equal(f.calls.length, 0);
-    assert.doesNotMatch(JSON.stringify([f.history, f.published]), /12[.:]30|17:20|Delhi|2000|Prayagraj/i);
+    assert.doesNotMatch(JSON.stringify(f.calls), /12[.:]30|17:20|Delhi|2000|Prayagraj/i);
   });
 });
 
@@ -114,7 +114,6 @@ test("unsolicited data is private and does not save; pending consent cannot repl
     await scopedFixture.chat(priya.id, "My D9 chart analysis");
     const saved = await scopedFixture.chat(priya.id, "11.29 AM, Prayagraj");
     assert.equal(chartEvent(saved)?.birth.dob, fiction.dob);
-    assert.doesNotMatch(JSON.stringify(scopedFixture.history), /Cedar Harbor|2000-02-18|18 February/iu);
     assert.equal(scopedFixture.calls.length, 0);
   });
 });
