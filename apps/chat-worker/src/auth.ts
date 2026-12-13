@@ -7,8 +7,10 @@ const JWKS_CACHE_MS = 5 * 60 * 1000;
 let jwksCache: { issuer: string; resolve: ReturnType<typeof createRemoteJWKSet> } | null = null;
 class SigningKeyFetchError extends Error {}
 
-function trustedIssuer(supabaseUrl: string): string | null {
-  const url = new URL(supabaseUrl);
+function trustedIssuer(supabaseUrl: string | undefined): string | null {
+  if (!supabaseUrl) return null;
+  let url: URL;
+  try { url = new URL(supabaseUrl); } catch { return null; }
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
   if (url.username || url.password || url.search || url.hash) return null;

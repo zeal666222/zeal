@@ -5,11 +5,15 @@ import { EXISTING_TAROT_TERMS, PERSONAL_ASTRO_TERMS, PERSONAL_NUMBER_TERMS } fro
 
 const PRACTICE = /^\/practice-numerology(?:\s+([\s\S]*))?$/iu;
 const PRACTICE_FOLLOW = /^(?:why\??|(?:can you )?explain (?:that|the) (?:practice )?(?:result|calculation)|what does that number mean|इस (?:अंक|संख्या) का क्या मतलब|iska (?:kya matlab|result))/iu;
-const ASTRO_REQUEST = /\b(?:compute|calculate|find|tell me|what (?:is|are))\b.{0,55}\b(?:my|personal|birth|natal)\b.{0,35}\b(?:chart|placement|house|dasha|lagna|sublord|ascendant)\b|मेरी (?:कुंडली|दशा|लग्न)|meri (?:kundal[oi]i?|dasha|lagna)/iu;
+// A personal chart request names the seeker's own chart or placements, or asks for their own forecast.
+// Educational questions and hypothetical examples do not.
+const ASTRO_REQUEST = /\b(?:my|mine)\b.{0,40}\b(?:chart|placements?|houses?|dasha|lagna|sublord|ascendant|rising|sun|moon|signs?|planets?|nakshatra|transits?|future|forecast)\b|\b(?:personal (?:forecast|reading|prediction|chart)|(?:when )?will i)\b|मेरी (?:कुंडली|दशा|लग्न)|meri (?:kundal[oi]i?|dasha|lagna)/iu;
 const NUMBER_REQUEST = /\b(?:calculate|find|tell me|what is)\b.{0,40}\b(?:my|personal)\b.{0,35}\b(?:life path|birth day|expression|destiny|personal year|soul urge|number)\b|मेरा (?:भाग्यांक|मूलांक|नामांक)|mera (?:mulank|bhagyank|naamank)/iu;
 const PERSONAL_CLAIM = /\b(?:your|aapka|aapki|aapke)\b.{0,36}\b(?:sun|moon|mercury|venus|mars|jupiter|saturn|rahu|ketu|ascendant|lagna|dasha|sublord|life path|birth day|destiny|expression|personal year|soul urge)\b.{0,32}(?:\b(?:is|are|starts|ends|falls|lies|sits|hai|mein)\b|\d)|आपक[ाीे].{0,25}(?:लग्न|दशा|मूलांक|भाग्यांक|चंद्र).{0,18}(?:है|में|\p{N})/iu;
 
 export const isPracticeCalculation = (text: string) => PRACTICE.test(text.trim());
+export const isPersonalChartRequest = (result: ReturnType<typeof modelCalculationEvidence>) =>
+  result?.status === "unsupported" && result.reason === "personal-chart-evidence-is-private";
 const HOUSE_CLAIM = /\byour\s+(?:\d{1,2}(?:st|nd|rd|th)\s+house|chart)\s+(?:contains|shows|places|confirms|has)\b/iu;
 const DRAW_CLAIM = /\b(?:i (?:just |have |have just )?(?:drew|drawn|pulled)|the cards i (?:drew|pulled))\b|मैंने.{0,24}कार्ड (?:निकाला|खींचा)/iu;
 export const isUnverifiedPersonalClaim = (text: string) => PERSONAL_CLAIM.test(text) || HOUSE_CLAIM.test(text);

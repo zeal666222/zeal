@@ -454,16 +454,24 @@ test("approved providers fall back on outage but not on ambiguous policy rejecti
   let firstStatus = 503;
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(url, groqUrl);
-    assert.equal(init.redirect, "error");
+    // Redirects are never followed: workerd rejects "error", so "manual" hands back the 3xx itself.
+    assert.equal(init.redirect, "manual");
     const body = JSON.parse(init.body);
     calls.push(body.model);
     return body.model === "llama-3.3-70b-versatile"
-      ? new Response("provider details are not surfaced", { status: firstStatus })
+      ? new Response("provider details are not surfaced", { status: firstStatus, headers: { Location: "https://elsewhere.example/" } })
       : new Response("synthetic response");
   });
   const bindings = { ...env, GROQ_API_KEY: "synthetic-key", AI_CHAT_APPROVED_PROVIDERS: approvedGroq };
   assert.equal((await callAI(bindings, modelRequest)).provider, "groqFast");
   assert.deepEqual(calls, ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]);
+
+  firstStatus = 302;
+  calls.length = 0;
+  await assert.rejects(callAI({ ...bindings, AI_CHAT_APPROVED_PROVIDERS: "groqPro:llama-3.3-70b-versatile" }, modelRequest),
+    (error) => error.name === "AIUnavailableError" && error.attempts.some(({ reason }) => reason === "http-302"),
+    "a redirect is a failure, never followed and never a reply");
+  assert.deepEqual(calls, ["llama-3.3-70b-versatile"]);
 
   firstStatus = 403;
   calls.length = 0;

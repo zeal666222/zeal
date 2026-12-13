@@ -177,7 +177,7 @@ export async function resolveIntakePlaceWithGeocoder(value: string, env?: Pick<E
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
     try {
-      const res = await fetch(url, { signal: controller.signal, headers, redirect: "error" });
+      const res = await fetch(url, { signal: controller.signal, headers, redirect: "manual" });
       return res.ok ? await res.json() as T : null;
     } finally {
       clearTimeout(timer);

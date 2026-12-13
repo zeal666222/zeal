@@ -157,9 +157,10 @@ async function callProviderOnce(
 
   const timeout = AbortSignal.timeout(40_000);
   const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+  // workerd rejects the "error" redirect mode. "manual" returns the 3xx unfollowed; callAI treats it as a failure.
   return fetch(provider.url, {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal,
     headers,
     body: JSON.stringify(body),

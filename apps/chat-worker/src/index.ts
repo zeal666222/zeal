@@ -352,16 +352,22 @@ async function handleHealth(
     checks.d1 = `fail: ${e instanceof Error ? e.message : "unknown"}`;
   }
 
-  try {
+  // The isolated live-test config deliberately declares no R2 bucket and no Supabase URL.
+  const liveTest = env.ENVIRONMENT === "live-test" && scopedConfig(env);
+  if (liveTest && !env.BUCKET) {
+    checks.r2 = "not-configured (isolated live-test)";
+  } else try {
     await env.BUCKET.list({ limit: 1 });
     checks.r2 = "ok";
   } catch (e) {
     checks.r2 = `fail: ${e instanceof Error ? e.message : "unknown"}`;
   }
 
-  try {
+  if (liveTest && !env.SUPABASE_SERVICE_ROLE_KEY) {
+    checks.supabase = "not-configured (isolated live-test)";
+  } else try {
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/`, {
-      ...(env.AI_PROVIDER_MODE === "mock" ? { redirect: "error" } : {}),
+      ...(env.AI_PROVIDER_MODE === "mock" ? { redirect: "manual" } : {}),
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
         Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
@@ -375,9 +381,11 @@ async function handleHealth(
   // AI chat reads, writes and streams entirely from D1/R2/Workers AI, so only
   // those decide `ok`. Supabase still gates paid-consultant billing and login,
   // but an outage there must not make the free AI chat look broken.
-  const critical = ["d1", "r2"];
+  const critical = liveTest && !env.BUCKET ? ["d1"] : ["d1", "r2"];
+  // Live-test reaches Workers AI over REST (cloudflareAi) instead of the [ai] binding.
+  const aiReady = Boolean(env.AI) || (liveTest && Boolean(env.CF_ACCOUNT_ID?.trim() && env.CF_AI_TOKEN?.trim()));
   const allOk = critical.every((k) => checks[k] === "ok")
-    && (env.AI_PROVIDER_MODE === "mock" ? checks.supabase === "ok" : Boolean(env.AI));
+    && (env.AI_PROVIDER_MODE === "mock" ? checks.supabase === "ok" : aiReady);
   const body = {
     status: allOk ? "ok" : "degraded",
     service: "zeal-chat",

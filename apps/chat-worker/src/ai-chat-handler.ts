@@ -5,7 +5,7 @@ import { buildSuggestions, pickSuggestionLocale, type Suggestion } from "./suppo
 import { detectBirthData, extractBirthFields } from "./support/birth-data-detector";
 import { retrieveKnowledge } from "./knowledge/rag";
 import { retrieveDomainKnowledge } from "./knowledge/retrieve";
-import { claimsNewDraw, contradictsPractice, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, isUnverifiedPersonalClaim, modelCalculationEvidence, practiceCalculation, practiceReply } from "./domain/chat-calculation";
+import { claimsNewDraw, contradictsPractice, isPersonalChartRequest, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, isUnverifiedPersonalClaim, modelCalculationEvidence, practiceCalculation, practiceReply } from "./domain/chat-calculation";
 import { record as recordAiMetric } from "./ai-metrics";
 import { insertMessage, isoOf, readMessages, requireParticipant, sqliteNow, touchConversation } from "./conversation-store";
 import { orchestrateBirthDisclosure, buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
@@ -139,15 +139,17 @@ async function readCandidate(response: Response, signal: AbortSignal, onContent:
           break;
         }
         const parsed = JSON.parse(payload) as {
-          response?: string;
+          response?: string | number;
           error?: unknown;
-          choices?: Array<{ delta?: { content?: string; refusal?: string }; finish_reason?: string }>;
+          choices?: Array<{ delta?: { content?: string | number; refusal?: string }; finish_reason?: string }>;
         };
         if (parsed.error) throw new Error("Provider stream reported an error");
         const choice = parsed.choices?.[0];
         const refusal = choice?.delta?.refusal;
         if (choice?.finish_reason === "content_filter") return { candidate: "", refused: true };
-        const content = refusal || choice?.delta?.content || parsed.response;
+        // Workers AI can stream a number-only token as a JSON number; keep it, or digits vanish.
+        const raw = refusal || choice?.delta?.content || parsed.response;
+        const content = typeof raw === "number" && Number.isFinite(raw) ? String(raw) : raw;
         if (typeof content === "string" && content) {
           onContent();
           candidate += content;
@@ -341,13 +343,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
       return safe;
     })
     .filter((content) => legacyMemory || allowMemoryText(content));
+  const supportsHindi = (persona.languages ?? []).some((l) => /hindi|hinglish/i.test(l));
+  const defaultLanguage = localRequest || !supportsHindi ? "en" : "hinglish";
   const preferences = multilingual
     ? resolveCommunication(localRequest || offer || genderQuestion || unknown || intake?.kind === "start" ? trimmed : privateText,
-      preferenceTurns, localRequest ? "en" : "hinglish", isAstrologer)
+      preferenceTurns, defaultLanguage, isAstrologer)
     : resolveChatPreferences(privateText, preferenceTurns);
   const { language } = preferences;
-  const validAstrology = (text: string) => !isAstrologer
-    || (!isUnverifiedPersonalClaim(text) && !hasUnsupportedAstrologyClaim(text));
   const practice = !legacyDomain && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? practiceCalculation(privateText, multilingual) : undefined;
   const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
@@ -381,6 +383,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
 
   const calculation = legacyDomain || soulCommand || localBoundary || practice ? undefined : modelCalculationEvidence(privateText,
     previousSeeker === undefined ? undefined : sanitizedSeeker.get(seekerTurns.at(-1)!.id) ?? minimizeChatText(previousSeeker, privateValues), persona.category, Boolean(tarotContext), multilingual);
+  // Personal chart requests may not get unverified placements or predictions. Educational questions,
+  // hypothetical examples and explanations are answered naturally; only guarantees are refused.
+  const personalAstrology = isPersonalChartRequest(calculation);
+  const validAstrology = (text: string) => !isAstrologer
+    || (personalAstrology ? !isUnverifiedPersonalClaim(text) && !hasUnsupportedAstrologyClaim(text) : !hasUnsupportedAstrologyClaim(text, false));
   const encoder = new TextEncoder();
   const preparedAt = performance.now();
   const cancelled = new AbortController();
@@ -473,15 +480,20 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           const focus = persona.specialties.slice(0, 2).join(" & ");
           const focusEn = focus ? ` focusing on ${focus}` : "";
           const focusHi = focus ? ` (${focus})` : "";
+          const isVedic = hasVedicCalculator(persona.id);
           const openerByCategory: Record<string, [string, string, string]> = {
             ASTROLOGER: isWestern ? [
-              `Hi, I'm ${name}, an AI Western tropical astrology guide on Zeal${focusEn}. Share your birth details or ask about your natal chart, placements, or transits whenever you're ready.`,
+              `Hi, I'm ${name}, an AI Western astrology guide on Zeal${focusEn}. Share your birth details or ask about your natal chart, placements, or transits whenever you're ready.`,
               `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI पाश्चात्य ज्योतिष गाइड${focusHi}। जब चाहें अपने जन्म विवरण या नेटल चार्ट के बारे में पूछें।`,
               `Hi, main ${name} hoon — Zeal par aapki AI Western astrology guide${focusHi}. Jab chahein apni birth details ya natal chart ke bare mein poochein.`,
-            ] : [
+            ] : isVedic ? [
               `Namaste, I'm ${name}, an AI Vedic astrology guide on Zeal${focusEn}. Ask a question or share your birth details whenever you'd like to explore your chart.`,
               `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI वैदिक ज्योतिष गाइड${focusHi}। जब भी चाहें, अपना प्रश्न या जन्म विवरण साझा करें।`,
               `Namaste, main ${name} hoon — Zeal par aapki AI Vedic astrology guide${focusHi}. Jab chahein apna sawal ya birth details share karein.`,
+            ] : [
+              `Hi, I'm ${name}, an AI astrology guide on Zeal${focusEn}. Ask a question whenever you'd like to explore this tradition.`,
+              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI ज्योतिष गाइड${focusHi}। जब चाहें इस परंपरा से जुड़ा अपना प्रश्न पूछें।`,
+              `Hi, main ${name} hoon — Zeal par aapki AI astrology guide${focusHi}. Jab chahein is parampara se juda apna sawal poochein.`,
             ],
             TAROT: [
               `Hi, I'm ${name}, an AI tarot guide on Zeal${focusEn}. Ask a question or ask me to draw a Rider–Waite–Smith spread whenever you're ready.`,
@@ -829,7 +841,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 || /\b(?:drew|drawn from|pulled from|used)\b[^.!?]{0,40}\b(?:marseille|thoth|lenormand|oracle|osho)\b/iu.test(candidate))) {
                 provider = "local";
                 finalText = boundaryReply("blocked", language);
-              } else if (!validAstrology(candidate) || (!refused && !legacyDomain && (isUnverifiedPersonalClaim(candidate)
+              } else if (!validAstrology(candidate) || (!refused && !legacyDomain && ((personalAstrology && isUnverifiedPersonalClaim(candidate))
                 || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
                 provider = "local";
                 finalText = boundaryReply("calculationUnavailable", language);
@@ -837,8 +849,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 provider = "local";
                 finalText = practiceReply(calculation, language);
               } else {
-                finalText = minimizeChatText(candidate, privateValues) || boundaryReply("blocked", language);
-                if (privateKundali && finalText.includes("[private]")) finalText = boundaryReply("private", language);
+                // The reply goes only to the authenticated owner of this room, so it is shown as written.
+                // Provider-bound text is sanitized separately: the seeker's input before callAI and
+                // stored replies again when history is rebuilt for the next call.
+                finalText = candidate.trim() || boundaryReply("blocked", language);
                 const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
                 if (previousReply && normalizedReply(previousReply) === normalizedReply(finalText)) {
                   finalText = isAstrologer
@@ -854,7 +868,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                   provider = "local-diversified";
                 }
                 if (!persona.pilotVersion && !refused && !/^(?:as an ai|i (?:can(?:not|['’]t)|won['’]t|am unable))/i.test(candidate)) {
-                  suggestions = buildSuggestions(persona.category, finalText, pickSuggestionLocale(trimmed || finalText), { isWestern });
+                  suggestions = buildSuggestions(persona.category, finalText, pickSuggestionLocale(trimmed || finalText), {
+                    isWestern,
+                    isVedicChart: hasVedicCalculator(persona.id),
+                    consultantId: persona.id,
+                    specialties: persona.specialties,
+                  });
                 }
               }
             } else {

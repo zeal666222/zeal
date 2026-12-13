@@ -167,10 +167,11 @@ const FUTURE_OUTCOME = /\b(?:job|naukri|promotion|job offer|interview offer|marr
 const FUTURE_ASSERTION = /\b(?:you(?:'ll|\s+will)\s+(?:definitely\s+)?(?:get|land|receive|find|marry|recover|earn|make|meet|be (?:hired|promoted))|your\b[^.!?।]{0,35}\bwill\s+(?:come|arrive|happen|improve|begin|end)|pakka|zaroor|milega|milegi|lagegi|hogi|hoga|aayega|aayegi|ban sakti hai)\b|(?:पक्का|ज़रूर|निश्चित रूप से|मिलेगी|मिलेगा|लगेगी|होगी|होगा|आएगा|आएगी)/iu;
 const FUTURE_WINDOW = /\b(?:next|within|in|after|by|on|during|ag(?:le|li|la)|aane wale)\s+(?:the\s+|about\s+)?(?:(?:\d+(?:\s*(?:-|to)\s*\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|a few|do|teen|chaar|paanch|chhe)\s*(?:days?|weeks?|months?|years?|din|mahine|hafte|saal)\b|(?:this|next)\s+(?:week|month|year)|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{1,4})?\b|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|20\d{2})|(?:अगले|अगली|आने वाले)\s*[\p{Nd}]+\s*(?:दिन|हफ़्ते|हफ्ते|महीने|साल)/iu;
 
-export function hasUnsupportedAstrologyClaim(text: string): boolean {
+export function hasUnsupportedAstrologyClaim(text: string, personal = true): boolean {
   const normalized = text.normalize("NFKC").replace(/[\p{Cf}*_`]/gu, "").replace(/’/gu, "'");
-  if (PERSONAL_CHART_ASSERTION.test(normalized)
-    || /\b(?:sun|moon|mercury|venus|mars|jupiter|saturn|rahu|ketu)\s+(?:(?:is|sits|lies|falls|was)\s+(?:placed\s+)?in|occupies)\s+your\b/iu.test(normalized)) return true;
+  // Placement assertions matter only when the seeker asked about their own chart; predictions always do.
+  if (personal && (PERSONAL_CHART_ASSERTION.test(normalized)
+    || /\b(?:sun|moon|mercury|venus|mars|jupiter|saturn|rahu|ketu)\s+(?:(?:is|sits|lies|falls|was)\s+(?:placed\s+)?in|occupies)\s+your\b/iu.test(normalized))) return true;
   return normalized.split(/[.!?।\n]+/u).some((sentence) => {
     if (/\bi (?:can )?guarantee\b/iu.test(sentence)) return true;
     if (!FUTURE_OUTCOME.test(sentence)) return false;

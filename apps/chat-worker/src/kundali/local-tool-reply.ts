@@ -82,7 +82,26 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     return "**" + names[tool] + "**\n" + (value ?? unavailable);
   });
 
-  return "**Private astrology**\n" + sections.join("\n\n") + "\n\n" + traditions[i]
+  let comparisonNote = "";
+  if (intent.comparison && snapshot.chart?.planets?.length) {
+    const p10 = snapshot.chart.planets.filter((p) => p.house === 10).map((p) => `${p.planet} (${p.sign})`);
+    const p7_11 = snapshot.chart.planets.filter((p) => p.house === 7 || p.house === 11).map((p) => `${p.planet} (house ${p.house}, ${p.sign})`);
+    const saturn = snapshot.chart.planets.find((p) => p.planet === "Saturn");
+    const mercury = snapshot.chart.planets.find((p) => p.planet === "Mercury");
+    const h10Text = p10.length ? p10.join(", ") : saturn ? `Saturn in house ${saturn.house} (${saturn.sign})` : "10th house";
+    const h711Text = p7_11.length ? p7_11.join(", ") : mercury ? `Mercury in house ${mercury.house} (${mercury.sign})` : "7th/11th houses";
+    comparisonNote = "\n\n" + (intent.comparison === "job-vs-business" ? [
+      `**Career comparison (structured roles vs. independent business)**\n- Structured service & public responsibility (10th house / Saturn): ${h10Text}\n- Independent trade, partnerships & gains (7th/11th houses / Mercury): ${h711Text}\nBoth paths remain open choices; weigh your practical skills and risk tolerance alongside these symbolic themes.`,
+      `**करियर तुलना (नौकरी बनाम व्यवसाय)**\n- संरचित सेवा और कर्म (दशम भाव / शनि): ${h10Text}\n- स्वतंत्र व्यापार, साझेदारी और लाभ (सप्तम/एकादश भाव / बुध): ${h711Text}\nये केवल पारंपरिक संकेत हैं; व्यावहारिक कौशल और परिस्थिति के अनुसार निर्णय लें।`,
+      `**Career comparison (job vs. business)**\n- Structured role & 10th house / Saturn: ${h10Text}\n- Independent business & 7th/11th houses / Mercury: ${h711Text}\nYeh symbolic themes hain — practical skills aur stability ke hisaab se decision lein.`,
+    ][i] : [
+      `**Career comparison**\n- 10th house / Saturn placement: ${h10Text}\n- Mercury / 7th–11th placement: ${h711Text}\nUse these verified placements to compare structured versus analytical/collaborative work styles without treating them as fixed outcomes.`,
+      `**करियर तुलना**\n- दशम भाव / शनि: ${h10Text}\n- बुध / सप्तम-एकादश भाव: ${h711Text}\nइन सत्यापित स्थितियों का उपयोग कार्यशैली की तुलना के लिए करें।`,
+      `**Career comparison**\n- 10th house / Saturn: ${h10Text}\n- Mercury / 7th–11th: ${h711Text}\nIn verified placements se apni working style compare kar sakte hain.`,
+    ][i]);
+  }
+
+  return "**Private astrology**\n" + sections.join("\n\n") + comparisonNote + "\n\n" + traditions[i]
     + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle
       + (knowledgeSummary ? ": " + knowledgeSummary : "") : "");
 }

@@ -233,3 +233,37 @@ test("isolated configs fail closed on non-loopback hosts and databases without t
   assert.equal(await resourceScopeAllows({ DB, ENVIRONMENT: "live-test" }, new URL("http://127.0.0.1:8789/api")), false);
   assert.equal(await resourceScopeAllows({ ENVIRONMENT: "production" }, new URL("https://chat.zeal.example/api")), true);
 });
+
+test("live-test health is ready without R2 or Supabase, keeps the scope guard, and needs REST AI credentials", async () => {
+  const health = async (env, host = "127.0.0.1:8789") => {
+    const { worker: fresh } = await bundleWorker();
+    const res = await fresh.fetch(new Request(`http://${host}/api/health`), env, { waitUntil() {} });
+    return { status: res.status, body: await res.json() };
+  };
+  const DB = sqliteD1();
+  await DB.prepare("CREATE TABLE zeal_resource_scope (scope TEXT PRIMARY KEY)").run();
+  await DB.prepare("INSERT INTO zeal_resource_scope VALUES ('live-test')").run();
+  const live = { DB, ENVIRONMENT: "live-test", RESOURCE_SCOPE: "live-test", CF_ACCOUNT_ID: "acct", CF_AI_TOKEN: "test-token",
+    AI_CHAT_APPROVED_PROVIDERS: "cloudflareAi:@cf/meta/llama-3.3-70b-instruct-fp8-fast", CF_AI_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" };
+  const ok = await health(live);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.checks.r2, "not-configured (isolated live-test)");
+  assert.equal(ok.body.checks.supabase, "not-configured (isolated live-test)");
+  assert.equal((await health(live, "chat.example.com")).status, 503, "scope guard still refuses non-loopback hosts");
+  assert.equal((await health({ ...live, DB: sqliteD1() })).status, 503, "scope guard still refuses unmarked databases");
+  assert.equal((await health({ ...live, CF_AI_TOKEN: "" })).status, 503, "no REST credentials means not ready");
+  const production = await health({ DB: sqliteD1(), ENVIRONMENT: "production", SUPABASE_URL: "http://127.0.0.1:9/x" }, "chat.zeal.example");
+  assert.equal(production.status, 503, "production still requires R2 and the AI binding");
+  assert.match(production.body.checks.r2, /^fail/);
+});
+
+test("Worker fetches never use redirect: \"error\", which workerd rejects before any request is sent", async () => {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const root = new URL("../src/", import.meta.url).pathname;
+  const files = (await readdir(root, { recursive: true })).filter((file) => file.endsWith(".ts"));
+  for (const file of files) {
+    const source = await readFile(join(root, file), "utf8");
+    assert.doesNotMatch(source, /redirect\s*:\s*["']error["']/, file);
+  }
+});

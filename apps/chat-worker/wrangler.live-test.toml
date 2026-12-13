@@ -1,4 +1,5 @@
 # Isolated live-provider test config. Run only with `wrangler dev --local --config wrangler.live-test.toml`.
+# Uses Workers AI REST API (`cloudflareAi`) with CF_ACCOUNT_ID + CF_AI_TOKEN so D1/DOs stay local without Wrangler remote proxy.
 # Fails closed:
 #  - distinct worker name, no workers.dev route, no cron, no R2, no Supabase or astro-worker URLs;
 #  - its own D1 database id (not a real Cloudflare database), so `--remote` or a deploy has no data;
@@ -7,7 +8,8 @@
 #  - no provider call happens until an operator passes AI_LIVE_TEST_APPROVED_UNTIL (<= 7 days ahead), e.g.
 #    `--var AI_LIVE_TEST_APPROVED_UNTIL:2026-12-15T00:00:00Z`;
 #  - every call reserves a durable daily request/token budget, uses one provider and no retries.
-# Workers AI (the [ai] binding) is billed even under `wrangler dev`.
+# Workers AI REST calls are billed even under `wrangler dev`. Keep CF_ACCOUNT_ID / CF_AI_TOKEN in the gitignored
+# .env.live-test and pass `--env-file .env.live-test`, not `--var`, so the token stays out of ps and shell history.
 name = "zeal-chat-live-test"
 main = "src/index.ts"
 compatibility_date = "2025-04-01"
@@ -22,8 +24,12 @@ AI_CHAT_PRIVATE_KUNDALI = "priya-v1"
 AI_CHAT_SHARED_PROFILE = "v1"
 AI_CHART_INTERPRETATION_MODE = "local-v1"
 AI_CHAT_GEOCODER = "offline"
+# Token issuer identity only (iss = <url>/auth/v1). Loopback, nothing listens on port 9, and with no
+# SUPABASE_SERVICE_ROLE_KEY no Supabase call is made. HS256 test tokens are signed with SUPABASE_JWT_SECRET
+# from .env.live-test; JWKS (ES256/RS256) lookups can only reach this loopback address and fail closed.
+SUPABASE_URL = "http://127.0.0.1:9"
 CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-AI_CHAT_APPROVED_PROVIDERS = "cfBinding:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_CHAT_APPROVED_PROVIDERS = "cloudflareAi:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 AI_LIVE_TEST_MAX_REQUESTS_PER_DAY = "25"
 AI_LIVE_TEST_MAX_TOKENS_PER_DAY = "25000"
 AI_LIVE_TEST_MAX_OUTPUT_TOKENS = "400"
@@ -33,9 +39,6 @@ AI_LIVE_TEST_MAX_OUTPUT_TOKENS = "400"
 binding = "DB"
 database_name = "zeal-chat-live-test-db"
 database_id = "00000000-0000-4000-8000-00000000c0de"
-
-[ai]
-binding = "AI"
 
 [durable_objects]
 bindings = [

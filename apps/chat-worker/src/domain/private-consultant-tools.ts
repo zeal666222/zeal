@@ -55,7 +55,11 @@ export function localConsultantRequest(category: string, text: string, previous?
   const decline = /\b(?:do not|don['’]t|never|without|stop using|do not consent to)\s+(?:use\s+)?(?:my\s+)?saved profile\b|(?:प्रोफ़ाइल इस्तेमाल न करें|saved profile use mat karo)/iu.test(text);
   if (decline && category === "NUMEROLOGIST") return { kind: "no-consent", text: "" };
   const numerology = numerologyMethods.some(([, , pattern]) => pattern.test(text)) || oldNumbers.test(text);
-  const requested = action.test(text);
+  // "How is it calculated? Show an example" or "what do these lines mean" asks about the method, not for
+  // the seeker's own reading: only first-person requests use the local tools.
+  const educational = /^\s*(?:what|how|why|which|explain|describe|kya|kaise|kyun)\b/iu.test(text)
+    && !/\b(?:my|me|i|mine|mera|meri|mere|mujhe)\b|मेरी|मेरा|मुझे/iu.test(text);
+  const requested = action.test(text) && !educational;
   if (category === "NUMEROLOGIST" && previousReply?.startsWith(NUM)
     && /^(?:what does (?:that|it|the number) mean|explain (?:that|it)|iska matlab|इसका मतलब)[?.!\s]*$/iu.test(text)) {
     return { kind: "numerology", text: "", granted: false, safeRequest: NUM_PROMPT };

@@ -43,6 +43,54 @@ const BANK: Record<string, Record<"en" | "hi-en", Suggestion[]>> = {
       { label: "Current transits", prompt: "How are current planetary transits interacting with my natal chart?", icon: "clock" },
     ],
   },
+  arabic: {
+    "hi-en": [
+      { label: "Lunar mansions", prompt: "Arabic astrology mein lunar mansions (manzil) kaise kaam karte hain?", icon: "moon" },
+      { label: "Arabic lots", prompt: "Arabic lots (parts) ko zindagi ki disha samajhne ke liye kaise dekhte hain?", icon: "sparkle" },
+      { label: "Electional timing", prompt: "Middle Eastern tradition mein electional timing ke kya siddhant hain?", icon: "clock" },
+    ],
+    en: [
+      { label: "Lunar mansions", prompt: "How do lunar mansions (manzil) work in Arabic astrology?", icon: "moon" },
+      { label: "Arabic lots", prompt: "How are Arabic lots (parts) interpreted for life direction?", icon: "sparkle" },
+      { label: "Electional timing", prompt: "What principles guide electional timing in Middle Eastern astrology?", icon: "clock" },
+    ],
+  },
+  latin: {
+    "hi-en": [
+      { label: "Eclipse cycles", prompt: "Solar aur lunar eclipse cycles ka symbolic matlab kaise samjha jata hai?", icon: "moon" },
+      { label: "Venus themes", prompt: "Relationships ke liye Venus cycles ko kaise dekhte hain?", icon: "heart" },
+      { label: "Tradition context", prompt: "Latin-American astrological tradition ki kya khaas baat hai?", icon: "sparkle" },
+    ],
+    en: [
+      { label: "Eclipse cycles", prompt: "How do solar and lunar eclipse cycles frame symbolic themes?", icon: "moon" },
+      { label: "Venus themes", prompt: "Explain how Venus cycles are interpreted for relationships.", icon: "heart" },
+      { label: "Tradition context", prompt: "What distinguishes the Latin-American astrological tradition?", icon: "sparkle" },
+    ],
+  },
+  cosmobiology: {
+    "hi-en": [
+      { label: "Midpoint axes", prompt: "Cosmobiology mein midpoint axes kaise kaam karte hain?", icon: "chart" },
+      { label: "Uranian dials", prompt: "90-degree dials aur planetary pictures kaise padhe jaate hain?", icon: "sparkle" },
+      { label: "Technical comparison", prompt: "Ebertin Cosmobiology aur standard aspect analysis mein kya difference hai?", icon: "clock" },
+    ],
+    en: [
+      { label: "Midpoint axes", prompt: "How do midpoint structures work in Cosmobiology?", icon: "chart" },
+      { label: "Uranian dials", prompt: "Explain how 90-degree dials and planetary pictures are read.", icon: "sparkle" },
+      { label: "Technical comparison", prompt: "How does Ebertin Cosmobiology differ from standard aspect analysis?", icon: "clock" },
+    ],
+  },
+  kp: {
+    "hi-en": [
+      { label: "KP cusps & sub-lords", prompt: "KP system mein cuspal sub-lords kaise kaam karte hain?", icon: "chart" },
+      { label: "Nadi principles", prompt: "Nadi astrology planetary combinations ko kaise dekhti hai?", icon: "sparkle" },
+      { label: "Time sensitivity", prompt: "Chhote birth-time farak se KP cusps par kya asar padta hai?", icon: "clock" },
+    ],
+    en: [
+      { label: "KP cusps & sub-lords", prompt: "How does the KP system use cuspal sub-lords?", icon: "chart" },
+      { label: "Nadi principles", prompt: "Explain how Nadi astrology approaches planetary combinations.", icon: "sparkle" },
+      { label: "Time sensitivity", prompt: "Why does small birth-time uncertainty affect KP cusps?", icon: "clock" },
+    ],
+  },
   tarot: {
     "hi-en": [
       { label: "Card ka deeper matlab", prompt: "In cards ka sabse important message kya hai?", icon: "sparkle" },
@@ -213,14 +261,40 @@ function rerankByReplyText(items: Suggestion[], reply: string): Suggestion[] {
   return items;
 }
 
+export interface SuggestionOptions {
+  isWestern?: boolean;
+  isVedicChart?: boolean;
+  consultantId?: string;
+  specialties?: string[];
+  lineage?: string | null;
+}
+
 export function buildSuggestions(
   category: string | undefined,
   replyText: string,
   locale: "en" | "hi-en",
-  options?: { isWestern?: boolean },
+  options?: SuggestionOptions,
 ): Suggestion[] {
   let bucket = pickBucket(category);
-  if (bucket === "astrology" && options?.isWestern) bucket = "western";
+  if (bucket === "astrology") {
+    const context = [options?.consultantId ?? "", options?.lineage ?? "", ...(options?.specialties ?? [])].join(" ").toLowerCase();
+    if (options?.isWestern) bucket = "western";
+    else if (/\b(?:arabic|manzil|lunar mansion|middle eastern|fatima)\b/i.test(context)) bucket = "arabic";
+    else if (/\b(?:latin|eclipse|carlos)\b/i.test(context)) bucket = "latin";
+    else if (/\b(?:cosmobiolog|uranian|midpoint|hans)\b/i.test(context)) bucket = "cosmobiology";
+    else if (/\b(?:kp system|nadi|arjun)\b/i.test(context)) bucket = "kp";
+    else if (options?.isVedicChart === false && options?.specialties?.length) {
+      const specs = options.specialties.slice(0, 2);
+      const custom: Suggestion[] = specs.map((spec, idx) => ({
+        label: spec,
+        prompt: locale === "hi-en"
+          ? `${spec} ke basic siddhant aur approach samjhao.`
+          : `Explain the core principles and approach of ${spec}.`,
+        icon: idx === 0 ? "sparkle" : "moon",
+      }));
+      return rerankByReplyText(custom, replyText).slice(0, 3);
+    }
+  }
   let list = BANK[bucket]?.[locale] ?? [];
   if (!list.length) list = GENERIC[locale];
   const copy = list.map((s) => ({ ...s }));

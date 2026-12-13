@@ -28,7 +28,7 @@ export async function mirrorProfile(env: Env, userId: string) {
   try {
     const response = await fetch(new URL("/rest/v1/rpc/mirror_chat_birth_profile", env.SUPABASE_URL), {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(5_000),
       headers: { "Content-Type": "application/json", apikey: env.SUPABASE_SERVICE_ROLE_KEY,
         Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` },
@@ -73,7 +73,7 @@ export async function loadCanonicalProfile(env: Env, userId: string, waitUntil?:
   url.searchParams.set("userId", "eq." + userId);
   url.searchParams.set("select", "d1Revision,fullName,dateOfBirth,timeOfBirth,placeOfBirth,latitude,longitude,timezone,gender,primaryConcern");
   const response = await fetch(url, {
-    redirect: "error", signal: AbortSignal.timeout(4_000),
+    redirect: "manual", signal: AbortSignal.timeout(4_000),
     headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` },
   });
   if (!response.ok) throw new Error("Legacy birth profile unavailable");

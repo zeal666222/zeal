@@ -23,7 +23,7 @@ const coping = "American Psychological Association, Stress and Health high-schoo
 export const library: KnowledgeEntry[] = [
   { id: "astro-frames", category: "ASTROLOGER", tradition: "any", topic: "Zodiac reference frames",
     terms: ["tropical", "sidereal", "ayanamsa", "ayanamsha", "अयनांश", "सायन", "निरयन", "zodiac"],
-    content: "Tropical and sidereal longitudes use different zodiac origins. An ayanamsa is the angular offset applied for a named sidereal convention.",
+    content: "Tropical (Sayana) 0° Aries is anchored to the March vernal equinox (Earth's seasons), whereas sidereal (Nirayana) is anchored to the fixed star background. An ayanamsa (such as Lahiri/Chitrapaksha, currently ~24° due to axial precession) is the angular offset between them.",
     source: swiss, convention: "State the reference frame and named offset", limitation: "Signs alone do not establish a personal placement.", evidence: "established-fact" },
   { id: "astro-vedic", category: "ASTROLOGER", tradition: "vedic", topic: "Houses and dasha",
     terms: ["lagna", "ascendant", "nakshatra", "dasha", "vimshottari", "bhav", "lunar mansion", "लग्न", "नक्षत्र", "दशा", "भाव", "चंद्र", "career", "tenth house"],
