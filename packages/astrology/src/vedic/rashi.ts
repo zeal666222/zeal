@@ -1,3 +1,4 @@
+import { resolveLocalBirthTime } from "../utils/local-birth-time";
 // ============================================================================
 // Rashi Chart (D1) - Vedic Natal Chart
 // ============================================================================
@@ -84,10 +85,11 @@ export function degreesToSignDeg(absoluteDegree: number): {
   const normalized = ((absoluteDegree % 360) + 360) % 360;
   const signIndex = Math.floor(normalized / 30);
   const degreesInSign = normalized - signIndex * 30;
-  const deg = Math.floor(degreesInSign);
-  const remainingMinutes = (degreesInSign - deg) * 60;
-  const minute = Math.floor(remainingMinutes);
-  const second = Math.round((remainingMinutes - minute) * 60);
+  // Keep the displayed degree inside the physical sign at its upper boundary.
+  const arcSeconds = Math.min(30 * 3600 - 1, Math.round(degreesInSign * 3600));
+  const deg = Math.floor(arcSeconds / 3600);
+  const minute = Math.floor(arcSeconds / 60) % 60;
+  const second = arcSeconds % 60;
 
   return {
     sign: ZODIAC_SIGNS[signIndex] as ZodiacSign,
@@ -174,50 +176,13 @@ export function computeRashiChart(birthData: BirthData, resolvedUtc?: Date): Nat
 }
 
 /**
- * Compute the (tz → UTC) offset in minutes for a given wall-clock instant in
- * an IANA timezone, via Intl.DateTimeFormat. This correctly accounts for
- * historical DST rules and non-whole-hour offsets (e.g. IST +5:30, Nepal +5:45).
- */
-function tzOffsetMinutes(wallUtcMs: number, timeZone: string): number {
-  try {
-    const dtf = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hour12: false,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    const parts: Record<string, number> = {};
-    for (const p of dtf.formatToParts(new Date(wallUtcMs))) {
-      if (p.type !== "literal") parts[p.type] = Number(p.value);
-    }
-    // Intl renders hour "24" at midnight on some engines — normalize.
-    const hour = parts.hour === 24 ? 0 : parts.hour ?? 0;
-    const asUtc = Date.UTC(
-      parts.year ?? 1970,
-      (parts.month ?? 1) - 1,
-      parts.day ?? 1,
-      hour,
-      parts.minute ?? 0,
-      parts.second ?? 0,
-    );
-    return Math.round((asUtc - wallUtcMs) / 60000);
-  } catch {
-    return 0; // unknown timezone — treat as UTC
-  }
-}
-
-/**
- * Accept "HH:MM", "H:MM AM/PM", "7pm", "hh:mm:ss" — return canonical HH:MM.
+ * Accept "HH:MM", "H:MM AM/PM", "H.MM AM/PM", "7pm", "hh:mm:ss" — return a canonical clock (with seconds when supplied).
  * Legacy rows stored "7:30 PM" verbatim; without this they either throw or,
  * worse, get read as 07:30 (a PM birth treated as AM).
  */
 export function normalizeBirthTime(raw: string): string {
   const s = String(raw ?? "").trim().toLowerCase();
-  const m12 = /^(\d{1,2})(?::(\d{2}))?\s*(am|p\.m\.|pm|a\.m\.)$/.exec(s);
+  const m12 = /^(\d{1,2})(?:[:.](\d{2}))?\s*(am|p\.m\.|pm|a\.m\.)$/.exec(s);
   if (m12) {
     let h = parseInt(m12[1]!, 10);
     const min = m12[2] ?? "00";
@@ -226,47 +191,20 @@ export function normalizeBirthTime(raw: string): string {
     h = isPm ? (h === 12 ? 12 : h + 12) : (h === 12 ? 0 : h);
     return `${String(h).padStart(2, "0")}:${min}`;
   }
-  const m24 = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(s);
+  const m24 = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
   if (m24) {
     const h = parseInt(m24[1]!, 10);
     const min = parseInt(m24[2]!, 10);
-    if (h > 23 || min > 59) throw new Error(`Invalid birth time: ${raw}`);
-    return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+    if (h > 23 || min > 59 || Number(m24[3] ?? 0) > 59) throw new Error(`Invalid birth time: ${raw}`);
+    return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}${m24[3] ? ":" + m24[3] : ""}`;
   }
   throw new Error(`Invalid birth time: ${raw}. Use HH:MM (24h) or 7:30 PM.`);
 }
 
-/**
- * Parse birth date and time into a UTC Date object.
- *
- * Birth time is interpreted as LOCAL wall-clock time at the birth place. The
- * correct UTC instant is derived from the IANA timezone (handles DST + offsets
- * precisely). When no timezone is supplied, we fall back to an India (IST +5:30)
- * heuristic based on the coordinates, else UTC.
- */
+/** Parse a local Gregorian clock using historical IANA rules. */
 export function parseBirthDateTime(birthData: BirthData): Date {
-  const [year, month, day] = birthData.birthDate.split("-").map(Number);
-  const [hours, minutes] = normalizeBirthTime(birthData.birthTime).split(":").map(Number);
-
-  if (!year || !month || !day || hours === undefined || minutes === undefined) {
-    throw new Error("Invalid birth date or time format. Use YYYY-MM-DD and HH:MM");
-  }
-
-  const wallUtcMs = Date.UTC(year, month - 1, day, hours, minutes);
-
-  let utcOffsetMinutes: number;
-  if (birthData.timezone) {
-    // Offset is date-dependent (DST): evaluate it at the wall time, then apply.
-    utcOffsetMinutes = tzOffsetMinutes(wallUtcMs, birthData.timezone);
-  } else {
-    const isIndia = birthData.birthPlace.lat > 6 && birthData.birthPlace.lat < 36
-      && birthData.birthPlace.lng > 68 && birthData.birthPlace.lng < 98;
-    utcOffsetMinutes = isIndia ? 330 : 0; // IST = UTC+5:30
-  }
-
-  // Adjust for timezone: subtract the offset to get UTC
-  const date = new Date(wallUtcMs);
-  date.setMinutes(date.getMinutes() - utcOffsetMinutes);
-
-  return date;
+  const result = resolveLocalBirthTime({ date: birthData.birthDate,
+    time: normalizeBirthTime(birthData.birthTime), zone: birthData.timezone });
+  if (result.status !== "verified") throw new Error("Birth instant unavailable: " + result.reason);
+  return new Date(result.value.utc);
 }

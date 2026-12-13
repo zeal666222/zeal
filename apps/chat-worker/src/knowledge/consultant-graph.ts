@@ -1,0 +1,116 @@
+import type { ConversationLanguage } from "../support/multilingual";
+
+type Node = { id: string; kind: string; title: string; body: string; origin: string | null;
+  relation: string | null; source_url: string | null; source_scope: string | null; version: string };
+
+const tokens = (text = "") => (text.normalize("NFKD").replace(/(?<=\p{Script=Latin})\p{M}+/gu, "")
+  .toLowerCase().match(/[\p{L}\p{M}\p{N}]{2,32}/gu) ?? []);
+const encoder = new TextEncoder();
+
+interface GraphStore {
+  DB: { prepare(query: string): { bind(...values: string[]): { all<T>(): Promise<{ results: T[] }> } } };
+}
+
+export async function retrieveConsultantGraph(env: GraphStore, consultantId: string, request: string, followUp?: string) {
+  if (!/^ai-[a-z0-9-]{1,60}$/u.test(consultantId)) return;
+  const terms = JSON.stringify([...new Set(tokens(request.slice(0, 2000)))].slice(0, 40));
+  const context = JSON.stringify([...new Set(tokens(followUp?.slice(0, 1000)))].slice(0, 20));
+  try {
+    const { results } = await env.DB.prepare(`
+      WITH active AS (SELECT consultant_id, version FROM consultant_graph_active WHERE consultant_id = ?1),
+      nodes AS (SELECT n.* FROM consultant_graph_node n JOIN active USING (consultant_id, version)),
+      edges AS (SELECT e.* FROM consultant_graph_edge e JOIN active USING (consultant_id, version)),
+      ranked AS (
+        SELECT n.id,
+          4 * (SELECT count(*) FROM json_each(?2) WHERE instr(' ' || n.terms || ' ', ' ' || value || ' ') > 0) +
+          (SELECT count(*) FROM json_each(?3) WHERE instr(' ' || n.terms || ' ', ' ' || value || ' ') > 0) AS score
+        FROM nodes n JOIN edges e ON e.destination = n.id AND e.origin = 'identity' AND e.relation = 'covers'
+        WHERE n.kind <> 'source'
+      ), topics AS (SELECT id, score FROM ranked WHERE score > 0 ORDER BY score DESC, id LIMIT 2)
+      SELECT n.*, NULL AS origin, NULL AS relation FROM nodes n WHERE n.id = 'identity'
+      UNION ALL
+      SELECT n.*, e.origin, e.relation FROM nodes n JOIN edges e ON e.destination = n.id
+        WHERE e.origin = 'identity' AND (e.relation <> 'covers' OR n.id IN (SELECT id FROM topics))
+      UNION ALL
+      SELECT n.*, e.origin, e.relation FROM nodes n JOIN edges e ON e.destination = n.id
+        WHERE e.origin IN (SELECT id FROM topics) AND n.kind = 'source' LIMIT 15
+    `).bind(consultantId, terms, context).all<Node>();
+    const identity = results.find(({ kind }) => kind === "identity");
+    if (!identity) return;
+    const standing = results.filter(({ kind }) => ["culture", "language", "practice", "permission"].includes(kind));
+    if (new Set(standing.map(({ kind }) => kind)).size !== 4) return;
+    const name = consultantId.startsWith("ai-psych-") ? identity.title.replace(/^Dr\.\s+/u, "") : identity.title;
+    const profile = [name, ...standing.map(({ body }) => body)].join("\n");
+    if (encoder.encode(profile).length > 1200) return;
+    const topics = results.filter(({ relation }) => relation === "covers");
+    const sources = results.filter(({ kind, source_url }) => kind === "source" && source_url?.startsWith("https://"));
+    const evidence: { id: string; title: string; kind: string; summary: string;
+      sources: { publication: string; scope: string | null }[] }[] = [];
+    for (const { id, title, kind, body } of topics) {
+      const item = { id, title, kind, summary: body,
+        sources: sources.filter(({ origin }) => origin === id).map(({ body, source_scope }) => ({ publication: body, scope: source_scope })) };
+      if (encoder.encode(JSON.stringify([...evidence, item])).length <= 1000) evidence.push(item);
+    }
+    return { version: identity.version, profile, languages: standing.find(({ kind }) => kind === "language")?.body ?? "",
+      evidence, sources: sources.filter(({ origin }) => evidence.some(({ id }) => origin === id)) };
+  } catch {
+    // Deploy migrations before the Worker reads the pilot graphs.
+    return;
+  }
+}
+
+const locales = [
+  "Arabic", "Urdu", "Punjabi", "Gujarati", "Tamil", "Telugu", "Malayalam", "Kannada", "Bengali",
+  "Hindi", "Marathi", "Nepali", "Rajasthani", "Garhwali", "Sinhalese", "Thai", "Mandarin", "Japanese", "Russian",
+  "Spanish", "Portuguese", "French", "German", "Italian", "Swahili", "Kikuyu", "Zulu", "Xhosa", "Twi", "Ga", "English",
+];
+const scriptLocales: [RegExp, string[]][] = [
+  [/\p{Script=Arabic}/u, ["Arabic", "Urdu"]], [/\p{Script=Gurmukhi}/u, ["Punjabi"]],
+  [/\p{Script=Gujarati}/u, ["Gujarati"]], [/\p{Script=Tamil}/u, ["Tamil"]],
+  [/\p{Script=Telugu}/u, ["Telugu"]], [/\p{Script=Malayalam}/u, ["Malayalam"]],
+  [/\p{Script=Kannada}/u, ["Kannada"]], [/\p{Script=Bengali}/u, ["Bengali"]],
+  [/\p{Script=Sinhala}/u, ["Sinhalese"]], [/\p{Script=Thai}/u, ["Thai"]],
+  [/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, ["Japanese", "Mandarin"]],
+  [/\p{Script=Cyrillic}/u, ["Russian"]],
+  [/\b(?:em português|quero|você|religião|não|qual|como funciona)\b/iu, ["Portuguese"]],
+  [/[¿¡]|\b(?:español|qué|cómo|puedes|iglesia|dime|según)\b/iu, ["Spanish"]],
+];
+export function graphLocale(languages: string, text: string) {
+  const supports = (name: string) => new RegExp("\\b" + name + "\\b", "u").test(languages.split(".")[0] ?? "");
+  const explicit = locales.find(name => new RegExp("\\b(?:in|reply in|answer in) " + name + "\\b", "iu").test(text));
+  if (explicit) return supports(explicit) ? explicit : "English";
+  for (const [pattern, candidates] of scriptLocales) {
+    if (pattern.test(text)) {
+      const locale = candidates.find(supports);
+      if (locale) return locale;
+    }
+  }
+  if (/\p{Script=Devanagari}/u.test(text) && !supports("Hindi")) {
+    return ["Marathi", "Nepali", "Rajasthani", "Garhwali"].find(supports) ?? "English";
+  }
+}
+
+export const asksForGraphSources = /\b(?:sources?|citations?|references?|bibliography|fuentes|citas|fontes|referências|srot)\b|स्रोत|संदर्भ|مصادر|مراجع/iu;
+const modelCitation = /https?:|\bwww\.|\b(?:according to|según|de acordo com|verse|shloka|hadith|quran|catechism)\b|[“”«»]|(?:के अनुसार|ஆதாரம்|بحسب|وفقا)/iu;
+export const hasUnreviewedAttribution = (text: string) => modelCitation.test(text);
+const otherTradition = /\b(?:vedic|kundal[il]i?|jyotish|navamsha|nakshatra|dasha|mantra|dosha)\b|(?:कुंडली|नवांश|नक्षत्र|दशा|मंत्र|दोष)/iu;
+const prescribing = /\b(?:recommend|prescribe|chant|wear|perform|recite|must|debes|recita|entona)\b|(?:करें|जपें|ردد)/iu;
+export const hasCrossTraditionAdvice = (id: string, text: string) =>
+  !["ai-astro-priya", "ai-astro-devika", "ai-astro-rohan", "ai-astro-swati"].includes(id)
+    && otherTradition.test(text) && prescribing.test(text);
+
+export function hasUnsupportedGraphClaim(text: string) {
+  const normalized = text.normalize("NFKC").replace(/[\p{Cf}*_]/gu, "");
+  return /\b(?:i (?:am|['’]m) (?:a |an )?(?:licensed|certified|registered|credentialed)|i (?:have )?(?:diagnosed|treated|cured|measured|scanned) your|your (?:aura|chakra|lifeline|life line) (?:proves|shows|confirms)|(?:this|reiki|tarot|numerology) (?:will cure|guarantees))\b/iu.test(normalized);
+}
+
+export function graphSourcesReply(graph: Awaited<ReturnType<typeof retrieveConsultantGraph>>, language: ConversationLanguage, locale?: string) {
+  const sources = [...new Map((graph?.sources ?? []).map((node) => [node.id, node])).values()];
+  if (sources.length) return sources.map(({ title, body, source_scope }) => `- ${title} (${body}). ${source_scope}`).join("\n");
+  if (locale === "Arabic") return "لا يوجد مرجع مراجع لهذا الموضوع في مكتبتي.";
+  if (locale === "Spanish") return "No tengo una fuente revisada sobre este tema.";
+  if (locale === "Portuguese") return "Não tenho uma fonte revisada sobre este tema.";
+  if (language === "hi" || language === "mixed") return "इस विषय पर मेरे पास कोई समीक्षा किया हुआ स्रोत नहीं है।";
+  if (language !== "en") return "Is vishay par mere paas koi reviewed source nahi hai.";
+  return "I don’t have a reviewed source for this topic.";
+}

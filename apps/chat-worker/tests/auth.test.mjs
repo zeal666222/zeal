@@ -718,7 +718,7 @@ test("worker chart calculations do not send birth inputs to external validators"
   const row = { user_id: owner, name: "Synthetic", dob: "2001-01-01", tob: "10:30", pob: "Delhi",
     latitude: 28.6139, longitude: 77.2090, timezone: "Asia/Kolkata", chart_summary: null, chart_key: null };
   const db = {
-    prepare() { return { bind: () => ({ first: async () => row, run: async () => ({ success: true }) }) }; },
+    prepare() { return { bind: () => ({ first: async () => row, run: async () => ({ meta: { changes: 1 } }) }) }; },
   };
   const result = await ensureChart({ ...env, DB: db }, owner, row);
   assert.ok(result?.summary);

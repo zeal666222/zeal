@@ -80,7 +80,7 @@ const TIME_PATTERNS: Array<{ regex: RegExp; extract: (m: RegExpMatchArray) => st
   // 12h WITH marker FIRST — otherwise "7:00 pm" is matched by the bare 24h
   // pattern and silently becomes 07:00 (a PM birth read as AM).
   {
-    regex: /\b(\d{1,2})(?::(\d{2}))?\s*(?:a\.?m\.?|p\.?m\.?)\b/i,
+    regex: /(?<![\p{L}\p{N}.:])(\d{1,2})(?:[:.](\d{2}))?\s*(?:a\.?m\.?|p\.?m\.?)(?![\p{L}\p{N}])/iu,
     extract: (m) => {
       const h12 = parseInt(m[1] ?? "0", 10);
       const min = m[2] ?? "00";
@@ -94,7 +94,7 @@ const TIME_PATTERNS: Array<{ regex: RegExp; extract: (m: RegExpMatchArray) => st
   },
   // 24h: 19:00 or 19:00:00
   {
-    regex: /\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/,
+    regex: /(?<![\d.:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:]|\s*[ap]\.?m\b)/iu,
     extract: (m) => {
       const h = parseInt(m[1] ?? "0", 10);
       const min = parseInt(m[2] ?? "0", 10);
@@ -163,10 +163,40 @@ const hindiMonths = ["जनवरी", "फरवरी", "मार्च", "�
 const englishMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const hindiMonth = new RegExp(hindiMonths.join("|"), "gu");
 
-export function extractBirthFields(message: string, placeOnly = false) {
-  const lower = message.normalize("NFKC").toLowerCase()
+const romanMonths = ["janvari", "farvari", "march", "aprail", "mai", "joon", "julai", "agast", "sitambar", "aktubar", "navambar", "disambar"];
+
+export function extractBirthClockAndDate(message: string) {
+  const text = message.normalize("NFKC").replace(/\p{Cf}/gu, "").toLowerCase()
     .replace(/[०-९]/gu, (digit) => String(digit.charCodeAt(0) - 0x966))
-    .replace(hindiMonth, (month) => englishMonths[hindiMonths.indexOf(month)]!.toLowerCase());
+    .replace(/फ़रवरी|सितम्बर|नवम्बर/gu, (month) => ({ "फ़रवरी": "फरवरी", "सितम्बर": "सितंबर", "नवम्बर": "नवंबर" })[month]!)
+    .replace(hindiMonth, (month) => englishMonths[hindiMonths.indexOf(month)]!.toLowerCase())
+    .replace(/(?<=\d\s)(janvari|farvari|march|aprail|mai|joon|julai|agast|sitambar|aktubar|navambar|disambar)(?=\s+\d{4}\b)/gu,
+      (month) => englishMonths[romanMonths.indexOf(month)]!.toLowerCase())
+    .replace(/(?<![\p{L}\p{N}])(?:su[bv]ah|सुबह|shaam|sham|शाम|dopahar|दोपहर)\s+(\d{1,2}(?:[.:]\d{2})?)(?:\s*(?:baje|बजे))?/gu,
+      (phrase, time: string) => time + (/^(?:su[bv]ah|सुबह)/u.test(phrase) ? " am" : " pm"));
+
+  const dates = DATE_PATTERNS.flatMap(({ regex, extract }) =>
+    Array.from(text.matchAll(new RegExp(regex.source, regex.flags + "g")), (match) => ({ raw: match[0], value: extract(match) })));
+  const dateFree = dates.reduce((value, date) => value.replace(date.raw, " "), text);
+  const clocks = TIME_PATTERNS.flatMap(({ regex, extract }) =>
+    Array.from(dateFree.matchAll(new RegExp(regex.source, regex.flags + "g")), (match) => ({ raw: match[0], value: extract(match) })));
+  if (!clocks.length && (dates.length || /^(?:\s*\d{1,2}\.\d{2}\s*$)|(?:birth\s*time|tob|janam ka samay|जन्म\s*समय)/iu.test(dateFree))) {
+    const match = /(?<![\d.:])(\d{1,2})\.(\d{2})(?![\d.:])/u.exec(dateFree);
+    if (match) {
+      const [, hours, minutes] = match;
+      clocks.push({ raw: match[0], value: Number(hours) < 24 && Number(minutes) < 60
+        ? hours!.padStart(2, "0") + ":" + minutes : null });
+    }
+  }
+  const remainder = clocks.reduce((value, clock) => value.replace(clock.raw, " "), dateFree);
+  const approximate = /(?:\b(?:about|around|approx(?:imately)?|roughly)\s+\d|लगभग\s*[०-९0-9]|karib\s+\d)/iu.test(message);
+  return { text, dates, clocks, remainder, approximate };
+}
+
+export function extractBirthFields(message: string, placeOnly = false) {
+  const { text: lower, dates, clocks, approximate } = extractBirthClockAndDate(message);
+  const birthDate = dates[0]?.value ?? null;
+  const birthTime = clocks[0]?.value ?? null;
   const astrologyKeywords = [
     "born", "birth", "janam", "janma", "jatak",
     "ascendant", "rising sign", "moon sign", "sun sign",
@@ -179,26 +209,6 @@ export function extractBirthFields(message: string, placeOnly = false) {
   ];
 
   const hasAstrologyContext = astrologyKeywords.some((kw) => lower.includes(kw));
-
-  // Extract date
-  let birthDate: string | null = null;
-  for (const pattern of DATE_PATTERNS) {
-    const match = lower.match(pattern.regex);
-    if (match) {
-      birthDate = pattern.extract(match);
-      break;
-    }
-  }
-
-  // Extract time
-  let birthTime: string | null = null;
-  for (const pattern of TIME_PATTERNS) {
-    const match = lower.match(pattern.regex);
-    if (!match) continue;
-    const extracted = pattern.extract(match);
-    birthTime = extracted;
-    break;
-  }
 
   // Extract place
   let placeName: string | null = null;
@@ -216,7 +226,6 @@ export function extractBirthFields(message: string, placeOnly = false) {
     }
   }
 
-  const approximate = /(?:\b(?:about|around|approx(?:imately)?|roughly)\s+\d|लगभग\s*[०-९0-9]|karib\s+\d)/iu.test(message);
   return { birthDate, birthTime, placeName, placeCoords, timezone, approximate, hasAstrologyContext };
 }
 

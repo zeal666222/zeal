@@ -58,6 +58,7 @@ export interface Suggestion {
 
 /** What the worker knows about the seeker after a turn that carried birth data. */
 export interface ProfileUpdate {
+  revision?: number;
   hasBirthData: boolean;
   chartStale: boolean;
   missing: Array<"name" | "dob" | "pob">;
@@ -104,6 +105,7 @@ interface UseChatOptions {
   partnerName?: string;
   partnerAvatar?: string | null;
   isAI?: boolean;
+  privateKundali?: boolean;
 }
 
 export function useChat({
@@ -115,6 +117,7 @@ export function useChat({
   partnerName = "",
   partnerAvatar = null,
   isAI = false,
+  privateKundali = false,
 }: UseChatOptions) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(!!conversationId);
@@ -222,9 +225,12 @@ export function useChat({
   // Supabase realtime cannot carry these: the transcript lives in the worker's
   // D1, and the worker publishes each persisted turn straight into the room's
   // Durable Object. Same merge path, so the sender's other tabs stay live too.
+  const [profileEvent, setProfileEvent] = useState<{ room: string | null; revision: number }>();
   const { connected: roomLive } = useWorkerRoom({
     conversationId,
     enabled: aiRoom,
+    onProfileInvalidated: (revision) => setProfileEvent((prior) =>
+      prior?.room === conversationId && prior.revision >= revision ? prior : { room: conversationId, revision }),
     onMessage: (raw) => {
       const record = raw as MessageRow;
       if (!record?.id || !record.content) return;
@@ -354,6 +360,7 @@ export function useChat({
       longitude?: number;
       timezone?: string;
     }) => void;
+    onPrivateKundali?: () => void;
     /** Worker drew tarot cards — client renders the interactive spread. */
     onTarotSpread?: (spread: TarotSpreadEvent) => void;
   }
@@ -367,6 +374,7 @@ export function useChat({
       const onStageDone = typeof handlers === "function" ? undefined : handlers.onStageDone;
       const onSuggestions = typeof handlers === "function" ? undefined : handlers.onSuggestions;
       const onProfileUpdated = typeof handlers === "function" ? undefined : handlers.onProfileUpdated;
+      const onPrivateKundali = typeof handlers === "function" ? undefined : handlers.onPrivateKundali;
       const onKundaliChart = typeof handlers === "function" ? undefined : handlers.onKundaliChart;
       const onTarotSpread = typeof handlers === "function" ? undefined : handlers.onTarotSpread;
 
@@ -381,7 +389,7 @@ export function useChat({
           id: tempId,
           conversationId,
           senderId: currentUserId,
-          content: trimmed,
+          content: privateKundali ? "…" : trimmed,
           type: "text",
           createdAt: new Date().toISOString(),
           _optimistic: true,
@@ -483,6 +491,7 @@ export function useChat({
                   delta?: string;
                   filler?: string;
                   userMessageId?: string;
+                  userMessageContent?: string;
                   billing?: BillingInfo;
                   stage?: StageEvent;
                   stageDone?: boolean;
@@ -494,8 +503,9 @@ export function useChat({
                   profileUpdated?: ProfileUpdate;
                 };
                 if (typeof parsed.error === "string") streamError = parsed.error;
-                if (parsed.type === "kundali_chart" && parsed.birth && onKundaliChart) {
-                  onKundaliChart(parsed.birth);
+                if (parsed.type === "kundali_chart") {
+                  if (onPrivateKundali) onPrivateKundali();
+                  else if (parsed.birth) onKundaliChart?.(parsed.birth);
                 }
                 if (parsed.type === "tarot_spread" && onTarotSpread) {
                   onTarotSpread(parsed as unknown as TarotSpreadEvent);
@@ -506,7 +516,7 @@ export function useChat({
                   setMessages((prev) => prev.some((m) => m.id === parsed.userMessageId)
                     ? prev.filter((m) => m.id !== tempId)
                     : prev.map((m) => m.id === tempId
-                      ? { ...m, id: parsed.userMessageId!, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m));
+                      ? { ...m, id: parsed.userMessageId!, content: parsed.userMessageContent ?? trimmed, _optimistic: false, _clientKey: m._clientKey ?? tempId } : m));
                 }
                 if (parsed.billing && onBilling) onBilling(parsed.billing);
                 if (parsed.profileUpdated && onProfileUpdated) onProfileUpdated(parsed.profileUpdated);
@@ -619,7 +629,7 @@ export function useChat({
       olderRequest.current?.abort();
       olderRequest.current = null;
     };
-  }, [conversationId, currentUserId, pageSize, reloadKey]);
+  }, [conversationId, currentUserId, pageSize, reloadKey, privateKundali]);
 
   const loadOlder = useCallback(async (): Promise<boolean> => {
     if (!conversationId || olderRequest.current || messages.length === 0) return false;
@@ -660,5 +670,5 @@ export function useChat({
     setIsLoadingOlder(false);
     setReloadKey((key) => key + 1);
   }, [conversationId]);
-  return { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry };
+  return { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry, roomLive, profileEvent };
 }

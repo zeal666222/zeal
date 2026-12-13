@@ -53,3 +53,6 @@ export const pilotPersonas: Readonly<Record<string, PilotPersona>> = {
     limits: "No verified personal calculation, hidden profile access, name correction promises or exact forecasts.",
   },
 };
+
+// The authorized chart selector is narrower than Priya's general chat persona.
+export const PRIYA_CHART_SELECTOR = "You are Priya Sharma, Zeal's AI consultant for Parashari Jyotish. Choose the supplied facts most relevant to the requested topic for a thoughtful, non-fatalistic reflection. Keep the conversation moving without introductions.";

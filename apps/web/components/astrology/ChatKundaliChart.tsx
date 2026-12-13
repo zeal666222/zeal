@@ -11,6 +11,7 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Maximize2, Sparkles } from "lucide-react";
+import type { PrivateChartFacts } from "@zeal/astrology/types";
 
 const ZODIAC_SIGNS = [
   "Ar", "Ta", "Ge", "Cn", "Le", "Vi",
@@ -78,24 +79,7 @@ function fmtDeg(d: number): string {
   return `${deg}\u00B0${min.toString().padStart(2, "0")}\u2032`;
 }
 
-export interface ChatKundaliData {
-  ascendantSign: string;
-  houses: Array<{ house: number; sign: string }>;
-  planets: Array<{
-    planet: string;
-    sign: string;
-    signIndex: number;
-    house: number;
-    degree: number;
-    isRetrograde: boolean;
-  }>;
-  nakshatra: string;
-  dasha: {
-    mahadasha: string;
-    antardasha: string;
-    remaining: number;
-  };
-}
+export type ChatKundaliData = PrivateChartFacts;
 
 interface ChatKundaliChartProps {
   data: ChatKundaliData;
@@ -187,6 +171,8 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
 
             {/* SVG Diamond Chart */}
             <motion.svg
+              role="img"
+              aria-label={`Kundali chart with ${data.ascendantSign} ascendant`}
               viewBox="0 0 200 160"
               className="w-full h-auto"
               initial={{ opacity: 0 }}
@@ -367,16 +353,16 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
               transition={{ delay: 1.9 }}
               className="grid grid-cols-2 gap-2 mt-3"
             >
-              <div className="rounded-xl bg-violet-500/[0.06] border border-violet-400/10 px-2.5 py-2">
+              {data.nakshatra && <div className="rounded-xl bg-violet-500/[0.06] border border-violet-400/10 px-2.5 py-2">
                 <p className="text-[9px] text-muted-foreground/70 font-semibold uppercase tracking-wider">Nakshatra</p>
                 <p className="text-[11px] font-bold text-foreground mt-0.5 truncate">{data.nakshatra}</p>
-              </div>
-              <div className="rounded-xl bg-amber-500/[0.06] border border-amber-400/10 px-2.5 py-2">
+              </div>}
+              {data.dasha && <div className="rounded-xl bg-amber-500/[0.06] border border-amber-400/10 px-2.5 py-2">
                 <p className="text-[9px] text-muted-foreground/70 font-semibold uppercase tracking-wider">Current Dasha</p>
                 <p className="text-[11px] font-bold text-foreground mt-0.5 truncate">
                   {data.dasha.mahadasha} / {data.dasha.antardasha}
                 </p>
-              </div>
+              </div>}
             </motion.div>
 
             {/* Expanded details */}
@@ -390,7 +376,7 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
                   className="overflow-hidden"
                 >
                   {/* Dasha detail */}
-                  <div className="mt-3 rounded-xl bg-surface/60 border border-border/50 px-3 py-2.5">
+                  {data.dasha && <div className="mt-3 rounded-xl bg-surface/60 border border-border/50 px-3 py-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] text-muted-foreground font-semibold">Running Period</span>
                       <span className="text-[10px] font-bold text-amber-400/80">
@@ -402,7 +388,7 @@ export function ChatKundaliChart({ data, seekerName, onClose }: ChatKundaliChart
                       <span className="text-[10px] text-muted-foreground">→</span>
                       <span className="text-xs font-bold text-amber-400/80">{data.dasha.antardasha}</span>
                     </div>
-                  </div>
+                  </div>}
 
                   {/* Planetary positions table */}
                   <div className="mt-3 rounded-xl bg-surface/60 border border-border/50 overflow-hidden">

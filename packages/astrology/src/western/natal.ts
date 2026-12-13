@@ -14,7 +14,7 @@ import { ZODIAC_SIGNS, WESTERN_PLANETS } from "../types";
 import { getWesternPlanetPositions, getAstroTime } from "../utils/ephemeris";
 import { computeHouses, getHouseForPlanet, computeAscendant, computeMC, computeLST } from "../utils/houses";
 import { computeAllAspects } from "../utils/aspects";
-import { degreesToSignDeg, getNakshatra } from "../vedic/rashi";
+import { degreesToSignDeg, getNakshatra, parseBirthDateTime } from "../vedic/rashi";
 
 /**
  * Compute a Western tropical natal chart.
@@ -24,7 +24,7 @@ export function computeWesternNatalChart(
   houseSystem: HouseSystem = "placidus",
   resolvedUtc?: Date
 ): WesternNatalChart {
-  const dateTime = resolvedUtc ?? parseWesternBirthDateTime(birthData);
+  const dateTime = resolvedUtc ?? parseBirthDateTime(birthData);
   const time = getAstroTime(dateTime);
 
   // Compute Local Sidereal Time
@@ -86,21 +86,4 @@ export function computeWesternNatalChart(
     houseSystem,
     computedAt: new Date().toISOString(),
   };
-}
-
-/**
- * Parse birth date/time for Western charts.
- * Uses UTC by default (timezone handling should be added for production).
- */
-function parseWesternBirthDateTime(birthData: BirthData): Date {
-  const [year, month, day] = birthData.birthDate.split("-").map(Number);
-  const [hours, minutes] = birthData.birthTime.split(":").map(Number);
-
-  if (!year || !month || !day || hours === undefined || minutes === undefined) {
-    throw new Error("Invalid birth date or time format. Use YYYY-MM-DD and HH:MM");
-  }
-
-  // For Western astrology, we need proper timezone handling
-  // For now, assume UTC (in production, use the timezone field)
-  return new Date(Date.UTC(year, month - 1, day, hours, minutes));
 }

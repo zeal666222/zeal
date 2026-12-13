@@ -14,10 +14,12 @@
 // ============================================================================
 
 import type { Env } from "../env";
+import { afterProfileWrite } from "../profile-sync";
 import { resolveLocalBirthTime } from "../domain/astrology";
 import type { DetectedBirthData } from "../support/birth-data-detector";
 import {
   describeProfile,
+  birthProfileMatches,
   CALCULATED_CHART,
   readSeekerProfile,
   saveSeekerProfile,
@@ -154,6 +156,7 @@ export async function orchestrateBirthDisclosure(
   env: Env,
   userId: string,
   detected: DetectedBirthData,
+  waitUntil?: (job: Promise<unknown>) => void,
 ): Promise<Array<KundaliChartEvent | ProfileUpdateEvent>> {
   const instant = resolveLocalBirthTime({ date: detected.birthDate, time: detected.birthTime, zone: detected.timezone, precision: detected.timePrecision });
   if (instant.status !== "verified" || instant.value.utc < "1900-" || instant.value.utc >= "2101-"
@@ -173,13 +176,15 @@ export async function orchestrateBirthDisclosure(
     // Profile save failed — return empty result, AI continues normally
     return [];
   }
+  const synchronization = afterProfileWrite(env, stored, waitUntil);
+  if (!waitUntil) await synchronization;
 
   // Step 2: Compute the chart (server-side, authoritative)
   await ensureChart(env, userId, stored);
 
   // Step 3: Read fresh profile for event payloads
   const refreshed = await readSeekerProfile(env, userId);
-  if (!refreshed?.dob || !refreshed?.tob || !refreshed?.pob) {
+  if (!birthProfileMatches(refreshed, stored) || !refreshed?.dob || !refreshed?.tob || !refreshed?.pob) {
     // Chart computation requires all three — abort gracefully
     return [];
   }
@@ -192,6 +197,7 @@ export async function orchestrateBirthDisclosure(
 
   // Compute extended chart data
   const extendedData = await computeExtendedChartData(refreshed);
+  if (!birthProfileMatches(await readSeekerProfile(env, userId), refreshed)) return [];
   if (!extendedData.chart) return events;
 
   // Kundali chart event (triggers SVG rendering)
@@ -238,7 +244,7 @@ export async function buildOpenerChartEvent(
 
   // Compute extended chart data
   const extendedData = await computeExtendedChartData(seekerRow);
-  if (!extendedData.chart) return null;
+  if (!extendedData.chart || !birthProfileMatches(await readSeekerProfile(env, userId), seekerRow)) return null;
 
   return {
     type: "kundali_chart",

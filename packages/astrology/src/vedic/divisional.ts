@@ -11,7 +11,7 @@ import { computeRashiChart, degreesToSignDeg, getNakshatra, parseBirthDateTime }
 import { getVedicPlanetPositions, getAstroTime } from "../utils/ephemeris";
 import { getAyanamsa } from "../utils/ayanamsa";
 import { computeHouses, getHouseForPlanet, computeMC, computeLST } from "../utils/houses";
-import { computeNavamsaChart } from "./navamsa";
+import { computeNavamsaChart, computeNavamsaLongitude } from "./navamsa";
 
 /** Divisional chart names and their significations */
 export const DIVISIONAL_CHARTS: Record<number, { name: string; signification: string }> = {
@@ -45,6 +45,7 @@ export const DIVISIONAL_CHARTS: Record<number, { name: string; signification: st
  * Each varga has specific counting rules based on sign type (movable/fixed/dual).
  */
 export function computeDivisionalLongitude(rashiLongitude: number, division: number): number {
+  if (division === 9) return computeNavamsaLongitude(rashiLongitude);
   const normalizedLon = ((rashiLongitude % 360) + 360) % 360;
   const signIndex = Math.floor(normalizedLon / 30);
   const degreesInSign = normalizedLon - signIndex * 30;
@@ -97,55 +98,22 @@ export function computeDivisionalLongitude(rashiLongitude: number, division: num
     // Actually: each part is in the 6th sign from the original
     divSignIndex = (signIndex + 5) % 12;
   } else if (division === 7) {
-    // Saptamsa (D7): ~4.28° sevenths
-    // Movable: own, 7th, own, 7th, own, 7th, own (alternating)
-    // Fixed: 7th, own, 7th, own, 7th, own, 7th (alternating, starting from 7th)
-    // Dual: own, 7th, own, 7th, own, 7th, own (same as movable)
-    if (partIndex % 2 === 0) {
-      divSignIndex = isFixed ? (signIndex + 6) % 12 : signIndex;
-    } else {
-      divSignIndex = isFixed ? signIndex : (signIndex + 6) % 12;
-    }
+    // Parashari: consecutive signs from the same sign (odd) or seventh (even).
+    divSignIndex = (signIndex + partIndex + (signIndex % 2 ? 6 : 0)) % 12;
   } else if (division === 8) {
     // Ashtamsa (D8): 3.75° eighths
     // All signs: 8th from sign repeated (step of 7)
     divSignIndex = (signIndex + 7) % 12;
-  } else if (division === 9) {
-    // Navamsa (D9): 3.33° ninths
-    // Movable: own, 5th, 9th, own, 5th, 9th, own, 5th, 9th (step of 4)
-    // Fixed: 9th, 5th, own, 9th, 5th, own, 9th, 5th, own (step of 8, starting from 9th)
-    // Dual: 5th, 9th, own, 5th, 9th, own, 5th, 9th, own (step of 4, starting from 5th)
-    if (isMovable) {
-      divSignIndex = (signIndex + partIndex * 4) % 12;
-    } else if (isFixed) {
-      divSignIndex = (signIndex + 8 + partIndex * 8) % 12;
-    } else {
-      divSignIndex = (signIndex + 4 + partIndex * 4) % 12;
-    }
   } else if (division === 10) {
-    // Dasamsa (D10): 3° tenths
-    // Movable: own, 10th, own, 10th, ... (alternating, step of 9)
-    // Fixed: 10th, own, 10th, own, ... (alternating, starting from 10th)
-    // Dual: own, 10th, own, 10th, ... (same as movable)
-    if (partIndex % 2 === 0) {
-      divSignIndex = isFixed ? (signIndex + 9) % 12 : signIndex;
-    } else {
-      divSignIndex = isFixed ? signIndex : (signIndex + 9) % 12;
-    }
+    // Parashari: consecutive signs from the same sign (odd) or ninth (even).
+    divSignIndex = (signIndex + partIndex + (signIndex % 2 ? 8 : 0)) % 12;
   } else if (division === 11) {
     // Rudramsha (D11): ~2.73° elevenths
     // All signs: 11th from sign repeated (step of 10)
     divSignIndex = (signIndex + 10) % 12;
   } else if (division === 12) {
-    // Dwadashamsa (D12): 2.5° twelfths
-    // Movable: own, 12th, own, 12th, ... (alternating, step of 11)
-    // Fixed: 12th, own, 12th, own, ... (alternating, starting from 12th)
-    // Dual: own, 12th, own, 12th, ... (same as movable)
-    if (partIndex % 2 === 0) {
-      divSignIndex = isFixed ? (signIndex + 11) % 12 : signIndex;
-    } else {
-      divSignIndex = isFixed ? signIndex : (signIndex + 11) % 12;
-    }
+    // Parashari: consecutive signs starting from the occupied sign.
+    divSignIndex = (signIndex + partIndex) % 12;
   } else {
     // Generalized scheme for higher divisional charts (D16, D20, D24, D27, D30, D40, D45, D60)
     // Uses the standard Parashara formula: sign × division + partIndex
@@ -153,7 +121,7 @@ export function computeDivisionalLongitude(rashiLongitude: number, division: num
   }
 
   // Position within the divisional sign
-  const positionInPart = degreesInSign % partSize;
+  const positionInPart = degreesInSign - partIndex * partSize;
   const divLongitude = divSignIndex * 30 + (positionInPart * division);
 
   return divLongitude % 360;

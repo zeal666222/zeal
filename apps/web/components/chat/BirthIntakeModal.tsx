@@ -16,6 +16,8 @@ import {
   type PlaceSuggestionData,
 } from "@zeal/ui";
 
+import { suggestGazetteerPlaces } from "@zeal/astrology";
+
 export interface IntakeData {
   fullName: string;
   dateOfBirth: string;
@@ -23,7 +25,11 @@ export interface IntakeData {
   placeOfBirth: string;
   latitude: number | null;
   longitude: number | null;
+  timezone?: string | null;
   primaryConcern: string;
+  revision?: number;
+  expectedRevision?: number;
+  shareWithConsultants?: boolean | null;
 }
 
 interface BirthIntakeModalProps {
@@ -37,6 +43,7 @@ interface BirthIntakeModalProps {
   error?: string | null;
   /** Overrides the call-to-action for in-room use ("Start Consultation" pre-chat). */
   actionLabel?: string;
+  privateKundali?: boolean;
 }
 
 const CONCERN_SUGGESTIONS = [
@@ -48,6 +55,8 @@ const CONCERN_SUGGESTIONS = [
   "Life Purpose",
 ] as const;
 
+const localPlaceSuggestions = async (query: string) => suggestGazetteerPlaces(query);
+
 export function BirthIntakeModal({
   open,
   onOpenChange,
@@ -57,6 +66,7 @@ export function BirthIntakeModal({
   isLoading = false,
   error = null,
   actionLabel = "Start Consultation",
+  privateKundali = false,
 }: BirthIntakeModalProps) {
   const [step, setStep] = useState<"form" | "saving">("form");
   const [fullName, setFullName] = useState(existingProfile?.fullName ?? "");
@@ -64,14 +74,16 @@ export function BirthIntakeModal({
   const [timeUnknown, setTimeUnknown] = useState(!existingProfile?.timeOfBirth);
   const [timeOfBirth, setTimeOfBirth] = useState(existingProfile?.timeOfBirth ?? "");
   const [placeOfBirth, setPlaceOfBirth] = useState(existingProfile?.placeOfBirth ?? "");
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
+  const [coords, setCoords] = useState<{ lat: number; lng: number; timezone?: string | null } | null>(
     existingProfile?.latitude != null && existingProfile?.longitude != null
-      ? { lat: existingProfile.latitude, lng: existingProfile.longitude }
+      ? { lat: existingProfile.latitude, lng: existingProfile.longitude, timezone: existingProfile.timezone }
       : null,
   );
   const [primaryConcern, setPrimaryConcern] = useState(existingProfile?.primaryConcern ?? "");
 
-  const canSubmit = fullName.trim() && dateOfBirth && placeOfBirth.trim();
+  const [expectedRevision] = useState(existingProfile?.revision);
+  const [shareWithConsultants, setShareWithConsultants] = useState(existingProfile?.shareWithConsultants ?? false);
+  const canSubmit = privateKundali || Boolean(fullName.trim() && dateOfBirth && placeOfBirth.trim());
   const showingSaving = step === "saving" && !error;
 
   const handleSubmit = useCallback(async () => {
@@ -85,11 +97,14 @@ export function BirthIntakeModal({
       placeOfBirth: placeOfBirth.trim(),
       latitude: coords?.lat ?? null,
       longitude: coords?.lng ?? null,
+      timezone: coords?.timezone ?? null,
       primaryConcern: primaryConcern.trim(),
+      expectedRevision,
+      ...(privateKundali ? { shareWithConsultants } : {}),
     };
 
     onSubmit(data);
-  }, [canSubmit, fullName, dateOfBirth, timeUnknown, timeOfBirth, placeOfBirth, coords, primaryConcern, onSubmit]);
+  }, [canSubmit, fullName, dateOfBirth, timeUnknown, timeOfBirth, placeOfBirth, coords, primaryConcern, expectedRevision, privateKundali, shareWithConsultants, onSubmit]);
 
   const handleTimeToggle = useCallback(() => {
     setTimeUnknown((prev) => {
@@ -178,18 +193,19 @@ export function BirthIntakeModal({
               </Field>
 
               {/* Place of Birth */}
-              <Field label="Place of Birth" required>
+              <Field label="Place of Birth" required={!privateKundali}>
                 <LocationAutocomplete
+                  fetchSuggestions={privateKundali ? localPlaceSuggestions : undefined}
                   id="intake-pob"
                   value={placeOfBirth}
                   onChange={(v) => {
                     setPlaceOfBirth(v);
-                    if (!v.trim()) setCoords(null);
+                    setCoords(null);
                   }}
-                  onSelect={(p: PlaceSuggestionData) => setCoords({ lat: p.lat, lng: p.lng })}
+                  onSelect={(p: PlaceSuggestionData) => setCoords({ lat: p.lat, lng: p.lng, timezone: p.timezone })}
                   placeholder="City, State, Country"
                   required
-                  recentStorageKey="zeal:recent-birth-places"
+                  recentStorageKey={privateKundali ? null : "zeal:recent-birth-places"}
                 />
               </Field>
 
@@ -221,6 +237,13 @@ export function BirthIntakeModal({
                   </div>
                 </div>
               </Field>
+
+              {privateKundali && (
+                <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                  <input type="checkbox" checked={shareWithConsultants} onChange={(event) => setShareWithConsultants(event.target.checked)} />
+                  Allow eligible Zeal AI consultants to use these saved details privately
+                </label>
+              )}
 
               {/* Submit */}
               {error && (

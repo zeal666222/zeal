@@ -317,3 +317,33 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string;
 }
+
+/** Private display facts calculated for a validated birth instant. */
+export interface PrivateChartFacts {
+  ascendantSign: string;
+  houses: { house: number; sign: string }[];
+  planets: (Pick<PlanetPosition, "planet" | "signIndex" | "house" | "degree" | "isRetrograde"> & { sign: string; minute?: number; second?: number })[];
+  nakshatra?: string;
+  dasha?: { mahadasha: string; antardasha: string; remaining: number };
+}
+
+export interface PrivateKundaliChart {
+  type: "kundali_chart";
+  provenance: {
+    status: "verified";
+    inputCompleteness: "complete";
+    method: "vedic-lahiri-whole-sign-vimshottari" | "western-tropical-whole-sign";
+    version: string;
+    node: "mean" | "none";
+    timeConvention: "gregorian-iana-v1";
+  };
+  birth: { name?: string | null; dob: string; tob: string; pob: string };
+  chart: PrivateChartFacts;
+  divisionalCharts: (PrivateChartFacts & { division: 2 | 3 | 7 | 9 | 10 | 12 })[];
+  summaries?: {
+    moon?: { nakshatra: string; pada: number };
+    periods?: { date: string; mahadasha: string; antardasha: string };
+    panchang?: { tithi: string; paksha: string; yoga: string; karana: string };
+    transit?: { date: string; timezone: string; planets: { planet: string; sign: string }[] };
+  };
+}

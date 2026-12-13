@@ -4,6 +4,8 @@ compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
+AI_CHAT_PRIVATE_KUNDALI = "priya-v1"
+AI_CHAT_SHARED_PROFILE = "v1"
 ENVIRONMENT = "production"
 ASTRO_WORKER_URL = "https://zeal-astro.zeal666-app.workers.dev"
 CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
@@ -45,3 +47,6 @@ head_sampling_rate = 1
 [dev]
 port = 8788
 local_protocol = "http"
+
+[triggers]
+crons = ["* * * * *"]

@@ -12,6 +12,7 @@ import {
   computeDivisionalLongitude,
   computeWesternNatalChart,
   computeVimshottariDasha,
+  computeProgressions,
   computeFourPillars,
   computePanchanga,
   getAyanamsa,
@@ -49,6 +50,11 @@ const GANDHI_BIRTH: BirthData = {
 };
 
 describe("degreesToSignDeg", () => {
+  it("carries rounded seconds and minutes without changing the calculated sign", () => {
+    expect(degreesToSignDeg(15 + 59 / 60 + 59.7 / 3600)).toMatchObject({ degree: 16, minute: 0, second: 0 });
+    expect(degreesToSignDeg(30 - 0.3 / 3600)).toMatchObject({ signIndex: 0, degree: 29, minute: 59, second: 59 });
+    expect(degreesToSignDeg(360 - 0.3 / 3600)).toMatchObject({ signIndex: 11, degree: 29, minute: 59, second: 59 });
+  });
   it("should convert 0 degrees to Aries 0°0'0\"", () => {
     const result = degreesToSignDeg(0);
     expect(result.sign).toBe("Aries");
@@ -232,11 +238,12 @@ describe("computeVimshottariDasha", () => {
     expect(dasha.currentDasha.antardasha).toBeDefined();
   });
 
-  it("should have sub-periods in each Mahadasha", () => {
-    for (const md of dasha.allMahardashas) {
-      expect(md.subPeriods).toBeDefined();
-      expect(md.subPeriods!.length).toBe(9);
-    }
+  it("clips elapsed sub-periods at birth and keeps all nine in later Mahadashas", () => {
+    const [initial, ...later] = dasha.allMahardashas;
+    expect(initial!.subPeriods!.length).toBeGreaterThan(0);
+    expect(initial!.subPeriods!.length).toBeLessThan(9);
+    expect(initial!.subPeriods![0]!.startDate).toBe(initial!.startDate);
+    for (const md of later) expect(md.subPeriods).toHaveLength(9);
   });
 });
 
@@ -482,18 +489,18 @@ describe("Vimshottari sub-periods", () => {
   const ORDER = ["Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"];
 
   it("begins each Antardasha list with its own Mahadasha lord", () => {
-    for (const md of dasha.allMahardashas) {
+    for (const md of dasha.allMahardashas.slice(1)) {
       expect(md.subPeriods![0]!.planet).toBe(md.planet);
     }
   });
 
   it("runs the nine sub-periods in cyclic order at both levels", () => {
     for (const md of dasha.allMahardashas) {
-      const start = ORDER.indexOf(md.planet as string);
+      const start = ORDER.indexOf(md.subPeriods![0]!.planet as string);
       md.subPeriods!.forEach((ad, i) => {
         expect(ad.planet).toBe(ORDER[(start + i) % 9]);
-        expect(ad.subPeriods!.length).toBe(9);
-        const adStart = ORDER.indexOf(ad.planet as string);
+        expect(ad.subPeriods!.length).toBeGreaterThan(0);
+        const adStart = ORDER.indexOf(ad.subPeriods![0]!.planet as string);
         ad.subPeriods!.forEach((pa, j) => expect(pa.planet).toBe(ORDER[(adStart + j) % 9]));
       });
     }
@@ -578,6 +585,18 @@ describe("Divisional (varga) counting rules", () => {
       const second = signOf(computeDivisionalLongitude(sign * 30 + 16, 2));
       expect([first, second].sort((a, b) => a - b)).toEqual([3, 4]);
       expect(first).not.toBe(second);
+    }
+  });
+
+  it("matches the Parashari division rules across odd and even signs", () => {
+    for (const [division, firstOdd, firstEven, secondOdd, secondEven] of [
+      [2, 4, 3, 3, 4], [3, 0, 1, 4, 5], [7, 0, 7, 1, 8], [10, 0, 9, 1, 10], [12, 0, 1, 1, 2],
+    ]) {
+      const div = division!;
+      expect(signOf(computeDivisionalLongitude(0.01, div))).toBe(firstOdd);
+      expect(signOf(computeDivisionalLongitude(30.01, div))).toBe(firstEven);
+      expect(signOf(computeDivisionalLongitude(30 / div + 0.01, div))).toBe(secondOdd);
+      expect(signOf(computeDivisionalLongitude(30 + 30 / div + 0.01, div))).toBe(secondEven);
     }
   });
 
@@ -720,4 +739,13 @@ describe("timezoneFromLng", () => {
       expect(() => new Intl.DateTimeFormat("en-US", { timeZone: tz })).not.toThrow();
     }
   });
+});
+
+it("maps one year of age to roughly one ephemeris day in secondary progressions", () => {
+  const birth = { birthDate: "2000-01-01", birthTime: "12:00", timezone: "UTC", birthPlace: { lat: 28, lng: 77 } };
+  const target = computeProgressions(birth, "2001-01-01", "whole-sign");
+  const expected = computeWesternNatalChart({ ...birth, birthDate: "2000-01-02" }, "whole-sign");
+  expect(target.progressedPlanets.find(p => p.planet === "Sun")!.absoluteDegree)
+    .toBeCloseTo(expected.planets.find(p => p.planet === "Sun")!.absoluteDegree, 2);
+  expect(() => computeProgressions(birth, "1999-01-01")).toThrow();
 });

@@ -1,0 +1,223 @@
+import { LOCAL_MOCK_MODEL } from "../../../../packages/local-ai/mock";
+import type { CallAIOptions } from "../ai-engine/types";
+import { loadConversation, requireParticipant } from "../conversation-store";
+import type { Env } from "../env";
+import { PersonaEngine } from "../persona-engine";
+import { birthProfileMatches, chartSignatureOf, profileRevision, readSeekerProfile, type SeekerProfileRow } from "../seeker-profile";
+import type { ConversationLanguage } from "../support/multilingual";
+import type { PrivateChartFacts, PrivateKundaliChart } from "@zeal/astrology/types";
+import { privateKundaliEnabled } from "./private-intake";
+import type { InterpretationIntent } from "./interpretation-intent";
+
+type Fact =
+  | { id: string; kind: "ascendant"; sign: string }
+  | { id: string; kind: "planet"; planet: string; sign: string; house: number; position?: { degree: number; minute: number; second: number } }
+  | { id: string; kind: "shared-house"; planets: [string, string]; sign: string; house: number };
+
+export type ChartProjection = {
+  status: "verified";
+  division: 1 | 9;
+  topic: InterpretationIntent["topic"];
+  convention: { calculatorVersion: string; zodiac: "sidereal-lahiri"; houses: "whole-sign"; node: "mean" };
+  facts: Fact[];
+};
+
+export function projectVerifiedChart(chart: PrivateKundaliChart, intent: InterpretationIntent): ChartProjection | null {
+  if (chart.provenance.status !== "verified" || chart.provenance.method !== "vedic-lahiri-whole-sign-vimshottari"
+    || chart.provenance.node !== "mean" || (intent.division !== 1 && intent.division !== 9)) return null;
+  const division = intent.division === 1 ? chart.chart : chart.divisionalCharts.find(({ division }) => division === 9);
+  if (!division) return null;
+  return projectChartFacts(division, intent, chart.provenance.version);
+}
+
+export function projectChartFacts(division: PrivateChartFacts, intent: InterpretationIntent, version: string): ChartProjection | null {
+  const selected = intent.planets.length
+    ? division.planets.filter(({ planet }) => intent.planets.some((requested) => requested === planet))
+    : intent.topic === "relationships"
+      ? division.planets.filter(({ planet, house }) => planet === "Venus" || house === 7)
+        .sort((a, b) => Number(b.planet === "Venus") - Number(a.planet === "Venus")).slice(0, 2)
+      : division.planets.filter(({ planet }) => planet === "Moon");
+  const planets = selected.slice(0, 2);
+  const facts: Fact[] = [];
+  if (!intent.planets.length && intent.topic === "overview") {
+    facts.push({ id: crypto.randomUUID(), kind: "ascendant", sign: division.ascendantSign });
+  }
+  for (const { planet, sign, house, degree, minute, second } of planets) {
+    if (intent.degrees && (minute === undefined || second === undefined
+      || !Number.isInteger(minute) || minute < 0 || minute >= 60
+      || !Number.isInteger(second) || second < 0 || second > 60)) return null;
+    const seconds = Math.min(107_999, degree * 3_600 + (minute ?? 0) * 60 + (second ?? 0));
+    facts.push({ id: crypto.randomUUID(), kind: "planet", planet, sign, house,
+      ...(intent.degrees ? { position: {
+        degree: Math.floor(seconds / 3_600), minute: Math.floor(seconds / 60) % 60, second: seconds % 60,
+      } } : {}) });
+  }
+  const [first, second] = planets;
+  if (first && second && first.sign === second.sign && first.house === second.house) {
+    facts.push({ id: crypto.randomUUID(), kind: "shared-house", planets: [first.planet, second.planet],
+      sign: first.sign, house: first.house });
+  }
+  if (!facts.length) return null;
+  return {
+    status: "verified",
+    division: intent.division,
+    topic: intent.topic,
+    convention: { calculatorVersion: version, zodiac: "sidereal-lahiri", houses: "whole-sign", node: "mean" },
+    facts,
+  };
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+export function validateChartSelection(candidate: string, projection: ChartProjection): Fact[] | null {
+  if (candidate.length > 800) return null;
+  try {
+    const parsed: unknown = JSON.parse(candidate);
+    if (!record(parsed) || Object.keys(parsed).length !== 2 || parsed.division !== projection.division
+      || !Array.isArray(parsed.factIds) || parsed.factIds.length < 1 || parsed.factIds.length > 2
+      || new Set(parsed.factIds).size !== parsed.factIds.length) return null;
+    const facts = parsed.factIds.map((id) => typeof id === "string" ? projection.facts.find((fact) => fact.id === id) : undefined);
+    return facts.every((fact): fact is Fact => Boolean(fact)) ? facts : null;
+  } catch {
+    return null;
+  }
+}
+
+const HOUSE_TOPICS = [
+  ["how you approach new situations", "नई स्थितियों से जुड़ने का तरीका", "nayi sthitiyon se judne ka tareeka"],
+  ["values and communication", "मूल्य और संवाद", "moolya aur baatcheet"],
+  ["learning, effort and communication", "सीखना, प्रयास और संवाद", "seekhna, koshish aur baatcheet"],
+  ["home and emotional support", "घर और भावनात्मक सहारा", "ghar aur bhavnaatmak sahara"],
+  ["creativity and enjoyment", "रचनात्मकता और आनंद", "rachna aur anand"],
+  ["routines and dealing with challenges", "दिनचर्या और चुनौतियों का सामना", "dincharya aur chunautiyon ka saamna"],
+  ["partnership and reciprocity", "साझेदारी और पारस्परिकता", "saajhedaari aur ek-doosre ka saath"],
+  ["trust and shared responsibilities", "विश्वास और साझा ज़िम्मेदारियाँ", "bharosa aur saajhi zimmedariyan"],
+  ["beliefs and learning from others", "मान्यताएँ और दूसरों से सीखना", "maanyata aur doosron se seekhna"],
+  ["work and public responsibilities", "काम और सार्वजनिक ज़िम्मेदारियाँ", "kaam aur sarvajanik zimmedariyan"],
+  ["friendships and shared goals", "मित्रता और साझा लक्ष्य", "dosti aur saajhe lakshya"],
+  ["rest and reflection", "विश्राम और आत्मचिंतन", "aaram aur aatmchintan"],
+];
+
+const PLANET_THEMES: Record<string, [string, string, string]> = {
+  Sun: ["purpose and confidence", "उद्देश्य और आत्मविश्वास", "uddeshya aur aatmavishwas"],
+  Moon: ["emotional needs and habits", "भावनात्मक ज़रूरतें और आदतें", "jazbaati zarooratein aur aadatein"],
+  Mars: ["initiative and assertiveness", "पहल और दृढ़ता", "pahal aur dridhta"],
+  Mercury: ["communication and curiosity", "संवाद और जिज्ञासा", "baatcheet aur jigyasa"],
+  Jupiter: ["learning and judgment", "सीखना और विवेक", "seekhna aur vivek"],
+  Venus: ["connection and shared values", "जुड़ाव और साझा मूल्य", "judav aur saajhe moolya"],
+  Saturn: ["patience and responsibility", "धैर्य और ज़िम्मेदारी", "dhairya aur zimmedari"],
+  Rahu: ["desire and unfamiliar experiences", "इच्छा और नए अनुभव", "ichchha aur naye anubhav"],
+  Ketu: ["detachment and reflection", "विरक्ति और आत्मचिंतन", "virakti aur manan"],
+};
+
+function localeIndex(language: ConversationLanguage) {
+  return language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+}
+
+// Every rendered placement comes from a validated fact. Model text is never rendered.
+export function renderChartSelection(projection: ChartProjection, facts: Fact[], language: ConversationLanguage,
+  label = `D${projection.division}`, western = false) {
+  const index = localeIndex(language);
+  const calculated = ["Calculated placements", "गणना से प्राप्त स्थितियाँ", "Ganana se mili sthitiyan"][index];
+  const tradition = (western ? ["Western symbolic interpretation", "पाश्चात्य प्रतीकात्मक व्याख्या", "Western symbolic interpretation"]
+    : ["Traditional Jyotish interpretation", "पारंपरिक ज्योतिष व्याख्या", "Paramparik Jyotish ki vyakhya"])[index];
+  const placements = facts.map((fact) => {
+    if (fact.kind === "ascendant") return (["Ascendant", "लग्न", "Lagna"][index]) + " — " + fact.sign;
+    const house = ["house", "भाव", "bhav"][index];
+    return fact.kind === "planet"
+      ? `${fact.planet} — ${fact.sign}, ${house} ${fact.house}${fact.position === undefined ? "" : `, ${fact.position.degree}° ${fact.position.minute}′ ${fact.position.second}″`}`
+      : `${fact.planets.join(" / ")} — ${fact.sign}, ${house} ${fact.house}`;
+  });
+  const reflections = facts.map((fact) => {
+    if (fact.kind === "ascendant") return [
+      `The ${fact.sign} ascendant is the starting point for reading the houses in this division.`,
+      `${fact.sign} लग्न इस वर्ग के भावों को पढ़ने का शुरुआती बिंदु है।`,
+      `${fact.sign} lagna se is varga ke bhav padhne ki shuruaat hoti hai.`,
+    ][index];
+    const topic = HOUSE_TOPICS[fact.house - 1]?.[index];
+    if (fact.kind === "shared-house") return [
+      `A shared house groups both planets under themes of ${topic}. This does not establish a degree-based conjunction.`,
+      `एक भाव में दोनों ग्रह ${topic} के विषयों से जुड़ते हैं। इससे अंशों के आधार पर युति सिद्ध नहीं होती।`,
+      `Ek bhav mein dono grah ${topic} se judte hain. Isse anshon par aadharit yuti tay nahi hoti.`,
+    ][index];
+    const theme = PLANET_THEMES[fact.planet]?.[index];
+    return [
+      `${fact.planet} is read as a symbol of ${theme}. In this house, that invites reflection on ${topic}.`,
+      `परंपरा में ${fact.planet} ${theme} का प्रतीक है। इस भाव में यह ${topic} पर विचार का संकेत देता है।`,
+      `Parampara mein ${fact.planet} ${theme} ka prateek hai. Is bhav mein ${topic} par soch sakte hain.`,
+    ][index];
+  });
+  const limit = projection.topic === "relationships" ? [
+    "Use this as a prompt to reflect on how you communicate needs and share responsibilities. A chart cannot establish a relationship outcome.",
+    "इससे अपनी ज़रूरतों और साझा ज़िम्मेदारियों पर विचार करें। कुंडली किसी रिश्ते का परिणाम तय नहीं करती।",
+    "Apni zarooraton aur saajhi zimmedariyon par sochiye. Kundali se rishte ka nateeja tay nahi hota.",
+  ][index] : [
+    "This is a traditional interpretation for reflection. It does not predict events.",
+    "यह चिंतन के लिए पारंपरिक व्याख्या है। इससे घटनाओं की भविष्यवाणी नहीं होती।",
+    "Yeh chintan ke liye paramparik vyakhya hai. Isse ghatnaon ki bhavishyavani nahi hoti.",
+  ][index];
+  return `**${label}**\n${calculated}\n${placements.map((line) => "- " + line).join("\n")}\n\n**${tradition}**\n${reflections.join(" ")} ${limit}`;
+}
+
+export const isPrivateChartReply = (text: string) => /^\*\*(?:D[19]|Private astrology)\*\*\n/u.test(text);
+
+export function chartInterpretationUnavailable(language: ConversationLanguage, unsupported = false) {
+  return (unsupported ? [
+    "I can explain verified D1 and D9 placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
+    "मैं सत्यापित D1 और D9 स्थितियाँ समझा सकती हूँ। इस सुविधा से घटना की तारीख, दशा का पूर्वानुमान या गारंटी नहीं दी जा सकती।",
+    "Main verified D1 aur D9 sthitiyan samjha sakti hoon. Isse event ki tareekh, dasha ka forecast ya guarantee nahi di ja sakti.",
+  ] : [
+    "I couldn’t verify a personalized interpretation for this turn. Please try again.",
+    "इस बार व्यक्तिगत व्याख्या की पुष्टि नहीं हो सकी। कृपया फिर कोशिश करें।",
+    "Is baar vyaktigat vyakhya ki pushti nahi hui. Phir koshish karein.",
+  ])[localeIndex(language)]!;
+}
+
+// This release deliberately has no live chart transport or live consent source.
+export function offlineChartInterpretationEnabled(env: Env) {
+  return env.ENVIRONMENT === "development" && env.AI_PROVIDER_MODE === "mock"
+    && env.AI_CHART_INTERPRETATION_MODE === "offline-v1"
+    && env.AI_CHART_INTERPRETATION_POLICY === "synthetic-only-v1"
+    && env.AI_CHART_INTERPRETATION_APPROVED_MODEL === `mock:${LOCAL_MOCK_MODEL}`;
+}
+
+export async function privateChartRevision(profile: SeekerProfileRow, turnId: string) {
+  const value = new TextEncoder().encode(JSON.stringify([turnId, profileRevision(profile), chartSignatureOf(profile)]));
+  const digest = await crypto.subtle.digest("SHA-256", value);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function prepareChartInterpretation(input: {
+  env: Env; userId: string; conversationId: string; consultantId: string; category: string;
+  profile: SeekerProfileRow; chart: PrivateKundaliChart; intent: InterpretationIntent; language: ConversationLanguage;
+  graphContext?: string;
+}) {
+  const { env, userId, conversationId, consultantId, category, profile, chart, intent, language } = input;
+  if (!offlineChartInterpretationEnabled(env) || !privateKundaliEnabled(env, consultantId)
+    || category !== "ASTROLOGER" || profile.user_id !== userId || profile.consultant_consent === 0) return null;
+  const projection = projectVerifiedChart(chart, intent);
+  if (!projection) return null;
+  const minimized = JSON.stringify(projection);
+  if (new TextEncoder().encode(minimized).length > 1_200) return null;
+  const stillAuthorized = async () => {
+    if (!offlineChartInterpretationEnabled(env) || !privateKundaliEnabled(env, consultantId)) return false;
+    if (!(await requireParticipant(env, conversationId, userId))) return false;
+    const room = await loadConversation(env, conversationId);
+    if (room?.user_id !== userId || room.ai_consultant_id !== consultantId) return false;
+    const latest = await readSeekerProfile(env, userId);
+    return Boolean(latest?.user_id === userId && latest.consultant_consent !== 0 && birthProfileMatches(latest, profile));
+  };
+  const authorizeAttempt: NonNullable<CallAIOptions["authorizeAttempt"]> = async (provider, model) => {
+    if (provider !== "mock" || model !== LOCAL_MOCK_MODEL) return false;
+    return stillAuthorized().catch(() => false);
+  };
+  return {
+    projection,
+    messages: PersonaEngine.buildPrivateChartSelection(minimized, language, input.graphContext),
+    authorizeAttempt,
+    stillAuthorized,
+    offlineMockContent: JSON.stringify({ division: projection.division, factIds: projection.facts.slice(0, 2).map(({ id }) => id) }),
+  };
+}

@@ -12,6 +12,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import "server-only";
+import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import { requireLocalOrigin } from "../../../../packages/local-ai/mock";
 
 function workerOrigin() {
@@ -76,10 +77,12 @@ export interface WorkerProfile {
   gender: string | null;
   concern: string | null;
   hasChart: boolean;
+  shareWithConsultants?: boolean | null;
   updatedAt: string | null;
 }
 
 export interface WorkerIntakeState {
+  revision: number;
   profile: WorkerProfile | null;
   chartStale: boolean;
   hasBirthData: boolean;
@@ -87,16 +90,18 @@ export interface WorkerIntakeState {
 }
 
 export interface WorkerProfilePatch {
-  name?: string;
-  dob?: string;
-  tob?: string;
-  pob?: string;
-  latitude?: number;
-  longitude?: number;
-  timezone?: string;
-  gender?: string;
-  concern?: string;
+  name?: string | null;
+  dob?: string | null;
+  tob?: string | null;
+  pob?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  timezone?: string | null;
+  gender?: string | null;
+  concern?: string | null;
   chartSummary?: string;
+  expectedRevision?: number;
+  shareWithConsultants?: boolean;
 }
 
 export interface WorkerConsultant {
@@ -111,6 +116,9 @@ export interface WorkerConsultant {
 export interface WorkerConversation {
   conversationId: string;
   isAI: boolean;
+  privateKundali?: boolean;
+  sharedProfile?: boolean;
+  profileSyncEnabled?: boolean;
   consultantId: string | null;
   consultant: WorkerConsultant | null;
   intake: { chartStale: boolean; hasBirthData: boolean; missing: WorkerIntakeState["missing"] };
@@ -165,12 +173,17 @@ export function readMessages(
   return call(accessToken, `/api/conversations/${conversationId}/messages?limit=${limit}`);
 }
 
+export function getPrivateKundali(accessToken: string, room: string) {
+  return call<{ chart: PrivateKundaliChart | null; revision: number }>(accessToken, `/api/conversations/${encodeURIComponent(room)}/kundali`);
+}
+
 export function getIntake(accessToken: string): Promise<WorkerIntakeState> {
   return call(accessToken, "/api/profile/birth");
 }
 
-export function putIntake(accessToken: string, patch: WorkerProfilePatch): Promise<WorkerIntakeState> {
-  return call(accessToken, "/api/profile/birth", { method: "PUT", body: patch });
+export function putIntake(accessToken: string, patch: WorkerProfilePatch, room?: string): Promise<WorkerIntakeState> {
+  const path = room ? `/api/conversations/${encodeURIComponent(room)}/kundali` as const : "/api/profile/birth";
+  return call(accessToken, path, { method: "PUT", body: patch });
 }
 
 export function wsTicket(

@@ -74,6 +74,7 @@ function buildSubPeriods(
   startMs: number,
   parentDurationYears: number,
   withGrandChildren: boolean,
+  clipStartMs = startMs,
 ): DashaPeriod[] {
   const startIndex = orderIndexOf(parentLord);
   const out: DashaPeriod[] = [];
@@ -84,15 +85,20 @@ function buildSubPeriods(
     const years = (parentDurationYears * lord.years) / TOTAL_CYCLE_YEARS;
     const endMs = cursor + years * YEAR_DAYS * DAY_MS;
 
+    if (endMs <= clipStartMs) {
+      cursor = endMs;
+      continue;
+    }
+    const visibleStart = Math.max(cursor, clipStartMs);
     const period: DashaPeriod = {
       planet: lord.planet,
-      startDate: isoDay(cursor),
+      startDate: isoDay(visibleStart),
       endDate: isoDay(endMs),
-      durationYears: Math.round(years * 1000) / 1000,
+      durationYears: Math.round((endMs - visibleStart) / (YEAR_DAYS * DAY_MS) * 1000) / 1000,
     };
 
     if (withGrandChildren) {
-      period.subPeriods = buildSubPeriods(lord.planet, cursor, years, false);
+      period.subPeriods = buildSubPeriods(lord.planet, cursor, years, false, visibleStart);
     }
 
     out.push(period);
@@ -141,7 +147,8 @@ export function computeVimshottariDasha(birthData: BirthData, resolvedUtc?: Date
       endDate: isoDay(endMs),
       durationYears: Math.round(years * 1000) / 1000,
     };
-    mahadasha.subPeriods = buildSubPeriods(lord.planet, cursor, years, true);
+    const fullStart = i === 0 ? endMs - lord.years * YEAR_DAYS * DAY_MS : cursor;
+    mahadasha.subPeriods = buildSubPeriods(lord.planet, fullStart, lord.years, true, cursor);
     allMahardashas.push(mahadasha);
     cursor = endMs;
   }
@@ -150,16 +157,16 @@ export function computeVimshottariDasha(birthData: BirthData, resolvedUtc?: Date
   const todayMs = Date.now();
   const today = isoDay(todayMs);
   const currentMd =
-    allMahardashas.find((md) => today >= md.startDate && today <= md.endDate) ??
+    allMahardashas.find((md) => today >= md.startDate && today < md.endDate) ??
     allMahardashas[allMahardashas.length - 1]!;
 
   const currentAd =
-    currentMd.subPeriods?.find((ad) => today >= ad.startDate && today <= ad.endDate) ??
+    currentMd.subPeriods?.find((ad) => today >= ad.startDate && today < ad.endDate) ??
     currentMd.subPeriods?.[0] ??
     currentMd;
 
   const currentPa =
-    currentAd.subPeriods?.find((pa) => today >= pa.startDate && today <= pa.endDate) ??
+    currentAd.subPeriods?.find((pa) => today >= pa.startDate && today < pa.endDate) ??
     currentAd.subPeriods?.[0] ??
     currentAd;
 

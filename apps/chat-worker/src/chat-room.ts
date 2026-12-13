@@ -7,6 +7,7 @@
 // classic "any socket can spoof a message" hole outright.
 import type { Env } from "./env";
 import { verifyRoomTicket } from "./auth";
+import { INTAKE_TTL, type IntakeState } from "./kundali/private-intake";
 
 const TAG = "room";
 
@@ -25,6 +26,24 @@ export class ChatRoom {
     if (url.pathname === "/ws" && req.method === "GET") {
       return this.handleUpgrade(url);
     }
+    if (url.pathname === "/kundali-intake" && req.method === "POST") {
+      const { user, mode, interpretation, revision } = await req.json() as {
+        user: string; mode?: IntakeState["mode"] | null; interpretation?: IntakeState["interpretation"]; revision?: number;
+      };
+      const key = "kundali-intake:" + user;
+      if (mode === null) {
+        await this.state.storage.delete(key);
+        return Response.json(null);
+      }
+      if (mode === "ready" || mode === "pending") {
+        const intake: IntakeState = { mode, expiresAt: Date.now() + INTAKE_TTL, interpretation, revision };
+        await this.state.storage.put(key, intake);
+        return Response.json(intake);
+      }
+      const intake = await this.state.storage.get<IntakeState>(key);
+      return Response.json(intake && intake.expiresAt > Date.now() ? intake : null);
+    }
+
     if (url.pathname === "/publish" && req.method === "POST") {
       return this.handlePublish(req);
     }

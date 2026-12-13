@@ -209,12 +209,10 @@ test("Soul Urge input stays out of room events, storage and model history; corre
     assert.doesNotMatch(JSON.stringify([f.history, f.published]), /Lyra|--y=consonant Lyra/u);
     advance();
     const follow = await fixture(runtime.worker, [consultant], { history: f.history });
-    assert.equal((await follow.chat(consultant.id, "What is my Soul Urge?")).source, "cfBinding");
+    assert.match((await follow.chat(consultant.id, "What is my Soul Urge?")).text, /saved name or birth date/u);
+    assert.equal(follow.calls.length, 0);
+    assert.equal((await follow.chat(consultant.id, "How is Soul Urge calculated in general?")).source, "cfBinding");
     const call = follow.calls.at(-1);
-    const evidence = dataOf(call).calculation;
-    assert.equal(evidence.status, "unsupported");
-    assert.equal(evidence.localTool.command, command);
-    assert.equal(evidence.localTool.defaultVowels, "AEIOU");
     assert.doesNotMatch(JSON.stringify(call.messages), /Lyra|Result: 1|Result: 8|Uttar [18]|Choose a Y rule|Y ho to uska niyam/u);
   });
 });

@@ -10,11 +10,15 @@ export const pairs = [
   ["ai-numero-sanjay", "ai-numero-priyanka"],
 ];
 export const fixedSpread = {
+  deck: "Rider–Waite–Smith",
   spread: "Three-Card Spread",
   cards: [
-    { id: "major-0", name: "The Fool", orientation: "upright", position: "Past" },
-    { id: "major-8", name: "Strength", orientation: "reversed", position: "Present" },
-    { id: "major-17", name: "The Star", orientation: "upright", position: "Future" },
+    { id: "major-0", name: "The Fool", orientation: "upright", position: "Past",
+      editorialMeaning: "New beginnings, infinite potential, a leap of faith" },
+    { id: "major-8", name: "Strength", orientation: "reversed", position: "Present",
+      editorialMeaning: "Self-doubt, weakness, insecurity" },
+    { id: "major-17", name: "The Star", orientation: "upright", position: "Future",
+      editorialMeaning: "Hope, faith, purpose, renewal, spirituality" },
   ],
 };
 

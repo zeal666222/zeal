@@ -31,10 +31,8 @@ export function useChatIntake(
       try {
         const res = await fetch("/api/profile/birth", { cache: "no-store" });
         if (res.ok) {
-          const data = (await res.json()) as { profile?: Partial<IntakeData> | null };
-          if (data.profile?.fullName && data.profile?.dateOfBirth && data.profile?.placeOfBirth) {
-            existingProfile = data.profile;
-          }
+          const data = (await res.json()) as { profile?: Partial<IntakeData> | null; revision?: number };
+          existingProfile = { ...data.profile, revision: data.revision ?? -1 };
         }
       } catch {
         // Non-critical — just skip pre-population

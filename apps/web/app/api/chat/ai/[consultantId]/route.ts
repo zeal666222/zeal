@@ -19,7 +19,6 @@
 
 import { NextResponse } from "next/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
-import { refreshSeekerState } from "@/lib/chat/seeker-sync";
 import { fetchChatWorker } from "@/lib/chat/worker";
 import { recordAi } from "@/lib/monitoring/ai-metrics";
 
@@ -60,16 +59,6 @@ export async function POST(
     if (!parsed || typeof parsed !== "object") throw new Error("bad body");
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  // Ground the consultant in the seeker's kundali. The chart is computed here
-  // (the worker has no ephemeris) and then lives in the worker's D1, so an
-  // ephemeris run costs the first turn or an intake edit — not every turn.
-  // Failure is non-fatal: the chat degrades to a persona-only reply, not a 500.
-  try {
-    await refreshSeekerState(userId, accessToken, { seed: true });
-  } catch {
-    console.warn("[chat-proxy] Seeker sync failed");
   }
 
   const forwardBody = JSON.stringify({

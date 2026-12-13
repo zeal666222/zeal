@@ -74,6 +74,9 @@ export interface CallAIOptions {
   stream?: boolean;
   preferProvider?: ProviderName;
   maxRetriesPerProvider?: number;
+  /** Guards sensitive payloads at the last point before each transport attempt. */
+  authorizeAttempt?: (provider: ProviderName | "mock", model: string) => Promise<boolean>;
+  offlineMockContent?: string;
   /** Abort signal from the caller. */
   signal?: AbortSignal;
   /** Correlation id for logs. */

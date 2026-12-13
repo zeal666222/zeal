@@ -17,23 +17,25 @@ export interface RoomEvent {
   type: string;
   message?: unknown;
   conversationId?: string;
+  revision?: number;
 }
 
 interface UseWorkerRoomOptions {
   conversationId: string | null;
   enabled: boolean;
   onMessage: (message: unknown) => void;
+  onProfileInvalidated?: (revision: number) => void;
 }
 
 const PING_MS = 25_000;
 const MAX_BACKOFF_MS = 15_000;
 
-export function useWorkerRoom({ conversationId, enabled, onMessage }: UseWorkerRoomOptions) {
+export function useWorkerRoom({ conversationId, enabled, onMessage, onProfileInvalidated }: UseWorkerRoomOptions) {
   const [connectedRoom, setConnectedRoom] = useState<string | null>(null);
-  const latest = useRef({ conversationId, enabled, onMessage });
+  const latest = useRef({ conversationId, enabled, onMessage, onProfileInvalidated });
   useLayoutEffect(() => {
-    latest.current = { conversationId, enabled, onMessage };
-  }, [conversationId, enabled, onMessage]);
+    latest.current = { conversationId, enabled, onMessage, onProfileInvalidated };
+  }, [conversationId, enabled, onMessage, onProfileInvalidated]);
 
   useEffect(() => {
     if (!enabled || !conversationId) return;
@@ -96,6 +98,10 @@ export function useWorkerRoom({ conversationId, enabled, onMessage }: UseWorkerR
         try {
           const parsed = JSON.parse(event.data) as RoomEvent;
           if (parsed.type === "message" && parsed.message) latest.current.onMessage(parsed.message);
+          if (parsed.type === "profile-invalidated" && typeof parsed.revision === "number"
+            && Number.isSafeInteger(parsed.revision) && parsed.revision >= 0) {
+            latest.current.onProfileInvalidated?.(parsed.revision);
+          }
         } catch { /* keepalive or malformed frame */ }
       };
       next.onclose = () => {

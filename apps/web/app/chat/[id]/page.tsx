@@ -28,12 +28,16 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
     const consultant = room.consultant;
     return (
       <ChatInterface
+        key={conversationId}
         conversationId={conversationId}
         currentUserId={auth.userId}
         partnerId={consultant?.id ?? room.consultantId ?? ""}
         partnerName={consultant?.name ?? "AI Consultant"}
         partnerAvatar={consultant?.avatar ?? null}
         isAI
+        privateKundali={room.privateKundali}
+        sharedProfile={room.sharedProfile}
+        profileSyncEnabled={room.profileSyncEnabled}
         rate={consultant?.isPaid ? consultant.rate : 0}
       />
     );

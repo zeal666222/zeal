@@ -3,7 +3,7 @@
 // ZEAL — Onboarding Wizard (4-step)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Calendar, Clock, MapPin } from "lucide-react";
@@ -29,6 +29,18 @@ export default function OnboardingPage() {
   const [pobCoords, setPobCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [goal, setGoal] = useState("");
+  const profileRevision = useRef<number | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/profile/birth", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const { revision } = await response.json();
+        if (!controller.signal.aborted && typeof revision === "number") profileRevision.current = revision;
+      }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const canNext = () => {
     switch (step) {
@@ -55,6 +67,25 @@ export default function OnboardingPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
+      if (profileRevision.current === null) throw new Error("Birth profile unavailable. Reload to try again.");
+      const birth = await fetch("/api/profile/birth", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: profileRevision.current,
+          fullName: displayName.trim(),
+          dateOfBirth: dob,
+          timeOfBirth: tobUnknown ? null : (tob || null),
+          placeOfBirth: pob.trim() || null,
+          latitude: pobCoords?.lat ?? null,
+          longitude: pobCoords?.lng ?? null,
+        }),
+      });
+      if (birth.status === 409) throw new Error("Your birth profile changed elsewhere. Reload before saving.");
+      if (!birth.ok) throw new Error("Could not save your birth profile. Try again.");
+      const { revision } = await birth.json();
+      profileRevision.current = revision;
+
       const { error: err } = await supabase
         .from("User")
         .update({
@@ -64,19 +95,6 @@ export default function OnboardingPage() {
         .eq("id", user.id);
 
       if (err) throw err;
-
-      await fetch("/api/profile/birth", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: displayName.trim(),
-          dateOfBirth: dob,
-          timeOfBirth: tobUnknown ? null : (tob || null),
-          placeOfBirth: pob.trim() || null,
-          latitude: pobCoords?.lat ?? null,
-          longitude: pobCoords?.lng ?? null,
-        }),
-      }).catch(() => {});
 
       try {
         await supabase.from("UserPreferences").upsert({

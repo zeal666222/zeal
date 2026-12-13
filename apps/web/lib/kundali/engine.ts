@@ -189,7 +189,7 @@ function toPlanetInHouse(p: PlanetPosition): PlanetInHouse {
     planet: p.planet,
     sign: p.sign,
     signIndex: p.signIndex,
-    degree: Math.round((p.degree + p.minute / 60) * 100) / 100,
+    degree: Math.min(29.99, Math.round((p.degree + p.minute / 60 + p.second / 3600) * 100) / 100),
     house: p.house,
     nakshatra: p.nakshatra ?? "—",
     nakshatraPada: p.nakshatraPada ?? 1,

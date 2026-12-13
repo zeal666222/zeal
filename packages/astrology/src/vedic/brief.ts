@@ -92,9 +92,8 @@ const PLANET_DEVANAGARI: Record<string, string> = {
 
 /** Degrees as `12°34'`. */
 function dms(deg: number): string {
-  const d = Math.floor(deg);
-  const m = Math.floor(Math.round((deg - d) * 60));
-  return `${d}°${String(m === 60 ? 0 : m).padStart(2, "0")}'`;
+  const minutes = Math.min(30 * 60 - 1, Math.round(deg * 60));
+  return `${Math.floor(minutes / 60)}°${String(minutes % 60).padStart(2, "0")}'`;
 }
 
 /** Trim an ISO instant to `YYYY-MM-DD HH:MM`. */

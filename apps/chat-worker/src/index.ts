@@ -1,3 +1,6 @@
+import { calendarDate } from "./domain/result";
+import { canUsePrivateChart, privateKundaliEnabled, resolveIntakePlace, sharedAstrologyProfile } from "./kundali/private-intake";
+import { buildPrivateKundali } from "./kundali/private-chart";
 import type { Env } from "./env";
 import { validateJWT, extractBearer, authSnapshot, mintRoomTicket } from "./auth";
 import { loadPersona } from "./persona-loader";
@@ -18,12 +21,16 @@ import {
   requireParticipant,
   isoOf,
 } from "./conversation-store";
-import { chartProvenanceOf, describeProfile, readSeekerProfile, saveSeekerProfile, type SeekerPatch } from "./seeker-profile";
+import { chartProvenanceOf, describeProfile, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch } from "./seeker-profile";
+import { afterProfileWrite, loadCanonicalProfile, retryPendingProfiles } from "./profile-sync";
 import { ensureChart } from "./kundali/service";
 
 export { ChatGate, ChatRoom };
 
 export default {
+  scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(retryPendingProfiles(env));
+  },
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const corsHeaders = {
@@ -83,7 +90,7 @@ export default {
 
     // ── Seeker birth profile (the intake form's answers) ──
     if (url.pathname === "/api/profile/birth" && (req.method === "GET" || req.method === "PUT")) {
-      return handleBirthProfile(req, env, corsHeaders);
+      return handleBirthProfile(req, env, ctx, corsHeaders);
     }
 
     const conversationMatch = url.pathname.match(/^\/api\/conversations\/([A-Za-z0-9_-]+)(\/[a-z-]+)?$/);
@@ -98,6 +105,39 @@ export default {
       }
       if (!sub && req.method === "DELETE") {
         return handleDeleteConversation(req, env, conversationId, corsHeaders);
+      }
+      if (sub === "/kundali" && (req.method === "GET" || req.method === "PUT")) {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        if (!(await requireParticipant(env, conversationId, userId))) {
+          return Response.json({ error: "Forbidden" }, { status: 403, headers: corsHeaders });
+        }
+        const room = await loadConversation(env, conversationId);
+        const consultantId = room?.ai_consultant_id;
+        if (!consultantId || room?.user_id !== userId) {
+          return Response.json({ error: "Forbidden" }, { status: 403, headers: corsHeaders });
+        }
+        const persona = env.AI_CHAT_SHARED_PROFILE === "v1" ? await loadPersona(env, consultantId) : null;
+        if (!privateKundaliEnabled(env, consultantId) && !sharedAstrologyProfile(env, persona?.category)) {
+          return Response.json({ error: "Private Kundali unavailable" }, { status: 404, headers: corsHeaders });
+        }
+        if (req.method === "PUT") return handleBirthProfile(req, env, ctx, corsHeaders, userId);
+        try {
+          let profile = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job));
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const revision = profileRevision(profile);
+            const chart = canUsePrivateChart(env, consultantId, persona?.category, profile)
+              ? await buildPrivateKundali(env, userId, profile, consultantId) : null;
+            const current = await readSeekerProfile(env, userId);
+            if (revision === profileRevision(current)) {
+              return Response.json({ chart, revision }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+            }
+            profile = current;
+          }
+          return Response.json({ error: "Birth profile changed during calculation" }, { status: 409, headers: corsHeaders });
+        } catch {
+          return Response.json({ error: "Private Kundali unavailable" }, { status: 503, headers: corsHeaders });
+        }
       }
       if (sub === "/messages" && req.method === "GET") {
         return handleGetMessages(req, env, conversationId, corsHeaders);
@@ -235,7 +275,14 @@ async function handleChatRequest(
       turn = claim.turn;
     }
 
-    const seeker = await readSeekerProfile(env, userId);
+    const needsProfile = privateKundaliEnabled(env, persona.id) || sharedAstrologyProfile(env, persona.category)
+      || persona.category === "NUMEROLOGIST";
+    let seeker = await readSeekerProfile(env, userId);
+    let profileUnavailable = false;
+    if (needsProfile && !seeker) {
+      try { seeker = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)); }
+      catch { profileUnavailable = true; }
+    }
     const privateValues = [
       userId, conversationId, seeker?.name, seeker?.dob, seeker?.tob, seeker?.pob,
       seeker?.concern, seeker?.chart_summary, seeker?.latitude?.toString(), seeker?.longitude?.toString(), seeker?.timezone,
@@ -249,6 +296,8 @@ async function handleChatRequest(
       callAI: (options) => callAI(env, options),
       privateValues,
       privateProfile: seeker,
+      profileUnavailable,
+      waitUntil: (job) => ctx.waitUntil(job),
       opener: opener === true,
       turn,
       requestStarted,
@@ -658,6 +707,9 @@ async function handleGetConversation(
       conversationId: room.id,
       isAI: true,
       consultantId: consultant?.id ?? room.ai_consultant_id,
+      privateKundali: privateKundaliEnabled(env, consultant?.id ?? room.ai_consultant_id),
+      sharedProfile: sharedAstrologyProfile(env, consultant?.category),
+      profileSyncEnabled: env.AI_CHAT_SHARED_PROFILE === "v1",
       consultant: consultant
         ? {
             id: consultant.id,
@@ -731,100 +783,101 @@ async function handleGetMessages(
 
 // ─── Seeker birth profile ────────────────────────────────────────────────────
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+const PROFILE_TEXT = { name: 160, dob: 10, tob: 8, pob: 160, timezone: 80, gender: 20, concern: 500 } as const;
 
 function readPatch(body: Record<string, unknown>): SeekerPatch | { error: string } {
-  const str = (v: unknown, max: number): string | undefined => {
-    if (v === undefined || v === null) return undefined;
-    if (typeof v !== "string") return "";
-    const t = v.trim();
-    return t.length <= max ? t : "";
-  };
-  const num = (v: unknown): number | undefined => {
-    if (v === undefined || v === null || v === "") return undefined;
-    const n = Number(v);
-    return Number.isFinite(n) ? n : undefined;
-  };
-
   const patch: SeekerPatch = {};
-  const name = str(body.name, 80);
-  if (name === "") return { error: "name too long" };
-  if (name) patch.name = name;
-
-  const dob = str(body.dob, 10);
-  if (dob !== undefined && dob !== "" && !DATE_RE.test(dob)) return { error: "dob must be YYYY-MM-DD" };
-  if (dob) patch.dob = dob;
-
-  const tob = str(body.tob, 5);
-  if (tob !== undefined && tob !== "" && !TIME_RE.test(tob)) return { error: "tob must be HH:MM" };
-  if (tob) patch.tob = tob;
-
-  const pob = str(body.pob, 120);
-  if (pob === "") return { error: "pob too long" };
-  if (pob) patch.pob = pob;
-
-  const lat = num(body.latitude);
-  if (lat !== undefined && (lat < -90 || lat > 90)) return { error: "latitude out of range" };
-  if (lat !== undefined) patch.latitude = lat;
-
-  const lng = num(body.longitude);
-  if (lng !== undefined && (lng < -180 || lng > 180)) return { error: "longitude out of range" };
-  if (lng !== undefined) patch.longitude = lng;
-
-  const tz = str(body.timezone, 60);
-  if (tz !== undefined && tz !== "") {
-    try {
-      Intl.DateTimeFormat(undefined, { timeZone: tz });
-      patch.timezone = tz;
-    } catch {
-      return { error: "timezone must be a valid IANA zone" };
-    }
+  for (const key of Object.keys(PROFILE_TEXT) as (keyof typeof PROFILE_TEXT)[]) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (value !== null && (typeof value !== "string" || value.trim().length > PROFILE_TEXT[key])) return { error: "Invalid birth profile field" };
+    patch[key] = typeof value === "string" ? value.trim() || null : null;
   }
-
-  const gender = str(body.gender, 20);
-  if (gender !== undefined && gender !== "") patch.gender = gender;
-
-  const concern = str(body.concern, 500);
-  if (concern === "") return { error: "concern too long" };
-  if (concern) patch.concern = concern;
-
-  const chart = str(body.chartSummary, 20000);
-  if (chart === "") return { error: "chartSummary too large" };
-  // Older clients may submit a summary. Accept the request, but only the
-  // Worker calculator can write chart facts.
-
+  if (patch.dob && (!calendarDate(patch.dob) || +patch.dob.slice(0, 4) < 1900 || +patch.dob.slice(0, 4) > 2100)) {
+    return { error: "Enter a valid birth date" };
+  }
+  if (patch.tob && !TIME_RE.test(patch.tob)) return { error: "Enter a valid local birth time" };
+  if (patch.gender && !["male", "female", "non-binary", "other", "prefer-not"].includes(patch.gender)) return { error: "Invalid gender" };
+  for (const [key, limit] of [["latitude", 90], ["longitude", 180]] as const) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > limit)) {
+      return { error: "Invalid location coordinates" };
+    }
+    patch[key] = value;
+  }
+  if (patch.timezone) {
+    if (!/^(?:UTC|[A-Za-z_+-]+(?:\/[A-Za-z0-9_+.-]+)+)$/u.test(patch.timezone)) return { error: "Timezone must be a valid IANA zone" };
+    try { Intl.DateTimeFormat(undefined, { timeZone: patch.timezone }); }
+    catch { return { error: "Timezone must be a valid IANA zone" }; }
+  }
+  if (body.shareWithConsultants !== undefined) {
+    if (typeof body.shareWithConsultants !== "boolean") return { error: "Invalid consent value" };
+    patch.consultant_consent = body.shareWithConsultants ? 1 : 0;
+  }
+  if (body.pob !== undefined && patch.pob === null) Object.assign(patch, { latitude: null, longitude: null, timezone: null });
   return patch;
 }
 
 async function handleBirthProfile(
-  req: Request,
-  env: Env,
-  corsHeaders: Record<string, string>,
+  req: Request, env: Env, ctx: ExecutionContext, corsHeaders: Record<string, string>, privateUserId?: string,
 ): Promise<Response> {
-  const userId = await requireUserId(req, env);
-  if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+  const userId = privateUserId ?? await requireUserId(req, env);
+  const headers = { ...corsHeaders, "Cache-Control": "private, no-store" };
+  if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers });
+  let current: Awaited<ReturnType<typeof loadCanonicalProfile>>;
+  try { current = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)); }
+  catch { return Response.json({ error: "Birth profile is temporarily unavailable" }, { status: 503, headers }); }
 
-  if (req.method === "GET") {
-    const state = describeProfile(await readSeekerProfile(env, userId));
-    return Response.json(profilePayload(state), { headers: corsHeaders });
-  }
-
-  let body: Record<string, unknown> = {};
-  try { body = (await req.json()) as Record<string, unknown>; } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
-  }
+  if (req.method === "GET") return Response.json(profilePayload(describeProfile(current)), { headers });
+  const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({ error: "Invalid JSON" }, { status: 400, headers });
   const patch = readPatch(body);
-  if ("error" in patch) {
-    return Response.json({ error: patch.error }, { status: 400, headers: corsHeaders });
+  if ("error" in patch) return Response.json({ error: patch.error }, { status: 400, headers });
+  const expected = body.expectedRevision;
+  if (expected !== undefined && (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < -1)) {
+    return Response.json({ error: "Invalid profile revision" }, { status: 400, headers });
   }
+  const conflict = () => Response.json({ error: "Birth details changed. Reopen the form and try again." }, { status: 409, headers });
+  if (env.AI_CHAT_SHARED_PROFILE === "v1" && expected === undefined) {
+    return Response.json({ error: "Reload the profile before saving changes." }, { status: 428, headers });
+  }
+  if (expected !== undefined && expected !== profileRevision(current)) return conflict();
+  if (body.seedIfMissing === true && current) return Response.json(profilePayload(describeProfile(current)), { headers });
 
-  let row = await saveSeekerProfile(env, userId, patch);
-  if (row && (patch.dob || patch.tob || patch.pob || patch.timezone || patch.latitude !== undefined || patch.longitude !== undefined)) {
-    await ensureChart(env, userId, row);
-    row = await readSeekerProfile(env, userId);
+  const selectedLocation = patch.latitude != null && patch.longitude != null && Boolean(patch.timezone);
+  if (privateUserId && patch.pob && patch.pob !== current?.pob && !resolveIntakePlace(patch.pob)) {
+    return Response.json({ error: "Choose a supported birthplace from the private form." }, { status: 400, headers });
   }
-  return Response.json(profilePayload(describeProfile(row)), { headers: corsHeaders });
+  if (patch.pob && !selectedLocation && (patch.pob !== current?.pob || current.latitude == null
+    || current.longitude == null || !current.timezone || patch.latitude != null || patch.longitude != null)) {
+    const place = resolveIntakePlace(patch.pob);
+    if (place && patch.latitude == null && patch.longitude == null) Object.assign(patch, place);
+    else if (place && patch.latitude != null && patch.longitude != null) {
+      const nearby = Math.abs(patch.latitude - place.latitude) < 0.25 && Math.abs(patch.longitude - place.longitude) < 0.25;
+      patch.timezone = nearby ? place.timezone : null;
+    }
+    else if (patch.pob !== current?.pob || patch.latitude != null || patch.longitude != null) {
+      Object.assign(patch, { latitude: patch.latitude ?? null, longitude: patch.longitude ?? null, timezone: patch.timezone ?? null });
+    }
+  }
+  if (current && patch.pob === current.pob && !selectedLocation && patch.latitude == null && patch.longitude == null
+    && patch.pob && patch.timezone === null) {
+    // A selected location must be saved or cleared as a unit.
+    Object.assign(patch, { latitude: current.latitude, longitude: current.longitude, timezone: current.timezone });
+  }
+  if (!Object.keys(patch).length) return Response.json(profilePayload(describeProfile(current)), { headers });
+
+  const row = await saveSeekerProfile(env, userId, patch, current);
+  if (!row) return conflict();
+  afterProfileWrite(env, row, (job) => ctx.waitUntil(job));
+  if (env.AI_CHAT_SHARED_PROFILE !== "v1") {
+    await ensureChart(env, userId, row);
+    const settled = await readSeekerProfile(env, userId);
+    return Response.json(profilePayload(describeProfile(settled)), { headers });
+  }
+  return Response.json(profilePayload(describeProfile(row)), { headers });
 }
 
 function profilePayload(state: ReturnType<typeof describeProfile>) {
@@ -833,6 +886,7 @@ function profilePayload(state: ReturnType<typeof describeProfile>) {
     profile: p
       ? {
           name: p.name,
+          shareWithConsultants: p.consultant_consent == null ? null : p.consultant_consent === 1,
           dob: p.dob,
           tob: p.tob,
           pob: p.pob,
@@ -846,6 +900,7 @@ function profilePayload(state: ReturnType<typeof describeProfile>) {
           updatedAt: p.updated_at ? isoOf(p.updated_at) : null,
         }
       : null,
+    revision: profileRevision(p),
     chartStale: state.chartStale,
     hasBirthData: state.hasBirthData,
     missing: state.missing,

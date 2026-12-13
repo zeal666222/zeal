@@ -35,7 +35,7 @@ interface LocationAutocompleteProps {
   /** Override the fetcher (tests / other backends). Defaults to /api/geo/suggest. */
   fetchSuggestions?: (q: string, signal: AbortSignal) => Promise<PlaceSuggestionData[]>;
   /** localStorage key for per-form recent places. */
-  recentStorageKey?: string;
+  recentStorageKey?: string | null;
 }
 
 const RECENTS_LIMIT = 6;
@@ -47,7 +47,8 @@ function defaultFetcher(q: string, signal: AbortSignal): Promise<PlaceSuggestion
     .catch(() => []);
 }
 
-function readRecents(key: string): PlaceSuggestionData[] {
+function readRecents(key: string | null): PlaceSuggestionData[] {
+  if (key === null) return [];
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
@@ -58,7 +59,8 @@ function readRecents(key: string): PlaceSuggestionData[] {
   }
 }
 
-function writeRecents(key: string, place: PlaceSuggestionData): void {
+function writeRecents(key: string | null, place: PlaceSuggestionData): void {
+  if (key === null) return;
   try {
     const next = [place, ...readRecents(key).filter((p) => p.label !== place.label)].slice(0, RECENTS_LIMIT);
     localStorage.setItem(key, JSON.stringify(next));

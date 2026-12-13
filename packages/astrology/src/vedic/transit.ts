@@ -28,12 +28,12 @@ const VEDIC_ASPECTS: Record<PlanetName, number[]> = {
 /**
  * Compute transit data for a given date relative to a natal chart.
  */
-export function computeTransit(birthData: BirthData, transitDate: string): TransitData {
+export function computeTransit(birthData: BirthData, transitDate: string, instants?: { birthUtc: Date; transitUtc: Date }): TransitData {
   // Compute natal chart
-  const natalChart = computeRashiChart(birthData);
+  const natalChart = computeRashiChart(birthData, instants?.birthUtc);
 
   // Compute transit positions
-  const dateTime = new Date(`${transitDate}T12:00:00Z`);
+  const dateTime = instants?.transitUtc ?? new Date(`${transitDate}T12:00:00Z`);
   const time = getAstroTime(dateTime);
   const ayanamsa = getAyanamsa(time, "lahiri");
   const transitStates = getVedicPlanetPositions(time, ayanamsa);

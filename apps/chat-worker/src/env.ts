@@ -25,6 +25,11 @@ export interface Env {
   AI_MOCK_SCENARIO?: string;
   // Opt in to the six source-versioned personas with the exact version.
   AI_CHAT_PERSONA_PILOT_VERSION?: string;
+  AI_CHAT_PRIVATE_KUNDALI?: string;
+  AI_CHAT_SHARED_PROFILE?: string;
+  AI_CHART_INTERPRETATION_MODE?: string;
+  AI_CHART_INTERPRETATION_POLICY?: string;
+  AI_CHART_INTERPRETATION_APPROVED_MODEL?: string;
   // Exact legacy mode is reserved for replaying the Phase 9D.2 comparison.
   AI_CHAT_MEMORY_VERSION?: string;
   // Exact legacy version is reserved for separately pinned evaluation replay.

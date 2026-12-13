@@ -5,8 +5,10 @@ export class LocalMockError extends Error {
   }
 }
 
+export const LOCAL_MOCK_MODEL = "zeal-local-mock-v1";
+
 export function mockAI(
-  options: { stream?: boolean; signal?: AbortSignal; totalWallMs?: number },
+  options: { stream?: boolean; signal?: AbortSignal; totalWallMs?: number; offlineMockContent?: string },
   scenario?: string,
 ) {
   options.signal?.throwIfAborted();
@@ -15,7 +17,7 @@ export function mockAI(
   }
   if (scenario && scenario !== "success") throw new LocalMockError("failed");
 
-  const content = "I'm a local test AI. I can help you think through your options and pick one practical next step.";
+  const content = options.offlineMockContent ?? "I'm a local test AI. I can help you think through your options and pick one practical next step.";
   const response = options.stream
     ? new Response(
         `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,

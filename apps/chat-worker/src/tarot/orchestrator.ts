@@ -14,14 +14,16 @@ export function buildTarotSSEEvent(payload: TarotSpreadPayload) {
 
 export function tarotFacts(payload: TarotSpreadPayload) {
   return {
+    deck: "Rider–Waite–Smith",
     spread: payload.spreadName,
-    cards: payload.cards.map(({ id, name, isReversed, position }) =>
-      ({ id, name, orientation: isReversed ? "reversed" : "upright", position })),
+    cards: payload.cards.map(({ id, name, isReversed, position, upright, reversed }) =>
+      ({ id, name, orientation: isReversed ? "reversed" : "upright", position,
+        editorialMeaning: isReversed ? reversed : upright })),
   };
 }
 
-export function drawTarot(userMessage: string): TarotSpreadPayload {
-  const spread = pickSpread(userMessage);
+export function drawTarot(userMessage: string, consultantId?: string): TarotSpreadPayload {
+  const spread = pickSpread(userMessage, consultantId);
   const definition = SPREADS[spread];
   return {
     spread,
@@ -41,7 +43,10 @@ export function restoreTarot(content: string): TarotSpreadPayload | undefined {
     const value = JSON.parse(match[1]!);
     if (!value || !Object.hasOwn(SPREADS, value.spread)) return;
     const spread = value.spread as SpreadKey;
-    const definition = SPREADS[spread];
+    const definition = spread === "celtic" && value.cards?.length === 5
+      ? { count: 5, name: "Five-card cross (earlier draw)",
+          positions: ["Present", "Challenge", "Subconscious", "Recent Past", "Possible Future"] }
+      : SPREADS[spread];
     if (!Array.isArray(value.cards) || value.cards.length !== definition.count) return;
     const cards: Card[] = [];
     for (const [index, item] of value.cards.entries()) {

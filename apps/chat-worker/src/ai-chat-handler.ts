@@ -8,9 +8,11 @@ import { retrieveDomainKnowledge } from "./knowledge/retrieve";
 import { claimsNewDraw, contradictsPractice, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, isUnverifiedPersonalClaim, modelCalculationEvidence, practiceCalculation, practiceReply } from "./domain/chat-calculation";
 import { record as recordAiMetric } from "./ai-metrics";
 import { insertMessage, isoOf, readMessages, requireParticipant, sqliteNow, touchConversation } from "./conversation-store";
-import { orchestrateBirthDisclosure, buildOpenerChartEvent } from "./kundali/orchestrator";
+import { orchestrateBirthDisclosure, buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
 import { buildTarotSSEEvent, drawTarot, restoreTarot, tarotFacts } from "./tarot/orchestrator";
-import { classifyTarotIntent } from "./tarot/tarot-deck";
+import { classifyTarotIntent, unsupportedTarotDeck } from "./tarot/tarot-deck";
+import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
+  localConsultantRequest, localNumerology, omitAttachmentLinks } from "./domain/private-consultant-tools";
 import { PersonaEngine } from "./persona-engine";
 import { boundaryReply, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
 import { generateHardcoded } from "./ai-engine/hardcoded-oracle";
@@ -21,10 +23,21 @@ import { AIUnavailableError } from "./ai-engine";
 import { LocalMockError } from "../../../packages/local-ai/mock";
 import { publishToRoom } from "./realtime";
 import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirthDetails, unknownBirthField } from "./support/astrology-intake";
-import { saveSeekerProfile, type SeekerProfileRow } from "./seeker-profile";
+import { buildPrivateKundali } from "./kundali/private-chart";
+import { renderLocalTools } from "./kundali/local-tool-reply";
+import {
+  chartInterpretationUnavailable, isPrivateChartReply, offlineChartInterpretationEnabled,
+  prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, validateChartSelection,
+} from "./kundali/private-interpretation";
+import { canUsePrivateChart, classifyPrivateIntake, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, missingBirthFields, privateToolkitEnabled,
+  privateIntakeReply, privateKundaliEnabled, profileOnlyReply, roomKundaliIntake, sharedAstrologyProfile } from "./kundali/private-intake";
+import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerProfileRow } from "./seeker-profile";
+import { afterProfileWrite } from "./profile-sync";
+import { asksForGraphSources, graphLocale, graphSourcesReply, hasCrossTraditionAdvice, hasUnreviewedAttribution, hasUnsupportedGraphClaim,
+  retrieveConsultantGraph } from "./knowledge/consultant-graph";
 import { ensureChart } from "./kundali/service";
 import { ChatTurnConflict, completeChatTurn, insertTurnUser, type ChatTurn } from "./chat-turn";
-import type { EngineEventHandler } from "./ai-engine/types";
+import type { CallAIOptions as EngineCallOptions, EngineEventHandler } from "./ai-engine/types";
 import { estimateTokens } from "./ai-engine/token-bucket";
 
 export interface AIMessage {
@@ -46,6 +59,8 @@ export type CallAIFn = (opts: {
   maxTokens?: number;
   signal?: AbortSignal;
   onEvent?: EngineEventHandler;
+  authorizeAttempt?: EngineCallOptions["authorizeAttempt"];
+  offlineMockContent?: string;
 }) => Promise<CallAIResult>;
 
 export interface ChatHandlerParams {
@@ -60,6 +75,8 @@ export interface ChatHandlerParams {
   contextLimit?: number;
   privateValues?: readonly (string | null | undefined)[];
   privateProfile?: SeekerProfileRow | null;
+  profileUnavailable?: boolean;
+  waitUntil?: (job: Promise<unknown>) => void;
   /** First assistant message, without a synthetic user turn in storage. */
   opener?: boolean;
   turn?: ChatTurn;
@@ -171,14 +188,19 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     contextLimit = DEFAULT_CONTEXT_LIMIT,
     privateValues = [],
     privateProfile,
+    profileUnavailable,
+    waitUntil,
     opener = false,
     turn,
     requestStarted = performance.now(),
   } = params;
 
-  const trimmed = opener ? "" : content.trim();
+  const originalText = opener ? "" : content.trim();
+  const inputText = omitAttachmentLinks(originalText);
+  const trimmed = inputText || originalText;
+  const hideAttachment = inputText !== originalText || attachmentInput.test(trimmed);
   if (!opener && !trimmed) throw new Error("Empty message");
-  if (!opener && trimmed.length > MAX_MESSAGE_LENGTH) throw new Error(`Message exceeds ${MAX_MESSAGE_LENGTH} characters`);
+  if (!opener && originalText.length > MAX_MESSAGE_LENGTH) throw new Error(`Message exceeds ${MAX_MESSAGE_LENGTH} characters`);
 
   // Membership gate — D1 alone decides who is in the room. The room id comes
   // from the caller, so this is the only thing separating one seeker's
@@ -197,18 +219,31 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const seekerTurns = priorMessages.filter(({ sender_id }) => sender_id === userId);
   const previousSeeker = seekerTurns.at(-1)?.content;
   const detectedBoundary = requestBoundary(trimmed, previousSeeker, multilingual);
+  const previousAssistant = lastConsultantMessage(priorMessages, persona.userId);
+  const localRequest = !opener && !detectedBoundary && !isMemoryReset(trimmed)
+    ? localConsultantRequest(persona.category, trimmed, previousSeeker, previousAssistant?.content) : undefined;
 
   const soulCommand = !legacyDomain && isSoulUrgePractice(trimmed);
   const birthRedaction = redactBirthData(trimmed);
-  const offer = isAstrologer && !opener && !detectedBoundary && offersBirthDetails(trimmed);
-  const awaiting = isAstrologer && !opener && awaitingBirthDetails(seekerTurns.map(({ content }) => content));
+  const priya = privateKundaliEnabled(env, persona.id);
+  const sharedProfile = sharedAstrologyProfile(env, persona.category);
+  const chartTool = hasPrivateChartTool(env, persona.id, persona.category);
+  const privateKundali = priya || sharedProfile;
+  const phase3 = env.AI_CHAT_SHARED_PROFILE === "v1";
+  const intakeState = privateKundali && !opener ? await roomKundaliIntake(env, conversationId, userId) : null;
+  const intake = privateKundali && !opener
+    ? classifyPrivateIntake(trimmed, intakeState, birthRedaction.disclosed, privateToolkitEnabled(env)) : null;
+  const offer = !privateKundali && isAstrologer && !opener && !detectedBoundary && offersBirthDetails(trimmed);
+  const awaiting = !privateKundali && isAstrologer && !opener && awaitingBirthDetails(seekerTurns.map(({ content }) => content));
   const unknown = awaiting && !detectedBoundary && unknownBirthField(trimmed);
   const partial = !offer && !unknown && !detectedBoundary
     ? partialBirthDetails(trimmed, birthRedaction, awaiting, privateProfile) : undefined;
-  const possibleBirth = soulCommand || opener || partial ? null : detectBirthData(trimmed);
+  const possibleBirth = phase3 || privateKundali || soulCommand || opener || partial ? null : detectBirthData(trimmed);
   const genderQuestion = isAstrologer && /\b(?:are you (?:a )?(?:girl|boy|male|female|man|woman)|(?:what is|what's) your gender|(?:tum|aap) (?:ladki|ladka|ladke|ladkiyan))\b|(?:तुम|आप)\s+(?:लड़की|लड़का|पुरुष|महिला)/iu.test(trimmed);
   const birthValues = possibleBirth ? [possibleBirth.placeName] : [];
-  const storedUserText = offer ? trimmed : unknown ? "Birth detail unavailable." : partial ? "[private]"
+  const hiddenDisclosure = phase3 && !privateKundali && (birthRedaction.disclosed || Boolean(detectBirthData(trimmed)));
+  const storedUserText = localRequest?.kind === "numerology" ? localRequest.safeRequest
+    : localRequest || attachmentInput.test(trimmed) || intake?.sensitive || hiddenDisclosure ? "[private]" : offer ? trimmed : unknown ? "Birth detail unavailable." : partial ? "[private]"
     : soulCommand ? SOUL_URGE_COMMAND : birthRedaction.disclosed
     ? minimizeChatText(birthRedaction.text, birthValues) : trimmed;
 
@@ -262,7 +297,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     })
     .filter((content) => legacyMemory || allowMemoryText(content));
   const preferences = multilingual
-    ? resolveCommunication(offer || genderQuestion || unknown ? trimmed : privateText, preferenceTurns, "hinglish", isAstrologer)
+    ? resolveCommunication(localRequest || offer || genderQuestion || unknown || intake?.kind === "start" ? trimmed : privateText,
+      preferenceTurns, localRequest ? "en" : "hinglish", isAstrologer)
     : resolveChatPreferences(privateText, preferenceTurns);
   const { language } = preferences;
   const validAstrology = (text: string) => !isAstrologer
@@ -275,18 +311,27 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const containsBirthDetails = Boolean(birth && (!legacyDomain || birth.confidence !== "low"));
   const noPublicText = !privateText.replace(/\[private\]|[\p{P}\s]/gu, "");
   const localBoundary = detectedBoundary ?? (reset ? "memoryReset" : opener || genderQuestion ? "identity"
-    : offer || unknown || partial ? "private"
+    : localRequest || attachmentInput.test(trimmed) || intake || offer || unknown || partial ? "private"
     : noPublicText && birthRedaction.disclosed ? "chartInputsUnavailable"
       : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
-  const latestAssistant = lastConsultantMessage(priorMessages, persona.userId);
   const lastTarotIntent = previousSeeker && classifyTarotIntent(previousSeeker, false, multilingual);
-  const justDiscussedSpread = latestAssistant?.type === "tarot_spread"
+  const justDiscussedSpread = previousAssistant?.type === "tarot_spread"
     || lastTarotIntent === "follow-up";
-  const tarotIntent = localBoundary || practice || soul ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual && persona.category === "TAROT");
-  const tarot = tarotIntent === "draw" ? drawTarot(privateText) : undefined;
-  const previousSpread = tarotIntent === "follow-up"
-    ? lastConsultantMessage(priorMessages, persona.userId, "tarot_spread")
-    : undefined;
+  const requestedTarot = localBoundary || practice || soul ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual);
+  const isTarot = persona.category === "TAROT";
+  const deniedTarot = requestedTarot === "draw" && (!isTarot || unsupportedTarotDeck.test(privateText))
+    || !isTarot && requestedTarot === "follow-up" && /\b(?:tarot|celtic cross|cards? you drew|spread)\b|टैरो|स्प्रेड/iu.test(privateText);
+  const tarotIntent = isTarot && !deniedTarot ? requestedTarot : "none";
+  const tarot = tarotIntent === "draw" ? drawTarot(privateText, persona.id) : undefined;
+  let previousSpread = isTarot && (tarotIntent === "follow-up" || justDiscussedSpread && tarotIntent === "concept")
+    ? lastConsultantMessage(priorMessages, persona.userId, "tarot_spread") : undefined;
+  if (!previousSpread && isTarot && tarotIntent === "follow-up" && !reset) {
+    // A request about a saved draw can outlive the provider's text context.
+    // Search the same room and respect the normal memory cutoff and reset.
+    const older = await readMessages(env, conversationId, 120);
+    previousSpread = lastConsultantMessage(scopedMemoryRows(older, conversationId, userId, persona.userId, Date.now(), 120),
+      persona.userId, "tarot_spread");
+  }
   const tarotContext = tarot ?? (previousSpread && restoreTarot(previousSpread.content));
 
   const calculation = legacyDomain || soulCommand || localBoundary || practice ? undefined : modelCalculationEvidence(privateText,
@@ -320,16 +365,26 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
       };
 
       finished = (async () => {
-        if (!opener) write({ userMessageId: userMsgId });
+        if (!opener) write({ userMessageId: userMsgId,
+          ...(privateKundali || hiddenDisclosure || localRequest || hideAttachment ? { userMessageContent: storedUserText } : {}) });
 
         let chartUnavailable = false;
         let hasChart = false;
         let hasProfileUpdate = false;
+        let privateChartResult: { profile: SeekerProfileRow; chart: NonNullable<Awaited<ReturnType<typeof buildPrivateKundali>>> } | undefined;
         if (opener) {
-          const event = await buildOpenerChartEvent(env, userId);
-          if (event) { hasChart = true; write(event); }
-        } else if (birth && containsBirthDetails) {
-          const events = await orchestrateBirthDisclosure(env, userId, birth);
+          const event = privateKundali
+            ? (canUsePrivateChart(env, persona.id, persona.category, privateProfile ?? null)
+                ? await buildPrivateKundali(env, userId, privateProfile ?? null, persona.id) : null)
+            : phase3 || !hasVedicCalculator(persona.id) ? null : await buildOpenerChartEvent(env, userId);
+          if (event) {
+            hasChart = true;
+            if (privateKundali && privateProfile && "provenance" in event && "node" in event.provenance) {
+              privateChartResult = { profile: privateProfile, chart: event as NonNullable<Awaited<ReturnType<typeof buildPrivateKundali>>> };
+            } else write(event);
+          }
+        } else if (birth && containsBirthDetails && hasVedicCalculator(persona.id)) {
+          const events = await orchestrateBirthDisclosure(env, userId, birth, waitUntil);
           chartUnavailable = !events.some((event) => "type" in event && event.type === "kundali_chart");
           hasChart = !chartUnavailable;
           hasProfileUpdate = events.some((event) => "profileUpdated" in event);
@@ -342,6 +397,18 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           : practice && !localBoundary ? practiceReply(practice, language)
           : boundaryReply(chartUnavailable ? "chartInputsUnavailable" : localBoundary ?? "unavailable", language);
         let suggestions: Suggestion[] = [];
+        let interpretationRevision: string | undefined;
+        let groundedInterpretation = false;
+        let personalProfile: SeekerProfileRow | undefined;
+        if (localRequest?.kind === "numerology") {
+          const result = localNumerology(localRequest, persona.id, privateProfile, language);
+          finalText = result.text;
+          personalProfile = result.profile ?? undefined;
+        } else if (localRequest) finalText = localConsultantReply(localRequest, persona.id, language);
+        if (deniedTarot) finalText = !isTarot ? localConsultantReply({ kind: "out-of-scope", text: "" }, persona.id, language)
+          : language === "en" ? "This tool draws Rider–Waite–Smith cards only. I can discuss other decks without drawing them."
+          : language === "hi" || language === "mixed" ? "यह टूल केवल Rider–Waite–Smith कार्ड निकालता है। दूसरे डेक पर चर्चा कर सकते हैं।"
+            : "Yeh tool sirf Rider–Waite–Smith cards draw karta hai. Dusre decks par baat kar sakte hain.";
         if (isAstrologer && localBoundary === "identity") {
           const name = /^[\p{L}\p{M} .'-]{1,60}$/u.test(persona.name) ? persona.name : undefined;
           finalText = language === "en" ? `I'm ${name ? name + ", " : ""}a Zeal AI consultant for astrology. I don't have a gender.`
@@ -349,10 +416,138 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               ? `मैं ${name ? name + ", " : ""}Zeal की AI ज्योतिष गाइड हूँ। मेरा कोई जेंडर नहीं है।`
               : `Main ${name ? name + ", " : ""}Zeal ki AI astrology guide hoon. Mera gender nahi hai.`;
         }
+        if (privateKundali && reset && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
+        if (intake && !localRequest && !attachmentInput.test(trimmed) && !detectedBoundary && !reset && !genderQuestion) {
+          let profile = privateProfile ?? null;
+          if (intake.kind === "cancel") {
+            await roomKundaliIntake(env, conversationId, userId, null);
+            finalText = privateIntakeReply(profile, language, "cancel");
+          } else if (intake.kind === "private" || intake.kind === "unsupported") {
+            finalText = intake.kind === "private" ? boundaryReply("private", language)
+              : chartInterpretationUnavailable(language, true);
+          } else if (intake.kind === "other" || intake.kind === "form") {
+            if (intake.kind === "other" && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
+            finalText = privateIntakeReply(profile, language, intake.kind);
+          } else if (intake.kind === "start" && intake.interpretation?.tools?.every(tool => tool === "unsupported")) {
+            finalText = language === "en" ? "That calculation is not available in the verified private tools."
+              : language === "hi" || language === "mixed" ? "यह गणना सत्यापित निजी टूल में उपलब्ध नहीं है।"
+                : "Yeh calculation verified private tools mein available nahi hai.";
+          } else if (!chartTool && intake.kind === "start" && !offersBirthDetails(trimmed)) {
+            finalText = profileOnlyReply(language, "unsupported");
+          } else if (profileUnavailable || profile?.consultant_consent === 0) {
+            if (intakeState) await roomKundaliIntake(env, conversationId, userId, null);
+            finalText = profileUnavailable ? privateIntakeReply(profile, language, "failed")
+              : privateIntakeReply(profile, language, "consent");
+          } else {
+            const interpretation = intake.kind === "start" ? intake.interpretation : intakeState?.interpretation;
+            let conflict = false;
+            let saved = false;
+            if (intake.kind === "fields" && Object.keys(intake.patch).length) {
+              // Only fill gaps against the exact birth input snapshot we checked.
+              conflict = hasIntakeConflict(profile, intake.patch)
+                || (sharedProfile && intakeState?.revision !== profileRevision(profile));
+              const patch = missingBirthFields(profile, intake.patch);
+              if (!conflict && Object.keys(patch).length) {
+                if (sharedProfile) patch.consultant_consent = 1;
+                const updated = await saveSeekerProfile(env, userId, patch, profile);
+                conflict = !updated;
+                if (updated) {
+                  profile = updated;
+                  afterProfileWrite(env, updated, waitUntil);
+                  saved = true;
+                  hasProfileUpdate = true;
+                  const { profileUpdated } = buildProfileUpdate(updated);
+                  write({ profileUpdated: { chartStale: profileUpdated.chartStale,
+                    hasBirthData: profileUpdated.hasBirthData, missing: profileUpdated.missing, revision: profileRevision(updated) } });
+                }
+              }
+            }
+            const complete = Boolean(profile?.dob && profile.tob && profile.pob);
+            const chartAllowed = canUsePrivateChart(env, persona.id, persona.category, profile);
+            const chart = chartAllowed && complete && !conflict && !(intake.kind === "fields" && intake.invalid)
+              ? await buildPrivateKundali(env, userId, profile, persona.id, interpretation?.transitDate) : null;
+            if (chart && profile) {
+              await roomKundaliIntake(env, conversationId, userId, "ready", interpretation, profileRevision(profile));
+              const offlineInterpretation = offlineChartInterpretationEnabled(env);
+              const localInterpretation = privateToolkitEnabled(env);
+              const wantsInterpretation = interpretation && intake.kind !== "continue" && (offlineInterpretation || localInterpretation);
+              let interpreted: string | undefined;
+              if (wantsInterpretation && localInterpretation) {
+                const western = chart.provenance.method === "western-tropical-whole-sign";
+                if (interpretation.tools || western) {
+                  const tools = interpretation.tools ?? (interpretation.division === 9 ? ["d9"] : ["western"]);
+                  const graph = await retrieveConsultantGraph(env, persona.id, privateText);
+                  const rendered = renderLocalTools(chart, { ...interpretation, tools }, language, graph?.evidence[0]?.title);
+                  if (screenReply(rendered, persona, multilingual)) interpreted = rendered;
+                } else {
+                  const evidence = projectVerifiedChart(chart, interpretation);
+                  if (evidence) {
+                    const rendered = renderChartSelection(evidence, evidence.facts.slice(0, 2), language);
+                    if (screenReply(rendered, persona, multilingual)) interpreted = rendered;
+                  }
+                }
+              } else if (wantsInterpretation) {
+                const knowledge = await retrieveConsultantGraph(env, persona.id,
+                  interpretation.division === 9 ? "d9" : "d1");
+                const request = prepareChartInterpretation({ env, userId, conversationId, consultantId: persona.id,
+                  category: persona.category, profile, chart, intent: interpretation, language,
+                  graphContext: knowledge?.evidence[0]?.summary });
+                if (request) {
+                  const signal = AbortSignal.any([cancelled.signal, AbortSignal.timeout(8_000)]);
+                  try {
+                    const result = await abortable(callAI({
+                      messages: request.messages, authorizeAttempt: request.authorizeAttempt,
+                      offlineMockContent: request.offlineMockContent, stream: true, maxTokens: 200, temperature: 0, signal,
+                    }), signal);
+                    const { candidate, refused } = await readCandidate(result.response, signal, () => {});
+                    const selection = !refused && result.provider === "mock"
+                      ? validateChartSelection(candidate, request.projection) : null;
+                    if (selection && await request.stillAuthorized()) {
+                      const rendered = renderChartSelection(request.projection, selection, language);
+                      if (screenReply(rendered, persona, multilingual)) interpreted = rendered;
+                    }
+                  } catch {
+                    // Invalid, refused and unavailable responses share a local fallback.
+                  }
+                }
+              }
+              const revision = turn ? await privateChartRevision(profile, turn.id) : undefined;
+              const current = await readSeekerProfile(env, userId);
+              hasChart = birthProfileMatches(current, profile);
+              if (hasChart) {
+                privateChartResult = { profile, chart };
+                interpretationRevision = revision;
+              }
+              if (hasChart && interpreted) {
+                groundedInterpretation = true;
+                provider = localInterpretation ? "local" : "mock";
+                finalText = interpreted;
+              } else {
+                finalText = !hasChart ? privateIntakeReply(profile, language, "failed")
+                  : wantsInterpretation ? chartInterpretationUnavailable(language)
+                  : privateIntakeReply(profile, language, "ready");
+              }
+            } else if (conflict || complete) {
+              if (conflict && sharedProfile) await roomKundaliIntake(env, conversationId, userId, null);
+              finalText = !conflict && !chartTool ? profileOnlyReply(language, saved ? "saved" : "available")
+                : privateIntakeReply(profile, language, conflict ? "conflict"
+                : !chartAllowed ? "consent" : "failed");
+            } else {
+              await roomKundaliIntake(env, conversationId, userId, "pending", interpretation, profileRevision(profile));
+              finalText = !chartTool && intake.kind === "start" ? profileOnlyReply(language, "start")
+                : !chartTool && saved && intake.kind === "fields" && !intake.invalid ? profileOnlyReply(language, "saved")
+                : privateIntakeReply(profile, language, saved ? "saved" : intake.kind === "start" ? "start" : "saved",
+                intake.kind === "fields" ? intake.invalid : undefined);
+            }
+          }
+        }
         if (offer || unknown || partial) {
           let profile = privateProfile;
-          if (partial && Object.keys(partial).length) profile = await saveSeekerProfile(env, userId, partial);
-          const chart = profile?.dob && profile.tob && profile.pob && !unknown
+          if (partial && Object.keys(partial).length) {
+            profile = await saveSeekerProfile(env, userId, partial);
+            if (profile) afterProfileWrite(env, profile, waitUntil);
+          }
+          const chart = hasVedicCalculator(persona.id) && profile?.dob && profile.tob && profile.pob && !unknown
             ? await buildOpenerChartEvent(env, userId) : null;
           if (chart && partial && profile) await ensureChart(env, userId, profile);
           if (chart) { hasChart = true; write(chart); }
@@ -360,7 +555,24 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             : profile && partial && Object.keys(partial).length ? "saved" : "unresolved");
         }
 
-        if (!localBoundary && !practice && !soul && !cancelled.signal.aborted) {
+        const previousTopic = previousSeeker ? minimizeChatText(previousSeeker, privateValues) : undefined;
+        const graphAskSources = asksForGraphSources.test(privateText);
+        const graphFollowUp = /^(?:(?:your |the |what are your )?(?:sources?|citations?|references?|fuentes|fontes|स्रोत|مصادر)[?!.।\s]*$|and\b|then\b|what about\b|why\b|how so\b|aur\b|phir\b|kyun\b|और|फिर|क्यों)/iu.test(privateText.trim());
+        const graph = !localBoundary && !legacyDomain ? await retrieveConsultantGraph(env, persona.id, privateText,
+          graphFollowUp ? previousTopic : undefined) : undefined;
+        const graphLanguage = graph && (graphLocale(graph.languages, privateText)
+          ?? (graphFollowUp && previousTopic ? graphLocale(graph.languages, previousTopic) : undefined));
+        if (graph && graphAskSources) finalText = graphSourcesReply(graph, language, graphLanguage);
+        const arjun = persona.id === "ai-astro-arjun";
+        const arjunUnsupported = arjun
+          && /\b(?:kp|krishnamurti|sublords?|sub[- ]lords?|nadi)\b/iu.test(privateText)
+          && /\b(?:my|calculate|compute|give|find|name|exact|offer|tool|mera|meri|mere|batao|nikalo)\b|मेरी|मेरा|मेरे|गणना/iu.test(privateText);
+        const kpLimit = language === "en" ? "I can explain KP cusps and sub-lords, but this chat cannot calculate them or verify personal Nadi timing."
+          : language === "hi" || language === "mixed"
+            ? "मैं KP कस्प और सब-लॉर्ड समझा सकता हूँ। इस चैट में उनकी गणना या व्यक्तिगत नाड़ी समय की पुष्टि उपलब्ध नहीं है।"
+            : "Main KP cusps aur sub-lords samjha sakta hoon. Is chat mein inki calculation ya personal Nadi timing verify nahi kar sakta.";
+        if (!localBoundary && arjunUnsupported) finalText = kpLimit;
+        if (!localBoundary && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"
             : language === "roman-hi" ? "Jawaab taiyar ho raha hai…" : "Preparing a reply…";
           write({ stage: { index: 0, key: "preparing-reply", label, total: 1 } });
@@ -373,6 +585,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               const fromSeeker = message.sender_id === userId;
               if (!fromSeeker && message.sender_id !== persona.userId) return [];
               const raw = message.content;
+              if (attachmentInput.test(raw) || isLocalConsultantInput(raw) || isLocalConsultantReply(raw) || !fromSeeker && isPrivateChartReply(raw)) return [];
               const eligible = fromSeeker ? !excluded.has(message.id)
                 : (legacyMemory || !omitReply) && !LOCAL_CRISIS_REPLIES.includes(raw) && !isSoulUrgeReply(raw)
                   && !requestBoundary(raw, undefined, multilingual) && !detectBirthData(raw);
@@ -393,14 +606,17 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             });
             const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, isAstrologer);
             const messages = PersonaEngine.buildMessages({
-              contract: persona, consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
+              contract: privateKundali || isTarot ? { ...persona, systemPrompt: persona.systemPrompt
+                + (privateKundali ? "\nAfter the room opener, continue the conversation without reintroducing yourself unless asked who you are." : "")
+                + (isTarot ? "\nThe supplied deck is Rider–Waite–Smith. Use the exact cards, positions, and orientations. Treat editorial meanings as symbolic prompts. Do not claim a draw from another deck or make predictions." : "") } : persona,
+              consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
               tarot: tarotContext && tarotFacts(tarotContext),
               references: legacyDomain ? retrieveKnowledge(privateText, persona.category, 2, persona.specialties,
                 persona.pilotVersion ? PILOT_REFERENCE_DOMAINS[persona.category] : undefined) : [],
-              domainKnowledge: legacyDomain ? undefined
+              domainKnowledge: legacyDomain || graph ? undefined
                 : retrieveDomainKnowledge(privateText, persona.category, persona.specialties, persona.lineage ?? "", multilingual, persona.managed?.knowledge),
               communicationCategory: multilingual ? persona.category : undefined,
-              calculation, compact: !legacyDomain && multilingual && !legacyMemory,
+              calculation, graph, graphLanguage, compact: !legacyDomain && multilingual && !legacyMemory,
             });
 
             contextMs += performance.now() - t0;
@@ -431,7 +647,18 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const screeningStart = performance.now();
             const passesScreen = Boolean(candidate && screenReply(candidate, persona, multilingual));
             if (passesScreen) {
-              if (!validAstrology(candidate) || (!refused && !legacyDomain && (isUnverifiedPersonalClaim(candidate)
+              if (arjun && /\b(?:i (?:can|will) (?:calculate|compute|verify)|your [^.]{0,24}(?:sub[- ]?lord|kp cusp) is)\b[^.!?]{0,48}(?:\b(?:kp|sub[- ]?lords?|nadi|mars|venus|saturn|mercury|jupiter|moon|sun|rahu|ketu)\b)/iu.test(candidate)) {
+                provider = "local";
+                finalText = kpLimit;
+              } else if (graph && (hasUnreviewedAttribution(candidate) || hasUnsupportedGraphClaim(candidate)
+                || hasCrossTraditionAdvice(persona.id, candidate))) {
+                provider = "local";
+                finalText = boundaryReply("blocked", language);
+              } else if (isTarot && (hasUnsupportedAstrologyClaim(candidate)
+                || /\b(?:drew|drawn from|pulled from|used)\b[^.!?]{0,40}\b(?:marseille|thoth|lenormand|oracle|osho)\b/iu.test(candidate))) {
+                provider = "local";
+                finalText = boundaryReply("blocked", language);
+              } else if (!validAstrology(candidate) || (!refused && !legacyDomain && (isUnverifiedPersonalClaim(candidate)
                 || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
                 provider = "local";
                 finalText = boundaryReply("calculationUnavailable", language);
@@ -440,6 +667,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 finalText = practiceReply(calculation, language);
               } else {
                 finalText = minimizeChatText(candidate, privateValues) || boundaryReply("blocked", language);
+                if (privateKundali && finalText.includes("[private]")) finalText = boundaryReply("private", language);
                 const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
                 if (previousReply && normalizedReply(previousReply) === normalizedReply(finalText)) {
                   finalText = isAstrologer
@@ -488,7 +716,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
 
         if (cancelled.signal.aborted) return;
         const finalValidationStarted = performance.now();
-        if (!finalText.trim() || !screenReply(finalText, persona, multilingual) || !validAstrology(finalText)) {
+        if (!finalText.trim() || !screenReply(finalText, persona, multilingual) || (!groundedInterpretation && !validAstrology(finalText))) {
+          groundedInterpretation = false;
+          interpretationRevision = undefined;
           finalText = boundaryReply(validAstrology(finalText) ? "blocked" : "calculationUnavailable", language);
           provider = "local";
           suggestions = [];
@@ -500,17 +730,53 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         validationMs += performance.now() - finalValidationStarted;
         const assistantId = turn?.assistantMessageId ?? crypto.randomUUID();
         const stamp = sqliteNow();
-        const msgContent = tarot
+        const contentForStorage = () => tarot
           ? "<!--tarot:" + JSON.stringify({ spread: tarot.spread, spreadName: tarot.spreadName, cards: tarot.cards }) + "-->\n" + finalText
           : finalText;
+        const discardChart = () => {
+          privateChartResult = undefined;
+          hasChart = false;
+          if (!opener) finalText = chartInterpretationUnavailable(language);
+          groundedInterpretation = false;
+          interpretationRevision = undefined;
+          provider = "local";
+        };
+        const discardNumerology = () => {
+          personalProfile = undefined;
+          finalText = language === "en" ? "Your saved profile changed. Please authorize a new calculation."
+            : language === "hi" || language === "mixed" ? "सहेजी प्रोफ़ाइल बदल गई है। नई गणना की अनुमति दें।"
+              : "Saved profile badal gayi hai. Nayi calculation ki permission dein.";
+        };
+        if (privateChartResult && !birthProfileMatches(await readSeekerProfile(env, userId), privateChartResult.profile)) discardChart();
+        if (personalProfile && !birthProfileMatches(await readSeekerProfile(env, userId), personalProfile)) discardNumerology();
         if (turn) {
-          await completeChatTurn(env, turn, conversationId, persona.userId, msgContent, tarot ? "tarot_spread" : "text", stamp,
-            { provider, hasChart, hasProfileUpdate, suggestions: suggestions.length ? suggestions : undefined });
+          const persist = () => {
+            const guardedProfile = privateChartResult?.profile ?? personalProfile;
+            return completeChatTurn(env, turn, conversationId, persona.userId, contentForStorage(), tarot ? "tarot_spread" : "text", stamp,
+            { provider, hasChart, hasProfileUpdate,
+              ...(privateKundali || hiddenDisclosure ? {
+                privateKundali, privateBirthDisclosure: storedUserText === "[private]",
+              } : {}),
+              ...(localRequest || hideAttachment ? { displayUserContent: storedUserText } : {}),
+              ...(interpretationRevision ? { interpretationRevision, interpretationLanguage: language } : {}),
+              ...(personalProfile ? { personalProfileRevision: profileRevision(personalProfile) } : {}),
+              suggestions: suggestions.length ? suggestions : undefined },
+              guardedProfile ? { userId, revision: profileRevision(guardedProfile) } : undefined);
+          };
+          if (!(await persist())) {
+            if (personalProfile) discardNumerology();
+            else discardChart();
+            await persist();
+          }
         } else await insertMessage(env, {
           id: assistantId, conversationId, senderId: persona.userId,
-          content: msgContent, type: tarot ? "tarot_spread" : "text", createdAt: stamp,
+          content: contentForStorage(), type: tarot ? "tarot_spread" : "text", createdAt: stamp,
         });
-        await touchConversation(env, conversationId, finalText);
+        await touchConversation(env, conversationId, groundedInterpretation ? "Private chart interpretation"
+          : localRequest ? "Private consultant reply" : finalText);
+        if (privateChartResult && !birthProfileMatches(await readSeekerProfile(env, userId), privateChartResult.profile)) discardChart();
+        if (personalProfile && !birthProfileMatches(await readSeekerProfile(env, userId), personalProfile)) discardNumerology();
+        if (privateChartResult) write(privateChartResult.chart);
         const persisted = { id: assistantId, senderId: persona.userId, content: finalText, createdAt: isoOf(stamp) };
         void publishToRoom(env, conversationId, { type: "message", message: { ...persisted, conversationId } });
 

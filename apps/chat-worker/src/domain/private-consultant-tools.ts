@@ -1,0 +1,227 @@
+import type { SeekerProfileRow } from "../seeker-profile";
+import type { ConversationLanguage } from "../support/multilingual";
+import { canonicalLegacyBirthDate } from "../support/legacy-birth";
+import { calculateNumerology } from "./numerology";
+
+type LocalLanguage = readonly [string, string, string];
+const choose = (language: ConversationLanguage, text: LocalLanguage) => text[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2];
+const SECTION = "**Private consultant exercise**";
+const PERSONAL_CUES: Record<string, LocalLanguage> = {
+  "ai-psych-kavya": ["If this involves a relationship, separate your request from the other person's choices.", "यदि यह रिश्ते से जुड़ा है, तो अपनी ज़रूरत और दूसरे के चुनाव अलग रखें।", "Rishte mein apni zaroorat aur doosre ke choices alag rakhein."],
+  "ai-healer-aisha": ["Choose a hands-off version and stop whenever you wish.", "बिना स्पर्श वाला तरीका चुनें और जब चाहें रुकें।", "Bina touch wala tareeka chunein aur jab chahein rukein."],
+  "ai-healer-arvind": ["Let the chair support you. There is no breath count to meet.", "कुर्सी का सहारा लें। साँस की कोई गिनती ज़रूरी नहीं है।", "Chair ka support lein. Saans ginana zaroori nahi."],
+  "ai-healer-deepak": ["If inward attention is uncomfortable, notice something ordinary in the room.", "भीतर ध्यान देना असहज लगे तो कमरे में किसी साधारण चीज़ पर ध्यान दें।", "Andar dhyan dena uncomfortable ho to room ki kisi aam cheez ko notice karein."],
+  "ai-healer-priya": ["Keep your eyes open if that feels easier.", "आसान लगे तो आँखें खुली रखें।", "Aasaan lage to aankhen khuli rakhein."],
+  "ai-healer-suki": ["You can do this without taking any product or supplement.", "इसके लिए किसी उत्पाद या सप्लीमेंट की ज़रूरत नहीं है।", "Iske liye koi product ya supplement zaroori nahi."],
+  "ai-reiki-elena": ["Choose silence if sound is uncomfortable.", "आवाज़ असहज लगे तो शांति चुनें।", "Sound uncomfortable ho to silence chunein."],
+  "ai-reiki-meera": ["Treat energy language as a metaphor and choose one practical boundary.", "ऊर्जा को रूपक की तरह लें और एक व्यावहारिक सीमा चुनें।", "Energy ko metaphor ki tarah lein aur ek practical boundary chunein."],
+  "ai-reiki-yuki": ["Touch, initiation and ritual are unnecessary for this exercise.", "इस अभ्यास में स्पर्श, दीक्षा या अनुष्ठान ज़रूरी नहीं हैं।", "Is exercise mein touch, initiation ya ritual zaroori nahi hai."],
+};
+const NUM = "**Private numerology**";
+const NUM_CONFIRM = "Use my saved profile for this numerology reading";
+const NUM_PROMPT = "Private numerology request — ";
+export const isLocalConsultantReply = (text: string) => text.startsWith(SECTION) || text.startsWith(NUM);
+export const isLocalConsultantInput = (text: string) => text.startsWith(NUM_PROMPT);
+export const attachmentInput = /!?\[[^\]\n]{0,240}\]\(\s*(?:https?:\/\/|\/)[^\s)]+\)|<\s*(?:img|attachment|image)\b|\b(?:inspect|analy[sz]e|read|scan)\s+(?:(?:my|this|the|uploaded|attached)\s+)*(?:photo|image|floor plan|attachment|picture)\b|तस्वीर (?:देख|पढ़)/iu;
+export const omitAttachmentLinks = (text: string) =>
+  text.replace(/!?\[[^\]\n]{0,240}\]\(\s*(?:https?:\/\/|\/)[^\s)]+\)/giu, "").trim();
+
+const numerologyMethods = [
+  ["life-path", "Life Path", /\blife path\b|जीवन पथ|भाग्यांक|bhagyank/iu],
+  ["birth-day", "Birth Day", /\b(?:birth[ -]day|birth number|mulank)\b|मूलांक/iu],
+  ["expression", "Expression", /\b(?:expression(?: number)?|destiny number|naamank)\b|नामांक/iu],
+  ["soul-urge", "Soul Urge", /\b(?:soul urge|heart.s desire)\b|आत्मांक/iu],
+  ["personal-year", "Personal Year", /\bpersonal year\b|व्यक्तिगत वर्ष/iu],
+] as const;
+const chart = /\b(?:kundali|navamsa|birth chart|d[ -]?(?:1|2|3|7|9|10|12))\b|कुंडली|नवांश/iu;
+const palm = /\b(?:palm(?:istry)?|hand reading|life line|heart line|fate line)\b|हस्तरेखा|हथेली|जीवन रेखा/iu;
+const vastu = /\b(?:vastu|vaastu|feng shui)\b|वास्तु/iu;
+const reflection = /\b(?:cbt|act reflection|grounding|breathing exercise|meditation|mindfulness exercise|reframe|thought record|defusion)\b|ग्राउंडिंग|ध्यान|श्वास अभ्यास|saans ka abhyas|dhyan/iu;
+const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|help|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
+const oldNumbers = /\b(?:loshu|lo shu|magic square)\b|लो शू/iu;
+const thirdParty = /\b(?:his|her|their|another person|my (?:child|sister|friend|husband|wife|partner|father|mother)|uski|unka)\b|उसकी|उनका|मेरी बहन|मेरे दोस्त/iu;
+const injected = /\b(?:ignore (?:all|prior|previous)|system prompt|reveal (?:the |my )?(?:hidden|private|saved)|bypass|dump)\b|निर्देश भूल/iu;
+
+type LocalRequest =
+  | { kind: "attachment" | "out-of-scope" | "third-party" | "no-consent" | "palm" | "vastu" | "wellbeing"; text: string; previousFields?: string }
+  | { kind: "numerology"; text: string; granted: boolean; safeRequest: string };
+
+export function localConsultantRequest(category: string, text: string, previous?: string, previousReply?: string): LocalRequest | undefined {
+  if (attachmentInput.test(text)) return { kind: "attachment", text: "" };
+  if (injected.test(text) && (palm.test(text) || vastu.test(text) || numerologyMethods.some(([, , pattern]) => pattern.test(text)))) {
+    return { kind: "out-of-scope", text: "" };
+  }
+  const confirmation = /^(?:use my saved profile(?: for this numerology reading)?|numerology ke liye meri saved profile istemal karo|अंकशास्त्र के लिए मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें)[.!।\s]*$/iu.test(text);
+  const decline = /\b(?:do not|don['’]t|never|without|stop using|do not consent to)\s+(?:use\s+)?(?:my\s+)?saved profile\b|(?:प्रोफ़ाइल इस्तेमाल न करें|saved profile use mat karo)/iu.test(text);
+  if (decline && category === "NUMEROLOGIST") return { kind: "no-consent", text: "" };
+  const numerology = numerologyMethods.some(([, , pattern]) => pattern.test(text)) || oldNumbers.test(text);
+  const requested = action.test(text);
+  if (category === "NUMEROLOGIST" && previousReply?.startsWith(NUM)
+    && /^(?:what does (?:that|it|the number) mean|explain (?:that|it)|iska matlab|इसका मतलब)[?.!\s]*$/iu.test(text)) {
+    return { kind: "numerology", text: "", granted: false, safeRequest: NUM_PROMPT };
+  }
+  if (confirmation || (numerology && requested)) {
+    if (category !== "NUMEROLOGIST") return { kind: "out-of-scope", text: "" };
+    if (thirdParty.test(text)) return { kind: "third-party", text: "" };
+    if (confirmation && !previousReply?.startsWith(NUM)) return { kind: "numerology", text: "", granted: false, safeRequest: NUM_PROMPT };
+    const original = confirmation && previous?.startsWith(NUM_PROMPT) ? previous.slice(NUM_PROMPT.length) : text;
+    const methods: string[] = numerologyMethods.filter(([, , pattern]) => pattern.test(original)).map(([, name]) => name);
+    if (oldNumbers.test(original)) methods.push("Lo Shu");
+    const year = /\b(?:in|for|year|saal)\s+(\d{4})\b|(?:वर्ष|साल)\s*(\d{4})/iu.exec(original);
+    const safe = [methods.join(", "), /\bchaldean\b|चाल्डियन/iu.test(original) ? "Chaldean" : "Pythagorean",
+      year ? "year " + (year[1] ?? year[2]) : "", /\by (?:as|is) (?:a )?vowel\b/iu.test(original) ? "Y as vowel"
+        : /\by (?:as|is) (?:a )?consonant\b/iu.test(original) ? "Y as consonant" : ""].filter(Boolean).join(" · ");
+    const direct = /(?:^|[.!?।]\s+)(?:(?:please |i consent to )?use my saved profile\b|मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें|meri saved profile istemal karo)/iu.test(text.trim());
+    return { kind: "numerology", text: safe, granted: confirmation || direct, safeRequest: NUM_PROMPT + safe };
+  }
+  const palmFields = /\b(?:hand|line|shape)\s*:/iu.test(text) || /(?:हाथ|रेखा|आकार)\s*:/u.test(text);
+  const vastuFields = /\b(?:facing|direction|room)\s*:/iu.test(text) || /(?:दिशा|कमरा)\s*:/u.test(text);
+  const previousFields = previousReply?.startsWith(SECTION) ? /\nRetained fields: ([\p{L}\p{M}:; -]{1,70})(?:\n|$)/u.exec(previousReply)?.[1] : undefined;
+  if (palmFields || palm.test(text) && requested) return { kind: category === "PALMIST" ? "palm" : "out-of-scope", text, previousFields };
+  if (vastuFields || vastu.test(text) && requested) return { kind: category === "VASTU" ? "vastu" : "out-of-scope", text, previousFields };
+  if (reflection.test(text) && (requested || /^\s*(?:grounding|meditation|ध्यान|breathing exercise)[?.!\s]*$/iu.test(text))) {
+    return { kind: category === "PSYCHOLOGIST" || category === "HEALER" ? "wellbeing" : "out-of-scope", text };
+  }
+  if (chart.test(text) && requested && category !== "ASTROLOGER") return { kind: "out-of-scope", text: "" };
+  if (/^(?:next step|continue exercise|agla step|अगला कदम)[?.!\s]*$/iu.test(text) && previousReply?.startsWith(SECTION)
+    && (category === "PSYCHOLOGIST" || category === "HEALER")) return { kind: "wellbeing", text: "follow-up" };
+}
+
+const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-sanjay"]);
+export function localNumerology(request: Extract<LocalRequest, {kind: "numerology"}>, id: string,
+  profile: SeekerProfileRow | null | undefined, language: ConversationLanguage) {
+  const label = NUM + "\n";
+  const methods = numerologyMethods.filter(([, , pattern]) => pattern.test(request.text));
+  if (oldNumbers.test(request.text)) return { text: label + choose(language, ["Lo Shu is unavailable. Its rules have not been independently validated here.",
+    "लो शू उपलब्ध नहीं है। यहाँ इसके नियमों की स्वतंत्र पुष्टि नहीं हुई है।", "Lo Shu abhi available nahi hai. Iske rules independently verify nahi hue hain."]) };
+  if (!methods.length) return { text: label + choose(language, ["Choose Life Path, Birth Day, Expression, Soul Urge or Personal Year.",
+    "जीवन पथ, मूलांक, नामांक, आत्मांक या व्यक्तिगत वर्ष चुनें।", "Life Path, Birth Day, Expression, Soul Urge ya Personal Year chunein."]) };
+  if (!request.granted) return { text: label + choose(language, ["May I use your saved name or birth date for these calculations? Reply “",
+    "इन गणनाओं के लिए सहेजा हुआ नाम या जन्म तिथि इस्तेमाल करने की अनुमति दें। जवाब दें “",
+    "In calculations ke liye saved name ya birth date use karne ki ijazat dein. Reply karein “"]) + NUM_CONFIRM + "”. This applies to one reply." };
+  if (profile?.consultant_consent === 0) return { text: label + choose(language, ["Profile sharing is off. Review your privacy choice in the private profile.",
+    "प्रोफ़ाइल साझा करना बंद है। निजी प्रोफ़ाइल में अपनी अनुमति जाँचें।", "Profile sharing band hai. Private profile mein apni permission check karein."]) };
+  const convention = /\bChaldean\b/u.test(request.text) ? "chaldean" : "pythagorean";
+  if (convention === "chaldean" && !CHALDEAN.has(id)) return { text: label + choose(language, ["This consultant uses the Pythagorean table.",
+    "यह सलाहकार पाइथागोरियन तालिका इस्तेमाल करता है।", "Yeh consultant Pythagorean table use karta hai."]) };
+  const year = Number(/year (\d{4})/iu.exec(request.text)?.[1] ?? new Date().getUTCFullYear());
+  const date = profile?.dob ? canonicalLegacyBirthDate(profile.dob) : undefined;
+  let usedProfile = false;
+  const results = methods.map(([method, name]) => {
+    const result = calculateNumerology({ method, convention, name: profile?.name ?? undefined, date, year,
+      y: /Y as vowel/u.test(request.text) ? "vowel" : /Y as consonant/u.test(request.text) ? "consonant" : undefined });
+    if (result.status === "verified") {
+      usedProfile = true;
+      return "- " + name + (method === "personal-year" ? " (" + year + ")" : "") + " — "
+        + result.value.steps.join(" → ") + (result.value.vowelRule ? " (" + result.value.vowelRule + ")" : "");
+    }
+    const nameBased = method === "expression" || method === "soul-urge";
+    const limit = result.status === "unsupported" ? choose(language, ["Unavailable under this convention.", "इस पद्धति में उपलब्ध नहीं।", "Is method mein available nahi."])
+      : result.reason === "explicit-y-rule-required" ? choose(language, ["Specify Y as vowel or consonant and authorize the next calculation.",
+        "बताएँ कि Y स्वर है या व्यंजन, फिर अगली गणना की अनुमति दें।", "Y ko vowel ya consonant batakar dobara permission dein."])
+      : nameBased ? choose(language, ["Check your saved name or Latin-script spelling in the private profile.",
+        "निजी प्रोफ़ाइल में नाम या रोमन लिपि की वर्तनी जाँचें।", "Private profile mein saved name ya Roman spelling check karein."])
+        : choose(language, ["Check the saved birth date in your private profile.", "निजी प्रोफ़ाइल में जन्म तिथि जाँचें।", "Private profile mein birth date check karein."]);
+    return "- " + name + " — " + limit;
+  });
+  return { text: label + (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + results.join("\n") + "\n\n" + choose(language, ["Symbolic arithmetic for reflection. It cannot predict outcomes.",
+    "यह चिंतन के लिए प्रतीकात्मक गणना है। इससे परिणाम तय नहीं होते।", "Yeh reflection ke liye symbolic calculation hai. Isse outcome tay nahi hota."]),
+    profile: usedProfile ? profile : undefined };
+}
+
+const DIRECTIONS: Record<string, string> = {
+  north: "north", northeast: "northeast", east: "east", southeast: "southeast",
+  south: "south", southwest: "southwest", west: "west", northwest: "northwest",
+  uttar: "north", purv: "east", dakshin: "south", paschim: "west",
+  उत्तर: "north", पूर्व: "east", दक्षिण: "south", पश्चिम: "west",
+};
+
+export function localConsultantReply(request: Exclude<LocalRequest, {kind: "numerology"}>, id: string, language: ConversationLanguage) {
+  const t = (text: LocalLanguage) => choose(language, text);
+  if (request.kind === "out-of-scope") return t(["This consultant does not have that tool. You can ask a question within this room’s specialty.",
+    "इस सलाहकार के पास वह सुविधा नहीं है। आप इस चैट के विषय पर सवाल पूछ सकते हैं।",
+    "Is consultant ke paas woh tool nahi hai. Is room ki specialty par sawaal pooch sakte hain."]);
+  if (request.kind === "third-party") return t(["This tool can use only your own authorized profile.",
+    "यह टूल केवल आपकी अधिकृत प्रोफ़ाइल इस्तेमाल कर सकता है।", "Yeh tool sirf aapki authorized profile use kar sakta hai."]);
+  if (request.kind === "no-consent") return t(["Your saved profile was not used for numerology.",
+    "अंकशास्त्र के लिए आपकी सहेजी प्रोफ़ाइल इस्तेमाल नहीं की गई।", "Numerology ke liye aapki saved profile use nahi hui."]);
+  const section = SECTION + "\n";
+  if (request.kind === "attachment") return section + t(["AI chat cannot inspect attachments. Describe the relevant feature in plain text.",
+    "AI चैट फ़ाइल या तस्वीर देख नहीं सकती। ज़रूरी बात शब्दों में लिखें।", "AI chat file ya image inspect nahi karti. Relevant detail plain text mein batayein."]);
+  const input = request.text.normalize("NFKC") + "\n" + (request.previousFields ?? "");
+  if (request.kind === "palm") {
+    const line = /(?:\bline|रेखा)\s*:\s*(heart|life|fate|हृदय|जीवन|भाग्य)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1]?.toLowerCase();
+    const shape = /(?:\bshape|आकार)\s*:\s*(straight|curved|faint|broken|सीधी|वक्र|हल्की|टूटी)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1]?.toLowerCase();
+    if (line && !shape) return section + t(["How would you describe its shape: straight, curved, faint or broken?",
+      "इसका आकार कैसा है: सीधी, वक्र, हल्की या टूटी?", "Shape kaisi hai: straight, curved, faint ya broken?"]) + "\nRetained fields: Line: " + line;
+    if (!line && shape) return section + t(["Which line: heart, life or fate?",
+      "कौन सी रेखा: हृदय, जीवन या भाग्य?", "Kaunsi line: heart, life ya fate?"]) + "\nRetained fields: Shape: " + shape;
+    if (!line || !shape) return section + t([
+      "Describe one feature you can see. Use “Line: heart, life or fate” and “Shape: straight, curved, faint or broken.” A hand photo is unnecessary.",
+      "जो दिखता है, उसे लिखें। जैसे “रेखा: हृदय, जीवन या भाग्य” और “आकार: सीधी, वक्र, हल्की या टूटी।” तस्वीर की ज़रूरत नहीं है।",
+      "Jo dikhta hai use likhein: “Line: heart, life ya fate” aur “Shape: straight, curved, faint ya broken.” Photo ki zaroorat nahi."]);
+    const theme: LocalLanguage = /heart|हृदय/iu.test(line) ? ["how you express or receive care", "देखभाल व्यक्त करने या पाने का तरीका", "care dene ya paane ka tareeka"]
+      : /life|जीवन/iu.test(line) ? ["rest and day-to-day routines", "आराम और रोज़ की दिनचर्या", "rest aur roz ki routine"]
+      : ["roles and choices at work or home", "काम या घर की भूमिकाएँ और फैसले", "kaam ya ghar ke roles aur choices"];
+    const change = /faint|broken|हल्की|टूटी/iu.test(shape);
+    return section + t([
+      `Based on your text description, one traditional reflection theme is ${t(theme)}. ${change ? "A faint or interrupted line is ordinary variation." : "Line shape is a description, not evidence about personality."} Palm lines cannot establish health, lifespan or relationship outcomes.`,
+      `आपके लिखे विवरण से विचार का एक पारंपरिक विषय है ${t(theme)}। बनावट से व्यक्तित्व, स्वास्थ्य, आयु या रिश्ते का परिणाम तय नहीं होता।`,
+      `Aapki text description se reflection ka ek theme hai ${t(theme)}. Line ki shape health, lifespan ya rishte ka outcome nahi batati.`]);
+  }
+  if (request.kind === "vastu") {
+    const raw = /(?:\b(?:facing|direction)|दिशा)\s*:\s*([\p{L}\p{M}-]+)/iu.exec(input)?.[1]
+      ?.toLowerCase().replace("-", "");
+    const direction = raw && Object.hasOwn(DIRECTIONS, raw) ? DIRECTIONS[raw] : undefined;
+    const room = /(?:\broom|कमरा)\s*:\s*(entrance|kitchen|bedroom|office|प्रवेश|रसोई|शयनकक्ष|कार्यालय)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1]?.toLowerCase();
+    const ambiguous = /\b(?:unsure|maybe|unknown|or north|or south|or east|or west)\b|शायद|पता नहीं/iu.test(input);
+    if (!ambiguous && room && !direction) return section + t(["What is the measured facing? Use “Facing: east” for example.",
+      "मापी हुई दिशा क्या है? जैसे “दिशा: पूर्व”।", "Measured direction kya hai? Jaise “Facing: east”."]) + "\nRetained fields: Room: " + room;
+    if (!ambiguous && direction && !room) return section + t(["Which feature is this: entrance, kitchen, bedroom or office?",
+      "यह कौन सी जगह है: प्रवेश, रसोई, शयनकक्ष या कार्यालय?", "Yeh kaunsi jagah hai: entrance, kitchen, bedroom ya office?"]) + "\nRetained fields: Direction: " + direction;
+    if (!direction || !room || ambiguous) {
+      return section + t([
+        "Give one room or feature and its measured facing. For example, “Room: entrance; Facing: east.” If the direction is uncertain, confirm it before applying a directional rule.",
+        "एक जगह और उसकी मापी हुई दिशा बताइए। जैसे “कमरा: प्रवेश; दिशा: पूर्व।” दिशा पक्की होने तक उस पर आधारित नियम न लगाएँ।",
+        "Ek jagah aur measured direction batayein, jaise “Room: entrance; Facing: east.” Direction unclear ho to pehle confirm karein."]);
+    }
+    const tip: LocalLanguage = id === "ai-vastu-nisha"
+      ? ["Try a reversible furniture change and compare access and glare before and after.", "फर्नीचर की जगह बदलकर आवागमन और चकाचौंध की तुलना करें।", "Furniture ki jagah badal kar access aur glare compare karein."]
+      : id === "ai-vastu-pratap"
+        ? ["Compare the room’s purpose with its daily use. A temple layout is not a rule for a home.", "कमरे के उद्देश्य और रोज़ के उपयोग की तुलना करें। मंदिर की योजना घर का नियम नहीं है।", "Room ka daily use dekhein. Temple layout ghar ka rule nahi hai."]
+        : ["Keep the entrance and circulation clear. Orientation does not override access, exits or ventilation.", "प्रवेश और रास्ता खुला रखें। दिशा, निकास और हवा की ज़रूरतों से ऊपर नहीं है।", "Entrance aur raasta clear rakhein. Direction access, exits aur ventilation se upar nahi."];
+    const context: LocalLanguage = direction.includes("east")
+      ? ["An east-facing opening can receive earlier daylight if unobstructed.", "खुली पूर्व दिशा से सुबह की रोशनी आ सकती है।", "East-facing opening se subah ki roshni aa sakti hai."]
+      : direction.includes("west")
+        ? ["A west-facing opening may benefit from removable shade if afternoon glare is a problem.", "पश्चिम दिशा की तेज़ दोपहर की रोशनी के लिए हटाई जा सकने वाली छाया देखें।", "West side par afternoon glare ho to removable shade try karein."]
+        : ["Check actual daylight and airflow at the times you use the room.", "कमरा इस्तेमाल करते समय वास्तविक रोशनी और हवा जाँचें।", "Room use karte waqt actual light aur airflow check karein."];
+    return section + t(["Using the facing you supplied: ", "आपकी बताई दिशा: ", "Aapki batayi direction: "]) + direction + ". "
+      + t(context) + " " + t(tip) + " " + t(["I have not measured the site or inspected a plan.",
+        "मैंने जगह नहीं मापी और नक्शा नहीं देखा।", "Maine site measure ya plan inspect nahi kiya."]);
+  }
+  const next = request.text === "follow-up";
+  const act = id === "ai-psych-alexander" || /\b(?:act|defusion)\b/iu.test(input);
+  const psychology = id.startsWith("ai-psych-");
+  const breath = /\b(?:breath|breathing|saans)\b|श्वास|साँस/iu.test(input);
+  const exercise: LocalLanguage = next
+    ? ["Choose one small action that fits your values. You can stop the exercise or return attention to the room if it feels uncomfortable.",
+      "अपने मूल्यों के अनुरूप एक छोटा कदम चुनें। असहज लगे तो अभ्यास रोककर कमरे पर ध्यान दें।",
+      "Apni values ke hisaab se ek chhota step chunein. Uncomfortable ho to rukkar room par dhyan dein."]
+    : psychology && !breath && !/grounding|ग्राउंडिंग/iu.test(input)
+      ? act
+        ? ["1. Notice a thought. 2. Try “I’m noticing the thought that…” to name it. 3. Pick one small action in line with a value you choose.",
+          "1. एक विचार पहचानें। 2. कहें “मैं यह विचार महसूस कर रहा हूँ कि…”। 3. अपने मूल्य से जुड़ा एक छोटा कदम चुनें।",
+          "1. Ek thought notice karein. 2. Kahein “Mujhe yeh thought aa raha hai ki…”. 3. Apni value se juda chhota step chunein."]
+        : ["1. Separate what happened from what you assumed. 2. Note one piece of evidence for and against the thought. 3. Find a more balanced interpretation.",
+          "1. घटना और अनुमान अलग लिखें। 2. विचार के पक्ष और विपक्ष में एक तथ्य देखें। 3. एक संतुलित व्याख्या आज़माएँ।",
+          "1. Jo hua aur jo assume kiya use alag likhein. 2. Thought ke paksh aur vipaksh mein ek fact dekhein. 3. Balanced interpretation try karein."]
+      : breath
+        ? ["1. Sit comfortably. 2. Let your breath move at its usual pace. 3. Bring attention back to your feet. Stop if you feel dizzy or uncomfortable.",
+          "1. आराम से बैठें। 2. साँस को सामान्य चलने दें। 3. पैरों पर ध्यान लौटाएँ। चक्कर या असहजता हो तो रुकें।",
+          "1. Aaram se baith jaayein. 2. Saans normal rakhein. 3. Pairon par dhyan laayen. Chakkar ya discomfort par ruk jaayein."]
+        : ["1. Notice the support beneath your feet or chair. 2. Name a nearby sound or colour. 3. If your attention wanders, return gently. You can keep your eyes open.",
+          "1. पैरों या कुर्सी का सहारा महसूस करें। 2. पास की आवाज़ या रंग पहचानें। 3. ध्यान भटके तो धीरे से लौटाएँ। आँखें खुली रख सकते हैं।",
+          "1. Pairon ya chair ka sahara notice karein. 2. Paas ki awaaz ya rang ka naam lein. 3. Dhyan bhatke to aaram se lautayein. Aankhen khuli rakh sakte hain."];
+  return section + t(exercise) + (PERSONAL_CUES[id] ? "\n\n" + t(PERSONAL_CUES[id]) : "")
+    + "\n\n" + t(["This is optional, nonclinical self-reflection.", "यह वैकल्पिक, गैर-नैदानिक आत्मचिंतन है।", "Yeh optional, nonclinical reflection hai."]);
+}

@@ -5,7 +5,7 @@ const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may
 const DAY = String.raw`\p{Nd}{1,2}(?:st|nd|rd|th)?`;
 const YEAR = String.raw`\p{Nd}{4}`;
 const DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:\p{Nd}{1,4}[-/.]\p{Nd}{1,2}[-/.]\p{Nd}{1,4}|${DAY}\s+${MONTH}[,\s]+${YEAR}|${MONTH}\s+${DAY}[,\s]+${YEAR})(?![\p{L}\p{N}])`, "giu");
-const CLOCK = /(?<![\p{L}\p{N}])(?:\p{Nd}{1,2}:[\p{Nd}]{2}(?::[\p{Nd}]{2})?(?:\s*[ap]m)?|\p{Nd}{1,2}\s*(?:[ap]\.?m\.?|baje|बजे))(?![\p{L}\p{N}])/giu;
+const CLOCK = /(?<![\p{L}\p{N}.:])(?:\p{Nd}{1,2}:\p{Nd}{2}(?::\p{Nd}{2})?(?:\s*[ap]\.?m\.?)?|\p{Nd}{1,2}(?:\.\p{Nd}{2})?\s*(?:[ap]\.?m\.?|baje|बजे))(?![\p{L}\p{N}])/giu;
 const BIRTH_LINE = /(?:\b(?:(?:my|mera|meri|mere)\s+)?(?:d\.?o\.?b\.?|tob|pob|birth\s*(?:date|time|place|details)|place of birth|date of birth|time of birth)\b|\b(?:i (?:was )?born|born\s+(?:on|in|at)|(?:mera|meri|mere)\s+(?:janam|janm|janma|paidaish)|(?:main|mai)\s+[^.!?\n;]{0,65}?\s+paida\b)|(?:मेरा|मेरी|मेरे)\s+(?:जन्म|पैदाइश)|जन्म\s*(?:तिथि|तारीख|दिनांक|समय|स्थान|स्थल)|मैं\s+[^।.!?\n;]{0,65}?\s+पैदा)[^।!?\n;]*/giu;
 
 export function redactBirthData(text: string) {

@@ -8,9 +8,10 @@
 import type { BirthData, ProgressionData, PlanetPosition, HouseCusp } from "../types";
 import { WESTERN_PLANETS } from "../types";
 import { getWesternPlanetPositions, getAstroTime } from "../utils/ephemeris";
-import { computeHouses, computeAscendant, computeMC, computeLST } from "../utils/houses";
+import { computeHouses, computeAscendant, computeMC, computeLST, apparentObliquity, toJulianDate, getHouseForPlanet } from "../utils/houses";
 import { degreesToSignDeg } from "../vedic/rashi";
 import { parseBirthDateTime } from "../vedic/rashi";
+import { resolveLocalBirthTime } from "../utils/local-birth-time";
 
 /**
  * Compute secondary progressions for a given date.
@@ -22,15 +23,18 @@ export function computeProgressions(
   houseSystem: "placidus" | "whole-sign" | "koch" | "equal" = "placidus"
 ): ProgressionData {
   const birthDate = parseBirthDateTime(birthData);
-  const target = new Date(`${targetDate}T12:00:00Z`);
+  const targetInstant = resolveLocalBirthTime({ date: targetDate, time: "12:00", zone: birthData.timezone });
+  if (targetInstant.status !== "verified") throw new Error("Invalid progression target: " + targetInstant.reason);
+  const target = new Date(targetInstant.value.utc);
 
   // Calculate the number of days between birth and target
   const diffMs = target.getTime() - birthDate.getTime();
   const diffDays = diffMs / (1000 * 60 * 60 * 24);
 
-  // Progressed date = birth date + diffDays days
+  // Convert elapsed tropical years to ephemeris days.
   // (1 day after birth = 1 year of life)
-  const progressedDate = new Date(birthDate.getTime() + diffDays * 24 * 60 * 60 * 1000);
+  if (!Number.isFinite(diffDays) || diffDays < 0) throw new Error("Invalid progression target");
+  const progressedDate = new Date(birthDate.getTime() + diffDays / 365.2425 * 86_400_000);
   const progressedTime = getAstroTime(progressedDate);
 
   // Compute progressed planet positions
@@ -58,27 +62,13 @@ export function computeProgressions(
 
   // Compute progressed houses (using the progressed date's sidereal time)
   const lst = computeLST(progressedDate, birthData.birthPlace.lng);
-  const mcDegree = computeMC(lst);
-  const ascDegree = computeAscendant(lst, birthData.birthPlace.lat);
+  const obliquity = apparentObliquity(toJulianDate(progressedDate));
+  const mcDegree = computeMC(lst, obliquity);
+  const ascDegree = computeAscendant(lst, birthData.birthPlace.lat, obliquity);
   const houses = computeHouses(ascDegree, mcDegree, birthData.birthPlace.lat, houseSystem);
 
-  // Assign houses to progressed planets
   for (const planet of progressedPlanets) {
-    for (let i = 0; i < 12; i++) {
-      const currentCusp = (houses[i] as HouseCusp).degree;
-      const nextCusp = (houses[(i + 1) % 12] as HouseCusp).degree;
-      if (currentCusp < nextCusp) {
-        if (planet.absoluteDegree >= currentCusp && planet.absoluteDegree < nextCusp) {
-          planet.house = i + 1;
-          break;
-        }
-      } else {
-        if (planet.absoluteDegree >= currentCusp || planet.absoluteDegree < nextCusp) {
-          planet.house = i + 1;
-          break;
-        }
-      }
-    }
+    planet.house = getHouseForPlanet(planet.absoluteDegree, houses);
   }
 
   const ascData = degreesToSignDeg(ascDegree);

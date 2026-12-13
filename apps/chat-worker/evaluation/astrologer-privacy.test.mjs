@@ -101,7 +101,7 @@ test("client chart summaries are ignored and computed facts retain private prove
     assert.ok(computed?.chart.planets.length);
     assert.deepEqual(computed.provenance, {
       status: "verified", inputCompleteness: "complete",
-      method: "vedic-lahiri-whole-sign-vimshottari", version: "1",
+      method: "vedic-lahiri-whole-sign-vimshottari", version: "2",
     });
     assert.deepEqual(calculatedProfile.chartProvenance, computed.provenance);
     await f.chat(priya.id, "What do houses mean in traditional astrology?");

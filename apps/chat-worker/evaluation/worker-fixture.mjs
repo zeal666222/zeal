@@ -23,12 +23,19 @@ const fixedSigner = async (sub, valid = true) => new SignJWT({ role: "authentica
   .setAudience("authenticated").setIssuedAt(Date.now() / 1000 - 5).setExpirationTime(Date.now() / 1000 + 60)
   .sign(encoder.encode(valid ? secret : secret + "-other"));
 
-export async function bundleWorker() {
+export async function bundleWorker({ interceptMock = false } = {}) {
   const { outputFiles } = await build({
     absWorkingDir: root,
     stdin: {
       contents: `
         export { default as worker } from "./src/index";
+        export { readSeekerProfile, saveSeekerProfile } from "./src/seeker-profile";
+        export { prepareApprovedChartEvidence } from "./src/kundali/chart-egress-preflight";
+        export { canonicalLegacyBirthDate, canonicalLegacyBirthTime } from "./src/support/legacy-birth";
+        export { ensureChart, recomputeChart } from "./src/kundali/service";
+        export { retrieveConsultantGraph } from "./src/knowledge/consultant-graph";
+        export { mirrorProfile, retryPendingProfiles } from "./src/profile-sync";
+        export { ChatRoom } from "./src/chat-room";
         export { calculateLocalAstrology, resolveLocalBirthTime } from "./src/domain/astrology";
         export { calculateNumerology } from "./src/domain/numerology";
         export { COMMUNICATION_VERSION, resolveCommunication, inferConversationLanguage } from "./src/support/multilingual";
@@ -42,13 +49,27 @@ export async function bundleWorker() {
         export { classifyTarotIntent } from "./src/tarot/tarot-deck";
         export { retrieveDomainKnowledge } from "./src/knowledge/retrieve";
         export { buildConversationMemory } from "./src/conversation-memory";
-        export { approvedChatProviders } from "./src/ai-engine";
+        export { approvedChatProviders, callAI } from "./src/ai-engine";
         export { drawCards, FULL_DECK } from "./src/tarot/tarot-deck";
+        export { computeNavamsaLongitude } from "../../packages/astrology/src/vedic/navamsa";
         export { parseBirthDateTime } from "../../packages/astrology/src/vedic/rashi";
       `,
       resolveDir: root, loader: "ts",
     },
     bundle: true, write: false, platform: "browser", format: "esm", target: "es2022",
+    plugins: interceptMock ? [{
+      name: "offline-chart-mock-observer",
+      setup(builder) {
+        builder.onLoad({ filter: /local-ai[\/]mock\.ts$/ }, ({ path }) => ({
+          loader: "ts",
+          contents: readFileSync(path, "utf8").replace("export function mockAI(", "function builtInMockAI(") + `
+            export function mockAI(options, scenario) {
+              return globalThis.zealOfflineChartMock?.(options, scenario) ?? builtInMockAI(options, scenario);
+            }
+          `,
+        }));
+      },
+    }] : [],
   });
   const bytes = outputFiles[0].contents;
   return { ...await import("data:text/javascript;base64," + Buffer.from(bytes).toString("base64") + "#" + ++bundleInstance),
@@ -105,12 +126,14 @@ export async function fixture(worker, entries, options = {}) {
   const consultants = new Map(entries.map((entry) => [entry.id, rowFor(entry, options.row)]));
   const history = [...(options.history ?? [])];
   const published = [];
+  const intakeStorage = new Map();
+  const roomObjects = new Map();
   const calls = [];
   const jobs = [];
   const operations = [];
   const turnDb = options.idempotency ? new (await import("node:sqlite")).DatabaseSync(":memory:") : null;
   if (turnDb) {
-    for (const file of ["001_schema.sql", "006_ai_chat_turn.sql"]) {
+    for (const file of ["001_schema.sql", "002_ai_conversations.sql", "006_ai_chat_turn.sql", "007_seeker_profile_revision.sql"]) {
       turnDb.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
     }
     for (const id of rooms.keys()) turnDb.prepare("INSERT INTO conversation (id) VALUES (?)").run(id);
@@ -128,6 +151,11 @@ export async function fixture(worker, entries, options = {}) {
   });
   const env = {
     ENVIRONMENT: options.environment ?? "development",
+    AI_PROVIDER_MODE: options.providerMode,
+    AI_MOCK_SCENARIO: options.mockScenario,
+    AI_CHART_INTERPRETATION_MODE: options.chartSecurity?.mode,
+    AI_CHART_INTERPRETATION_POLICY: options.chartSecurity?.policy,
+    AI_CHART_INTERPRETATION_APPROVED_MODEL: options.chartSecurity?.model,
     AI_TRAINING_MODE: options.training?.mode,
     AI_TRAINING_BUNDLE_JSON: options.training?.json,
     AI_TRAINING_BUNDLE_PIN: options.training?.pin,
@@ -137,6 +165,9 @@ export async function fixture(worker, entries, options = {}) {
     AI_CHAT_COMMUNICATION_VERSION: options.communicationVersion,
     AI_CHAT_DOMAIN_VERSION: options.domainVersion,
     AI_CHAT_MEMORY_VERSION: options.memoryVersion,
+    AI_CHAT_PRIVATE_KUNDALI: options.privateKundali && "priya-v1",
+    AI_CHAT_SHARED_PROFILE: options.sharedProfile && "v1",
+    SUPABASE_SERVICE_ROLE_KEY: options.serviceMirror ? "synthetic-mirror-role" : undefined,
     AI_CHAT_PERSONA_PILOT_VERSION: options.pilot === true ? "9d1-v1" : options.pilotVersion,
     AI_CHAT_APPROVED_PROVIDERS: options.approval ?? "cfBinding:" + model,
     AI: {
@@ -150,6 +181,21 @@ export async function fixture(worker, entries, options = {}) {
       idFromName: (id) => id,
       get: (id) => ({
         fetch: async (request) => {
+          if (new URL(request.url).pathname === "/kundali-intake") {
+            const ChatRoom = options.roomClass;
+            assert.ok(ChatRoom, "Private intake requires the actual room class");
+            let room = roomObjects.get(id);
+            if (!room) {
+              const storage = {
+                get: async (key) => intakeStorage.get(id + ":" + key),
+                put: async (key, value) => intakeStorage.set(id + ":" + key, value),
+                delete: async (key) => intakeStorage.delete(id + ":" + key),
+              };
+              room = new ChatRoom({ storage }, env);
+              roomObjects.set(id, room);
+            }
+            return room.fetch(request);
+          }
           published.push({ id, event: await request.json() });
           return new Response("OK");
         },
@@ -175,6 +221,11 @@ export async function fixture(worker, entries, options = {}) {
           return { bind: (...args) => ({
             async first() { return statement.get(...args) ?? null; },
             async run() {
+              if (query.includes("AND EXISTS (SELECT 1 FROM seeker_profile")) {
+                options.beforeChartCommit?.(options);
+                if (options.profile) turnDb.prepare(`INSERT INTO seeker_profile(user_id, revision) VALUES (?, ?)
+                  ON CONFLICT(user_id) DO UPDATE SET revision = excluded.revision`).run(owner, options.profile.revision ?? 0);
+              }
               const result = statement.run(...args);
               mirrorTurnMessage(query, args, result);
               return { meta: { changes: Number(result.changes) } };
@@ -183,6 +234,21 @@ export async function fixture(worker, entries, options = {}) {
         }
         return { bind: (...args) => ({
           async first() {
+            if (query.includes("INSERT INTO seeker_profile")) {
+              assert.equal(args[0], owner);
+              operations.push("profile-save");
+              const current = options.profile;
+              if ((current?.revision ?? (current ? 0 : -1)) !== args[11]) return null;
+              const fields = ["user_id", "name", "dob", "tob", "pob", "latitude", "longitude", "timezone", "gender", "concern", "consultant_consent"];
+              const profile = options.profile ??= { mirrored_revision: -1 };
+              fields.forEach((field, index) => { profile[field] = args[index]; });
+              profile.chart_summary = null;
+              profile.chart_key = null;
+              profile.revision = current ? args[11] + 1 : 1;
+              profile.mirror_retry_at = 0;
+              profile.updated_at = new Date().toISOString();
+              return { ...profile };
+            }
             if (query.includes("FROM conversation_participant")) {
               operations.push("member");
               return rooms.has(args[0]) && args[1] === owner ? { ok: 1 } : null;
@@ -197,12 +263,24 @@ export async function fixture(worker, entries, options = {}) {
             }
             if (query.includes("FROM seeker_profile")) {
               operations.push("profile");
-              assert.equal(args[0], owner);
-              return options.profile ?? null;
+              if (args[0] !== owner) return null;
+              options.onProfileRead?.(options);
+              return options.profile ? { user_id: args[0], ...options.profile } : null;
             }
             assert.fail("Unknown fixture read");
           },
           async all() {
+            if (query.includes("consultant_graph_active")) {
+              return { results: options.graphDb ? options.graphDb.prepare(query).all({ 1: args[0], 2: args[1], 3: args[2] }) : [] };
+            }
+            if (query.includes("SELECT id FROM conversation WHERE user_id")) {
+              return { results: args[0] === owner ? [...rooms.keys()].map(id => ({ id })) : [] };
+            }
+            if (query.includes("SELECT user_id FROM seeker_profile WHERE mirrored_revision")) {
+              const current = options.profile;
+              return { results: current && (current.mirrored_revision ?? -1) < (current.revision ?? 0)
+                && (current.mirror_retry_at ?? 0) <= args[0] ? [{ user_id: owner }] : [] };
+            }
             assert.match(query, /FROM message/);
             operations.push("history");
             if (options.historyFailure) throw new Error("Synthetic history failure");
@@ -210,22 +288,22 @@ export async function fixture(worker, entries, options = {}) {
               .slice().reverse().slice(0, args[1]) };
           },
           async run() {
-            if (query.includes("INSERT INTO seeker_profile")) {
-              assert.equal(args[0], owner);
-              operations.push("profile-save");
-              const fields = ["user_id", "name", "dob", "tob", "pob", "latitude", "longitude", "timezone", "gender", "concern"];
-              const profile = options.profile ??= { chart_summary: null, chart_key: null };
-              fields.forEach((field, index) => { profile[field] = args[index] ?? profile[field] ?? null; });
-              profile.updated_at = new Date().toISOString();
+            if (query.includes("UPDATE seeker_profile SET mirror_retry_at")) {
+              const profile = options.profile;
+              if (!profile || (profile.revision ?? 0) !== args[2] || (profile.mirror_retry_at ?? 0) > args[3]
+                || (profile.mirrored_revision ?? -1) >= args[2]) return { meta: { changes: 0 } };
+              profile.mirror_retry_at = args[0];
               return { meta: { changes: 1 } };
-            } else if (query.includes("UPDATE seeker_profile SET chart_summary = NULL")) {
-              assert.deepEqual(args, [owner, options.profile?.chart_key]);
-              options.profile.chart_key = null;
-              options.profile.chart_summary = null;
+            } else if (query.includes("UPDATE seeker_profile SET mirrored_revision")) {
+              const profile = options.profile;
+              if ((profile?.revision ?? 0) !== args[2]) return { meta: { changes: 0 } };
+              profile.mirrored_revision = args[0];
               return { meta: { changes: 1 } };
             } else if (query.includes("UPDATE seeker_profile SET chart_summary = ?")) {
+              options.beforeChartCache?.(options);
               const row = options.profile;
-              assert.deepEqual(args.slice(2), [owner, row.dob, row.tob, row.pob, row.latitude, row.longitude, row.timezone]);
+              if (!row || (row.revision ?? 0) !== args[9]) return { meta: { changes: 0 } };
+              assert.deepEqual(args.slice(2), [owner, row.dob, row.tob, row.pob, row.latitude, row.longitude, row.timezone, row.revision ?? 0]);
               row.chart_summary = args[0];
               row.chart_key = args[1];
               return { meta: { changes: 1 } };
@@ -266,7 +344,11 @@ export async function fixture(worker, entries, options = {}) {
   }
 
   return {
-    calls, history, published, operations, roomFor,
+    calls, history, published, operations, roomFor, env,
+    profile: () => options.profile,
+    getBirthProfile: (who = "owner") => request("/api/profile/birth", undefined, who),
+    retryMirror: () => worker.scheduled({}, env, context),
+    refreshAuth: async () => { auth.owner = await fixedSigner(owner); },
     setTrainingBundle(json, pin) {
       env.AI_TRAINING_BUNDLE_JSON = json;
       env.AI_TRAINING_BUNDLE_PIN = pin;
@@ -299,6 +381,9 @@ export async function fixture(worker, entries, options = {}) {
       return { status: 200, text: delta, source: done.provider, suggestions: done.suggestions ?? [], events };
     },
     deleteRoom: (id, who = "owner") => request("/api/conversations/" + roomFor(id), undefined, who, "DELETE"),
+    privateChart: (id, who = "owner") => request("/api/conversations/" + roomFor(id) + "/kundali", undefined, who),
+    editPrivateChart: (id, patch, who = "owner") => request("/api/conversations/" + roomFor(id) + "/kundali", patch, who, "PUT"),
+    restartRoom: (id) => { roomObjects.delete(roomFor(id)); },
     putBirthProfile: (patch) => request("/api/profile/birth", patch, "owner", "PUT"),
     ticket: (id, who) => request("/api/conversations/" + roomFor(id) + "/ws-ticket", undefined, who),
   };

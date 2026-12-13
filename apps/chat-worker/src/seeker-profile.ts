@@ -22,6 +22,8 @@ export interface SeekerProfileRow {
   chart_summary: string | null;
   chart_key: string | null;
   updated_at: string;
+  revision: number;
+  consultant_consent: 0 | 1 | null;
 }
 
 export interface SeekerPatch {
@@ -34,13 +36,14 @@ export interface SeekerPatch {
   timezone?: string | null;
   gender?: string | null;
   concern?: string | null;
+  consultant_consent?: 0 | 1 | null;
 }
 
 export const CALCULATED_CHART = {
   status: "verified",
   inputCompleteness: "complete",
   method: "vedic-lahiri-whole-sign-vimshottari",
-  version: "1",
+  version: "2",
 } as const;
 
 /**
@@ -60,63 +63,40 @@ export function chartSignatureOf(p: {
 export async function readSeekerProfile(env: Env, userId: string): Promise<SeekerProfileRow | null> {
   return await env.DB.prepare(
     `SELECT user_id, name, dob, tob, pob, latitude, longitude, timezone, gender, concern,
-            chart_summary, chart_key, updated_at
+            chart_summary, chart_key, updated_at, revision, consultant_consent
      FROM seeker_profile WHERE user_id = ?`
   ).bind(userId).first<SeekerProfileRow>();
 }
 
-/**
- * Merge-only upsert: an omitted field keeps its stored value, so the intake
- * form can send a partial correction without erasing the rest of the profile.
- *
- * When a birth input moves and no fresh chart arrives with it, the stored
- * ephemeris is dropped rather than quietly kept — a chart of the wrong birth
- * time is worse than no chart, and staleness here would be invisible.
- */
+const PROFILE_FIELDS = ["name", "dob", "tob", "pob", "latitude", "longitude", "timezone", "gender", "concern", "consultant_consent"] as const;
+
+export const profileRevision = (profile: SeekerProfileRow | null | undefined) => profile?.revision ?? (profile ? 0 : -1);
+export const birthProfileMatches = (first: SeekerProfileRow | null, second: SeekerProfileRow) =>
+  first !== null && profileRevision(first) === profileRevision(second) && chartSignatureOf(first) === chartSignatureOf(second);
+
+/** An omitted field preserves its value. Null explicitly clears it. The profile
+ * revision, cache invalidation and pending mirror commit in the same write. */
 export async function saveSeekerProfile(
   env: Env,
   userId: string,
   patch: SeekerPatch,
+  expected?: SeekerProfileRow | null,
 ): Promise<SeekerProfileRow | null> {
-  await env.DB.prepare(
-    `INSERT INTO seeker_profile (user_id, name, dob, tob, pob, latitude, longitude, timezone, gender, concern)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-     ON CONFLICT(user_id) DO UPDATE SET
-       name      = COALESCE(excluded.name, name),
-       dob       = COALESCE(excluded.dob, dob),
-       tob       = COALESCE(excluded.tob, tob),
-       pob       = COALESCE(excluded.pob, pob),
-       latitude  = COALESCE(excluded.latitude, latitude),
-       longitude = COALESCE(excluded.longitude, longitude),
-       timezone  = COALESCE(excluded.timezone, timezone),
-       gender    = COALESCE(excluded.gender, gender),
-       concern   = COALESCE(excluded.concern, concern),
-       updated_at = datetime('now')`,
-  ).bind(
-    userId,
-    patch.name ?? null,
-    patch.dob ?? null,
-    patch.tob ?? null,
-    patch.pob ?? null,
-    patch.latitude ?? null,
-    patch.longitude ?? null,
-    patch.timezone ?? null,
-    patch.gender ?? null,
-    patch.concern ?? null,
-  ).run();
-
-  const merged = await readSeekerProfile(env, userId);
-  if (!merged) return null;
-
-  const key = chartSignatureOf(merged);
-  if (merged.chart_summary && merged.chart_key !== key) {
-    await env.DB.prepare(
-      `UPDATE seeker_profile SET chart_summary = NULL, chart_key = NULL, updated_at = datetime('now')
-       WHERE user_id = ? AND chart_key IS ?`
-    ).bind(userId, merged.chart_key).run();
-  }
-
-  return readSeekerProfile(env, userId);
+  const current = expected === undefined ? await readSeekerProfile(env, userId) : expected;
+  const fields = PROFILE_FIELDS.map(key => patch[key] === undefined ? current?.[key] ?? null : patch[key] ?? null);
+  const revision = profileRevision(current);
+  const columns = PROFILE_FIELDS.join(", ");
+  const updated = PROFILE_FIELDS.map(key => key + " = excluded." + key).join(", ");
+  return env.DB.prepare(
+    `INSERT INTO seeker_profile (user_id, ${columns}, revision)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1
+     WHERE ?12 = -1 OR EXISTS (SELECT 1 FROM seeker_profile WHERE user_id = ?1 AND revision = ?12)
+     ON CONFLICT(user_id) DO UPDATE SET ${updated},
+       revision = seeker_profile.revision + 1, mirror_retry_at = 0,
+       chart_summary = NULL, chart_key = NULL, updated_at = datetime('now')
+     WHERE seeker_profile.revision = ?12
+     RETURNING user_id, ${columns}, revision, chart_summary, chart_key, updated_at`,
+  ).bind(userId, ...fields, revision).first<SeekerProfileRow>();
 }
 
 /** Stamp provenance only if the private inputs still match the computed chart. */
@@ -124,9 +104,9 @@ export async function saveCalculatedChart(env: Env, row: SeekerProfileRow, summa
   const result = await env.DB.prepare(
     `UPDATE seeker_profile SET chart_summary = ?, chart_key = ?, updated_at = datetime('now')
      WHERE user_id = ? AND dob IS ? AND tob IS ? AND pob IS ?
-       AND latitude IS ? AND longitude IS ? AND timezone IS ?`
+       AND latitude IS ? AND longitude IS ? AND timezone IS ? AND revision = ?`
   ).bind(summary, chartSignatureOf(row), row.user_id, row.dob, row.tob, row.pob,
-    row.latitude, row.longitude, row.timezone).run();
+    row.latitude, row.longitude, row.timezone, profileRevision(row)).run();
   return result.meta?.changes === 1;
 }
 

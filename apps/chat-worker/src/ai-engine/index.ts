@@ -1,5 +1,5 @@
 import type { Env } from "../env";
-import { mockAI } from "../../../../packages/local-ai/mock";
+import { LOCAL_MOCK_MODEL, mockAI } from "../../../../packages/local-ai/mock";
 import { getGate } from "./concurrency-gate";
 import { getLimiter } from "./token-bucket";
 import { getBreaker } from "./circuit-breaker";
@@ -175,7 +175,12 @@ export async function callAI(
   env: Env,
   opts: CallAIOptions & { onEvent?: EngineEventHandler },
 ): Promise<CallAIResult> {
-  if (env.AI_PROVIDER_MODE === "mock") return mockAI(opts, env.AI_MOCK_SCENARIO);
+  if (env.AI_PROVIDER_MODE === "mock") {
+    if (opts.authorizeAttempt && !(await opts.authorizeAttempt("mock", LOCAL_MOCK_MODEL))) {
+      throw new AIUnavailableError([], true);
+    }
+    return mockAI(opts, env.AI_MOCK_SCENARIO);
+  }
 
   const emit = opts.onEvent ?? (() => {});
   const maxRetries = opts.maxRetriesPerProvider ?? 3;
@@ -222,7 +227,6 @@ export async function callAI(
         attempts.push({ provider: key, reason: "gate-timeout" });
         break;
       }
-      emit({ type: "provider:attempt", provider: key, attempt });
       const t0 = Date.now();
       const backoff = (delay: number) => {
         release?.();
@@ -232,6 +236,12 @@ export async function callAI(
       };
       try {
         opts.signal?.throwIfAborted();
+        if (opts.authorizeAttempt && !(await opts.authorizeAttempt(key, provider.model))) {
+          attempts.push({ provider: key, reason: "egress-denied" });
+          throw new AIUnavailableError(attempts, true);
+        }
+        opts.signal?.throwIfAborted();
+        emit({ type: "provider:attempt", provider: key, attempt });
         const res = await callProviderOnce(provider, opts);
         if (opts.signal?.aborted) {
           void res.body?.cancel().catch(() => {});

@@ -41,8 +41,8 @@ function timeOf(value: unknown) {
     ? stamp : NaN;
 }
 
-export function scopedMemoryRows<Row extends { id: string; conversation_id: string; sender_id: string; content: string; type: string; created_at: string }>(rows: Row[], room: string, user: string, consultant: string, now: number) {
-  const valid = rows.slice(-WINDOW).filter((row) => {
+export function scopedMemoryRows<Row extends { id: string; conversation_id: string; sender_id: string; content: string; type: string; created_at: string }>(rows: Row[], room: string, user: string, consultant: string, now: number, window = WINDOW) {
+  const valid = rows.slice(-window).filter((row) => {
     if (!row || row.conversation_id !== room || (row.sender_id !== user && row.sender_id !== consultant)
       || typeof row.id !== "string" || typeof row.content !== "string"
       || (row.type !== "text" && !(row.type === "tarot_spread" && row.sender_id === consultant))) return false;

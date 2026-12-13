@@ -7,6 +7,8 @@ import { passwordSignInFailure } from "@/lib/auth/password-errors";
 import { checkRateLimit, authLimiter } from "@/lib/rate-limit";
 import { readCustomerProfile } from "@/lib/auth/customer-profile";
 import { createAdminClient } from "@zeal/database/server";
+import { appBirthPatch } from "@/lib/chat/seeker-sync";
+import { getIntake, putIntake } from "@/lib/chat/worker";
 
 export type RegisterResult =
   | { ok: true; destination: string; needsConfirmation?: false }
@@ -191,11 +193,23 @@ export async function completeGoogleCustomerProfile(formData: FormData): Promise
   const { data: account, error: roleError } = await supabase.from("User").select("role").eq("id", user.id).single();
   if (roleError || account?.role !== "USER") return failure;
 
-  const { error } = await createAdminClient().from("BirthProfile").upsert(
-    { userId: user.id, ...customer.profile },
-    { onConflict: "userId" },
-  );
-  return error ? failure : { ok: true, destination: "/register/photo" };
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token || session.user.id !== user.id) return failure;
+  try {
+    // These registration fields are separate from the canonical birth data.
+    const { currentLocation, hometown, preferredLanguage, phone } = customer.profile;
+    const { error: metadataError } = await createAdminClient().from("BirthProfile").upsert({
+      userId: user.id, currentLocation, hometown, preferredLanguage, phone,
+    }, { onConflict: "userId" });
+    if (metadataError) return failure;
+    const canonical = await getIntake(session.access_token);
+    await putIntake(session.access_token, {
+      ...appBirthPatch(customer.profile), expectedRevision: canonical.revision,
+    });
+    return { ok: true, destination: "/register/photo" };
+  } catch {
+    return failure;
+  }
 }
 
 export async function signOutAction(): Promise<void> {

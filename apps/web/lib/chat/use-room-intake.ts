@@ -16,7 +16,7 @@ import type { ProfileUpdate } from "@/hooks/useChat";
 type MissingField = "name" | "dob" | "pob";
 
 interface IntakeResponse {
-  intake?: { hasBirthData?: boolean; chartStale?: boolean; missing?: MissingField[] };
+  intake?: { revision?: number; hasBirthData?: boolean; chartStale?: boolean; missing?: MissingField[] };
   existingProfile?: Partial<IntakeData> | null;
   error?: string;
 }
@@ -37,14 +37,15 @@ export interface RoomIntake {
   saving: boolean;
   error: string | null;
   dismiss: () => void;
-  submit: (data: IntakeData) => Promise<void>;
+  submit: (data: IntakeData) => Promise<number | false>;
+  refreshPrefill: () => Promise<boolean>;
   /** Fold in what a chat turn just taught the consultant. */
   applyProfileUpdate: (update: ProfileUpdate) => void;
   /** Clear the transitioning state once chat is active. */
   clearTransition: () => void;
 }
 
-export function useRoomIntake(enabled: boolean): RoomIntake {
+export function useRoomIntake(enabled: boolean, privateRoom?: string): RoomIntake {
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
@@ -70,11 +71,11 @@ export function useRoomIntake(enabled: boolean): RoomIntake {
         if (controller.signal.aborted) return;
         const gaps = data.intake?.missing ?? [];
         setMissing(gaps);
-        setPrefill(data.existingProfile ?? null);
+        setPrefill({ ...data.existingProfile, revision: data.intake?.revision ?? -1 });
         // Reuse saved intake across every AI room. Only ask again when a required
         // field is genuinely missing; existing values remain available as prefill
         // for an explicit edit from the chart bar.
-        setOpen(gaps.length > 0);
+        setOpen(!privateRoom && gaps.length > 0);
       } catch (err) {
         // Not fatal: the conversation works, the consultant simply asks for what
         // it needs as the chat goes on.
@@ -86,7 +87,7 @@ export function useRoomIntake(enabled: boolean): RoomIntake {
       }
     })();
     return () => controller.abort();
-  }, [enabled]);
+  }, [enabled, privateRoom]);
 
   const dismiss = useCallback(() => {
     setOpen(false);
@@ -97,7 +98,7 @@ export function useRoomIntake(enabled: boolean): RoomIntake {
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/api/chat/intake", {
+      const res = await fetch(privateRoom ? `/api/chat/intake?kundaliRoom=${encodeURIComponent(privateRoom)}` : "/api/chat/intake", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -105,20 +106,35 @@ export function useRoomIntake(enabled: boolean): RoomIntake {
       const payload = (await res.json().catch(() => (null))) as IntakeResponse | null;
       if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
       setMissing(payload?.intake?.missing ?? []);
-      setPrefill(payload?.existingProfile ?? data);
+      setPrefill({ ...(payload?.existingProfile ?? data), revision: payload?.intake?.revision ?? -1 });
       setOpen(false);
       setTransitioning(true);
       try { sessionStorage.removeItem(DISMISS_KEY); } catch { /* private mode */ }
+      return payload?.intake?.revision ?? -1;
     } catch (err) {
       // Stay on the form with the seeker's answers intact — they only have to
       // press the button again, not retype their whole birth detail.
       setError(
         err instanceof Error && err.message.includes("Unauthorized")
           ? "Please sign in again to save your birth details."
-          : "Couldn't save just now — check your connection and try again.",
+          : privateRoom && err instanceof Error ? err.message : "Couldn't save just now — check your connection and try again.",
       );
+      return false;
     } finally {
       setSaving(false);
+    }
+  }, [privateRoom]);
+
+  const refreshPrefill = useCallback(async () => {
+    try {
+      const res = await fetch("/api/chat/intake", { cache: "no-store" });
+      if (!res.ok) return false;
+      const data: IntakeResponse = await res.json();
+      setPrefill({ ...data.existingProfile, revision: data.intake?.revision ?? -1 });
+      setError(null);
+      return true;
+    } catch {
+      return false;
     }
   }, []);
 
@@ -131,5 +147,5 @@ export function useRoomIntake(enabled: boolean): RoomIntake {
     setTransitioning(false);
   }, []);
 
-  return { ready: !enabled || ready, open, transitioning, missing, prefill, saving, error, dismiss, submit, applyProfileUpdate, clearTransition };
+  return { ready: !enabled || ready, open, transitioning, missing, prefill, saving, error, dismiss, submit, refreshPrefill, applyProfileUpdate, clearTransition };
 }

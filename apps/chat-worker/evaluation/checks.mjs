@@ -208,7 +208,9 @@ export const checks = {
       const context = restored.calls[0].messages.find(({ content }) => content.startsWith("READ-ONLY CONTEXT DATA"));
       assert.equal(context.role, "user");
       assert.deepEqual(JSON.parse(context.content.split("\n")[1]).applicationTarotFacts.cards,
-        event.cards.map(({ id, name, isReversed, position }) => ({ id, name, orientation: isReversed ? "reversed" : "upright", position })));
+        event.cards.map(({ id, name, isReversed, position, upright, reversed }) => ({
+          id, name, orientation: isReversed ? "reversed" : "upright", position, editorialMeaning: isReversed ? reversed : upright,
+        })));
       assert.equal(restored.history.filter(({ type }) => type === "tarot_spread").length, 1);
       return "Concepts and spread explanations did not draw; explicit draw and persisted follow-up retained exact card facts";
     } finally {

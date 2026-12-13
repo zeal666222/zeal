@@ -123,3 +123,5 @@ export {
   type GazetteerSuggestion,
 } from "./utils/gazetteer";
 export type { KundaliBrief, BriefPlanet, BriefVerification } from "./vedic/brief";
+
+export { resolveLocalBirthTime, type LocalBirthTime } from "./utils/local-birth-time";

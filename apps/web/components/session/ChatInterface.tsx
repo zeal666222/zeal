@@ -3,7 +3,7 @@
 // ChatInterface — Ultra-premium astrology chat with DG-beating design
 // Features: Birth card, info cards, moon phase, chart toggles, premium bubbles
 // ═══════════════════════════════════════════════════════════════════════════════
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -26,6 +26,8 @@ import { ChatWelcomeSuggestions } from "./ChatWelcomeSuggestions";
 import { ChatKundaliChart, type ChatKundaliData } from "@/components/astrology/ChatKundaliChart";
 import { TarotCardPicker, type TarotCard } from "@/components/chat/TarotCardPicker";
 import { computeKundali } from "@/lib/kundali/engine";
+import { selectPrivateKundaliChart, privateKundaliTabs, PRIVATE_CHART_LABELS, type PrivateChartTab } from "@/lib/chat/private-kundali";
+import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { TarotSpreadEvent } from "@/hooks/useChat";
 
 interface Props {
@@ -35,6 +37,9 @@ interface Props {
   partnerName: string;
   partnerAvatar?: string | null;
   isAI?: boolean;
+  privateKundali?: boolean;
+  sharedProfile?: boolean;
+  profileSyncEnabled?: boolean;
   rate?: number;
   activeSessionId?: string | null;
 }
@@ -62,7 +67,9 @@ function parseTarotFromContent(content: string): { spread: string; spreadName: s
   if (!match?.[1]) return null;
   try {
     const data = JSON.parse(match[1]);
-    return { spread: data.spread, spreadName: data.spreadName, cards: data.cards };
+    if (!Array.isArray(data.cards)) return null;
+    const name = data.spread === "celtic" && data.cards.length === 5 ? "Five-card cross (earlier draw)" : data.spreadName;
+    return { spread: data.spread, spreadName: "Rider–Waite–Smith · " + name, cards: data.cards };
   } catch { return null; }
 }
 
@@ -432,6 +439,9 @@ export function ChatInterface({
   partnerName,
   partnerAvatar,
   isAI = false,
+  privateKundali = false,
+  sharedProfile = false,
+  profileSyncEnabled = false,
   rate = 0,
   activeSessionId = null,
 }: Props) {
@@ -444,16 +454,19 @@ export function ChatInterface({
   const [liveRate, setLiveRate] = useState<number>(rate);
   const [walletGate, setWalletGate] = useState<WalletGateInfo | null>(null);
 
-  const { messages, isLoading, isSending, send, sendToAI, hasMore, isLoadingOlder, loadOlder } = useChat({
+  const authoritativePanel = privateKundali || sharedProfile;
+  const showKundali = isAI && (!profileSyncEnabled || authoritativePanel);
+  const { messages, isLoading, isSending, send, sendToAI, hasMore, isLoadingOlder, loadOlder, roomLive, profileEvent } = useChat({
     conversationId,
     currentUserId,
     partnerId,
     partnerName,
     partnerAvatar,
     isAI,
+    privateKundali: authoritativePanel,
   });
   const connection = useConnection();
-  const intake = useRoomIntake(isAI);
+  const intake = useRoomIntake(showKundali, authoritativePanel ? conversationId : undefined);
   const { typingUsers, setTyping } = useTyping(conversationId, currentUserId);
 
   const [input, setInput] = useState("");
@@ -476,7 +489,7 @@ export function ChatInterface({
   const [uploading, setUploading] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [chartType, setChartType] = useState<"D1" | "D9">("D1");
+  const [chartType, setChartType] = useState<PrivateChartTab>("D1");
   const [kundaliBarExpanded, setKundaliBarExpanded] = useState(false);
   const [showEditIntake, setShowEditIntake] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -493,6 +506,81 @@ export function ChatInterface({
   const [moonSign, setMoonSign] = useState<string>("");
   const [nakshatra, setNakshatra] = useState<string>("");
   const [lagna, setLagna] = useState<string>("");
+  const [privateSnapshot, setPrivateSnapshot] = useState<{ room: string; revision: number; chart: PrivateKundaliChart | null } | null>(null);
+  const observedRevision = useRef(-1);
+  const chartRequest = useRef<AbortController | null>(null);
+  const profileChannel = useRef<BroadcastChannel | null>(null);
+  const editingBirthProfile = useRef(false);
+  const currentSnapshot = privateSnapshot?.room === conversationId ? privateSnapshot.chart : null;
+  const chartTabs = privateKundaliTabs(authoritativePanel ? currentSnapshot : null);
+  const activeChartType = chartTabs.includes(chartType) ? chartType : (chartTabs[0] ?? "D1");
+  const panelChart = authoritativePanel ? selectPrivateKundaliChart(currentSnapshot, activeChartType) : kundaliChart;
+  const calculationSummaries = authoritativePanel ? currentSnapshot?.summaries : undefined;
+  const panelBirth = authoritativePanel ? currentSnapshot?.birth : birthInfo;
+  const panelLagna = authoritativePanel ? panelChart?.ascendantSign : lagna;
+  const panelMoon = authoritativePanel ? panelChart?.planets.find(({ planet }) => planet === "Moon")?.sign : moonSign;
+  const panelNakshatra = authoritativePanel ? panelChart?.nakshatra : nakshatra;
+
+  const invalidatePrivateKundali = useCallback((revision: number) => {
+    if (!Number.isSafeInteger(revision) || revision <= observedRevision.current) return false;
+    observedRevision.current = revision;
+    chartRequest.current?.abort();
+    setPrivateSnapshot(null);
+    return true;
+  }, []);
+
+  const refreshPrivateKundali = useCallback(async (revision?: number) => {
+    if (!authoritativePanel) return;
+    if (revision !== undefined && revision <= observedRevision.current) return;
+    if (revision !== undefined) invalidatePrivateKundali(revision);
+    if (editingBirthProfile.current) return;
+    chartRequest.current?.abort();
+    const request = new AbortController();
+    chartRequest.current = request;
+    try {
+      const res = await fetch(`/api/chat/intake?kundaliRoom=${encodeURIComponent(conversationId)}`, {
+        cache: "no-store", signal: request.signal,
+      });
+      if (!res.ok) throw new Error("Private Kundali unavailable");
+      const data = await res.json() as { chart: PrivateKundaliChart | null; revision: number };
+      if (!request.signal.aborted && Number.isSafeInteger(data.revision) && data.revision >= observedRevision.current) {
+        observedRevision.current = data.revision;
+        setPrivateSnapshot({ room: conversationId, revision: data.revision, chart: data.chart });
+      }
+    } catch {
+      if (!request.signal.aborted) setPrivateSnapshot(null);
+    }
+  }, [authoritativePanel, conversationId, invalidatePrivateKundali]);
+
+  useEffect(() => {
+    if (!authoritativePanel) return;
+    void refreshPrivateKundali();
+    const refresh = () => { void refreshPrivateKundali(); };
+    const receive = (event: MessageEvent) => {
+      if (typeof event.data === "number") void refreshPrivateKundali(event.data);
+    };
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", visible);
+    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(`zeal-private-kundali:${currentUserId}`);
+    profileChannel.current = channel;
+    channel?.addEventListener("message", receive);
+    return () => {
+      chartRequest.current?.abort();
+      channel?.close();
+      profileChannel.current = null;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [currentUserId, authoritativePanel, refreshPrivateKundali]);
+
+  useEffect(() => {
+    if (profileEvent?.room === conversationId) void refreshPrivateKundali(profileEvent.revision);
+  }, [profileEvent, conversationId, refreshPrivateKundali]);
+
+  useEffect(() => {
+    if (roomLive) void refreshPrivateKundali();
+  }, [roomLive, refreshPrivateKundali]);
 
   useLayoutEffect(() => {
     nearBottomRef.current = true;
@@ -600,7 +688,7 @@ export function ChatInterface({
 
   // AI chat: fetch birth profile and compute kundali chart + info cards
   useEffect(() => {
-    if (!isAI) return;
+    if (!showKundali || authoritativePanel) return;
     let cancelled = false;
     const fetchAndCompute = async () => {
       try {
@@ -612,24 +700,22 @@ export function ChatInterface({
         const data = await res.json() as { profile?: { fullName?: string; dateOfBirth?: string; timeOfBirth?: string; placeOfBirth?: string; latitude?: number; longitude?: number; timezone?: string } | null };
         if (cancelled) return;
         const profile = data?.profile;
-        if (!profile?.dateOfBirth || !profile?.placeOfBirth) {
-          console.warn("[ChatInterface] Missing birth data:", { dob: profile?.dateOfBirth, pob: profile?.placeOfBirth });
+        if (!profile?.dateOfBirth || !profile.timeOfBirth || !profile.timezone || !profile.placeOfBirth) {
           return;
         }
         if (profile.latitude == null || profile.longitude == null) {
-          console.warn("[ChatInterface] Missing coordinates:", { lat: profile.latitude, lng: profile.longitude });
           return;
         }
         if (kundaliChart) return;
         const result = computeKundali(
           profile.fullName ?? "Seeker",
           profile.dateOfBirth,
-          profile.timeOfBirth ?? "00:00",
+          profile.timeOfBirth,
           profile.placeOfBirth,
           {
             lat: profile.latitude,
             lng: profile.longitude,
-            timezone: profile.timezone ?? "Asia/Kolkata",
+            timezone: profile.timezone,
             canonicalName: profile.placeOfBirth,
             country: "",
             source: "gazetteer",
@@ -666,14 +752,13 @@ export function ChatInterface({
         // Find moon sign from planets
         const moon = result.chart.planets.find((p) => p.planet === "Moon");
         if (moon) setMoonSign(moon.sign);
-        console.log("[ChatInterface] Kundali chart computed successfully:", { lagna: result.chart.ascendantSign, nakshatra: result.panchanga.nakshatra });
-      } catch (err) {
-        console.error("[ChatInterface] Kundali computation failed:", err);
+      } catch {
+        console.error("[ChatInterface] Kundali computation failed");
       }
     };
     void fetchAndCompute();
     return () => { cancelled = true; };
-  }, [isAI]);
+  }, [showKundali, authoritativePanel]);
 
   const handleBilling = (billing: BillingInfo) => {
     if (billing.sessionId) setSessionId(billing.sessionId);
@@ -721,9 +806,16 @@ export function ChatInterface({
       },
       onStageDone: () => setStreamingStage(null),
       onSuggestions: (s) => setSuggestions(s),
-      onProfileUpdated: intake.applyProfileUpdate,
+      onProfileUpdated: (update) => {
+        intake.applyProfileUpdate(update);
+        if (authoritativePanel) {
+          if (update.revision !== undefined) profileChannel.current?.postMessage(update.revision);
+          void refreshPrivateKundali(update.revision);
+        }
+      },
+      onPrivateKundali: authoritativePanel ? () => { void refreshPrivateKundali(); } : undefined,
       onKundaliChart: (birth) => {
-        if (birth.latitude == null || birth.longitude == null) return;
+        if (birth.latitude == null || birth.longitude == null || !birth.timezone) return;
         try {
           const result = computeKundali(
             birth.name ?? "Seeker",
@@ -733,7 +825,7 @@ export function ChatInterface({
             {
               lat: birth.latitude,
               lng: birth.longitude,
-              timezone: birth.timezone ?? "Asia/Kolkata",
+              timezone: birth.timezone,
               canonicalName: birth.pob,
               country: "",
               source: "gazetteer",
@@ -826,7 +918,7 @@ export function ChatInterface({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
-    if (uploading || (!text && attachments.length === 0) || isSending || inFlightRef.current) return;
+    if (uploading || (!text && (isAI || attachments.length === 0)) || isSending || inFlightRef.current) return;
     setSendError(null);
     setFailedText(null);
     setInput("");
@@ -835,7 +927,7 @@ export function ChatInterface({
     let messageText = text;
     let uploadedFiles: Array<{ url: string; name: string; mime: string }> = [];
 
-    if (attachments.length > 0) {
+    if (!isAI && attachments.length > 0) {
       setUploading(true);
       try {
         uploadedFiles = await uploadFiles(attachments);
@@ -874,6 +966,7 @@ export function ChatInterface({
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isAI) return;
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
     const next = [...attachments, ...files].slice(0, 5);
@@ -913,21 +1006,41 @@ export function ChatInterface({
     }
   };
 
+  const openBirthEditor = async () => {
+    if (authoritativePanel && !(await intake.refreshPrefill())) return;
+    setShowEditIntake(true);
+  };
+
   const handleEditIntakeSubmit = async (data: Parameters<typeof intake.submit>[0]) => {
-    await intake.submit(data);
+    if (authoritativePanel) {
+      editingBirthProfile.current = true;
+      chartRequest.current?.abort();
+    }
+    const saved = await intake.submit(data);
+    editingBirthProfile.current = false;
+    if (saved === false) {
+      if (authoritativePanel) void refreshPrivateKundali();
+      return;
+    }
     setShowEditIntake(false);
+    if (authoritativePanel) {
+      invalidatePrivateKundali(saved);
+      profileChannel.current?.postMessage(saved);
+      await refreshPrivateKundali();
+      return;
+    }
     try {
       const res = await fetch("/api/profile/birth", { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         const p = json.profile;
-        if (p?.dateOfBirth && p?.placeOfBirth && p?.latitude && p?.longitude) {
+        if (p?.dateOfBirth && p.timeOfBirth && p.timezone && p.placeOfBirth && p.latitude != null && p.longitude != null) {
           const result = computeKundali(
             p.fullName ?? data.fullName ?? seekerName ?? "Seeker",
             p.dateOfBirth,
-            p.timeOfBirth ?? data.timeOfBirth ?? "00:00",
+            p.timeOfBirth,
             p.placeOfBirth,
-            { lat: p.latitude, lng: p.longitude, timezone: p.timezone ?? "Asia/Kolkata", canonicalName: p.placeOfBirth, country: "", source: "gazetteer" },
+            { lat: p.latitude, lng: p.longitude, timezone: p.timezone, canonicalName: p.placeOfBirth, country: "", source: "gazetteer" },
           );
           setKundaliChart({
             ascendantSign: result.chart.ascendantSign,
@@ -946,8 +1059,8 @@ export function ChatInterface({
           if (moon) setMoonSign(moon.sign);
         }
       }
-    } catch (err) {
-      console.warn("[ChatInterface] recompute kundali after edit:", err instanceof Error ? err.message : err);
+    } catch {
+      console.warn("[ChatInterface] Kundali recompute after edit failed");
     }
   };
 
@@ -1031,8 +1144,8 @@ export function ChatInterface({
         </div>
       </motion.div>
 
-      {/* Kundali Expandable Bar — always visible for AI chats */}
-      {isAI && (
+      {/* Private profile and chart controls. */}
+      {showKundali && (
         <motion.div
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: "auto" }}
@@ -1043,9 +1156,9 @@ export function ChatInterface({
           <button
             type="button"
             onClick={() => {
-              if (!birthInfo || !kundaliChart) {
+              if (!panelBirth || !panelChart) {
                 // No birth data yet — open the intake modal
-                setShowEditIntake(true);
+                void openBirthEditor();
                 return;
               }
               setKundaliBarExpanded(!kundaliBarExpanded);
@@ -1057,13 +1170,13 @@ export function ChatInterface({
                 <BarChart3 size={14} className="text-amber-400" />
               </div>
               <span className="text-xs font-bold text-amber-100/90">Kundali</span>
-              {birthInfo && kundaliChart && lagna ? (
-                <span className="text-[10px] text-amber-100/40 hidden sm:inline">{lagna} · {moonSign} · {nakshatra}</span>
+              {panelBirth && panelChart && panelLagna ? (
+                <span className="text-[10px] text-amber-100/40 hidden sm:inline">{[panelLagna, panelMoon, panelNakshatra].filter(Boolean).join(" · ")}</span>
               ) : (
-                <span className="text-[10px] text-amber-400/60 hidden sm:inline font-semibold">Tap to add birth details →</span>
+                <span className="text-[10px] text-amber-400/60 hidden sm:inline font-semibold">{authoritativePanel ? "Edit private profile" : "Tap to add birth details →"}</span>
               )}
             </div>
-            {birthInfo && kundaliChart ? (
+            {panelBirth && panelChart ? (
               <motion.div
                 animate={{ rotate: kundaliBarExpanded ? 180 : 0 }}
                 transition={{ type: "spring", stiffness: 300, damping: 20 }}
@@ -1077,7 +1190,7 @@ export function ChatInterface({
 
           {/* Expanded Content */}
           <AnimatePresence>
-            {kundaliBarExpanded && birthInfo && kundaliChart && (
+            {kundaliBarExpanded && panelBirth && panelChart && (
               <motion.div
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
@@ -1095,7 +1208,7 @@ export function ChatInterface({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setShowEditIntake(true)}
+                        onClick={() => void openBirthEditor()}
                         className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-amber-500/15 text-[10px] font-bold text-amber-100/70 hover:text-amber-100 transition-all"
                       >
                         <Pencil size={9} />
@@ -1103,28 +1216,28 @@ export function ChatInterface({
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      {birthInfo.name && (
+                      {panelBirth.name && (
                         <div>
                           <p className="text-amber-100/40 text-[10px]">Name</p>
-                          <p className="font-bold text-amber-100 text-[11px]">{birthInfo.name}</p>
+                          <p className="font-bold text-amber-100 text-[11px]">{panelBirth.name}</p>
                         </div>
                       )}
-                      {birthInfo.dob && (
+                      {panelBirth.dob && (
                         <div>
                           <p className="text-amber-100/40 text-[10px]">Date</p>
-                          <p className="font-bold text-amber-100 text-[11px]">{new Date(birthInfo.dob).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</p>
+                          <p className="font-bold text-amber-100 text-[11px]">{new Date(panelBirth.dob).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" })}</p>
                         </div>
                       )}
-                      {birthInfo.tob && (
+                      {panelBirth.tob && (
                         <div>
                           <p className="text-amber-100/40 text-[10px]">Time</p>
-                          <p className="font-bold text-amber-100 text-[11px]">{birthInfo.tob}</p>
+                          <p className="font-bold text-amber-100 text-[11px]">{panelBirth.tob}</p>
                         </div>
                       )}
-                      {birthInfo.pob && (
+                      {panelBirth.pob && (
                         <div>
                           <p className="text-amber-100/40 text-[10px]">Place</p>
-                          <p className="font-bold text-amber-100 text-[11px] truncate">{birthInfo.pob}</p>
+                          <p className="font-bold text-amber-100 text-[11px] truncate">{panelBirth.pob}</p>
                         </div>
                       )}
                     </div>
@@ -1132,22 +1245,22 @@ export function ChatInterface({
 
                   {/* Info Cards */}
                   <div className="grid grid-cols-3 gap-1.5">
-                    {lagna && (
+                    {panelLagna && (
                       <div className="rounded-lg bg-gradient-to-br from-purple-900/30 to-purple-950/50 border border-purple-500/20 px-2 py-2 text-center">
                         <p className="text-[8px] text-purple-200/60 font-semibold uppercase tracking-wider">Lagan</p>
-                        <p className="text-[11px] font-bold text-purple-100 mt-0.5">{lagna}</p>
+                        <p className="text-[11px] font-bold text-purple-100 mt-0.5">{panelLagna}</p>
                       </div>
                     )}
-                    {moonSign && (
+                    {panelMoon && (
                       <div className="rounded-lg bg-gradient-to-br from-amber-900/30 to-amber-950/50 border border-amber-500/20 px-2 py-2 text-center">
                         <p className="text-[8px] text-amber-200/60 font-semibold uppercase tracking-wider">Moon Sign</p>
-                        <p className="text-[11px] font-bold text-amber-100 mt-0.5">{moonSign}</p>
+                        <p className="text-[11px] font-bold text-amber-100 mt-0.5">{panelMoon}</p>
                       </div>
                     )}
-                    {nakshatra && (
+                    {panelNakshatra && (
                       <div className="rounded-lg bg-gradient-to-br from-teal-900/30 to-teal-950/50 border border-teal-500/20 px-2 py-2 text-center">
                         <p className="text-[8px] text-teal-200/60 font-semibold uppercase tracking-wider">Nakshatra</p>
-                        <p className="text-[11px] font-bold text-teal-100 mt-0.5">{nakshatra}</p>
+                        <p className="text-[11px] font-bold text-teal-100 mt-0.5">{panelNakshatra}</p>
                       </div>
                     )}
                   </div>
@@ -1155,45 +1268,41 @@ export function ChatInterface({
                   {/* Moon Phase */}
                   <MoonPhaseBar date={new Date()} />
 
-                  {/* Chart Toggle */}
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setChartType("D1")}
-                      className={cn(
-                        "flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all",
-                        chartType === "D1"
-                          ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-lg shadow-amber-500/20"
-                          : "bg-white/5 text-amber-100/60 border border-amber-500/15 hover:bg-white/10"
-                      )}
-                    >
-                      Ascendant (D1)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartType("D9")}
-                      className={cn(
-                        "flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all",
-                        chartType === "D9"
-                          ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-lg shadow-amber-500/20"
-                          : "bg-white/5 text-amber-100/60 border border-amber-500/15 hover:bg-white/10"
-                      )}
-                    >
-                      Navamsha (D9)
-                    </button>
+                  <div className="flex flex-wrap gap-1.5" aria-label="Chart views">
+                    {chartTabs.map(tab => (
+                      <button key={tab} type="button" aria-pressed={tab === activeChartType}
+                        onClick={() => setChartType(tab)}
+                        className={cn("px-2 py-1.5 rounded-lg text-[10px] font-bold transition-all",
+                          tab === activeChartType
+                            ? "bg-gradient-to-r from-amber-500 to-amber-600 text-white"
+                            : "bg-white/5 text-amber-100/60 border border-amber-500/15 hover:bg-white/10")}>
+                        {PRIVATE_CHART_LABELS[tab]}
+                      </button>
+                    ))}
                   </div>
-
-                  {/* Chart */}
                   <div>
                     <p className="text-center text-[10px] font-bold text-amber-100/50 mb-2">
-                      {chartType === "D1" ? "Ascendant Chart (D1)" : "Navamsha Chart (D9)"}
+                      {activeChartType === "D1" ? "Ascendant Chart (D1)" : activeChartType === "D9"
+                        ? "Navamsha Chart (D9)" : PRIVATE_CHART_LABELS[activeChartType]}
                     </p>
-                    <ChatKundaliChart data={kundaliChart} seekerName={seekerName} />
+                    <ChatKundaliChart key={activeChartType} data={panelChart} seekerName={panelBirth.name ?? seekerName} />
                   </div>
+                  {calculationSummaries && (
+                    <dl className="space-y-2 text-xs text-amber-100/80">
+                      {calculationSummaries.moon && <div><dt>Moon Nakshatra / Pada</dt>
+                        <dd>{calculationSummaries.moon.nakshatra} · {calculationSummaries.moon.pada}</dd></div>}
+                      {calculationSummaries.periods && <div><dt>Mahadasha / Antardasha · {calculationSummaries.periods.date} UTC</dt>
+                        <dd>{calculationSummaries.periods.mahadasha} / {calculationSummaries.periods.antardasha}</dd></div>}
+                      {calculationSummaries.panchang && <div><dt>Birth Panchang</dt>
+                        <dd>{calculationSummaries.panchang.tithi} ({calculationSummaries.panchang.paksha}) · {calculationSummaries.panchang.yoga} · {calculationSummaries.panchang.karana}</dd></div>}
+                      {calculationSummaries.transit && <div><dt>Transits · {calculationSummaries.transit.date} · 12:00 ({calculationSummaries.transit.timezone})</dt>
+                        <dd>{calculationSummaries.transit.planets.map(planet => planet.planet + " — " + planet.sign).join(", ")}</dd></div>}
+                    </dl>
+                  )}
                 </div>
               </motion.div>
             )}
-            {kundaliBarExpanded && (!birthInfo || !kundaliChart) && (
+            {kundaliBarExpanded && (!panelBirth || !panelChart) && (
               <motion.div
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
@@ -1204,14 +1313,16 @@ export function ChatInterface({
                 <div className="px-3 md:px-4 pb-4 pt-2">
                   <div className="rounded-xl bg-gradient-to-br from-amber-500/10 to-purple-500/10 border border-amber-500/20 p-4 text-center">
                     <p className="text-amber-100/80 text-xs font-semibold mb-2">
-                      Birth details needed for your Kundali chart
+                      {authoritativePanel ? "A verified chart is unavailable" : "Birth details needed for your Kundali chart"}
                     </p>
                     <p className="text-amber-100/50 text-[10px] mb-3">
-                      Add your date, time, and place of birth to see your personalized astrological chart.
+                      {authoritativePanel
+                        ? "Check your birth date, exact local time and birthplace in the private form."
+                        : "Add your date, time, and place of birth to see your personalized astrological chart."}
                     </p>
                     <button
                       type="button"
-                      onClick={() => setShowEditIntake(true)}
+                      onClick={() => void openBirthEditor()}
                       className="px-4 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 text-white text-xs font-bold shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30 transition-all active:scale-95"
                     >
                       Add Birth Details
@@ -1434,7 +1545,7 @@ export function ChatInterface({
           onOpenChange={() => {}}
           consultantName={partnerName}
           existingProfile={intake.prefill}
-          onSubmit={intake.submit}
+          onSubmit={(data) => void intake.submit(data)}
           isLoading={intake.saving}
           error={intake.error}
           actionLabel="Save and begin reading"
@@ -1454,6 +1565,7 @@ export function ChatInterface({
           onOpenChange={setShowEditIntake}
           consultantName={partnerName}
           existingProfile={intake.prefill}
+          privateKundali={authoritativePanel}
           onSubmit={handleEditIntakeSubmit}
           isLoading={intake.saving}
           error={intake.error}
