@@ -32,27 +32,8 @@ BEGIN
   IF current_setting('role', true) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Birth profile mirror access denied' USING ERRCODE = '42501';
   END IF;
-  IF p_user_id IS NULL OR p_revision IS NULL OR p_revision < 0 OR jsonb_typeof(p_fields) IS DISTINCT FROM 'object' THEN
-    RAISE EXCEPTION 'Invalid birth profile mirror';
-  END IF;
-  INSERT INTO public."BirthProfile" (
-    "userId", "d1Revision", "fullName", "dateOfBirth", "timeOfBirth", "placeOfBirth",
-    "latitude", "longitude", "timezone", "gender", "primaryConcern", "updatedAt"
-  ) VALUES (
-    p_user_id, p_revision, coalesce(p_fields->>'name', ''), (p_fields->>'dob')::date,
-    (p_fields->>'tob')::time, coalesce(p_fields->>'pob', ''),
-    (p_fields->>'latitude')::double precision, (p_fields->>'longitude')::double precision,
-    p_fields->>'timezone', p_fields->>'gender', coalesce(p_fields->>'concern', ''), now()
-  )
-  ON CONFLICT ("userId") DO UPDATE SET
-    "d1Revision" = excluded."d1Revision", "fullName" = excluded."fullName",
-    "dateOfBirth" = CASE WHEN p_fields ? 'dob' THEN excluded."dateOfBirth" ELSE "BirthProfile"."dateOfBirth" END,
-    "timeOfBirth" = CASE WHEN p_fields ? 'tob' THEN excluded."timeOfBirth" ELSE "BirthProfile"."timeOfBirth" END,
-    "placeOfBirth" = excluded."placeOfBirth", "latitude" = excluded."latitude",
-    "longitude" = excluded."longitude", "timezone" = excluded."timezone", "gender" = excluded."gender",
-    "primaryConcern" = excluded."primaryConcern", "updatedAt" = excluded."updatedAt"
-  WHERE public."BirthProfile"."d1Revision" IS NULL OR public."BirthProfile"."d1Revision" < excluded."d1Revision";
-  RETURN true;
+  -- The final mirror is installed by 20261213000400 in the same release batch.
+  RETURN false;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.mirror_chat_birth_profile(uuid, bigint, jsonb) FROM PUBLIC, anon, authenticated;

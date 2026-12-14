@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { bundleWorker, fixture, offline } from "./worker-fixture.mjs";
 import { loadCatalog } from "./catalog.mjs";
 
-const { worker, ChatRoom, saveSeekerProfile, readSeekerProfile } = await bundleWorker();
+const { worker, ChatRoom, saveSeekerProfile, readSeekerProfile, mirrorProfile } = await bundleWorker();
 const catalogue = loadCatalog().manifest.consultants;
 const byId = (id) => catalogue.find((entry) => entry.id === "ai-astro-" + id);
 const [priya, rohan, fatima] = ["priya", "rohan", "fatima"].map(byId);
@@ -23,6 +23,8 @@ test("a real SQLite profile write concurrently compares revisions, preserves omi
     latitude REAL, longitude REAL, timezone TEXT, gender TEXT, concern TEXT, chart_summary TEXT, chart_key TEXT,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
   db.exec(readFileSync(new URL("../migrations/007_seeker_profile_revision.sql", import.meta.url), "utf8"));
+  db.exec("INSERT INTO seeker_profile (user_id, dob) VALUES ('legacy', '2000-02-16')");
+  db.exec(readFileSync(new URL("../migrations/012_seeker_profile_mirror_reconciliation.sql", import.meta.url), "utf8"));
   const env = { DB: { prepare(query) {
     const statement = db.prepare(query);
     return { bind: (...args) => ({
@@ -32,6 +34,7 @@ test("a real SQLite profile write concurrently compares revisions, preserves omi
     }) };
   } } };
   try {
+    assert.equal((await readSeekerProfile(env, "legacy")).mirror_reconciled, 0);
     const seeded = await saveSeekerProfile(env, owner, profile, null);
     assert.equal(seeded.revision, 1);
     db.prepare("UPDATE seeker_profile SET chart_summary = 'old', chart_key = 'old' WHERE user_id = ?").run(owner);
@@ -136,7 +139,7 @@ test("a failed Supabase mirror retries from the canonical row with no lost clear
     const disabledNetwork = globalThis.fetch;
     const mirrored = [];
     let projection;
-    let failNext = true;
+    let failNext = false;
     globalThis.fetch = async (url, request) => {
       const target = new URL(url);
       assert.equal(target.origin, "https://phase9c-auth.invalid");
@@ -162,18 +165,93 @@ test("a failed Supabase mirror retries from the canonical row with no lost clear
       assert.equal(imported.revision, 1);
       assert.equal(imported.profile.tob, "11:29");
       await f.drain();
-      assert.equal(f.profile().mirrored_revision, -1);
+      assert.equal(f.profile().mirrored_revision, 1);
+      failNext = true;
+      assert.equal((await f.putBirthProfile({ tob: null, expectedRevision: 1 })).status, 200);
+      await f.drain();
+      assert.equal(f.profile().mirrored_revision, 1);
       advance();
       await f.refreshAuth();
       f.retryMirror();
       await f.drain();
-      assert.equal(f.profile().mirrored_revision, 1);
-      assert.equal((await f.putBirthProfile({ tob: null, expectedRevision: 1 })).status, 200);
-      await f.drain();
       assert.equal(projection.p_fields.tob, null);
       assert.equal(projection.p_revision, 2);
-      assert.deepEqual(mirrored, [1, 1, 2]);
+      assert.deepEqual(mirrored, [1, 2, 2]);
       assert.equal((await (await f.getBirthProfile()).json()).profile.tob, null);
+    } finally {
+      globalThis.fetch = disabledNetwork;
+    }
+  });
+});
+
+test("an incomplete overlapping legacy profile is quarantined until a full baseline is claimed", async () => {
+  await offline(async () => {
+    const f = await setup({ serviceMirror: true, profile: {
+      dob: profile.dob, tob: null, pob: null, revision: 0, mirror_reconciled: 0, mirrored_revision: -1,
+    } });
+    const disabledNetwork = globalThis.fetch;
+    const writes = [];
+    const legacy = { d1Revision: null, fullName: "Synthetic", dateOfBirth: profile.dob,
+      timeOfBirth: "11:29:00", placeOfBirth: profile.pob, timezone: profile.timezone };
+    globalThis.fetch = async (input, request) => {
+      const url = new URL(input);
+      if (url.pathname === "/rest/v1/BirthProfile") return Response.json([legacy]);
+      assert.equal(url.pathname, "/rest/v1/rpc/mirror_chat_birth_profile");
+      const payload = JSON.parse(request.body);
+      writes.push(payload);
+      if (writes.length === 1) {
+        assert.match(payload.p_fields.tob, /^11:29(?::00)?$/u);
+        assert.equal(payload.p_fields.pob, profile.pob);
+        legacy.d1Revision = payload.p_revision;
+        // The server committed the claim, but the Worker lost the response.
+        return new Response(null, { status: 503 });
+      }
+      return Response.json(true);
+    };
+    try {
+      await mirrorProfile(f.env, owner);
+      f.retryMirror();
+      await f.drain();
+      assert.deepEqual(writes, []);
+      assert.equal((await f.getBirthProfile()).status, 503);
+      assert.equal(f.profile().mirror_reconciled, 0);
+      f.retryMirror();
+      await f.drain();
+      assert.equal(writes.length, 1);
+      const ready = await (await f.getBirthProfile()).json();
+      assert.equal(ready.profile.pob, profile.pob);
+      assert.equal(f.profile().mirror_reconciled, 1);
+      assert.equal(writes.length, 1, "the committed handoff is recovered without a second write");
+      assert.equal((await f.putBirthProfile({ tob: null, expectedRevision: 0 })).status, 409);
+      assert.equal((await f.putBirthProfile({ tob: null, expectedRevision: ready.revision })).status, 200);
+      await f.drain();
+      assert.equal(writes.length, 2);
+      assert.equal(writes[1].p_fields.tob, null);
+      assert.equal(writes[1].p_fields.pob, profile.pob);
+    } finally {
+      globalThis.fetch = disabledNetwork;
+    }
+  });
+});
+
+test("divergent legacy edits remain quarantined across authenticated writes and scheduled retries", async () => {
+  await offline(async () => {
+    const f = await setup({ serviceMirror: true, profile: {
+      dob: profile.dob, tob: "17:10", pob: "Old city", revision: 8, mirror_reconciled: 0,
+    } });
+    const disabledNetwork = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      assert.equal(new URL(input).pathname, "/rest/v1/BirthProfile");
+      return Response.json([{ d1Revision: null, dateOfBirth: profile.dob, timeOfBirth: profile.tob, placeOfBirth: profile.pob }]);
+    };
+    try {
+      assert.equal((await f.putBirthProfile({ tob: null, expectedRevision: 8 })).status, 503);
+      await mirrorProfile(f.env, owner);
+      f.retryMirror();
+      await f.drain();
+      assert.equal(f.profile().tob, "17:10");
+      assert.equal(f.profile().pob, "Old city");
+      assert.equal(f.profile().mirror_reconciled, 0);
     } finally {
       globalThis.fetch = disabledNetwork;
     }

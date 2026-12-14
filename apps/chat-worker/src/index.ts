@@ -285,7 +285,8 @@ async function handleChatRequest(
     const needsProfile = privateKundaliEnabled(env, persona.id) || sharedAstrologyProfile(env, persona.category);
     let seeker = await readSeekerProfile(env, userId);
     let profileUnavailable = false;
-    if (needsProfile && !seeker) {
+    if (needsProfile && (!seeker || (seeker.mirror_reconciled !== 1
+      && (env.ENVIRONMENT === "production" || env.SUPABASE_SERVICE_ROLE_KEY)))) {
       try { seeker = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)); }
       catch { profileUnavailable = true; }
     }
@@ -301,7 +302,7 @@ async function handleChatRequest(
       persona,
       callAI: (options) => callAI(env, options),
       privateValues,
-      privateProfile: seeker,
+      privateProfile: profileUnavailable ? undefined : seeker,
       profileUnavailable,
       loadProfile: () => loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)),
       waitUntil: (job) => ctx.waitUntil(job),

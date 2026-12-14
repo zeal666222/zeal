@@ -122,6 +122,7 @@ export async function recomputeChart(
   const synthetic: SeekerProfileRow = {
     user_id: userId,
     revision: current?.revision ?? -1,
+    mirror_reconciled: current?.mirror_reconciled ?? 0,
     consultant_consent: current?.consultant_consent ?? null,
     name: patch.name ?? current?.name ?? null,
     dob: patch.dob ?? current?.dob ?? null,

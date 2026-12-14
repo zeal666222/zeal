@@ -255,6 +255,7 @@ export async function fixture(worker, entries, options = {}) {
               if ((current?.revision ?? (current ? 0 : -1)) !== args[11]) return null;
               const fields = ["user_id", "name", "dob", "tob", "pob", "latitude", "longitude", "timezone", "gender", "concern", "consultant_consent"];
               const profile = options.profile ??= { mirrored_revision: -1 };
+              if (!current) profile.mirror_reconciled = args[12];
               fields.forEach((field, index) => { profile[field] = args[index]; });
               profile.chart_summary = null;
               profile.chart_key = null;
@@ -275,11 +276,18 @@ export async function fixture(worker, entries, options = {}) {
               operations.push("persona");
               return consultants.get(args[0]) ?? null;
             }
+            if (query.includes("UPDATE seeker_profile SET mirror_reconciled")) {
+              const profile = options.profile;
+              if (!profile || profile.revision !== args[2] || (profile.mirror_reconciled ?? 1) !== 0) return null;
+              profile.mirror_reconciled = 1;
+              profile.mirrored_revision = args[0] ?? profile.mirrored_revision;
+              return { ...profile };
+            }
             if (query.includes("FROM seeker_profile")) {
               operations.push("profile");
               if (args[0] !== owner) return null;
               options.onProfileRead?.(options);
-              return options.profile ? { user_id: args[0], ...options.profile } : null;
+              return options.profile ? { user_id: args[0], mirror_reconciled: 1, ...options.profile } : null;
             }
             assert.fail("Unknown fixture read");
           },
@@ -290,9 +298,9 @@ export async function fixture(worker, entries, options = {}) {
             if (query.includes("SELECT id FROM conversation WHERE user_id")) {
               return { results: args[0] === owner ? [...rooms.keys()].map(id => ({ id })) : [] };
             }
-            if (query.includes("SELECT user_id FROM seeker_profile WHERE mirrored_revision")) {
+            if (query.includes("SELECT user_id FROM seeker_profile WHERE mirror_reconciled")) {
               const current = options.profile;
-              return { results: current && (current.mirrored_revision ?? -1) < (current.revision ?? 0)
+              return { results: current && (current.mirror_reconciled ?? 1) === 1 && (current.mirrored_revision ?? -1) < (current.revision ?? 0)
                 && (current.mirror_retry_at ?? 0) <= args[0] ? [{ user_id: owner }] : [] };
             }
             assert.match(query, /FROM message/);
@@ -304,7 +312,7 @@ export async function fixture(worker, entries, options = {}) {
           async run() {
             if (query.includes("UPDATE seeker_profile SET mirror_retry_at")) {
               const profile = options.profile;
-              if (!profile || (profile.revision ?? 0) !== args[2] || (profile.mirror_retry_at ?? 0) > args[3]
+              if (!profile || (profile.mirror_reconciled ?? 1) !== 1 || (profile.revision ?? 0) !== args[2] || (profile.mirror_retry_at ?? 0) > args[3]
                 || (profile.mirrored_revision ?? -1) >= args[2]) return { meta: { changes: 0 } };
               profile.mirror_retry_at = args[0];
               return { meta: { changes: 1 } };

@@ -23,6 +23,7 @@ export interface SeekerProfileRow {
   chart_key: string | null;
   updated_at: string;
   revision: number;
+  mirror_reconciled: 0 | 1;
   consultant_consent: 0 | 1 | null;
 }
 
@@ -63,7 +64,7 @@ export function chartSignatureOf(p: {
 export async function readSeekerProfile(env: Env, userId: string): Promise<SeekerProfileRow | null> {
   return await env.DB.prepare(
     `SELECT user_id, name, dob, tob, pob, latitude, longitude, timezone, gender, concern,
-            chart_summary, chart_key, updated_at, revision, consultant_consent
+            chart_summary, chart_key, updated_at, revision, consultant_consent, mirror_reconciled
      FROM seeker_profile WHERE user_id = ?`
   ).bind(userId).first<SeekerProfileRow>();
 }
@@ -81,6 +82,7 @@ export async function saveSeekerProfile(
   userId: string,
   patch: SeekerPatch,
   expected?: SeekerProfileRow | null,
+  reconciledOnInsert = true,
 ): Promise<SeekerProfileRow | null> {
   const current = expected === undefined ? await readSeekerProfile(env, userId) : expected;
   const fields = PROFILE_FIELDS.map(key => patch[key] === undefined ? current?.[key] ?? null : patch[key] ?? null);
@@ -88,15 +90,15 @@ export async function saveSeekerProfile(
   const columns = PROFILE_FIELDS.join(", ");
   const updated = PROFILE_FIELDS.map(key => key + " = excluded." + key).join(", ");
   return env.DB.prepare(
-    `INSERT INTO seeker_profile (user_id, ${columns}, revision)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1
+    `INSERT INTO seeker_profile (user_id, ${columns}, revision, mirror_reconciled)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 1, ?13
      WHERE ?12 = -1 OR EXISTS (SELECT 1 FROM seeker_profile WHERE user_id = ?1 AND revision = ?12)
      ON CONFLICT(user_id) DO UPDATE SET ${updated},
        revision = seeker_profile.revision + 1, mirror_retry_at = 0,
        chart_summary = NULL, chart_key = NULL, updated_at = datetime('now')
      WHERE seeker_profile.revision = ?12
-     RETURNING user_id, ${columns}, revision, chart_summary, chart_key, updated_at`,
-  ).bind(userId, ...fields, revision).first<SeekerProfileRow>();
+     RETURNING user_id, ${columns}, revision, chart_summary, chart_key, updated_at, mirror_reconciled`,
+  ).bind(userId, ...fields, revision, Number(reconciledOnInsert)).first<SeekerProfileRow>();
 }
 
 /** Stamp provenance only if the private inputs still match the computed chart. */

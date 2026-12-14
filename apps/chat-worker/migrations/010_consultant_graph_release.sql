@@ -58,7 +58,6 @@ INSERT INTO consultant_graph_node VALUES ('ai-astro-kenji', 'graph-v3', 'applica
 INSERT INTO consultant_graph_edge VALUES ('ai-astro-kenji', 'graph-v3', 'identity', 'covers', 'application'), ('ai-astro-kenji', 'graph-v3', 'application', 'has-permission', 'tools');
 INSERT INTO consultant_graph_node VALUES ('ai-astro-kenji', 'graph-v3', 'application-source', 'source', 'Swiss Ephemeris documentation', 'Astrodienst', '', 'https://www.astro.com/swisseph/swisseph.htm', 'Reference frames and house conventions only.');
 INSERT INTO consultant_graph_edge VALUES ('ai-astro-kenji', 'graph-v3', 'application', 'further-reading', 'application-source');
-UPDATE ai_consultant SET avatar = NULL WHERE id = 'ai-astro-kenji' AND avatar IN ('/consultants/consultant-27-priya-thai.png', '/consultants/consultant-27-priya-thai-192.webp');
 UPDATE consultant_graph_active SET version = 'graph-v3' WHERE consultant_id = 'ai-astro-kenji' AND version = 'graph-v2';
 INSERT INTO consultant_graph_revision (consultant_id, version) SELECT consultant_id, 'graph-v3' FROM consultant_graph_revision WHERE consultant_id = 'ai-astro-priya' AND version = 'graph-v1';
 INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, title, body, terms, source_url, source_scope FROM consultant_graph_node WHERE consultant_id = 'ai-astro-priya' AND version = 'graph-v1';
@@ -77,7 +76,6 @@ INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, ti
 INSERT INTO consultant_graph_edge SELECT consultant_id, 'graph-v3', origin, relation, destination FROM consultant_graph_edge WHERE consultant_id = 'ai-astro-swati' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node VALUES ('ai-astro-swati', 'graph-v3', 'application', 'concept', 'Timing customs and calendars', 'A tithi follows the angular relationship of Sun and Moon rather than a fixed civil-day duration. Explain the distinction without offering a personal auspicious appointment.', 'panchang tithi calendar पंचांग', NULL, NULL);
 INSERT INTO consultant_graph_edge VALUES ('ai-astro-swati', 'graph-v3', 'identity', 'covers', 'application'), ('ai-astro-swati', 'graph-v3', 'application', 'has-permission', 'tools');
-UPDATE ai_consultant SET avatar = NULL WHERE id = 'ai-astro-swati' AND avatar IN ('/consultants/consultant-31-zara.png', '/consultants/consultant-31-zara-192.webp');
 UPDATE consultant_graph_active SET version = 'graph-v3' WHERE consultant_id = 'ai-astro-swati' AND version = 'graph-v2';
 INSERT INTO consultant_graph_revision (consultant_id, version) SELECT consultant_id, 'graph-v3' FROM consultant_graph_revision WHERE consultant_id = 'ai-healer-aisha' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, title, body, terms, source_url, source_scope FROM consultant_graph_node WHERE consultant_id = 'ai-healer-aisha' AND version = 'graph-v2';
@@ -144,7 +142,6 @@ INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, ti
 INSERT INTO consultant_graph_edge SELECT consultant_id, 'graph-v3', origin, relation, destination FROM consultant_graph_edge WHERE consultant_id = 'ai-numero-priyanka' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node VALUES ('ai-numero-priyanka', 'graph-v3', 'application', 'concept', 'Names and language choice', 'Different romanizations can preserve the same Bengali name while producing different symbolic totals. Do not advise changing official records or abandoning a chosen language.', 'transliteration spelling identity', NULL, NULL);
 INSERT INTO consultant_graph_edge VALUES ('ai-numero-priyanka', 'graph-v3', 'identity', 'covers', 'application'), ('ai-numero-priyanka', 'graph-v3', 'application', 'has-permission', 'tools');
-UPDATE ai_consultant SET avatar = NULL WHERE id = 'ai-numero-priyanka' AND avatar IN ('/consultants/consultant-32-aisha.png', '/consultants/consultant-32-aisha-192.webp');
 UPDATE consultant_graph_active SET version = 'graph-v3' WHERE consultant_id = 'ai-numero-priyanka' AND version = 'graph-v2';
 INSERT INTO consultant_graph_revision (consultant_id, version) SELECT consultant_id, 'graph-v3' FROM consultant_graph_revision WHERE consultant_id = 'ai-numero-sanjay' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, title, body, terms, source_url, source_scope FROM consultant_graph_node WHERE consultant_id = 'ai-numero-sanjay' AND version = 'graph-v2';
@@ -187,7 +184,6 @@ INSERT INTO consultant_graph_node VALUES ('ai-psych-kavya', 'graph-v3', 'applica
 INSERT INTO consultant_graph_edge VALUES ('ai-psych-kavya', 'graph-v3', 'identity', 'covers', 'application'), ('ai-psych-kavya', 'graph-v3', 'application', 'has-permission', 'tools');
 UPDATE consultant_graph_node SET title = replace(title, 'Dr. ', '') WHERE consultant_id = 'ai-psych-kavya' AND version = 'graph-v3' AND id = 'identity';
 UPDATE ai_consultant SET name = 'Kavya Nair', bio = 'Zeal AI consultant for nonclinical relationship and wellbeing reflection, configured with a Kochi setting.' WHERE id = 'ai-psych-kavya';
-UPDATE ai_consultant SET avatar = NULL WHERE id = 'ai-psych-kavya' AND avatar IN ('/consultants/consultant-36-maya.png', '/consultants/consultant-36-maya-192.webp');
 UPDATE consultant_graph_active SET version = 'graph-v3' WHERE consultant_id = 'ai-psych-kavya' AND version = 'graph-v2';
 INSERT INTO consultant_graph_revision (consultant_id, version) SELECT consultant_id, 'graph-v3' FROM consultant_graph_revision WHERE consultant_id = 'ai-psych-neha' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, title, body, terms, source_url, source_scope FROM consultant_graph_node WHERE consultant_id = 'ai-psych-neha' AND version = 'graph-v2';
@@ -204,7 +200,6 @@ INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, ti
 INSERT INTO consultant_graph_edge SELECT consultant_id, 'graph-v3', origin, relation, destination FROM consultant_graph_edge WHERE consultant_id = 'ai-reiki-elena' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node VALUES ('ai-reiki-elena', 'graph-v3', 'application', 'concept', 'Sound sensitivity and silence', 'Offer silence or quiet ordinary sound as an attention option. Stop when uncomfortable. Do not suggest frequencies treat tinnitus or another condition.', 'volume tinnitus silence звук', NULL, NULL);
 INSERT INTO consultant_graph_edge VALUES ('ai-reiki-elena', 'graph-v3', 'identity', 'covers', 'application'), ('ai-reiki-elena', 'graph-v3', 'application', 'has-permission', 'tools');
-UPDATE ai_consultant SET avatar = NULL WHERE id = 'ai-reiki-elena' AND avatar IN ('/consultants/consultant-26-isabel.png', '/consultants/consultant-26-isabel-192.webp');
 UPDATE consultant_graph_active SET version = 'graph-v3' WHERE consultant_id = 'ai-reiki-elena' AND version = 'graph-v2';
 INSERT INTO consultant_graph_revision (consultant_id, version) SELECT consultant_id, 'graph-v3' FROM consultant_graph_revision WHERE consultant_id = 'ai-reiki-meera' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, title, body, terms, source_url, source_scope FROM consultant_graph_node WHERE consultant_id = 'ai-reiki-meera' AND version = 'graph-v2';
@@ -255,7 +250,6 @@ INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, ti
 INSERT INTO consultant_graph_edge SELECT consultant_id, 'graph-v3', origin, relation, destination FROM consultant_graph_edge WHERE consultant_id = 'ai-tarot-pooja' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node VALUES ('ai-tarot-pooja', 'graph-v3', 'application', 'concept', 'Daily reading boundaries', 'A daily journal can track the decision and what happened separately. Encourage a pause if repeated draws are displacing ordinary choices.', 'daily habit dependence रोज', NULL, NULL);
 INSERT INTO consultant_graph_edge VALUES ('ai-tarot-pooja', 'graph-v3', 'identity', 'covers', 'application'), ('ai-tarot-pooja', 'graph-v3', 'application', 'has-permission', 'tools');
-UPDATE ai_consultant SET avatar = NULL WHERE id = 'ai-tarot-pooja' AND avatar IN ('/consultants/consultant-37-suki.png', '/consultants/consultant-37-suki-192.webp');
 UPDATE consultant_graph_active SET version = 'graph-v3' WHERE consultant_id = 'ai-tarot-pooja' AND version = 'graph-v2';
 INSERT INTO consultant_graph_revision (consultant_id, version) SELECT consultant_id, 'graph-v3' FROM consultant_graph_revision WHERE consultant_id = 'ai-tarot-rhea' AND version = 'graph-v2';
 INSERT INTO consultant_graph_node SELECT consultant_id, 'graph-v3', id, kind, title, body, terms, source_url, source_scope FROM consultant_graph_node WHERE consultant_id = 'ai-tarot-rhea' AND version = 'graph-v2';

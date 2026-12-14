@@ -66,8 +66,30 @@ BEGIN
     "placeOfBirth" = excluded."placeOfBirth", "latitude" = excluded."latitude",
     "longitude" = excluded."longitude", "timezone" = excluded."timezone", "gender" = excluded."gender",
     "primaryConcern" = excluded."primaryConcern", "updatedAt" = excluded."updatedAt"
-  WHERE public."BirthProfile"."d1Revision" IS NULL OR public."BirthProfile"."d1Revision" < excluded."d1Revision";
-  RETURN true;
+  WHERE public."BirthProfile"."d1Revision" < excluded."d1Revision"
+     OR (public."BirthProfile"."d1Revision" IS NULL
+         AND p_fields ?& ARRAY['name', 'dob', 'tob', 'pob', 'latitude', 'longitude', 'timezone', 'gender', 'concern']
+         AND accept_dob AND accept_tob
+         AND ROW("BirthProfile"."fullName", "BirthProfile"."dateOfBirth", "BirthProfile"."timeOfBirth",
+                 "BirthProfile"."placeOfBirth", "BirthProfile"."latitude", "BirthProfile"."longitude",
+                 "BirthProfile"."timezone", "BirthProfile"."gender", "BirthProfile"."primaryConcern")
+             IS NOT DISTINCT FROM
+             ROW(excluded."fullName", excluded."dateOfBirth", excluded."timeOfBirth", excluded."placeOfBirth",
+                 excluded."latitude", excluded."longitude", excluded."timezone", excluded."gender",
+                 excluded."primaryConcern"));
+  IF FOUND THEN RETURN true; END IF;
+  -- A lost response can be retried. A mismatched first handoff or a stale write must not be acknowledged.
+  RETURN EXISTS (
+    SELECT 1 FROM public."BirthProfile" b
+    WHERE b."userId" = p_user_id AND b."d1Revision" = p_revision
+      AND ROW(b."fullName", b."dateOfBirth", b."timeOfBirth", b."placeOfBirth", b.latitude,
+              b.longitude, b.timezone, b.gender, b."primaryConcern")
+          IS NOT DISTINCT FROM
+          ROW(coalesce(p_fields->>'name', ''), CASE WHEN accept_dob THEN dob ELSE b."dateOfBirth" END,
+              CASE WHEN accept_tob THEN tob ELSE b."timeOfBirth" END, coalesce(p_fields->>'pob', ''),
+              (p_fields->>'latitude')::double precision, (p_fields->>'longitude')::double precision,
+              p_fields->>'timezone', p_fields->>'gender', coalesce(p_fields->>'concern', ''))
+  );
 END;
 $$;
 COMMIT;

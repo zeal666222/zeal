@@ -19,10 +19,6 @@ const source = {
   tarot: ["Before Fortune-Telling", "Metropolitan Museum of Art", "https://www.metmuseum.org/perspectives/tarot-2", "Historical examples of pip imagery only."],
   kathmandu: ["Kathmandu Valley", "UNESCO", "https://whc.unesco.org/en/list/121", "Architectural heritage and context only."],
 };
-const unassigned = {
-  "ai-reiki-elena": "26-isabel", "ai-astro-kenji": "27-priya-thai", "ai-psych-kavya": "36-maya",
-  "ai-tarot-pooja": "37-suki", "ai-astro-swati": "31-zara", "ai-numero-priyanka": "32-aisha",
-};
 const pilots = new Set(["ai-astro-priya","ai-astro-fatima","ai-astro-carlos"]);
 const q = x => "'" + x.replaceAll("'", "''") + "'";
 function release(pg) {
@@ -58,11 +54,6 @@ function release(pg) {
         + q(id) + " AND version = 'graph-v3' AND id = 'identity';\n";
       sql += "UPDATE " + table + " SET name = " + q(displayName) + ", bio = " + q(profile.catalogueBio)
         + " WHERE id = " + q(id) + ";\n";
-    }
-    if (unassigned[id]) {
-      const png = "/consultants/consultant-" + unassigned[id] + ".png";
-      const webp = png.replace(".png", "-192.webp");
-      sql += "UPDATE " + table + " SET avatar = NULL WHERE id = " + q(id) + " AND avatar IN (" + q(png) + ", " + q(webp) + ");\n";
     }
     if (!pg) sql += "UPDATE consultant_graph_active SET version = 'graph-v3' WHERE consultant_id = " + q(id) + " AND version = " + q(from) + ";\n";
   }

@@ -29,9 +29,15 @@ test("all 44 active revisions have distinct prompts, relevant knowledge, languag
   t.after(() => db.close());
   db.exec("PRAGMA foreign_keys=ON");
   for (const file of ["001_schema.sql", "003_consultant_identity.sql", "008_consultant_knowledge_graph.sql", "009_consultant_graph_roster.sql", "010_consultant_graph_release.sql"]) {
+    if (file.startsWith("010_")) {
+      db.prepare("INSERT INTO ai_consultant (id, name, category, avatar) VALUES (?, ?, ?, ?)")
+        .run("ai-astro-kenji", "Kenji", "ASTROLOGER", "/consultants/consultant-27-priya-thai.png");
+    }
     db.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
   }
   assert.equal(db.prepare("SELECT count(*) AS n FROM consultant_graph_active").get().n, 44);
+  assert.equal(db.prepare("SELECT avatar FROM ai_consultant WHERE id = 'ai-astro-kenji'").get().avatar,
+    "/consultants/consultant-27-priya-thai.png");
   const seen = new Set();
   await offline(async (advance) => {
     const f = await fixture(worker, consultants, { graphDb: db, sharedProfile: true, privateKundali: true,
