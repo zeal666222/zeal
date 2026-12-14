@@ -5,6 +5,7 @@ import type { Env } from "../env";
 import { PersonaEngine } from "../persona-engine";
 import { birthProfileMatches, chartSignatureOf, profileRevision, readSeekerProfile, type SeekerProfileRow } from "../seeker-profile";
 import type { ConversationLanguage } from "../support/multilingual";
+import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 import type { PrivateChartFacts, PrivateKundaliChart } from "@zeal/astrology/types";
 import { privateKundaliEnabled } from "./private-intake";
 import type { InterpretationIntent } from "./interpretation-intent";
@@ -230,7 +231,8 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
 
 export const isPrivateChartReply = (text: string) => /^\*\*(?:D[19]|Private astrology)\*\*\n/u.test(text);
 
-export function chartInterpretationUnavailable(language: ConversationLanguage, unsupported = false, western = false) {
+export function chartInterpretationUnavailable(language: ConversationLanguage, unsupported = false, western = false, worldLang?: WorldLanguage) {
+  if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, "I couldn’t verify a personalized interpretation for this turn. Please try again.");
   return (unsupported ? (western ? [
     "I can explain verified Western tropical natal placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
     "मैं सत्यापित पाश्चात्य जन्म स्थितियाँ समझा सकती हूँ। इस सुविधा से घटना की तारीख या गारंटी नहीं दी जा सकती।",

@@ -12,6 +12,8 @@
 // the `prompt` string as if the user had typed it.
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import type { WorldLanguage } from "./world-languages";
+
 export interface Suggestion {
   label: string;
   prompt: string;
@@ -267,7 +269,57 @@ export interface SuggestionOptions {
   consultantId?: string;
   specialties?: string[];
   lineage?: string | null;
+  worldLang?: WorldLanguage;
 }
+
+const WORLD_SUGGESTIONS: Partial<Record<WorldLanguage, Suggestion[]>> = {
+  Arabic: [
+    { label: "منازل القمر", prompt: "كيف تعمل منازل القمر في علم التنجيم العربي؟", icon: "moon" },
+    { label: "السهام الفلكية", prompt: "كيف تُفسَّر السهام الفلكية لفهم مسار الحياة؟", icon: "sparkle" },
+    { label: "تأمل ووضوح", prompt: "ما هي المبادئ الأساسية للاختيارات الفلكية؟", icon: "clock" },
+  ],
+  Spanish: [
+    { label: "Ciclos de eclipses", prompt: "¿Cómo se interpretan los ciclos de eclipses de forma simbólica?", icon: "moon" },
+    { label: "Tema de Venus", prompt: "Explica el papel de Venus en la compatibilidad y las relaciones.", icon: "heart" },
+    { label: "Tradición", prompt: "¿Qué distingue a esta tradición en la práctica actual?", icon: "sparkle" },
+  ],
+  Japanese: [
+    { label: "基礎の考え方", prompt: "この伝統の基本的な見方をわかりやすく教えてください。", icon: "sparkle" },
+    { label: "今のテーマ", prompt: "日常の判断にどう活かすとよいですか？", icon: "moon" },
+  ],
+  German: [
+    { label: "Halbsummen", prompt: "Wie funktionieren Halbsummen in der Kosmobiologie?", icon: "chart" },
+    { label: "Methodik", prompt: "Erkläre die Grundlagen dieser Methode Schritt für Schritt.", icon: "sparkle" },
+  ],
+  French: [
+    { label: "Sens des cartes", prompt: "Quel est le message principal de cette approche ?", icon: "sparkle" },
+    { label: "Prochaine étape", prompt: "Quelle réflexion pratique puis-je garder aujourd'hui ?", icon: "moon" },
+  ],
+  Mandarin: [
+    { label: "核心视角", prompt: "请用通俗的话介绍这一传统的核心思路。", icon: "sparkle" },
+    { label: "日常应用", prompt: "如何把这种视角应用到日常思考中？", icon: "moon" },
+  ],
+  Portuguese: [
+    { label: "Significado prático", prompt: "Explique os princípios essenciais desta tradição.", icon: "sparkle" },
+    { label: "Próximo passo", prompt: "Qual reflexão prática posso levar para o meu dia?", icon: "moon" },
+  ],
+  Italian: [
+    { label: "Principi base", prompt: "Spiegami i principi essenziali di questa tradizione.", icon: "sparkle" },
+    { label: "Riflessione", prompt: "Quale spunto pratico posso approfondire oggi?", icon: "moon" },
+  ],
+  Russian: [
+    { label: "Основы подхода", prompt: "Объясните основные принципы этой традиции.", icon: "sparkle" },
+    { label: "Следующий шаг", prompt: "На какой практический вопрос стоит обратить внимание сегодня?", icon: "moon" },
+  ],
+  Thai: [
+    { label: "หลักการสำคัญ", prompt: "ช่วยอธิบายหลักการสำคัญของศาสตร์นี้ให้เข้าใจง่ายหน่อย", icon: "sparkle" },
+    { label: "แนวทางปฏิบัติ", prompt: "มีแนวทางสะท้อนคิดที่นำไปใช้ได้จริงวันนี้ไหม?", icon: "moon" },
+  ],
+  Urdu: [
+    { label: "بنیادی اصول", prompt: "اس روایت کے بنیادی اصول آسان الفاظ میں سمجھائیں۔", icon: "sparkle" },
+    { label: "عملی رہنمائی", prompt: "آج کے لیے کوئی سادہ اور عملی غور و فکر کی بات بتائیں۔", icon: "moon" },
+  ],
+};
 
 export function buildSuggestions(
   category: string | undefined,
@@ -275,14 +327,18 @@ export function buildSuggestions(
   locale: "en" | "hi-en",
   options?: SuggestionOptions,
 ): Suggestion[] {
+  if (options?.worldLang && WORLD_SUGGESTIONS[options.worldLang]) {
+    return WORLD_SUGGESTIONS[options.worldLang]!.map((s) => ({ ...s })).slice(0, 3);
+  }
   let bucket = pickBucket(category);
   if (bucket === "astrology") {
     const context = [options?.consultantId ?? "", options?.lineage ?? "", ...(options?.specialties ?? [])].join(" ").toLowerCase();
-    if (options?.isWestern) bucket = "western";
-    else if (/\b(?:arabic|manzil|lunar mansion|middle eastern|fatima)\b/i.test(context)) bucket = "arabic";
+    // Tradition-specific topics win over the generic Western bucket (Fatima, Carlos and Hans also have a natal chart tool).
+    if (/\b(?:arabic|manzil|lunar mansion|middle eastern|fatima)\b/i.test(context)) bucket = "arabic";
     else if (/\b(?:latin|eclipse|carlos)\b/i.test(context)) bucket = "latin";
     else if (/\b(?:cosmobiolog|uranian|midpoint|hans)\b/i.test(context)) bucket = "cosmobiology";
     else if (/\b(?:kp system|nadi|arjun)\b/i.test(context)) bucket = "kp";
+    else if (options?.isWestern) bucket = "western";
     else if (options?.isVedicChart === false && options?.specialties?.length) {
       const specs = options.specialties.slice(0, 2);
       const custom: Suggestion[] = specs.map((spec, idx) => ({

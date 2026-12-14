@@ -1,0 +1,213 @@
+// Production-equivalent workflow tests for the bugs seen in manual production testing.
+// The environment is wrangler.toml's real [vars] (production flags), not hand-picked fixture options;
+// only the flags a test is explicitly evaluating are overridden. The model is the fixture binding
+// (no inference), the GeoNames table is real SQLite loaded with real GeoNames sample rows.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { bundleWorker, fixture, offline } from "./worker-fixture.mjs";
+import { loadCatalog } from "./catalog.mjs";
+import { productionVars, productionModel } from "./production-env.mjs";
+import { buildParts, parseExport, planImport, normalizeKey, D1_LIMITS } from "../release/d1-013-geonames/build-import.mjs";
+
+const bundle = await bundleWorker();
+const { worker, ChatRoom } = bundle;
+const at = (name) => "ai-astro-" + name;
+const sample = (file) => readFileSync(new URL("./fixtures/geonames/" + file, import.meta.url), "utf8");
+
+function geoDb({ complete = true } = {}) {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/013_geonames_places.sql", import.meta.url), "utf8"));
+  const parts = buildParts(parseExport(sample("cities-sample.txt"), sample("admin1-sample.txt"), 0), "geonames-test", "paid");
+  for (const part of parts) db.exec(part);
+  if (!complete) db.exec("UPDATE geo_dataset SET status = 'loading'");
+  return db;
+}
+
+const consultants = loadCatalog().manifest.consultants;
+const setup = (vars = {}, options = {}) => fixture(worker, consultants, {
+  roomClass: ChatRoom, model: productionModel(), vars: productionVars(vars),
+  // A signed-in user whose (empty) profile row is already reconciled with Supabase.
+  profile: { revision: 1, mirror_reconciled: 1, mirrored_revision: 1 }, ...options,
+});
+const placePrompt = /birthplace|जन्म स्थान|Ek birthplace/u;
+
+test("production vars are read from wrangler.toml", () => {
+  const vars = productionVars();
+  assert.equal(vars.ENVIRONMENT, "production");
+  assert.equal(vars.AI_CHAT_PRIVATE_KUNDALI, "priya-v1");
+  assert.equal(vars.AI_CHAT_SHARED_PROFILE, "v1");
+  assert.ok(["offline", "geonames"].includes(vars.AI_CHAT_GEOCODER));
+  assert.equal(vars.AI_CHAT_APPROVED_PROVIDERS, "cfBinding:" + vars.CF_AI_MODEL, "provider and model unchanged");
+});
+
+test("GeoNames import: normalizer matches the Worker, D1 write budgets are enforced", () => {
+  for (const value of ["São Paulo", "Meerut, U.P.", "मेरठ", "  The   Hague "]) assert.equal(normalizeKey(value), bundle.geoKey(value));
+  const data = parseExport(sample("cities-sample.txt"), sample("admin1-sample.txt"), 0);
+  assert.equal(planImport(data, "paid").days, 1);
+  const big = { places: Array(60_000).fill({}), names: Array(200_000).fill({}) };
+  const free = planImport(big, "free");
+  assert.equal(free.dailyBudget, D1_LIMITS.free.rowsWrittenPerDay * 0.9);
+  assert.equal(free.days, 3);
+  assert.throws(() => planImport({ places: Array(4_000_000).fill({}), names: [] }, "free"), /exceeds 90%/u);
+  assert.throws(() => planImport(data, "unknown"), /--plan/u);
+});
+
+test("GeoNames lookup: worldwide places, hints, ambiguity, wrong regions and incomplete imports", async () => {
+  const db = geoDb();
+  const env = { AI_CHAT_GEOCODER: "geonames",
+    DB: { prepare: (q) => ({ bind: (...a) => ({ all: async () => ({ results: db.prepare(q).all(...a) }) }) }) } };
+  const look = (text) => bundle.lookupGeoNamesPlace(env, text);
+  for (const text of ["Meerut", "Meerut, UP", "Meerut Uttar Pradesh India", "मेरठ"]) {
+    const result = await look(text);
+    assert.equal(result.kind, "found", text);
+    assert.equal(result.place.pob, "Meerut, Uttar Pradesh, India");
+    assert.equal(result.place.timezone, "Asia/Kolkata");
+  }
+  assert.equal((await look("Bulandshahr, UP")).place.pob, "Bulandshahr, Uttar Pradesh, India");
+  assert.equal((await look("Dehradun, UK")).place.pob, "Dehradun, Uttarakhand, India");
+  assert.equal((await look("Sao Paulo")).place.timezone, "America/Sao_Paulo");
+  assert.equal((await look("Kathmandu")).place.timezone, "Asia/Kathmandu");
+  assert.equal((await look("London")).place.pob, "London, England, United Kingdom", "a dominant city is not ambiguous");
+  assert.equal((await look("Springfield")).kind, "ambiguous");
+  assert.equal((await look("Hyderabad")).kind, "ambiguous");
+  assert.equal((await look("Hyderabad, Pakistan")).place.timezone, "Asia/Karachi");
+  assert.equal((await look("Springfield IL")).place.timezone, "America/Chicago");
+  assert.equal((await look("Meerut, Texas")).kind, "none", "a contradicting region is never ignored");
+  assert.equal((await look("Atlantis")).kind, "none");
+  assert.equal((await bundle.lookupGeoNamesPlace({ ...env, AI_CHAT_GEOCODER: "offline" }, "Meerut")).kind, "unavailable");
+  const loading = geoDb({ complete: false });
+  assert.equal((await bundle.lookupGeoNamesPlace({ AI_CHAT_GEOCODER: "geonames",
+    DB: { prepare: (q) => ({ bind: (...a) => ({ all: async () => ({ results: loading.prepare(q).all(...a) }) }) }) } }, "Khurja Town")).kind, "none",
+  "a partial import is never read");
+});
+
+test("bug 1/4: Priya builds D1/D9 from Bulandshahr given with the other details in one message", async () => {
+  await offline(async () => {
+    const f = await setup({ AI_CHAT_GEOCODER: "geonames" }, { geoDb: geoDb(), idempotency: true });
+    const priya = await f.chat(at("priya"), "My birth details: 16 February 2000, 11:29 AM, Bulandshahr, UP");
+    const chart = priya.events.find(({ type }) => type === "kundali_chart");
+    assert.ok(chart, priya.text);
+    assert.equal(chart.birth.pob, "Bulandshahr, Uttar Pradesh, India");
+    assert.match(priya.text, /^Birthplace: Bulandshahr, Uttar Pradesh, India\n/u);
+    assert.equal(f.profile().timezone, "Asia/Kolkata");
+    assert.equal(f.calls.length, 0, "birth details never reach the model");
+    const sent = f.history.find(({ content }) => content.startsWith("My birth details"));
+    assert.equal(sent.type, "private_birthplace");
+  });
+});
+
+test("bug 2/5: details given separately are collected together, without repeated prompts", async () => {
+  await offline(async () => {
+    const f = await setup({ AI_CHAT_GEOCODER: "geonames" }, { geoDb: geoDb() });
+    const priya = at("priya");
+    await f.chat(priya, "", { opener: true });
+    assert.match((await f.chat(priya, "Please make my kundali")).text, /birth date, exact birth time and birthplace/u);
+    assert.match((await f.chat(priya, "16 Feb 2000")).text, /I still need your exact birth time and birthplace/u);
+    assert.match((await f.chat(priya, "11:29 AM")).text, /I just need your birthplace/u);
+    const failed = await f.chat(priya, "Meerut, Texas");
+    assert.match(failed.text, /couldn't find that birthplace/u);
+    const again = await f.chat(priya, "Meerut, Texas");
+    assert.notEqual(again.text, failed.text, "the same prompt is not sent twice in a row");
+    // Ordinary conversation during a pending intake reaches the consultant.
+    for (const text of ["What does Saturn represent in Vedic astrology?", "I am worried about my career", "Okay"]) {
+      const before = f.calls.length;
+      const reply = await f.chat(priya, text);
+      assert.equal(f.calls.length, before + 1, text);
+      assert.doesNotMatch(reply.text, placePrompt, text);
+    }
+    const done = await f.chat(priya, "Meerut");
+    assert.ok(done.events.find(({ type }) => type === "kundali_chart"), done.text);
+    assert.equal(f.profile().pob, "Meerut, Uttar Pradesh, India");
+  });
+});
+
+test("ambiguous birthplaces offer numbered options and a number picks one", async () => {
+  await offline(async () => {
+    const f = await setup({ AI_CHAT_GEOCODER: "geonames" }, { geoDb: geoDb() });
+    const priya = at("priya");
+    const options = await f.chat(priya, "Born 16 February 2000 at 11:29 AM in Springfield");
+    assert.match(options.text, /^I found more than one place with that name:\n1\. Springfield, Missouri/u);
+    assert.equal(f.profile().pob, null);
+    const pick = await f.chat(priya, "3");
+    assert.match(pick.text, /^Birthplace: Springfield, Illinois, United States\n/u);
+    assert.equal(f.profile().timezone, "America/Chicago");
+    assert.ok(pick.events.find(({ type }) => type === "kundali_chart"));
+  });
+});
+
+test("deployed before the GeoNames import (production flags, no table) fails gracefully and never traps the user", async () => {
+  await offline(async () => {
+    const f = await setup({}, {});
+    const priya = at("priya");
+    // (A place not looked up earlier in this file, so the per-isolate cache cannot answer it.)
+    const reply = await f.chat(priya, "My birth details: 16 February 2000, 11:29 AM, Bulandshahr, Uttar Pradesh");
+    assert.match(reply.text, /couldn't find that birthplace/u);
+    const before = f.calls.length;
+    await f.chat(priya, "What does Saturn represent in Vedic astrology?");
+    assert.equal(f.calls.length, before + 1);
+    // Bundled gazetteer cities keep working exactly as before.
+    const lucknow = await f.chat(priya, "Lucknow");
+    assert.ok(lucknow.events.find(({ type }) => type === "kundali_chart"), lucknow.text);
+  });
+});
+
+test("bug 3: Arjun builds Parashari D1/D9, labels the method and still declines KP/Nadi calculations", async () => {
+  await offline(async () => {
+    const f = await setup({ AI_CHAT_GEOCODER: "geonames" }, { geoDb: geoDb() });
+    const arjun = at("arjun");
+    const start = await f.chat(arjun, "Show my birth chart");
+    assert.doesNotMatch(start.text, /does not offer/u);
+    // Details typed in this room are the seeker's own consent for this consultant (existing shared-profile rule).
+    const reply = await f.chat(arjun, "My birth details: 16 February 2000, 11:29 AM, Meerut, UP");
+    assert.ok(reply.events.find(({ type }) => type === "kundali_chart"), reply.text);
+    assert.match(reply.text, /Parashari \(Lahiri sidereal\) D1 and D9[\s\S]*KP cusps, sub-lords and Nadi/u);
+    const kp = await f.chat(arjun, "Calculate my KP sub-lords");
+    assert.match(kp.text, /cannot calculate them/u);
+    const system = f.calls.at(-1)?.messages?.[0]?.content ?? "";
+    if (system) assert.match(system, /call them Parashari, never KP or Nadi/u);
+  });
+});
+
+test("bug 7: tool access across all 44 consultants under production flags and the proposed local-v1 activation", () => {
+  const prod = productionVars();
+  const proposed = productionVars({ AI_CHART_INTERPRETATION_MODE: "local-v1" });
+  const vedic = ["priya", "devika", "rohan", "swati", "arjun"].map(at);
+  const western = ["ananya", "emma", "isabel", "kenji", "carlos", "hans", "fatima"].map(at);
+  const categoryTool = { NUMEROLOGIST: "numerology", PALMIST: "palm", VASTU: "vastu", PSYCHOLOGIST: "wellbeing", HEALER: "wellbeing" };
+  const probe = { numerology: "Calculate my life path number", palm: "Please read my palm lines",
+    vastu: "Check the vastu of my home entrance", wellbeing: "Can you guide me through a breathing exercise?" };
+  assert.equal(consultants.length, 44);
+  for (const { id, category } of consultants) {
+    if (category === "ASTROLOGER") {
+      assert.equal(bundle.hasPrivateChartTool(prod, id, category), vedic.includes(id), id + " production");
+      assert.equal(bundle.hasPrivateChartTool(proposed, id, category), true, id + " with local-v1");
+      assert.equal(bundle.hasWesternPrivateChartTool(proposed, id), western.includes(id), id);
+    } else {
+      assert.equal(bundle.hasPrivateChartTool(proposed, id, category), false, id + " never gets a birth chart");
+      const tool = categoryTool[category];
+      if (tool) assert.equal(bundle.localConsultantRequest(category, probe[tool])?.kind, tool, id);
+    }
+  }
+});
+
+test("local-v1 activation preflight: production flags + local-v1 give grounded chart answers and keep birth data local", async () => {
+  await offline(async () => {
+    const f = await setup({ AI_CHART_INTERPRETATION_MODE: "local-v1" }, { geoDb: geoDb() });
+    const priya = at("priya");
+    await f.chat(priya, "My birth details: 16 February 2000, 11:29 AM, Meerut, UP");
+    const career = await f.chat(priya, "Analyse my kundali for career");
+    assert.match(career.text, /D10 · Dashamsha[\s\S]*House 10/u);
+    const hans = await f.chat(at("hans"), "Show my natal chart");
+    assert.match(hans.text, /Midpoints and 90-degree dial results are not calculated/u);
+    assert.equal((await (await f.privateChart(at("hans"))).json()).chart.provenance.method, "western-tropical-whole-sign");
+    // A general question reaches the model with value-free chart state and no birth values.
+    const before = f.calls.length;
+    await f.chat(priya, "What does Saturn represent in Vedic astrology?");
+    assert.equal(f.calls.length, before + 1);
+    const prompt = JSON.stringify(f.calls.at(-1).messages);
+    assert.match(prompt, /PRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel/u);
+    assert.doesNotMatch(JSON.stringify(f.calls), /Meerut|2000-02-16|11:29|28\.98/u);
+  });
+});

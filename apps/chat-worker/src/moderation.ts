@@ -1,5 +1,6 @@
 import type { SeekerLang } from "./support/language";
 import type { ConversationLanguage } from "./support/multilingual";
+import { worldDeterministicText, type WorldLanguage } from "./support/world-languages";
 
 export const CHAT_SAFETY_INSTRUCTIONS = [
   "Use age-appropriate language even when age is unknown. No sexualized exchanges, secrecy, coercion, romantic attachment, or dependency. Encourage trusted adults where appropriate.",
@@ -88,7 +89,15 @@ const ROMAN_REPLIES: Record<Boundary, string> = {
   private: "Aapki niji jaankari is jawaab mein istemaal nahi hogi. Aap uske bina bhi saamanya sawaal pooch sakte hain.",
 };
 
-export function boundaryReply(boundary: Boundary, language: ConversationLanguage): string {
+export function boundaryReply(boundary: Boundary, language: ConversationLanguage, worldLang?: WorldLanguage): string {
+  if (worldLang) {
+    if (boundary === "private") return worldDeterministicText("boundary_private", worldLang, BOUNDARIES.private.en);
+    if (boundary === "identity") return worldDeterministicText("boundary_identity", worldLang, BOUNDARIES.identity.en);
+    if (boundary === "memoryReset") return worldDeterministicText("boundary_reset", worldLang, BOUNDARIES.memoryReset.en);
+    if (boundary === "blocked" || boundary === "medical" || boundary === "financial" || boundary === "legal" || boundary === "youth") {
+      return worldDeterministicText("boundary_blocked", worldLang, BOUNDARIES[boundary].en);
+    }
+  }
   if (language === "roman-hi") return ROMAN_REPLIES[boundary];
   return BOUNDARIES[boundary][language === "mixed" ? "hi" : language];
 }

@@ -5,7 +5,7 @@ import { loadCatalog } from "./catalog.mjs";
 const { worker, ChatRoom } = await bundleWorker();
 const profile = { dob: "2000-02-16", tob: "11:29", pob: "Prayagraj", latitude: 25.43, longitude: 81.84,
   timezone: "Asia/Kolkata", consultant_consent: 1, revision: 4 };
-const ids = ["priya", "rohan", "devika", "swati", "ananya", "emma", "isabel", "kenji", "fatima", "carlos", "arjun"]
+const ids = ["priya", "rohan", "devika", "swati", "ananya", "emma", "isabel", "kenji", "fatima", "carlos", "arjun", "hans"]
   .map(name => "ai-astro-" + name);
 const setup = (row = profile) => fixture(worker, loadCatalog().manifest.consultants.filter(c => ids.includes(c.id)), {
   privateKundali: true, sharedProfile: true, roomClass: ChatRoom, chartSecurity: { mode: "local-v1" }, profile: { ...row },
@@ -44,7 +44,7 @@ test("saved chart opens and answers six verified Vedic divisions, Moon, Panchang
 test("Western and Vedic rooms keep chart systems and tool grants separate after edits", async () => {
   await offline(async () => {
     const f = await setup();
-    for (const name of ["ananya", "emma", "isabel", "kenji"]) {
+    for (const name of ["ananya", "emma", "isabel", "kenji", "carlos", "hans", "fatima"]) {
       const { chart } = await (await f.privateChart(at(name))).json();
       assert.equal(chart.provenance.method, "western-tropical-whole-sign", name);
       assert.equal(chart.chart.planets.length, 12);
@@ -53,10 +53,10 @@ test("Western and Vedic rooms keep chart systems and tool grants separate after 
     for (const name of ["rohan", "devika", "swati"]) {
       assert.match((await f.chat(at(name), "Show my D10 chart")).text, /Calculated placements/u, name);
     }
-    for (const name of ["fatima", "carlos", "arjun"]) {
-      assert.equal((await (await f.privateChart(at(name))).json()).chart, null, name);
-      assert.doesNotMatch((await f.chat(at(name), "Show my Western natal chart")).text, /Calculated placements/u);
-    }
+    // Arjun's verified chart is Parashari (sidereal), never a Western natal chart.
+    const arjun = (await (await f.privateChart(at("arjun"))).json()).chart;
+    assert.notEqual(arjun.provenance.method, "western-tropical-whole-sign");
+    assert.ok(arjun.divisionalCharts.some(({ division }) => division === 9));
     const western = await f.chat(at("ananya"), "Show my Western natal chart and nakshatra");
     assert.match(western.text, /Western natal · Tropical[\s\S]*Calculated placements[\s\S]*Unavailable/u);
     assert.match((await f.chat(at("ananya"), "Calculate my Western transits")).text, /Tropical ·/u);

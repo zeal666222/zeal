@@ -7,6 +7,7 @@ import { birthIntakeReply, offersBirthDetails } from "../support/astrology-intak
 import { ianaZoneFor } from "./geo-timezone";
 import { interpretationIntent, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
 import type { ConversationLanguage } from "../support/multilingual";
+import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 
 export function privateKundaliEnabled(env: Env, consultantId: string | null) {
   return env.AI_CHAT_PRIVATE_KUNDALI === "priya-v1" && consultantId === "ai-astro-priya";
@@ -16,9 +17,13 @@ export function privateKundaliEnabled(env: Env, consultantId: string | null) {
 export function sharedAstrologyProfile(env: Env, category: string | null | undefined) {
   return env.AI_CHAT_SHARED_PROFILE === "v1" && category === "ASTROLOGER";
 }
-const VEDIC_PROFILE_TOOLS = new Set(["ai-astro-priya", "ai-astro-devika", "ai-astro-rohan", "ai-astro-swati"]);
+// Arjun uses the same verified Parashari (Lahiri sidereal) engine for D1/D9; KP and Nadi stay unavailable.
+const VEDIC_PROFILE_TOOLS = new Set(["ai-astro-priya", "ai-astro-devika", "ai-astro-rohan", "ai-astro-swati", "ai-astro-arjun"]);
 export const hasVedicCalculator = (id: string) => VEDIC_PROFILE_TOOLS.has(id);
-const WESTERN_PROFILE_TOOLS = new Set(["ai-astro-ananya", "ai-astro-emma", "ai-astro-isabel", "ai-astro-kenji"]);
+// Tropical natal chart for Western-based traditions. Carlos (eclipse cycles), Hans (cosmobiology) and
+// Fatima (Arabic astrology) get the same verified chart; midpoints, dials, lots and manzils are not computed.
+const WESTERN_PROFILE_TOOLS = new Set(["ai-astro-ananya", "ai-astro-emma", "ai-astro-isabel", "ai-astro-kenji",
+  "ai-astro-carlos", "ai-astro-hans", "ai-astro-fatima"]);
 export const privateToolkitEnabled = (env: Env) => env.AI_CHART_INTERPRETATION_MODE === "local-v1";
 export const hasWesternPrivateChartTool = (env: Env, id: string) => privateToolkitEnabled(env) && WESTERN_PROFILE_TOOLS.has(id);
 export function hasPrivateChartTool(env: Env, id: string, category: string | null | undefined) {
@@ -31,7 +36,7 @@ export function canUsePrivateChart(env: Env, id: string, category: string | null
     || (hasPrivateChartTool(env, id, category) && profile?.consultant_consent === 1);
 }
 
-export function profileOnlyReply(language: ConversationLanguage, reason: "unsupported" | "start" | "saved" | "available") {
+export function profileOnlyReply(language: ConversationLanguage, reason: "unsupported" | "start" | "saved" | "available", worldLang?: WorldLanguage) {
   const localized = {
     unsupported: ["This consultant does not offer Vedic D1 or D9 calculations. You can manage your private birth profile separately.",
       "इस सलाहकार के पास वैदिक D1 या D9 गणना की सुविधा नहीं है। निजी जन्म प्रोफ़ाइल अलग से संपादित कर सकते हैं।",
@@ -46,7 +51,14 @@ export function profileOnlyReply(language: ConversationLanguage, reason: "unsupp
       "सहेजे हुए विवरण निजी जन्म प्रोफ़ाइल फ़ॉर्म में देख या बदल सकते हैं।",
       "Saved details private birth profile form mein dekh ya badal sakte hain."],
   };
-  return localized[reason][language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2]!;
+  const base = localized[reason][language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2]!;
+  if (worldLang) {
+    if (reason === "unsupported") return worldDeterministicText("profile_unsupported", worldLang, localized.unsupported[0]!);
+    if (reason === "saved") return worldDeterministicText("profile_saved", worldLang, localized.saved[0]!);
+    if (reason === "start") return worldDeterministicText("intake_start_offer", worldLang, localized.start[0]!);
+    return worldDeterministicText("profile_saved", worldLang, localized.available[0]!);
+  }
+  return base;
 }
 
 export type IntakeMode = "pending" | "ready";
@@ -57,13 +69,16 @@ export type IntakeState = {
   revision?: number;
   interpretation?: InterpretationIntent;
   placeLookup?: PendingPlaceLookup;
+  /** GeoNames options offered for an ambiguous birthplace; a numbered reply picks one. */
+  placeOptions?: PlaceOption[];
 };
+export type PlaceOption = { pob: string; latitude: number; longitude: number; timezone: string };
 const INTAKE_TTL = 30 * 60_000;
 
 // Private Worker-to-room binding. Room membership is checked before calling it.
 export async function roomKundaliIntake(env: Env, room: string, user: string, mode?: IntakeMode | null,
   interpretation?: InterpretationIntent, revision?: number,
-  lookup?: { placeLookup?: PendingPlaceLookup; consumeLookup?: string; expectedLookup?: string }) {
+  lookup?: { placeLookup?: PendingPlaceLookup; consumeLookup?: string; expectedLookup?: string; placeOptions?: PlaceOption[] }) {
   const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(room));
   const response = await stub.fetch(new Request("https://room/kundali-intake", {
     method: "POST",
@@ -88,6 +103,10 @@ const GLUE = /\b(?:my|mera|meri|mere|is|at|in|on|to|and|ko|ka|ki|ke|se|par|pe|ma
 const SPACE = /^[\s,;:।.!?—-]+|[\s,;:।.!?—-]+$/gu;
 const PLACE_SHAPE = /^[\p{L}\p{M}][\p{L}\p{M}\s,.'’-]{1,109}$/u;
 const AMBIGUOUS_PLACE = /\b(?:or|ya|maybe|possibly|either)\b|(?<![\p{L}\p{M}])(?:या|शायद)(?![\p{L}\p{M}])/iu;
+// While birthplace intake is pending, questions, feelings and acknowledgements are ordinary
+// conversation, not place answers: they go to the consultant instead of the place prompt.
+const CONVERSATIONAL = /\?|^(?:what|why|how|when|who|which|can|could|should|would|will|is|are|am|do|does|did|tell|explain|kya|kaise|kyun|kyon|kab|kaun|kitna)\b|\b(?:i am|i['’]m|i feel|worried|anxious|stressed|confused|career|job|marriage|love|relationship|health|money|finance|saturn|jupiter|mars|venus|mercury|rahu|ketu|shani|dasha|planet|thank(?:s| you)?|okay|ok|hmm+|sure|alright|accha|achha|theek|thik)\b|^(?:no|nahi|nahin|hello|hi|hey|namaste)[.!\s]*$|क्या|कैसे|क्यों|कब|चिंता|धन्यवाद|ठीक/iu;
+const PLACE_CHOICE = /^\s*(?:#|no\.?\s*|option\s*)?([1-4])\s*[.)]?\s*$/iu;
 const PLACE_REJECT = /\b(?:or|ya|maybe|possibly|either|tell|explain|show|career|want|need|please)\b|(?<![\p{L}\p{M}])(?:या|शायद)(?![\p{L}\p{M}])/iu;
 
 export function resolveIntakePlace(value: string) {
@@ -152,8 +171,10 @@ export function birthplaceLookupReply(language: ConversationLanguage, kind: keyo
   return LOOKUP_REPLIES[kind][language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2]!;
 }
 
+const PLACE_ECHO = /^(?:Birthplace: |जन्म स्थान: |Janm sthan: |I found more than one place|इस नाम की एक से ज़्यादा जगहें|Is naam ki ek se zyada jagah)/u;
+
 export function isBirthplaceLookupReply(text: string) {
-  return Object.values(LOOKUP_REPLIES).some((replies) => replies.includes(text));
+  return PLACE_ECHO.test(text) || Object.values(LOOKUP_REPLIES).some((replies) => replies.includes(text));
 }
 
 /**
@@ -240,6 +261,9 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   const offer = offersBirthDetails(normalized);
   const thirdParty = THIRD_PARTY.test(normalized) || OTHER_SUBJECT.test(normalized);
   const pending = state?.mode === "pending";
+  const choice = pending && state?.placeOptions?.length ? PLACE_CHOICE.exec(normalized) : null;
+  const chosen = choice ? state?.placeOptions?.[Number(choice[1]) - 1] : undefined;
+  if (chosen) return { kind: "fields", sensitive: true, patch: { ...chosen } as SeekerPatch, invalid: undefined, allowCorrection: false } as const;
   const labeled = FIELD_LABEL.test(normalized);
   const remainder = tokens.remainder.replace(LABELS, " ").replace(GLUE, " ").replace(SPACE, "").trim();
   const hasDateOrTime = tokens.dates.length > 0 || tokens.clocks.length > 0;
@@ -282,6 +306,8 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   }
   if (concern) return { kind: "form", sensitive: true } as const;
   if (state && FOLLOW_UP.test(normalized)) return { kind: "continue", sensitive: false } as const;
+  if (pending && !hasDateOrTime && !labeled && !disclosed && !combinedChartAndFields && !resolvedDetectedPlace && !remainderPlace
+    && CONVERSATIONAL.test(normalized)) return null;
   if (!details && !extractedName && !placeCandidate) return null;
   const completeDetails = tokens.dates.length > 0 && tokens.clocks.length > 0 && hasPlaceInput;
   if (!pending && !combinedChartAndFields && !allowCorrection && !completeDetails) {
@@ -339,44 +365,119 @@ export function missingBirthFields(profile: SeekerProfileRow | null, patch: Seek
 
 export function privateIntakeReply(profile: SeekerProfileRow | null | undefined, language: ConversationLanguage,
   reason: "start" | "saved" | "cancel" | "other" | "form" | "conflict" | "ready" | "failed" | "consent",
-  invalid?: "dob" | "tob" | "pob", western = false) {
+  invalid?: "dob" | "tob" | "pob", western = false, worldLang?: WorldLanguage) {
   const index = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
-  if (reason === "consent") return [
-    "You can choose whether eligible consultants may use your saved details in the private profile form.",
-    "निजी प्रोफ़ाइल फ़ॉर्म में चुनें कि योग्य सलाहकार आपके सहेजे हुए विवरण इस्तेमाल कर सकते हैं या नहीं।",
-    "Private profile form mein chunein ki eligible consultants aapki saved details use kar sakte hain ya nahi.",
-  ][index]!;
-  if (reason === "ready") return (western ? [
-    "Your Western tropical natal chart is ready in your private chart panel.",
-    "आपकी पाश्चात्य जन्म कुंडली निजी चार्ट पैनल में तैयार है।",
-    "Aapka Western tropical natal chart private chart panel mein taiyar hai.",
-  ] : [
-    "Your D1 and D9 charts are ready in your private Kundali panel. You can switch between them there.",
-    "आपकी D1 और D9 कुंडली निजी कुंडली पैनल में तैयार हैं। आप वहाँ दोनों देख सकते हैं।",
-    "Aapki D1 aur D9 kundali private Kundali panel mein taiyar hain. Wahan dono dekh sakte hain.",
-  ])[index]!;
-  if (reason === "other") return [
-    "This private profile is for your own birth details. Please leave the other person's details out of this room.",
-    "यह निजी प्रोफ़ाइल आपके अपने जन्म विवरण के लिए है। कृपया किसी और के जन्म विवरण यहाँ साझा न करें।",
-    "Yeh private profile aapke apne janm vivaran ke liye hai. Kisi aur ki details yahan share na karein.",
-  ][index]!;
-  if (reason === "cancel") return birthIntakeReply(profile, language, "unknown", western);
-  if (reason === "form" || reason === "conflict" || reason === "failed") return (western ? [
-    "I couldn't verify the natal chart input. Please check or update your own details in the private birth details form.",
-    "जन्म चार्ट के लिए जानकारी की पुष्टि नहीं हुई। निजी जन्म विवरण फ़ॉर्म में अपनी जानकारी जाँचें या बदलें।",
-    "Natal chart ki details verify nahi hui. Private birth details form mein apni jaankari check ya update karein.",
-  ] : [
-    "I couldn't verify the chart input. Please check or update your own details in the private birth details form.",
-    "कुंडली के लिए जानकारी की पुष्टि नहीं हुई। निजी जन्म विवरण फ़ॉर्म में अपनी जानकारी जाँचें या बदलें।",
-    "Kundali ki details verify nahi hui. Private birth details form mein apni jaankari check ya update karein.",
-  ])[index]!;
-  if (invalid === "pob" && profile?.dob && profile.tob && !profile.pob) return [
-    "I couldn't identify one birthplace. Please give the city and country or select the place in the private birth details form.",
-    "एक जन्म स्थान की पहचान नहीं हुई। शहर और देश बताइए या निजी जन्म विवरण फ़ॉर्म में जगह चुनिए।",
-    "Ek birthplace identify nahi hua. Shehar aur desh batayein ya private birth details form mein jagah select karein.",
-  ][index]!;
-  const next = birthIntakeReply(profile, language, reason === "start" ? "offer" : "saved", western);
+  if (reason === "consent") {
+    const base = [
+      "You can choose whether eligible consultants may use your saved details in the private profile form.",
+      "निजी प्रोफ़ाइल फ़ॉर्म में चुनें कि योग्य सलाहकार आपके सहेजे हुए विवरण इस्तेमाल कर सकते हैं या नहीं।",
+      "Private profile form mein chunein ki eligible consultants aapki saved details use kar sakte hain ya nahi.",
+    ][index]!;
+    return worldLang ? worldDeterministicText("intake_consent", worldLang, "You can choose whether eligible consultants may use your saved details in the private profile form.") : base;
+  }
+  if (reason === "ready") {
+    const arr = western ? [
+      "Your Western tropical natal chart is ready in your private chart panel.",
+      "आपकी पाश्चात्य जन्म कुंडली निजी चार्ट पैनल में तैयार है।",
+      "Aapka Western tropical natal chart private chart panel mein taiyar hai.",
+    ] : [
+      "Your D1 and D9 charts are ready in your private Kundali panel. You can switch between them there.",
+      "आपकी D1 और D9 कुंडली निजी कुंडली पैनल में तैयार हैं। आप वहाँ दोनों देख सकते हैं।",
+      "Aapki D1 aur D9 kundali private Kundali panel mein taiyar hain. Wahan dono dekh sakte hain.",
+    ];
+    return worldLang ? worldDeterministicText(western ? "intake_ready_western" : "intake_ready_vedic", worldLang, arr[0]!) : arr[index]!;
+  }
+  if (reason === "other") {
+    const base = [
+      "This private profile is for your own birth details. Please leave the other person's details out of this room.",
+      "यह निजी प्रोफ़ाइल आपके अपने जन्म विवरण के लिए है। कृपया किसी और के जन्म विवरण यहाँ साझा न करें।",
+      "Yeh private profile aapke apne janm vivaran ke liye hai. Kisi aur ki details yahan share na karein.",
+    ][index]!;
+    return worldLang ? worldDeterministicText("intake_other", worldLang, "This private profile is for your own birth details. Please leave the other person's details out of this room.") : base;
+  }
+  if (reason === "cancel") return birthIntakeReply(profile, language, "unknown", western, worldLang);
+  if (reason === "form" || reason === "conflict" || reason === "failed") {
+    const arr = western ? [
+      "I couldn't verify the natal chart input. Please check or update your own details in the private birth details form.",
+      "जन्म चार्ट के लिए जानकारी की पुष्टि नहीं हुई। निजी जन्म विवरण फ़ॉर्म में अपनी जानकारी जाँचें या बदलें।",
+      "Natal chart ki details verify nahi hui. Private birth details form mein apni jaankari check ya update karein.",
+    ] : [
+      "I couldn't verify the chart input. Please check or update your own details in the private birth details form.",
+      "कुंडली के लिए जानकारी की पुष्टि नहीं हुई। निजी जन्म विवरण फ़ॉर्म में अपनी जानकारी जाँचें या बदलें।",
+      "Kundali ki details verify nahi hui. Private birth details form mein apni jaankari check ya update karein.",
+    ];
+    return worldLang ? worldDeterministicText("intake_form", worldLang, arr[0]!) : arr[index]!;
+  }
+  if (invalid === "pob" && !profile?.pob) {
+    const base = [
+      "I couldn't find that birthplace. Please send the city with its state or country, for example \"Meerut, Uttar Pradesh, India\", or choose it in the private birth details form. You can also ask me anything else meanwhile.",
+      "यह जन्म स्थान नहीं मिला। शहर के साथ राज्य या देश लिखिए, जैसे \"मेरठ, उत्तर प्रदेश, भारत\", या निजी जन्म विवरण फ़ॉर्म में जगह चुनिए। तब तक आप कुछ और भी पूछ सकते हैं।",
+      "Yeh birthplace nahi mila. Shehar ke saath state ya desh likhiye, jaise \"Meerut, Uttar Pradesh, India\", ya private birth details form mein jagah chuniye. Tab tak aap kuch aur bhi pooch sakte hain.",
+    ][index]!;
+    return worldLang ? worldDeterministicText("intake_pob_unresolved", worldLang, "I couldn't identify one birthplace. Please give the city and country or select the place in the private birth details form.") : base;
+  }
+  const next = birthIntakeReply(profile, language, reason === "start" ? "offer" : "saved", western, worldLang);
   return next;
 }
 
 export { INTAKE_TTL };
+
+/** Lists GeoNames options for an ambiguous birthplace. Kept out of provider history (PLACE_ECHO). */
+export function birthplaceChoiceReply(language: ConversationLanguage, options: PlaceOption[]) {
+  const list = options.map(({ pob }, i) => `${i + 1}. ${pob}`).join("\n");
+  return language === "en" ? `I found more than one place with that name:\n${list}\nReply with the number, or send the city with its state or country.`
+    : language === "hi" || language === "mixed" ? `इस नाम की एक से ज़्यादा जगहें मिलीं:\n${list}\nसही जगह का नंबर लिखिए, या शहर के साथ राज्य या देश बताइए।`
+      : `Is naam ki ek se zyada jagah mili:\n${list}\nSahi jagah ka number likhiye, ya shehar ke saath state ya desh batayein.`;
+}
+
+/** Names the resolved birthplace so the seeker can correct a wrong match. */
+export function birthplaceResolvedPrefix(language: ConversationLanguage, pob: string) {
+  return (language === "en" ? "Birthplace: " : language === "hi" || language === "mixed" ? "जन्म स्थान: " : "Janm sthan: ") + pob + "\n";
+}
+
+/** Used instead of repeating the identical intake prompt twice in a row; names only what is still missing. */
+export function intakeNudgeReply(language: ConversationLanguage, profile?: SeekerProfileRow | null) {
+  const index = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+  const missing = [
+    !profile?.dob && ["birth date", "जन्म तिथि", "birth date"],
+    !profile?.tob && ["exact birth time", "जन्म का सही समय", "exact birth time"],
+    !profile?.pob && ["birthplace", "जन्म स्थान", "birthplace"],
+  ].flatMap((field) => field ? [field[index]!] : []);
+  const and = [" and ", " और ", " aur "][index]!;
+  const what = missing.length > 1 ? missing.slice(0, -1).join(", ") + and + missing.at(-1)
+    : missing[0] ?? ["birth details", "जन्म विवरण", "birth details"][index]!;
+  return [
+    `No rush. Whenever you're ready, send your ${what} here or use the private birth details form. Meanwhile, feel free to ask me anything else.`,
+    `कोई जल्दी नहीं। जब तैयार हों, अपना ${what} यहीं भेजिए या निजी जन्म विवरण फ़ॉर्म इस्तेमाल कीजिए। तब तक आप कुछ और भी पूछ सकते हैं।`,
+    `Koi jaldi nahi. Jab ready hon, apna ${what} yahin bhejiye ya private birth details form use kijiye. Tab tak aap kuch aur bhi pooch sakte hain.`,
+  ][index]!;
+}
+
+const METHOD_NOTES: Record<string, [string, string, string]> = {
+  "ai-astro-arjun": [
+    "Method: these are Parashari (Lahiri sidereal) D1 and D9 charts from the verified Vedic engine. KP cusps, sub-lords and Nadi readings are separate systems this chat cannot calculate.",
+    "पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी (लाहिरी सायन) D1 और D9 कुंडलियाँ हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग पद्धतियाँ हैं, जिनकी गणना यह चैट नहीं कर सकती।",
+    "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) D1 aur D9 kundali hain. KP cusps, sub-lords aur Nadi alag systems hain, jinki calculation yeh chat nahi kar sakti.",
+  ],
+  "ai-astro-hans": [
+    "Method: this is a Western tropical whole-sign natal chart. Midpoints and 90-degree dial results are not calculated here.",
+    "पद्धति: यह पाश्चात्य ट्रॉपिकल होल-साइन जन्म चार्ट है। मिडपॉइंट और 90-डिग्री डायल की गणना यहाँ नहीं होती।",
+    "Method: yeh Western tropical whole-sign natal chart hai. Midpoints aur 90-degree dial ki calculation yahan nahi hoti.",
+  ],
+  "ai-astro-fatima": [
+    "Method: this is a Western tropical whole-sign natal chart. Arabic lots and lunar-mansion assignments are not calculated here.",
+    "पद्धति: यह पाश्चात्य ट्रॉपिकल होल-साइन जन्म चार्ट है। अरबी लॉट्स और चंद्र-मंज़िल की गणना यहाँ नहीं होती।",
+    "Method: yeh Western tropical whole-sign natal chart hai. Arabic lots aur lunar mansions ki calculation yahan nahi hoti.",
+  ],
+  "ai-astro-carlos": [
+    "Method: this is a Western tropical whole-sign natal chart. Eclipse dates and personal forecasts are not calculated here.",
+    "पद्धति: यह पाश्चात्य ट्रॉपिकल होल-साइन जन्म चार्ट है। ग्रहण की तारीखें और व्यक्तिगत भविष्यवाणी यहाँ नहीं निकाली जातीं।",
+    "Method: yeh Western tropical whole-sign natal chart hai. Eclipse dates aur personal forecast yahan calculate nahi hote.",
+  ],
+};
+
+/** States which method produced the chart, for consultants whose tradition is not the calculator's. */
+export function chartMethodNote(consultantId: string, language: ConversationLanguage) {
+  const note = METHOD_NOTES[consultantId];
+  return note ? note[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2] : undefined;
+}

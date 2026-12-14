@@ -99,8 +99,8 @@ export function resolveCommunication(request: string, authorizedTurns: string[] 
   const established = persistLanguage && !explicit && !previousExplicit
     ? mostRecentLanguage(room, (text) => /^(?:hi|hello|hey|namaste|namaskar|thanks|नमस्ते|नमस्कार)[.!।\s]*$/iu.test(text.trim())
       ? undefined : inferConversationLanguage(text)) : undefined;
-  const current = explicit || previousExplicit || established ? undefined : inferred;
-  const recent = established || (explicit || previousExplicit || current ? undefined : mostRecentLanguage(newest, inferConversationLanguage));
+  const current = explicit || previousExplicit ? undefined : inferred;
+  const recent = explicit || previousExplicit || current ? undefined : (established ?? mostRecentLanguage(newest, inferConversationLanguage));
   const source: LanguageSource = explicit ? "current-explicit" : previousExplicit ? "room-explicit"
     : current ? "current-message" : recent ? "recent-message" : "default";
   // A preference changes delivery only. The newest recognized correction wins.

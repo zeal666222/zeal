@@ -280,7 +280,9 @@ const TranscriptMessage = memo(function TranscriptMessage({
           )}
           {/* Message bubble — for tarot, this is the interpretation text */}
           {(displayContent.trim() || !tarotData) && (
-            <div className={cn(
+            <div
+              dir="auto"
+              className={cn(
               "px-4 py-3 rounded-2xl text-sm leading-relaxed break-words",
               isMe
                 ? "bg-gradient-to-br from-amber-100 to-amber-50 text-[#1a1a2e] rounded-br-sm shadow-lg shadow-amber-500/10"
@@ -1300,6 +1302,12 @@ export function ChatInterface({
                         <dd>{calculationSummaries.transit.planets.map(planet => planet.planet + " — " + planet.sign).join(", ")}</dd></div>}
                     </dl>
                   )}
+                  {/* Birthplaces typed in chat resolve from GeoNames (CC BY 4.0), which requires attribution. */}
+                  <p className="mt-2 text-[10px] text-amber-100/40">
+                    Birthplace data:{" "}
+                    <a href="https://www.geonames.org" target="_blank" rel="noopener noreferrer" className="underline">GeoNames</a>
+                    {" "}(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 4.0</a>)
+                  </p>
                 </div>
               </motion.div>
             )}
@@ -1507,6 +1515,7 @@ export function ChatInterface({
         <form onSubmit={handleSubmit} className="max-w-4xl mx-auto">
           <div className="flex items-center gap-2">
             <textarea
+              dir="auto"
               value={input}
               onChange={handleChange}
               onKeyDown={(e) => {

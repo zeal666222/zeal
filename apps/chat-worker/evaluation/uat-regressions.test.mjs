@@ -68,15 +68,18 @@ test("UAT: a kundali career question answers D10 and D1 with question-specific v
 
 test("UAT: consultants without a chart tool answer topic questions instead of a canned refusal", async () => {
   await offline(async () => {
-    const f = await setup();
-    for (const name of ["arjun", "carlos", "fatima", "hans"]) {
+    // Without local-v1 (current production), Carlos, Fatima and Hans have no chart tool.
+    const f = await setup({ chartSecurity: undefined });
+    for (const name of ["carlos", "fatima", "hans", "carlos"]) {
       const reply = await f.chat(at(name), "Tell me about my career");
       assert.doesNotMatch(reply.text, /does not offer Vedic D1 or D9/u, name);
     }
     assert.ok(f.calls.length >= 4, "the normal consultant reply ran");
     assert.doesNotMatch(JSON.stringify(f.calls), /Prayagraj|2000-02-16|11:29/u);
-    // An explicit chart request still keeps the profile-only boundary.
-    assert.match((await f.chat(at("arjun"), "Show my D9 chart")).text, /does not offer Vedic D1 or D9/u);
+    // An explicit chart request still keeps the profile-only boundary for them.
+    assert.match((await f.chat(at("hans"), "Show my D9 chart")).text, /does not offer Vedic D1 or D9/u);
+    // Arjun now uses the verified Parashari calculator.
+    assert.doesNotMatch((await f.chat(at("arjun"), "Show my D9 chart")).text, /does not offer Vedic D1 or D9/u);
   });
 });
 

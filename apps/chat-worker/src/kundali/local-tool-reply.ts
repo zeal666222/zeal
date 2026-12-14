@@ -1,5 +1,6 @@
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { ConversationLanguage } from "../support/multilingual";
+import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
 import { projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 
@@ -27,18 +28,19 @@ const VARGA_TOPIC: Partial<Record<PrivateAstrologyTool, NonNullable<Interpretati
 };
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
-  language: ConversationLanguage, knowledge?: string | { title: string; summary?: string }) {
+  language: ConversationLanguage, knowledge?: string | { title: string; summary?: string }, worldLang?: WorldLanguage) {
   const knowledgeTitle = typeof knowledge === "string" ? knowledge : knowledge?.title;
   const knowledgeSummary = typeof knowledge === "string" ? undefined : knowledge?.summary;
   const explained = new Set<string>();
   const asked = new Set(intent.topics?.length ? intent.topics : [intent.topic]);
-  const i = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+  const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
   const western = snapshot.provenance.method === "western-tropical-whole-sign";
   const summaries = snapshot.summaries;
   const requested = [...new Set(intent.tools ?? [])];
   const tools = requested.filter(tool => tool !== "western" || requested.length === 1 || !requested.includes("transit"));
-  const unavailable = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",
-    "Is consultant ke verified tools mein available nahi hai."][i];
+  const unavailableBase = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",
+    "Is consultant ke verified tools mein available nahi hai."][i]!;
+  const unavailable = worldDeterministicText("tool_unavailable", worldLang, unavailableBase);
   const sections = tools.map(tool => {
     if (tool === "western" || tool.startsWith("d")) {
       const division = Number(tool.slice(1));
@@ -101,7 +103,8 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     ][i]);
   }
 
-  return "**Private astrology**\n" + sections.join("\n\n") + comparisonNote + "\n\n" + traditions[i]
+  const disclaimer = worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
+  return "**Private astrology**\n" + sections.join("\n\n") + comparisonNote + "\n\n" + disclaimer
     + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle
       + (knowledgeSummary ? ": " + knowledgeSummary : "") : "");
 }

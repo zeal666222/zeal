@@ -28,9 +28,9 @@ export class ChatRoom {
       return this.handleUpgrade(url);
     }
     if (url.pathname === "/kundali-intake" && req.method === "POST") {
-      const { user, mode, interpretation, revision, placeLookup, consumeLookup, expectedLookup } = await req.json() as {
+      const { user, mode, interpretation, revision, placeLookup, consumeLookup, expectedLookup, placeOptions } = await req.json() as {
         user: string; mode?: IntakeState["mode"] | null; interpretation?: IntakeState["interpretation"]; revision?: number;
-        placeLookup?: IntakeState["placeLookup"]; consumeLookup?: string; expectedLookup?: string;
+        placeLookup?: IntakeState["placeLookup"]; consumeLookup?: string; expectedLookup?: string; placeOptions?: IntakeState["placeOptions"];
       };
       return this.state.blockConcurrencyWhile(async () => {
         const storage = this.state.storage;
@@ -47,7 +47,8 @@ export class ChatRoom {
             if (!current || current.placeLookup?.id !== expectedLookup || current.expiresAt <= now) return Response.json(null);
             expiresAt = current.expiresAt;
           }
-          const intake: IntakeState = { mode, expiresAt, interpretation, revision, placeLookup };
+          const intake: IntakeState = { mode, expiresAt, interpretation, revision, placeLookup,
+            ...(mode === "pending" && placeOptions?.length ? { placeOptions: placeOptions.slice(0, 4) } : {}) };
           if (placeLookup) {
             const alarm = await storage.getAlarm();
             if (alarm === null || alarm > intake.expiresAt) await storage.setAlarm(intake.expiresAt);

@@ -14,7 +14,8 @@ test("a repeated astrologer completion cannot inject the oracle's career paragra
     const ordinary = "We can discuss career options one step at a time.";
     const f = await fixture(worker, [priya], { wires: [wire(ordinary), wire(ordinary), wire(ordinary)] });
     assert.equal((await f.chat(priya.id, "Can we discuss my job search?")).text, ordinary);
-    assert.equal((await f.chat(priya.id, "Okay.")).text, "I understand.");
+    // A duplicate completion becomes a short follow-up offer instead of repeating itself.
+    assert.equal((await f.chat(priya.id, "Okay.")).text, "I've covered that above. Shall I go deeper into one part, or look at it another way?");
     const reply = await f.chat(priya.id, "Meri job kab lagegi?");
     assert.doesNotMatch(reply.text, /6 weeks|signature read|ritual suggestion/u);
     assert.ok(reply.text.length < 90);
@@ -39,7 +40,7 @@ test("final replacement is screened and unsupported predictions are never commit
     });
     assert.equal((await f.chat(priya.id, "What does Saturn symbolize?")).text, safe);
     const repeated = await f.chat(priya.id, "Okay.");
-    assert.equal(repeated.source, "local");
+    assert.match(repeated.source, /^local/u, "the duplicate is replaced locally, never by a new provider call");
     assert.doesNotMatch(repeated.text, /I understand/u);
     for (const candidate of unsupported) {
       const reply = await f.chat(priya.id, "Can you give a personal forecast?");

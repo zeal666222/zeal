@@ -1,0 +1,18 @@
+BR.27	São Paulo	Sao Paulo	3448433
+CA.08	Ontario	Ontario	6093943
+EG.11	Cairo	Cairo	360631
+FR.11	Île-de-France	Ile-de-France	3012874
+GB.ENG	England	England	6269131
+IN.36	Uttar Pradesh	Uttar Pradesh	1253626
+IN.40	Telangana	Telangana	1254788
+IN.24	Rajasthan	Rajasthan	1258899
+IN.39	Uttarakhand	Uttarakhand	1444366
+MX.09	Mexico City	Mexico City	3527646
+NL.11	South Holland	South Holland	2743698
+NP.3	Bagmati Province	Bagmati Province	12095449
+PK.05	Sindh	Sindh	1164807
+US.MO	Missouri	Missouri	4398678
+US.IL	Illinois	Illinois	4896861
+US.NY	New York	New York	5128638
+US.OR	Oregon	Oregon	5744337
+US.MA	Massachusetts	Massachusetts	6254926

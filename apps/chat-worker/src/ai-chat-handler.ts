@@ -2,6 +2,7 @@ import type { Env } from "./env";
 import { allowMemoryText, buildConversationMemory, isMemoryReset, scopedMemoryRows } from "./conversation-memory";
 import type { PersonaContext } from "./persona-loader";
 import { buildSuggestions, pickSuggestionLocale, type Suggestion } from "./support/suggestions";
+import { nativeOpenerText, resolveWorldLanguage } from "./support/world-languages";
 import { detectBirthData, extractBirthFields } from "./support/birth-data-detector";
 import { retrieveKnowledge } from "./knowledge/rag";
 import { retrieveDomainKnowledge } from "./knowledge/retrieve";
@@ -31,7 +32,9 @@ import {
   prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, topicFocus, validateChartSelection,
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
-  privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile } from "./kundali/private-intake";
+  privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, type PlaceOption } from "./kundali/private-intake";
+import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
 import { asksForGraphSources, graphLocale, graphSourcesReply, hasCrossTraditionAdvice, hasUnreviewedAttribution, hasUnsupportedGraphClaim,
@@ -346,10 +349,14 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const supportsHindi = (persona.languages ?? []).some((l) => /hindi|hinglish/i.test(l));
   const defaultLanguage = localRequest || !supportsHindi ? "en" : "hinglish";
   const preferences = multilingual
-    ? resolveCommunication(localRequest || offer || genderQuestion || unknown || intake?.kind === "start" ? trimmed : privateText,
-      preferenceTurns, defaultLanguage, isAstrologer)
+    ? resolveCommunication(localRequest || offer || genderQuestion || unknown || intake?.kind === "start" || intake?.sensitive ? trimmed : privateText,
+      // Intake replies follow the seeker's own recent language; this detection is local and never reaches a provider.
+      intake?.sensitive ? rows.filter(({ sender_id }) => sender_id === userId).slice(-12).map(({ content }) => content) : preferenceTurns, defaultLanguage, isAstrologer)
     : resolveChatPreferences(privateText, preferenceTurns);
   const { language } = preferences;
+  const worldLang = multilingual && !localRequest
+    ? resolveWorldLanguage(trimmed, seekerTurns.map(({ content }) => content), persona.languages ?? [], "source" in preferences ? preferences.source : "default")
+    : undefined;
   const practice = !legacyDomain && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? practiceCalculation(privateText, multilingual) : undefined;
   const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
@@ -448,7 +455,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         let finalText = soul && !localBoundary ? soulUrgeReply(soul, language)
           : practice && !localBoundary ? practiceReply(practice, language)
           : localBoundary === "opener" ? ""
-          : boundaryReply(chartUnavailable ? "chartInputsUnavailable" : localBoundary ?? "unavailable", language);
+          : boundaryReply(chartUnavailable ? "chartInputsUnavailable" : localBoundary ?? "unavailable", language, worldLang);
         let suggestions: Suggestion[] = [];
         let interpretationRevision: string | undefined;
         let groundedInterpretation = false;
@@ -477,57 +484,17 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             : "Yeh tool sirf Rider–Waite–Smith cards draw karta hai. Dusre decks par baat kar sakte hain.";
         if (localBoundary === "opener") {
           const name = /^[\p{L}\p{M} .'-]{1,60}$/u.test(persona.name) ? persona.name : "Zeal AI";
-          const focus = persona.specialties.slice(0, 2).join(" & ");
-          const focusEn = focus ? ` focusing on ${focus}` : "";
-          const focusHi = focus ? ` (${focus})` : "";
-          const isVedic = hasVedicCalculator(persona.id);
-          const openerByCategory: Record<string, [string, string, string]> = {
-            ASTROLOGER: isWestern ? [
-              `Hi, I'm ${name}, an AI Western astrology guide on Zeal${focusEn}. Share your birth details or ask about your natal chart, placements, or transits whenever you're ready.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI पाश्चात्य ज्योतिष गाइड${focusHi}। जब चाहें अपने जन्म विवरण या नेटल चार्ट के बारे में पूछें।`,
-              `Hi, main ${name} hoon — Zeal par aapki AI Western astrology guide${focusHi}. Jab chahein apni birth details ya natal chart ke bare mein poochein.`,
-            ] : isVedic ? [
-              `Namaste, I'm ${name}, an AI Vedic astrology guide on Zeal${focusEn}. Ask a question or share your birth details whenever you'd like to explore your chart.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI वैदिक ज्योतिष गाइड${focusHi}। जब भी चाहें, अपना प्रश्न या जन्म विवरण साझा करें।`,
-              `Namaste, main ${name} hoon — Zeal par aapki AI Vedic astrology guide${focusHi}. Jab chahein apna sawal ya birth details share karein.`,
-            ] : [
-              `Hi, I'm ${name}, an AI astrology guide on Zeal${focusEn}. Ask a question whenever you'd like to explore this tradition.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI ज्योतिष गाइड${focusHi}। जब चाहें इस परंपरा से जुड़ा अपना प्रश्न पूछें।`,
-              `Hi, main ${name} hoon — Zeal par aapki AI astrology guide${focusHi}. Jab chahein is parampara se juda apna sawal poochein.`,
-            ],
-            TAROT: [
-              `Hi, I'm ${name}, an AI tarot guide on Zeal${focusEn}. Ask a question or ask me to draw a Rider–Waite–Smith spread whenever you're ready.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI टैरो गाइड${focusHi}। जब तैयार हों, अपना सवाल पूछें या कार्ड निकालने को कहें।`,
-              `Hi, main ${name} hoon — Zeal par aapki AI tarot guide${focusHi}. Jab ready hon, sawal poochein ya spread draw karne ko kahein.`,
-            ],
-            NUMEROLOGIST: [
-              `Hi, I'm ${name}, an AI numerology guide on Zeal${focusEn}. Ask about Life Path, Expression, or Personal Year numbers whenever you're ready.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI अंकशास्त्र गाइड${focusHi}। जीवन पथ, नामांक या व्यक्तिगत वर्ष के बारे में पूछ सकते हैं।`,
-              `Hi, main ${name} hoon — Zeal par aapki AI numerology guide${focusHi}. Life Path, Expression ya Personal Year ke bare mein pooch sakte hain.`,
-            ],
-            PALMIST: [
-              `Hi, I'm ${name}, an AI palmistry guide on Zeal${focusEn}. Share the palm line or hand shape you'd like to reflect on.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI हस्तरेखा गाइड${focusHi}। जिस रेखा या हाथ के आकार पर विचार करना है, वह साझा करें।`,
-              `Hi, main ${name} hoon — Zeal par aapki AI palmistry guide${focusHi}. Jis line ya hand shape par baat karni hai, woh batayein.`,
-            ],
-            VASTU: [
-              `Namaste, I'm ${name}, an AI Vastu guide on Zeal${focusEn}. Share the room and direction you're considering.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI वास्तु गाइड${focusHi}। जिस कमरे और दिशा के बारे में सोचना है, वह बताएं।`,
-              `Namaste, main ${name} hoon — Zeal par aapki AI Vastu guide${focusHi}. Jis room aur direction ke bare mein poochna hai, woh batayein.`,
-            ],
-            PSYCHOLOGIST: [
-              `Hi, I'm ${name}, a nonclinical AI reflection guide on Zeal${focusEn}. Share what's on your mind or ask for a structured reflection exercise.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर गैर-चिकित्सीय AI चिंतन गाइड${focusHi}। जो मन में है साझा करें या कोई अभ्यास पूछें।`,
-              `Hi, main ${name} hoon — Zeal par nonclinical AI reflection guide${focusHi}. Jo mann mein hai share karein ya koi exercise poochein.`,
-            ],
-            HEALER: [
-              `Hi, I'm ${name}, an AI wellness and mindfulness guide on Zeal${focusEn}. Let me know what you'd like to focus on or ask for a grounding exercise.`,
-              `नमस्ते, मैं ${name} हूँ — Zeal पर आपकी AI वेलनेस और माइंडफुलनेस गाइड${focusHi}। जिस विषय पर ध्यान देना है बताएं या ग्राउंडिंग अभ्यास पूछें।`,
-              `Hi, main ${name} hoon — Zeal par aapki AI wellness aur mindfulness guide${focusHi}. Jis cheez par focus karna hai batayein ya grounding exercise poochein.`,
-            ],
-          };
-          const row = openerByCategory[persona.category] ?? openerByCategory.ASTROLOGER!;
-          finalText = row[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2]!;
+          finalText = nativeOpenerText({
+            name,
+            category: persona.category,
+            specialties: persona.specialties,
+            nativeLanguage: persona.nativeLanguage,
+            isWestern,
+            isVedic: hasVedicCalculator(persona.id),
+            language,
+            worldLang,
+            hasHistory: seekerTurns.length > 0,
+          });
         }
         if (isAstrologer && localBoundary === "identity") {
           const name = /^[\p{L}\p{M} .'-]{1,60}$/u.test(persona.name) ? persona.name : undefined;
@@ -545,23 +512,23 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           if (intake.kind === "cancel") {
             await roomKundaliIntake(env, conversationId, userId, null);
             finalText = pendingLookup ? birthplaceLookupReply(language, "stopped")
-              : privateIntakeReply(profile, language, "cancel", undefined, isWestern);
+              : privateIntakeReply(profile, language, "cancel", undefined, isWestern, worldLang);
           } else if (intake.kind === "private" || intake.kind === "unsupported") {
-            finalText = intake.kind === "private" ? boundaryReply("private", language)
-              : chartInterpretationUnavailable(language, true, isWestern);
+            finalText = intake.kind === "private" ? boundaryReply("private", language, worldLang)
+              : chartInterpretationUnavailable(language, true, isWestern, worldLang);
           } else if (intake.kind === "other" || intake.kind === "form") {
             if (intake.kind === "other" && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
-            finalText = privateIntakeReply(profile, language, intake.kind, undefined, isWestern);
+            finalText = privateIntakeReply(profile, language, intake.kind, undefined, isWestern, worldLang);
           } else if (intake.kind === "start" && intake.interpretation?.tools?.every(tool => tool === "unsupported")) {
             finalText = language === "en" ? "That calculation is not available in the verified private tools."
               : language === "hi" || language === "mixed" ? "यह गणना सत्यापित निजी टूल में उपलब्ध नहीं है।"
                 : "Yeh calculation verified private tools mein available nahi hai.";
           } else if (!chartTool && intake.kind === "start" && !offersBirthDetails(trimmed)) {
-            finalText = profileOnlyReply(language, "unsupported");
+            finalText = profileOnlyReply(language, "unsupported", worldLang);
           } else if (profileUnavailable || profile?.consultant_consent === 0) {
             if (intakeState) await roomKundaliIntake(env, conversationId, userId, null);
-            finalText = profileUnavailable ? privateIntakeReply(profile, language, "failed", undefined, isWestern)
-              : privateIntakeReply(profile, language, "consent", undefined, isWestern);
+            finalText = profileUnavailable ? privateIntakeReply(profile, language, "failed", undefined, isWestern, worldLang)
+              : privateIntakeReply(profile, language, "consent", undefined, isWestern, worldLang);
           } else if (pendingLookup && lookupDecision !== "approve"
             && (lookupQuery?.toLowerCase() === pendingLookup.query.toLowerCase() || intake.kind === "continue" || intake.kind === "start"
               || intake.kind === "fields" && !lookupQuery && !Object.keys(intake.patch).length)) {
@@ -576,6 +543,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             let saved = false;
             let allowCorrection = "allowCorrection" in intake && Boolean(intake.allowCorrection);
             let resolvedInvalid = intake.kind === "fields" ? intake.invalid : undefined;
+            let geoResolved: string | undefined;
+            let placeOptions: PlaceOption[] | undefined;
+            const chosenPlace = intake.kind === "fields" && intakeState?.placeOptions?.some(({ pob }) => "pob" in intake.patch && pob === intake.patch.pob);
             if (lookupApproval && pendingLookup && intake.kind === "fields") {
               const approved = await roomKundaliIntake(env, conversationId, userId, undefined, undefined, undefined, { consumeLookup: pendingLookup.id });
               const current = await readSeekerProfile(env, userId);
@@ -586,7 +556,15 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               if (geocoded) Object.assign(intake.patch, geocoded);
               else resolvedInvalid = "pob";
             } else if (intakePlaceCandidate && !lookupQuery) {
-              resolvedInvalid ??= "pob";
+              // Worldwide places resolve from the GeoNames table in Zeal's own D1 (no third party).
+              const geo = intake.kind === "fields" ? await lookupGeoNamesPlace(env, intakePlaceCandidate) : { kind: "unavailable" as const };
+              if (geo.kind === "found" && intake.kind === "fields") {
+                Object.assign(intake.patch, geo.place);
+                geoResolved = geo.place.pob;
+              } else {
+                if (geo.kind === "ambiguous") placeOptions = geo.options;
+                resolvedInvalid ??= "pob";
+              }
             }
             if (intake.kind === "fields" && Object.keys(intake.patch).length) {
               // Only fill gaps (or explicit user corrections) against the checked snapshot.
@@ -630,7 +608,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                   const graph = await retrieveConsultantGraph(env, persona.id, privateText);
                   const note = graph?.evidence[0];
                   const rendered = renderLocalTools(chart, { ...interpretation, tools }, language,
-                    note ? { title: note.title, summary: note.summary } : undefined);
+                    note ? { title: note.title, summary: note.summary } : undefined, worldLang);
                   if (screenReply(rendered, persona, multilingual)) interpreted = rendered;
                 } else {
                   const evidence = projectVerifiedChart(chart, interpretation);
@@ -705,21 +683,31 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 if (provider === "local") provider = localInterpretation ? "local" : "mock";
                 finalText = interpreted;
               } else {
-                finalText = !hasChart ? privateIntakeReply(profile, language, "failed", undefined, isWestern)
-                  : wantsInterpretation ? chartInterpretationUnavailable(language, false, isWestern)
-                  : privateIntakeReply(profile, language, "ready", undefined, isWestern);
+                finalText = !hasChart ? privateIntakeReply(profile, language, "failed", undefined, isWestern, worldLang)
+                  : wantsInterpretation ? chartInterpretationUnavailable(language, false, isWestern, worldLang)
+                  : privateIntakeReply(profile, language, "ready", undefined, isWestern, worldLang);
               }
             } else if (conflict || complete) {
               if (conflict && sharedProfile && !lookupApproval) await roomKundaliIntake(env, conversationId, userId, null);
-              finalText = !conflict && !chartTool ? profileOnlyReply(language, saved ? "saved" : "available")
+              finalText = !conflict && !chartTool ? profileOnlyReply(language, saved ? "saved" : "available", worldLang)
                 : privateIntakeReply(profile, language, conflict ? "conflict"
-                : !chartAllowed ? "consent" : "failed", undefined, isWestern);
+                : !chartAllowed ? "consent" : "failed", undefined, isWestern, worldLang);
             } else {
-              await roomKundaliIntake(env, conversationId, userId, "pending", interpretation, profileRevision(profile));
-              finalText = !chartTool && intake.kind === "start" ? profileOnlyReply(language, "start")
-                : !chartTool && saved && intake.kind === "fields" && !resolvedInvalid ? profileOnlyReply(language, "saved")
+              await roomKundaliIntake(env, conversationId, userId, "pending", interpretation, profileRevision(profile),
+                placeOptions ? { placeOptions } : undefined);
+              finalText = placeOptions ? birthplaceChoiceReply(language, placeOptions)
+                : !chartTool && intake.kind === "start" ? profileOnlyReply(language, "start", worldLang)
+                : !chartTool && saved && intake.kind === "fields" && !resolvedInvalid ? profileOnlyReply(language, "saved", worldLang)
                 : privateIntakeReply(profile, language, saved ? "saved" : intake.kind === "start" ? "start" : "saved",
-                resolvedInvalid, isWestern);
+                resolvedInvalid, isWestern, worldLang);
+              // Never send the identical intake prompt twice in a row.
+              if (!placeOptions && finalText === previousAssistant?.content) finalText = intakeNudgeReply(language, profile);
+            }
+            const methodNote = hasChart ? chartMethodNote(persona.id, language) : undefined;
+            if (methodNote && !finalText.includes(methodNote)) finalText += "\n\n" + methodNote;
+            const newPlace = geoResolved ?? (chosenPlace && intake.kind === "fields" && "pob" in intake.patch ? intake.patch.pob : undefined);
+            if (newPlace && saved && !conflict && !isPrivateChartReply(finalText)) {
+              finalText = birthplaceResolvedPrefix(language, newPlace) + finalText;
             }
           }
         }
@@ -734,7 +722,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           if (chart && partial && profile) await ensureChart(env, userId, profile);
           if (chart) { hasChart = true; write(chart); }
           finalText = birthIntakeReply(profile, language, unknown ? "unknown" : chart ? "ready" : offer ? "offer"
-            : profile && partial && Object.keys(partial).length ? "saved" : "unresolved", isWestern);
+            : profile && partial && Object.keys(partial).length ? "saved" : "unresolved", isWestern, worldLang);
         }
 
         const previousTopic = previousSeeker ? minimizeChatText(previousSeeker, privateValues) : undefined;
@@ -742,8 +730,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const graphFollowUp = /^(?:(?:your |the |what are your )?(?:sources?|citations?|references?|fuentes|fontes|स्रोत|مصادر)[?!.।\s]*$|and\b|then\b|what about\b|why\b|how so\b|aur\b|phir\b|kyun\b|और|फिर|क्यों)/iu.test(privateText.trim());
         const graph = !localBoundary && !legacyDomain ? await retrieveConsultantGraph(env, persona.id, privateText,
           graphFollowUp ? previousTopic : undefined) : undefined;
-        const graphLanguage = graph && (graphLocale(graph.languages, privateText)
-          ?? (graphFollowUp && previousTopic ? graphLocale(graph.languages, previousTopic) : undefined));
+        const graphLanguage = worldLang ?? (graph && (graphLocale(graph.languages, privateText)
+          ?? (graphFollowUp && previousTopic ? graphLocale(graph.languages, previousTopic) : undefined)));
         if (graph && graphAskSources) finalText = graphSourcesReply(graph, language, graphLanguage);
         const arjun = persona.id === "ai-astro-arjun";
         const arjunUnsupported = arjun
@@ -787,10 +775,17 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               if (fromSeeker) omitReply = !keep;
               return keep ? [{ role: fromSeeker ? "user" as const : "assistant" as const, content }] : [];
             });
+            // Value-free state only: the model learns whether a verified chart exists, never its contents.
+            const chartReady = Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob);
+            const chartStateNote = !privateKundali || !chartTool ? ""
+              : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel. You cannot see its values, so never ask for birth details again or invent placements. For a chart-specific question, invite them to ask for a chart reading (for example \"Analyse my D1 for career\"); otherwise answer the question itself."
+                : intakeState?.mode === "pending" ? "\nPRIVATE CHART STATE: The app is collecting birth details privately. Answer the seeker's actual question. Do not ask for birth details yourself; the app does that."
+                  : "";
             const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, isAstrologer);
             const messages = PersonaEngine.buildMessages({
               contract: privateKundali || isTarot ? { ...persona, systemPrompt: persona.systemPrompt
                 + (privateKundali ? "\nAfter the room opener, continue the conversation without reintroducing yourself unless asked who you are." : "")
+                + chartStateNote
                 + (isTarot ? "\nThe supplied deck is Rider–Waite–Smith. Use the exact cards, positions, and orientations. Treat editorial meanings as symbolic prompts. Do not claim a draw from another deck or make predictions." : "") } : persona,
               consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
               tarot: tarotContext && tarotFacts(tarotContext),
@@ -855,9 +850,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 finalText = candidate.trim() || boundaryReply("blocked", language);
                 const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
                 if (previousReply && normalizedReply(previousReply) === normalizedReply(finalText)) {
+                  // A duplicate reply becomes a natural follow-up offer, not a bare acknowledgement.
                   finalText = isAstrologer
-                    ? language === "hi" || language === "mixed" ? "ठीक है।"
-                      : language === "en" ? "I understand." : "Theek hai."
+                    ? language === "hi" || language === "mixed" ? "यह मैंने ऊपर बताया है। किसी एक हिस्से को और गहराई से देखें?"
+                      : language === "en" ? "I've covered that above. Shall I go deeper into one part, or look at it another way?"
+                        : "Yeh maine upar bataya hai. Kisi ek hisse ko aur detail mein dekhein?"
                     : generateHardcoded({
                     personaName: persona.name,
                     personaCategory: persona.category,
@@ -873,6 +870,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                     isVedicChart: hasVedicCalculator(persona.id),
                     consultantId: persona.id,
                     specialties: persona.specialties,
+                    worldLang,
                   });
                 }
               }

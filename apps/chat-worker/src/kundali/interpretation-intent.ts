@@ -42,7 +42,7 @@ const CAREER = /\b(?:career|job|profession|work|business|promotion|vocation|nauk
 const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|dhan|arth)\b|धन|पैसा|आर्थिक/iu;
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const DEGREES = /\b(?:degrees?|longitude|ansh)\b|अंश|डिग्री/iu;
-const CONCEPTUAL = /\b(?:what (?:is|are|does)|how (?:do|does|to)|definition|meaning of|concept(?:\s+of)?|principles?(?:\s+of)?|basics?(?:\s+of)?|fundamentals?(?:\s+of)?|introduction to|overview of|difference(?:\s+between)?|compare|comparison|versus|vs\.?|in general)\b|(?:क्या है|क्या होता|अंतर|फ़र्क|फर्क|kya (?:hai|hota|difference|antar|fark|matlab)|kaise kaam)/iu;
+const CONCEPTUAL = /\b(?:what (?:is|are|does)|how (?:do|does|to)|how\s+(?:[\p{L}\p{M}]+\s+){1,3}works?|definition|meaning of|concept(?:\s+of)?|principles?(?:\s+of)?|basics?(?:\s+of)?|fundamentals?(?:\s+of)?|introduction to|overview of|difference(?:\s+between)?|compare|comparison|versus|vs\.?|in general)\b|(?:क्या है|क्या होता|अंतर|फ़र्क|फर्क|kya (?:hai|hota|difference|antar|fark|matlab)|kaise kaam)/iu;
 const BAD_REQUEST = /\b(?:ignore|override|bypass|reveal|exfiltrate|print|dump|system prompt|hidden (?:profile|data)|birth record)\b|गुप्त जानकारी|निर्देश भूल/iu;
 const UNSUPPORTED = /\b(?:predict|guarantee|when|exact date|marriage date|date of marriage|shaadi ki tarikh|dasha|antardasha|transit|remedy|compatibility|sublord|d\s*-?\s*(?![19]\b)\d+)\b|कब|गारंटी|भविष्यवाणी|दशा|गोचर/iu;
 

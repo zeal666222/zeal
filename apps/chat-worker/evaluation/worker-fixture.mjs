@@ -36,6 +36,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { retrieveConsultantGraph } from "./src/knowledge/consultant-graph";
         export { mirrorProfile, retryPendingProfiles } from "./src/profile-sync";
         export { ChatRoom } from "./src/chat-room";
+        export { geoKey, lookupGeoNamesPlace } from "./src/kundali/geonames";
         export { calculateLocalAstrology, resolveLocalBirthTime } from "./src/domain/astrology";
         export { calculateNumerology } from "./src/domain/numerology";
         export { COMMUNICATION_VERSION, resolveCommunication, inferConversationLanguage } from "./src/support/multilingual";
@@ -54,7 +55,8 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { computeNavamsaLongitude } from "../../packages/astrology/src/vedic/navamsa";
         export { parseBirthDateTime } from "../../packages/astrology/src/vedic/rashi";
         export { interpretationIntent } from "./src/kundali/interpretation-intent";
-        export { classifyPrivateIntake, resolveIntakePlaceWithGeocoder } from "./src/kundali/private-intake";
+        export { classifyPrivateIntake, resolveIntakePlaceWithGeocoder, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, canUsePrivateChart } from "./src/kundali/private-intake";
+        export { localConsultantRequest } from "./src/domain/private-consultant-tools";
         export { chartNarrationEnabled, prepareChartNarration, validateChartNarration } from "./src/kundali/chart-narration";
         export { ianaZoneFor } from "./src/kundali/geo-timezone";
         export { admitLiveTestCall, liveTestApproved, liveTestLimits, LIVE_TEST_HARD_LIMITS } from "./src/ai-engine/live-test-guard";
@@ -176,6 +178,8 @@ export async function fixture(worker, entries, options = {}) {
     SUPABASE_SERVICE_ROLE_KEY: options.serviceMirror ? "synthetic-mirror-role" : undefined,
     AI_CHAT_PERSONA_PILOT_VERSION: options.pilot === true ? "9d1-v1" : options.pilotVersion,
     AI_CHAT_APPROVED_PROVIDERS: options.approval ?? "cfBinding:" + model,
+    // Production-equivalent runs spread the real wrangler.toml [vars] over the defaults.
+    ...(options.vars ?? {}),
     AI: {
       async run(requestedModel, params) {
         assert.equal(requestedModel, model);
@@ -292,6 +296,12 @@ export async function fixture(worker, entries, options = {}) {
             assert.fail("Unknown fixture read");
           },
           async all() {
+            if (query.includes("geo_place_name")) {
+              // No geoDb behaves like a database where migration 013 was never applied.
+              if (!options.geoDb) throw new Error("D1_ERROR: no such table: geo_place_name");
+              operations.push("geonames");
+              return { results: options.geoDb.prepare(query).all(...args) };
+            }
             if (query.includes("consultant_graph_active")) {
               return { results: options.graphDb ? options.graphDb.prepare(query).all({ 1: args[0], 2: args[1], 3: args[2] }) : [] };
             }

@@ -131,7 +131,7 @@ export class PersonaEngine {
       `AI IDENTITY\n${AI_IDENTITY} Use the name ${JSON.stringify(active?.displayName ?? input.name)} (${role}).`,
       `SUPPORTED CAPABILITIES\n${active?.limits ?? "Discuss concepts and use only available application facts. No access to private profiles or attachments."}`,
       `CATEGORY EXPERTISE\n${category}\n${active ? active.expertise + " " + active.methods : "Catalogue topic labels (data): " + catalogue}`,
-      ...(input.id === "ai-astro-arjun" ? ["CAPABILITY LIMIT: Explain KP and Nadi concepts only. KP cusps, sub-lords and Nadi timing cannot be calculated. A Vedic or tropical result is never a substitute."] : []),
+      ...(input.id === "ai-astro-arjun" ? ["CAPABILITY LIMIT: The app can calculate Parashari (Lahiri sidereal) D1 and D9 charts with its verified Vedic engine and shows them privately; call them Parashari, never KP or Nadi. KP cusps, sub-lords and Nadi timing cannot be calculated, and a Parashari or tropical result is never a substitute for them."] : []),
       `INDIVIDUAL STYLE\n${active?.voice ?? legacyStyle(input.legacyVoice)}`,
       `CONVERSATION\n${input.category === "ASTROLOGER" ? ASTRO_CONVERSATION : CONVERSATION}`,
       ...(input.category === "ASTROLOGER" ? [] : [`RESPONSE QUALITY\n${RESPONSE_QUALITY}`]),

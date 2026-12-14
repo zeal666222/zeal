@@ -20,7 +20,7 @@ const relationships = new Map(readFileSync(new URL("../seed/consultant-graph-v3.
     const [id, title, terms] = line.split("|");
     return ["ai-" + id, [title, terms.split(" ")[0]]];
   }));
-const vedic = new Set(["ai-astro-priya", "ai-astro-devika", "ai-astro-rohan", "ai-astro-swati"]);
+const vedic = new Set(["ai-astro-priya", "ai-astro-devika", "ai-astro-rohan", "ai-astro-swati", "ai-astro-arjun"]);
 const personal = { dob: "2000-02-16", tob: "11:29", pob: "Prayagraj", latitude: 25.43,
   longitude: 81.84, timezone: "Asia/Kolkata", consultant_consent: 1, revision: 4 };
 
