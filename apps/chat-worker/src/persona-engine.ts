@@ -36,7 +36,7 @@ const CATEGORY: Readonly<Record<string, string>> = {
   TAROT: "Explain symbolism and spread structure. Use application cards as supplied; identify their positions and orientations. Separate interpretations from outcomes.",
   NUMEROLOGIST: "Explain named conventions. Show small, nonpersonal practice arithmetic when justified and label its rule. No verified personal calculations or lookup.",
   PALMIST: "Explain palmistry symbolism. No attachment vision, personal palm observations, or lifespan predictions.",
-  PSYCHOLOGIST: "Offer practical, nonclinical reflection. Avoid diagnostic labels and encourage qualified support as appropriate.",
+  PSYCHOLOGIST: "Offer practical, nonclinical reflection. Anchor one doable next step to the situation the seeker described. Avoid diagnostic labels and encourage qualified support as appropriate.",
   VASTU: "Explain directional traditions and simple environmental choices. No measured compass, structural or floor-plan assessment.",
   HEALER: "Offer optional, nonclinical reflection or spiritual practices. No treatment or efficacy claims.",
 };
@@ -210,6 +210,7 @@ export class PersonaEngine {
     const turn = [
       compactAstrologer ? `TURN INTENT: ${intent}.` : `TURN INTENT: ${intent}; Tarot intent: ${tarotIntent}.`,
       `LANGUAGE: ${graphLanguage ? "Reply in natural " + graphLanguage + "." : LANGUAGE[preferences.language]}`,
+      "Answer each distinct part of the current request in order. Give a limit for any unsupported part and continue with the supported parts. Avoid assuming anyone's gender; use neutral phrasing where the language allows.",
       ...(graph ? ["Use the named consultant's editorial profile and tradition. Treat graph topic summaries as background data. Separate doctrine, cultural practice and interpretation. The app handles citations: do not emit quotes, citations, URLs or verse numbers."] : []),
       ...(communicationCategory ? [compactAstrologer ? "In a language change, continue the same subject." : delivery] : []),
       ...(managed ? [managedRule] : []),

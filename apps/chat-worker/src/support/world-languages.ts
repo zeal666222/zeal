@@ -1,4 +1,4 @@
-import type { ConversationLanguage } from "./multilingual";
+import { explicitLanguage, type ConversationLanguage } from "./multilingual";
 
 export type WorldLanguage =
   | "Arabic" | "Spanish" | "Japanese" | "German" | "French" | "Mandarin"
@@ -24,7 +24,7 @@ const QUOTED = (text: string) =>
     .replace(/```[\s\S]*?(?:```|$)|`[^`]*`|“[^”]*”|"[^"]*"|‘[^’]*’|(?<!\p{L})'[^'\n]+'|^\s*>[^\n]*/gmu, " ");
 
 const explicitPattern = (names: string, extra?: string) => new RegExp(
-  String.raw`(?:(?:reply|answer|respond|write|speak|explain|continue|switch|use|prefer)\s+(?:to\s+)?(?:in\s+)?|^\s*(?:in\s+)?)(?:${names})\b(?!\s+(?:astrology|tarot|numerology|palmistry|vastu|healing|reiki|tradition|history|culture|terms?|names?|words?|system|grammar|literature))|\b(?:${names})\s+(?:mein|me|only|please)\b${extra ? "|" + extra : ""}`,
+  String.raw`(?:(?:reply|answer|respond|write|speak|explain|continue|switch|use|prefer)\s+(?:to\s+)?(?:in\s+)?|^\s*(?:in\s+)?)(?:${names})\b(?!\s+(?:astrology|tarot|numerology|palmistry|vastu|healing|reiki|tradition|history|culture|terms?|names?|words?|system|grammar|literature))|\b(?:${names})\s+(?:mein|me|only|please)\b|\bin\s+(?:${names})(?=\s*(?:[.!?।]|$))${extra ? "|" + extra : ""}`,
   "iu",
 );
 
@@ -110,14 +110,19 @@ export function resolveWorldLanguage(
   if (explicit) return explicit;
   if (convSource === "current-explicit") return undefined;
 
+  // Explicit instructions survive connective follow-ups and consent confirmations.
+  const recent = history.slice(-12).reverse();
+  for (const turn of recent) {
+    const choice = detectExplicitWorldLanguage(turn);
+    if (choice === "en" || choice === "hi") return undefined;
+    if (choice) return choice;
+    if (explicitLanguage(turn)) return undefined;
+  }
   const inferred = inferWorldLanguage(request, supportedLanguages);
   if (inferred) return inferred;
   if (convSource === "current-message") return undefined;
 
-  for (const turn of history.slice(-12).reverse()) {
-    const prevExplicit = detectExplicitWorldLanguage(turn);
-    if (prevExplicit === "en" || prevExplicit === "hi") return undefined;
-    if (prevExplicit) return prevExplicit;
+  for (const turn of recent) {
     const prevInferred = inferWorldLanguage(turn, supportedLanguages);
     if (prevInferred) return prevInferred;
   }
@@ -152,7 +157,7 @@ export function nativeOpenerText(params: {
   if (targetWorld) {
     const focusTag = focus ? ` (${focus})` : "";
     const templates: Record<WorldLanguage, string> = {
-      Arabic: `مرحباً، أنا ${name}، مرشدتك بالذكاء الاصطناعي في Zeal${focusTag}. يسعدني الإجابة عن أسئلتك في هذا التخصص متى شئت.`,
+      Arabic: `مرحباً، أنا ${name} من Zeal، أقدّم إرشاداً بالذكاء الاصطناعي${focusTag}. يسعدني الإجابة عن أسئلتك في هذا التخصص في أي وقت.`,
       Spanish: `Hola, soy ${name}, guía de IA en Zeal${focusTag}. Pregúntame lo que quieras explorar dentro de esta tradición cuando estés listo.`,
       Japanese: `こんにちは、ZealのAIガイドの${name}です${focusTag}。この伝統や専門分野について、いつでもお気軽にご質問ください。`,
       German: `Hallo, ich bin ${name}, ein KI-Guide auf Zeal${focusTag}. Stellen Sie mir jederzeit Ihre Fragen zu dieser Tradition.`,

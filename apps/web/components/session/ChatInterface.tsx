@@ -36,6 +36,7 @@ interface Props {
   partnerId: string;
   partnerName: string;
   partnerAvatar?: string | null;
+  consultantCategory?: string | null;
   isAI?: boolean;
   privateKundali?: boolean;
   sharedProfile?: boolean;
@@ -43,6 +44,11 @@ interface Props {
   rate?: number;
   activeSessionId?: string | null;
 }
+
+const CONSULTANT_TOPICS: Record<string, string> = {
+  ASTROLOGER: "astrology", TAROT: "Tarot", NUMEROLOGIST: "numerology",
+  PALMIST: "palmistry", VASTU: "Vastu", PSYCHOLOGIST: "wellbeing", HEALER: "wellbeing practices",
+};
 
 function formatTime(ts: string) {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -440,6 +446,7 @@ export function ChatInterface({
   partnerId,
   partnerName,
   partnerAvatar,
+  consultantCategory,
   isAI = false,
   privateKundali = false,
   sharedProfile = false,
@@ -447,6 +454,7 @@ export function ChatInterface({
   rate = 0,
   activeSessionId = null,
 }: Props) {
+  const consultantTopic = isAI && consultantCategory ? CONSULTANT_TOPICS[consultantCategory] : undefined;
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -1524,7 +1532,7 @@ export function ChatInterface({
                   handleSubmit(e as unknown as React.FormEvent);
                 }
               }}
-              placeholder={`Ask ${partnerName} about astrology...`}
+              placeholder={consultantTopic ? `Ask ${partnerName} about ${consultantTopic}…` : `Message ${partnerName}…`}
               maxLength={4000}
               rows={1}
               className="flex-1 bg-white/5 border border-amber-500/20 rounded-2xl px-4 py-3 text-sm text-amber-50 placeholder:text-amber-100/30 resize-none overflow-hidden min-h-[48px] max-h-[120px] leading-snug focus:outline-none focus:border-amber-500/40 transition-all"

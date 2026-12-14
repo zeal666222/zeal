@@ -33,6 +33,7 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
         currentUserId={auth.userId}
         partnerId={consultant?.id ?? room.consultantId ?? ""}
         partnerName={consultant?.name ?? "AI Consultant"}
+        consultantCategory={consultant?.category}
         partnerAvatar={consultant?.avatar ?? null}
         isAI
         privateKundali={room.privateKundali}

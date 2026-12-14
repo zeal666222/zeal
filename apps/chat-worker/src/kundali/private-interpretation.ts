@@ -45,12 +45,12 @@ function topicPlanets(planets: Planets, topic: InterpretationIntent["topic"]): P
           : planets.filter(({ planet }) => planet === "Moon");
 }
 
-export function projectChartFacts(division: PrivateChartFacts, intent: InterpretationIntent, version: string): ChartProjection | null {
+export function projectChartFacts(division: PrivateChartFacts, intent: InterpretationIntent, version: string, planetLimit = 4): ChartProjection | null {
   const topics = intent.topics?.length ? intent.topics : [intent.topic];
   const selected = intent.planets.length
     ? division.planets.filter(({ planet }) => intent.planets.some((requested) => requested === planet))
     : [...new Map(topics.flatMap((topic) => topicPlanets(division.planets, topic)).map((p) => [p.planet, p])).values()];
-  const planets = selected.slice(0, 4);
+  const planets = selected.slice(0, planetLimit);
   const facts: Fact[] = [];
   if (intent.includeAscendant || (!intent.planets.length && intent.topic === "overview")) {
     facts.push({ id: crypto.randomUUID(), kind: "ascendant", sign: division.ascendantSign });
@@ -89,7 +89,6 @@ export type TopicFocus = { topic: keyof typeof TOPIC_HOUSES; house: number; sign
 
 /** Question-specific house facts, read only from the verified division (whole-sign houses). */
 export function topicFocus(division: PrivateChartFacts, intent: InterpretationIntent): TopicFocus[] {
-  if (intent.planets.length) return [];
   const topics = (intent.topics?.length ? intent.topics : [intent.topic])
     .filter((topic): topic is TopicFocus["topic"] => topic in TOPIC_HOUSES);
   return topics.flatMap((topic) => TOPIC_HOUSES[topic].flatMap((house) => {

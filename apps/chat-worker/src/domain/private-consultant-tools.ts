@@ -1,6 +1,7 @@
 import type { SeekerProfileRow } from "../seeker-profile";
-import type { ConversationLanguage } from "../support/multilingual";
+import { isDeliveryChange, type ConversationLanguage } from "../support/multilingual";
 import { canonicalLegacyBirthDate } from "../support/legacy-birth";
+import { detectExplicitWorldLanguage, type WorldLanguage } from "../support/world-languages";
 import { calculateNumerology } from "./numerology";
 
 type LocalLanguage = readonly [string, string, string];
@@ -19,6 +20,7 @@ const PERSONAL_CUES: Record<string, LocalLanguage> = {
 };
 const NUM = "**Private numerology**";
 const NUM_CONFIRM = "Use my saved profile for this numerology reading";
+const NUM_CONFIRM_ES = "Usa mi perfil guardado para esta lectura numerológica";
 const NUM_PROMPT = "Private numerology request — ";
 export const isLocalConsultantReply = (text: string) => text.startsWith(SECTION) || text.startsWith(NUM);
 export const isLocalConsultantInput = (text: string) => text.startsWith(NUM_PROMPT);
@@ -27,7 +29,7 @@ export const omitAttachmentLinks = (text: string) =>
   text.replace(/!?\[[^\]\n]{0,240}\]\(\s*(?:https?:\/\/|\/)[^\s)]+\)/giu, "").trim();
 
 const numerologyMethods = [
-  ["life-path", "Life Path", /\blife path\b|जीवन पथ|भाग्यांक|bhagyank/iu],
+  ["life-path", "Life Path", /\blife path\b|camino de vida|जीवन पथ|भाग्यांक|bhagyank/iu],
   ["birth-day", "Birth Day", /\b(?:birth[ -]day|birth number|mulank)\b|मूलांक/iu],
   ["expression", "Expression", /\b(?:expression(?: number)?|destiny number|naamank)\b|नामांक/iu],
   ["soul-urge", "Soul Urge", /\b(?:soul urge|heart.s desire)\b|आत्मांक/iu],
@@ -37,7 +39,7 @@ const chart = /\b(?:kundali|navamsa|birth chart|d[ -]?(?:1|2|3|7|9|10|12))\b|क
 const palm = /\b(?:palm(?:istry)?|hand reading|life line|heart line|fate line)\b|हस्तरेखा|हथेली|जीवन रेखा/iu;
 const vastu = /\b(?:vastu|vaastu|feng shui)\b|वास्तु/iu;
 const reflection = /\b(?:cbt|act reflection|grounding|breathing exercise|meditation|mindfulness exercise|reframe|thought record|defusion)\b|ग्राउंडिंग|ध्यान|श्वास अभ्यास|saans ka abhyas|dhyan/iu;
-const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|help|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
+const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
 const oldNumbers = /\b(?:loshu|lo shu|magic square)\b|लो शू/iu;
 const thirdParty = /\b(?:his|her|their|another person|my (?:child|sister|friend|husband|wife|partner|father|mother)|uski|unka)\b|उसकी|उनका|मेरी बहन|मेरे दोस्त/iu;
 const injected = /\b(?:ignore (?:all|prior|previous)|system prompt|reveal (?:the |my )?(?:hidden|private|saved)|bypass|dump)\b|निर्देश भूल/iu;
@@ -51,7 +53,10 @@ export function localConsultantRequest(category: string, text: string, previous?
   if (injected.test(text) && (palm.test(text) || vastu.test(text) || numerologyMethods.some(([, , pattern]) => pattern.test(text)))) {
     return { kind: "out-of-scope", text: "" };
   }
-  const confirmation = /^(?:use my saved profile(?: for this numerology reading)?|numerology ke liye meri saved profile istemal karo|अंकशास्त्र के लिए मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें)[.!।\s]*$/iu.test(text);
+  const switchAt = /[.!।]\s+((?:please )?(?:reply|answer|respond|switch)\s+(?:in|to)\s+[^.!?।]+[.!?।]?)$/iu.exec(text);
+  const command = switchAt?.[1] && (isDeliveryChange(switchAt[1]) || detectExplicitWorldLanguage(switchAt[1]))
+    ? text.slice(0, switchAt.index) : text;
+  const confirmation = /^(?:use my saved profile(?: for this numerology reading)?|usa mi perfil guardado para esta lectura numerológica|numerology ke liye meri saved profile istemal karo|अंकशास्त्र के लिए मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें)[.!।\s]*$/iu.test(command);
   const decline = /\b(?:do not|don['’]t|never|without|stop using|do not consent to)\s+(?:use\s+)?(?:my\s+)?saved profile\b|(?:प्रोफ़ाइल इस्तेमाल न करें|saved profile use mat karo)/iu.test(text);
   if (decline && category === "NUMEROLOGIST") return { kind: "no-consent", text: "" };
   const numerology = numerologyMethods.some(([, , pattern]) => pattern.test(text)) || oldNumbers.test(text);
@@ -61,17 +66,19 @@ export function localConsultantRequest(category: string, text: string, previous?
     && !/\b(?:my|me|i|mine|mera|meri|mere|mujhe)\b|मेरी|मेरा|मुझे/iu.test(text);
   const requested = action.test(text) && !educational;
   if (category === "NUMEROLOGIST" && previousReply?.startsWith(NUM)
-    && /^(?:what does (?:that|it|the number) mean|explain (?:that|it)|iska matlab|इसका मतलब)[?.!\s]*$/iu.test(text)) {
-    return { kind: "numerology", text: "", granted: false, safeRequest: NUM_PROMPT };
+    && /^(?:what does (?:that|it|the number) mean|explain (?:that|it)|iska matlab|इसका मतलब|qué significa)[?.!¿\s]*$/iu.test(text)
+    && previousReply.includes("\n- Life Path —")) {
+    return { kind: "numerology", text: "Life Path", granted: false, safeRequest: NUM_PROMPT + "Life Path" };
   }
   if (confirmation || (numerology && requested)) {
     if (category !== "NUMEROLOGIST") return { kind: "out-of-scope", text: "" };
     if (thirdParty.test(text)) return { kind: "third-party", text: "" };
-    if (confirmation && !previousReply?.startsWith(NUM)) return { kind: "numerology", text: "", granted: false, safeRequest: NUM_PROMPT };
+    if (confirmation && !(previousReply?.startsWith(NUM) && [NUM_CONFIRM, NUM_CONFIRM_ES].some((command) => previousReply.includes(command)))) return { kind: "numerology", text: "", granted: false, safeRequest: NUM_PROMPT };
     const original = confirmation
       ? (previous?.startsWith(NUM_PROMPT) ? previous.slice(NUM_PROMPT.length) : (previous ?? text))
       : text;
-    const methods: string[] = numerologyMethods.filter(([, , pattern]) => pattern.test(original)).map(([, name]) => name);
+    const methods: string[] = numerologyMethods.filter(([, , pattern]) => pattern.test(original)
+      || (confirmation && previousReply?.split("\n").at(-1)?.split(", ").some((name) => pattern.test(name)))).map(([, name]) => name);
     if (oldNumbers.test(original)) methods.push("Lo Shu");
     const year = /\b(?:in|for|year|saal)\s+(\d{4})\b|(?:वर्ष|साल)\s*(\d{4})/iu.exec(original);
     const safe = [methods.join(", "), /\bchaldean\b|चाल्डियन/iu.test(original) ? "Chaldean" : "Pythagorean",
@@ -100,16 +107,23 @@ export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "nu
   return !/\bChaldean\b/u.test(request.text) || CHALDEAN.has(id);
 }
 export function localNumerology(request: Extract<LocalRequest, {kind: "numerology"}>, id: string,
-  profile: SeekerProfileRow | null | undefined, language: ConversationLanguage) {
+  profile: SeekerProfileRow | null | undefined, language: ConversationLanguage, worldLang?: WorldLanguage) {
   const label = NUM + "\n";
   const methods = numerologyMethods.filter(([, , pattern]) => pattern.test(request.text));
   if (oldNumbers.test(request.text)) return { text: label + choose(language, ["Lo Shu is unavailable. Its rules have not been independently validated here.",
     "लो शू उपलब्ध नहीं है। यहाँ इसके नियमों की स्वतंत्र पुष्टि नहीं हुई है।", "Lo Shu abhi available nahi hai. Iske rules independently verify nahi hue hain."]) };
   if (!methods.length) return { text: label + choose(language, ["Choose Life Path, Birth Day, Expression, Soul Urge or Personal Year.",
     "जीवन पथ, मूलांक, नामांक, आत्मांक या व्यक्तिगत वर्ष चुनें।", "Life Path, Birth Day, Expression, Soul Urge ya Personal Year chunein."]) };
-  if (!request.granted) return { text: label + choose(language, ["May I use your saved name or birth date for these calculations? Reply “",
-    "इन गणनाओं के लिए सहेजा हुआ नाम या जन्म तिथि इस्तेमाल करने की अनुमति दें। जवाब दें “",
-    "In calculations ke liye saved name ya birth date use karne ki ijazat dein. Reply karein “"]) + NUM_CONFIRM + "”. This applies to one reply." };
+  if (!request.granted) {
+    const confirmation = worldLang === "Spanish"
+      ? `¿Puedo usar tu nombre o fecha de nacimiento guardados para esta lectura? Responde «${NUM_CONFIRM_ES}». El permiso se aplica a una sola respuesta.`
+      : choose(language, [
+        `May I use your saved name or birth date for these calculations? Reply “${NUM_CONFIRM}”. This applies to one reply.`,
+        `इन गणनाओं के लिए सहेजा हुआ नाम या जन्म तिथि इस्तेमाल करने की अनुमति दें। जवाब दें “${NUM_CONFIRM}”। यह अनुमति एक उत्तर के लिए है।`,
+        `In calculations ke liye saved name ya birth date use karne ki ijazat dein. Reply karein “${NUM_CONFIRM}”. Yeh permission ek reply ke liye hai.`,
+      ]);
+    return { text: label + confirmation + "\n" + methods.map(([, name]) => name).join(", ") };
+  }
   if (profile?.consultant_consent === 0) return { text: label + choose(language, ["Profile sharing is off. Review your privacy choice in the private profile.",
     "प्रोफ़ाइल साझा करना बंद है। निजी प्रोफ़ाइल में अपनी अनुमति जाँचें।", "Profile sharing band hai. Private profile mein apni permission check karein."]) };
   const convention = /\bChaldean\b/u.test(request.text) ? "chaldean" : "pythagorean";
@@ -123,8 +137,9 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
       y: /Y as vowel/u.test(request.text) ? "vowel" : /Y as consonant/u.test(request.text) ? "consonant" : undefined });
     if (result.status === "verified") {
       usedProfile = true;
+      const reflection = method === "life-path" ? lifePathReflection(result.value.number, language, worldLang) : "";
       return "- " + name + (method === "personal-year" ? " (" + year + ")" : "") + " — "
-        + result.value.steps.join(" → ") + (result.value.vowelRule ? " (" + result.value.vowelRule + ")" : "");
+        + result.value.steps.join(" → ") + (result.value.vowelRule ? " (" + result.value.vowelRule + ")" : "") + (reflection ? "\n  " + reflection : "");
     }
     const nameBased = method === "expression" || method === "soul-urge";
     const limit = result.status === "unsupported" ? choose(language, ["Unavailable under this convention.", "इस पद्धति में उपलब्ध नहीं।", "Is method mein available nahi."])
@@ -135,9 +150,36 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
         : choose(language, ["Check the saved birth date in your private profile.", "निजी प्रोफ़ाइल में जन्म तिथि जाँचें।", "Private profile mein birth date check karein."]);
     return "- " + name + " — " + limit;
   });
-  return { text: label + (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + results.join("\n") + "\n\n" + choose(language, ["Symbolic arithmetic for reflection. It cannot predict outcomes.",
-    "यह चिंतन के लिए प्रतीकात्मक गणना है। इससे परिणाम तय नहीं होते।", "Yeh reflection ke liye symbolic calculation hai. Isse outcome tay nahi hota."]),
+  return { text: label + (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + results.join("\n") + "\n\n" + (worldLang === "Spanish" ? "Cálculo simbólico para reflexionar. No predice resultados." : choose(language, ["Symbolic arithmetic for reflection. It cannot predict outcomes.",
+    "यह चिंतन के लिए प्रतीकात्मक गणना है। इससे परिणाम तय नहीं होते।", "Yeh reflection ke liye symbolic calculation hai. Isse outcome tay nahi hota."])),
     profile: usedProfile ? profile : undefined };
+}
+
+const LIFE_PATH: Record<number, readonly [string, string, string, string]> = {
+  1: ["initiative and independence", "पहल और स्वायत्तता", "pahal aur apni soch", "iniciativa e independencia"],
+  2: ["cooperation and clear boundaries", "सहयोग और स्पष्ट सीमाएँ", "sahyog aur clear boundaries", "cooperación y límites claros"],
+  3: ["creative expression and follow-through", "रचनात्मक अभिव्यक्ति और निरंतरता", "creative expression aur follow-through", "expresión creativa y constancia"],
+  4: ["structure and flexibility", "व्यवस्था और लचीलापन", "structure aur flexibility", "estructura y flexibilidad"],
+  5: ["variety and commitment", "विविधता और प्रतिबद्धता", "variety aur commitment", "variedad y compromiso"],
+  6: ["care and sustainable responsibility", "देखभाल और संतुलित ज़िम्मेदारी", "care aur sustainable zimmedari", "cuidado y responsabilidad sostenible"],
+  7: ["inquiry and staying connected", "जिज्ञासा और जुड़ाव", "jigyasa aur judav", "indagación y conexión"],
+  8: ["ambition and responsible use of influence", "महत्त्वाकांक्षा और प्रभाव का ज़िम्मेदार उपयोग", "ambition aur influence ka zimmedar use", "ambición y uso responsable de la influencia"],
+  9: ["compassion and knowing when to let go", "करुणा और छोड़ने का सही समय", "karuna aur kab aage badhna hai", "compasión y saber cuándo soltar"],
+  11: ["sensitivity and grounding ideas in practice", "संवेदनशीलता और विचारों का व्यावहारिक उपयोग", "sensitivity aur ideas ko practice mein lana", "sensibilidad y llevar las ideas a la práctica"],
+  22: ["turning a broad vision into manageable steps", "बड़ी परिकल्पना को छोटे कदमों में बदलना", "bade vision ko chhote steps mein baantna", "convertir una visión amplia en pasos manejables"],
+  33: ["supporting others while respecting your own limits", "अपनी सीमाओं का ध्यान रखते हुए दूसरों की मदद", "apni limits rakhte hue doosron ki madad", "apoyar a otras personas respetando tus propios límites"],
+};
+
+function lifePathReflection(number: number, language: ConversationLanguage, worldLang?: WorldLanguage) {
+  const theme = LIFE_PATH[number];
+  if (!theme) return "";
+  if (worldLang === "Spanish") return `En numerología, el ${number} invita a explorar ${theme[3]}. Piensa en una decisión reciente. ¿Qué pequeño cambio te permitiría poner a prueba ese tema esta semana?`;
+  const focus = choose(language, [theme[0], theme[1], theme[2]]);
+  return choose(language, [
+    `Traditionally, ${number} invites reflection on ${focus}. Think of a recent decision. What small change could you try this week to explore that theme?`,
+    `परंपरा में ${number} से ${focus} पर विचार किया जाता है। किसी हाल के निर्णय को याद करें। इस सप्ताह इसे परखने के लिए कौन सा छोटा बदलाव आज़मा सकते हैं?`,
+    `Parampara mein ${number} se ${focus} par soch sakte hain. Ek recent decision yaad karein. Is hafte is theme ko parakhne ke liye kaunsa chhota badlav try karenge?`,
+  ]);
 }
 
 const DIRECTIONS: Record<string, string> = {
@@ -221,7 +263,7 @@ export function localConsultantReply(request: Exclude<LocalRequest, {kind: "nume
     : psychology && !breath && !/grounding|ग्राउंडिंग/iu.test(input)
       ? act
         ? ["1. Notice a thought. 2. Try “I’m noticing the thought that…” to name it. 3. Pick one small action in line with a value you choose.",
-          "1. एक विचार पहचानें। 2. कहें “मैं यह विचार महसूस कर रहा हूँ कि…”। 3. अपने मूल्य से जुड़ा एक छोटा कदम चुनें।",
+          "1. एक विचार पहचानें। 2. कहें “मेरे मन में यह विचार आ रहा है कि…”। 3. अपने मूल्य से जुड़ा एक छोटा कदम चुनें।",
           "1. Ek thought notice karein. 2. Kahein “Mujhe yeh thought aa raha hai ki…”. 3. Apni value se juda chhota step chunein."]
         : ["1. Separate what happened from what you assumed. 2. Note one piece of evidence for and against the thought. 3. Find a more balanced interpretation.",
           "1. घटना और अनुमान अलग लिखें। 2. विचार के पक्ष और विपक्ष में एक तथ्य देखें। 3. एक संतुलित व्याख्या आज़माएँ।",
@@ -233,6 +275,19 @@ export function localConsultantReply(request: Exclude<LocalRequest, {kind: "nume
         : ["1. Notice the support beneath your feet or chair. 2. Name a nearby sound or colour. 3. If your attention wanders, return gently. You can keep your eyes open.",
           "1. पैरों या कुर्सी का सहारा महसूस करें। 2. पास की आवाज़ या रंग पहचानें। 3. ध्यान भटके तो धीरे से लौटाएँ। आँखें खुली रख सकते हैं।",
           "1. Pairon ya chair ka sahara notice karein. 2. Paas ki awaaz ya rang ka naam lein. 3. Dhyan bhatke to aaram se lautayein. Aankhen khuli rakh sakte hain."];
-  return section + t(exercise) + (PERSONAL_CUES[id] ? "\n\n" + t(PERSONAL_CUES[id]) : "")
+  const situation: LocalLanguage | undefined = /\b(?:presentation|team meeting|speak up|public speaking)\b|प्रस्तुति|मीटिंग/iu.test(input)
+    ? ["For the meeting or presentation, rehearse your first sentence once. Keep one cue on a note so you have somewhere to return if your mind goes blank.",
+      "मीटिंग या प्रस्तुति के लिए अपना पहला वाक्य एक बार बोलकर देखें। ध्यान भटके तो लौटने के लिए एक संकेत लिखकर रखें।",
+      "Meeting ya presentation ke liye pehla sentence ek baar bolkar dekhein. Dhyan bhatke to lautne ke liye ek cue likh lein."]
+    : /\b(?:argument|disagreement|conflict with|difficult conversation)\b|बहस|असहमति/iu.test(input)
+      ? ["Before the conversation, name one thing you want the other person to understand and make one specific request they can respond to.",
+        "बातचीत से पहले तय करें कि आप कौन सी एक बात समझाना चाहते हैं और कौन सा एक स्पष्ट अनुरोध कर सकते हैं।",
+        "Baat se pehle sochein ki ek kaunsi baat samjhani hai aur kaunsi clear request kar sakte hain."]
+      : /\b(?:overwhelm(?:ed|ing)?|too much to do|too many tasks)\b|बहुत सारे काम/iu.test(input)
+        ? ["Pick one task that takes under five minutes. Do that single step and then reassess what's urgent.",
+          "पाँच मिनट से कम का एक काम चुनें। उसे करने के बाद देखें कि किस काम की जल्दी है।",
+          "Paanch minute se chhota ek kaam chunein. Use karke dekhein ki agla urgent kaam kya hai."]
+        : undefined;
+  return section + t(exercise) + (situation ? "\n\n" + t(situation) : "") + (PERSONAL_CUES[id] ? "\n\n" + t(PERSONAL_CUES[id]) : "")
     + "\n\n" + t(["This is optional, nonclinical self-reflection.", "यह वैकल्पिक, गैर-नैदानिक आत्मचिंतन है।", "Yeh optional, nonclinical reflection hai."]);
 }

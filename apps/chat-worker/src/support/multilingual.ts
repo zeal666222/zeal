@@ -10,6 +10,7 @@ const patterns = [
   new RegExp(String.raw`(?:^|[.!?।,;:]\s*)(?:(?:ab|ab se|sirf|please|अब|अब से|सिर्फ|कृपया|अभी)\s+)*${localeName}\s+(?:mein|me|में)\s+(?:reply|answer|batao|batana|bataiye|samjhao|samjhaiye|likho|likhiye|please|जवाब|उत्तर|बताइए|बताओ|समझाइए|लिखिए)(?=$|[^\p{L}\p{M}])`, "giu"),
   new RegExp(String.raw`(?:के बारे में|ke baare mein)\s+${localeName}\s+(?:mein|me|में)\s+(?:batao|bataiye|samjhao|बताइए|समझाइए)(?=$|[^\p{L}\p{M}])`, "giu"),
   new RegExp(String.raw`^\s*${localeName}\s*(?:only|please|hi boliye|ही बोलिए)\s*[.!।]?$`, "giu"),
+  new RegExp(String.raw`\bin\s+${localeName}(?=\s*(?:[.!?।]|$))`, "giu"),
 ];
 
 const quoted = (text: string) => text.normalize("NFKC")
@@ -24,6 +25,7 @@ function locale(value: string): ConversationLanguage {
 
 function languageMatches(source: string) {
   const matches = patterns.flatMap((pattern) => Array.from(source.matchAll(pattern)))
+    .filter((match) => !/\b(?:not|never|don[’'"]t)\s+(?:[a-z]+\s+){0,3}$/iu.test(source.slice(0, match.index)))
     .filter((match) => !/^\s+(?:grammar|literature|idioms?|terminology|words?|phrases?|se|or\s+(?:english|hindi|hinglish))\b|^\s+से(?:$|[^\p{L}\p{M}])/iu
       .test(source.slice(match.index + match[0].length)));
   // The last explicit change in the turn wins, including when it uses a different script.
@@ -31,7 +33,7 @@ function languageMatches(source: string) {
   return matches;
 }
 
-function explicitLanguage(text: string) {
+export function explicitLanguage(text: string) {
   const last = languageMatches(quoted(text)).at(-1);
   return last?.[1] ? locale(last[1].toLowerCase()) : undefined;
 }

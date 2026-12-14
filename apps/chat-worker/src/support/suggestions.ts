@@ -270,6 +270,9 @@ export interface SuggestionOptions {
   specialties?: string[];
   lineage?: string | null;
   worldLang?: WorldLanguage;
+  devanagari?: boolean;
+  tarotFollowUp?: boolean;
+  practicalFollowUp?: boolean;
 }
 
 const WORLD_SUGGESTIONS: Partial<Record<WorldLanguage, Suggestion[]>> = {
@@ -321,15 +324,42 @@ const WORLD_SUGGESTIONS: Partial<Record<WorldLanguage, Suggestion[]>> = {
   ],
 };
 
+const CONTEXTUAL_SUGGESTIONS = {
+  tarot: {
+    en: { label: "Explore the card’s position", prompt: "What does the card’s position add to the interpretation of this spread?", icon: "sparkle" },
+    hi: { label: "कार्ड की स्थिति", prompt: "इस स्प्रेड में कार्ड की स्थिति का क्या अर्थ है?", icon: "sparkle" },
+    "hi-en": { label: "Card ki position", prompt: "Is spread mein card ki position ka kya matlab hai?", icon: "sparkle" },
+  },
+  practical: {
+    en: { label: "Plan one small step", prompt: "Help me choose one small step I can try in this situation.", icon: "sparkle" },
+    hi: { label: "एक छोटा कदम", prompt: "इस स्थिति में एक छोटा कदम चुनने में मदद करें।", icon: "sparkle" },
+    "hi-en": { label: "Ek chhota step", prompt: "Is situation mein ek chhota step choose karne mein madad karein.", icon: "sparkle" },
+  },
+} satisfies Record<string, Record<string, Suggestion>>;
+
 export function buildSuggestions(
   category: string | undefined,
   replyText: string,
   locale: "en" | "hi-en",
   options?: SuggestionOptions,
 ): Suggestion[] {
-  if (options?.worldLang && WORLD_SUGGESTIONS[options.worldLang]) {
-    return WORLD_SUGGESTIONS[options.worldLang]!.map((s) => ({ ...s })).slice(0, 3);
+  if (options?.worldLang) {
+    if (options.tarotFollowUp && options.worldLang === "French") {
+      return [{ label: "Position de la carte", prompt: "Que change la position de la carte dans ce tirage ?", icon: "sparkle" }];
+    }
+    if (options.tarotFollowUp && options.worldLang === "Spanish") {
+      return [{ label: "Posición de la carta", prompt: "¿Qué aporta la posición de la carta a la lectura?", icon: "sparkle" }];
+    }
+    if (category === "ASTROLOGER" || !["Arabic", "Spanish", "German"].includes(options.worldLang)) {
+      return (WORLD_SUGGESTIONS[options.worldLang] ?? []).map((s) => ({ ...s })).slice(0, 3);
+    }
+    return [];
   }
+  const contextual = options?.tarotFollowUp ? CONTEXTUAL_SUGGESTIONS.tarot
+    : options?.practicalFollowUp ? CONTEXTUAL_SUGGESTIONS.practical : undefined;
+  if (contextual) return [{ ...contextual[options?.devanagari ? "hi" : locale] }];
+  if (options?.devanagari) return [];
+
   let bucket = pickBucket(category);
   if (bucket === "astrology") {
     const context = [options?.consultantId ?? "", options?.lineage ?? "", ...(options?.specialties ?? [])].join(" ").toLowerCase();

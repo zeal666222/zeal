@@ -27,6 +27,95 @@ const VARGA_TOPIC: Partial<Record<PrivateAstrologyTool, NonNullable<Interpretati
   d10: "career", d9: "relationships", d2: "wealth",
 };
 
+
+const signApproaches = {
+  Aries: 0, Leo: 0, Sagittarius: 0, Taurus: 1, Virgo: 1, Capricorn: 1,
+  Gemini: 2, Libra: 2, Aquarius: 2, Cancer: 3, Scorpio: 3, Pisces: 3,
+} as const;
+const approaches = [
+  ["taking initiative", "पहल करने", "pahal karne"],
+  ["building steadily", "धीरे-धीरे ठोस आधार बनाने", "dheere-dheere mazboot base banane"],
+  ["testing ideas through conversation", "बातचीत से विचार परखने", "baatcheet se ideas parakhne"],
+  ["noticing emotional signals", "भावनात्मक संकेत पहचानने", "jazbaati signals pehchanne"],
+] as const;
+const workThemes: Record<string, [string, string, string]> = {
+  Sun: ["clarifying priorities and taking responsibility, as in project leadership", "प्राथमिकताएँ स्पष्ट करने और ज़िम्मेदारी लेने, जैसे परियोजना नेतृत्व", "priorities clear karne aur zimmedari lene, jaise project leadership"],
+  Moon: ["noticing changing needs, as in user research or service design", "बदलती ज़रूरतें समझने, जैसे उपयोगकर्ता शोध या सेवा डिज़ाइन", "badalti zarooratein samajhne, jaise user research ya service design"],
+  Mars: ["taking initiative and solving concrete problems, as in technical delivery or operations", "पहल और ठोस समस्याएँ हल करने, जैसे तकनीकी काम या संचालन", "pahal aur seedhi problems solve karne, jaise technical delivery ya operations"],
+  Mercury: ["explaining complex ideas and spotting patterns, as in writing or analysis", "जटिल बातें समझाने और पैटर्न पहचानने, जैसे लेखन या विश्लेषण", "complex ideas samjhane aur patterns pehchanne, jaise writing ya analysis"],
+  Jupiter: ["connecting ideas and helping others learn, as in teaching or advising", "विचार जोड़ने और दूसरों को सिखाने, जैसे शिक्षण या परामर्श", "ideas jodne aur doosron ko sikhane, jaise teaching ya advising"],
+  Venus: ["refining what people experience, as in design or client collaboration", "लोगों के अनुभव सँवारने, जैसे डिज़ाइन या ग्राहक सहयोग", "logon ka experience behtar banane, jaise design ya client collaboration"],
+  Saturn: ["planning and following through, as in quality assurance or process management", "योजना और निरंतरता, जैसे गुणवत्ता जाँच या प्रक्रिया प्रबंधन", "planning aur follow-through, jaise quality assurance ya process management"],
+};
+
+function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["chart"],
+  scoped: InterpretationIntent, focus: ReturnType<typeof topicFocus>, i: number) {
+  if (tool === "d10") {
+    const tenth = focus.find(({ house }) => house === 10);
+    const strength = tenth?.lord && workThemes[tenth.lord]?.[i];
+    if (!strength) return "";
+    return [
+      `
+
+With ${tenth.lord} ruling the D10 10th house, consider ${strength}. Test the fit with one small project. Track which tasks hold your interest and ask someone familiar with the work for feedback.`,
+      `
+
+D10 के दशम भाव के स्वामी ${tenth.lord} के आधार पर ${strength} पर विचार करें। एक छोटी परियोजना में इसे आज़माएँ। देखें किस काम में रुचि बनी रहती है और अनुभवी व्यक्ति से प्रतिक्रिया लें।`,
+      `
+
+D10 ke dasve bhav ke swami ${tenth.lord} se ${strength} par soch sakte hain. Ek chhote project mein try karein. Dekhein kis task mein interest bana rehta hai aur is kaam ko jaane wale se feedback lein.`,
+    ][i];
+  }
+  const asc = chart.ascendantSign;
+  const approach = approaches[signApproaches[asc as keyof typeof signApproaches]]?.[i];
+  const sun = chart.planets.find(({ planet }) => planet === "Sun");
+  const moon = chart.planets.find(({ planet }) => planet === "Moon");
+  if (tool === "western" && scoped.elaboration && sun && moon && scoped.planets.includes("Sun") && scoped.planets.includes("Moon")) {
+    return [
+      `\n\nTry separating motivation from emotional support. Use your ${sun.sign} Sun as a prompt to name what matters in one current decision. Use your ${moon.sign} Moon to name a routine or kind of support that would help you follow through.`,
+      `\n\nप्रेरणा और भावनात्मक सहारे पर अलग-अलग विचार करें। ${sun.sign} सूर्य से सोचें कि किसी मौजूदा निर्णय में क्या मायने रखता है। ${moon.sign} चंद्रमा से सोचें कि कौन सी दिनचर्या या सहयोग उस निर्णय को निभाने में मदद करेगा।`,
+      `\n\nMotivation aur emotional support alag sochiye. ${sun.sign} Sun se ek current decision mein zaroori cheez pehchanein. ${moon.sign} Moon se woh routine ya support sochein jo aage badhne mein madad kare.`,
+    ][i];
+  }
+  if (tool === "western" && scoped.includeAscendant && scoped.planets.includes("Sun") && scoped.planets.includes("Moon") && sun && moon && approach) {
+    return [
+      `
+
+Read the three together: ${sun.sign} Sun is a lens for what feels worth pursuing, ${moon.sign} Moon for what helps you feel settled, and ${asc} Rising for how you enter unfamiliar situations. Think of a recent first meeting. Where did your way of ${approach} support what you wanted, and what would have helped you feel more at ease?`,
+      `
+
+तीनों को साथ देखें। ${sun.sign} सूर्य उद्देश्य पर, ${moon.sign} चंद्रमा भावनात्मक सहजता पर और ${asc} राइजिंग नई स्थिति में पहले कदम पर विचार का संकेत देते हैं। किसी हाल की पहली मुलाक़ात में देखें कि ${approach} के तरीके ने कहाँ मदद की और सहजता के लिए क्या चाहिए था।`,
+      `
+
+Teenon ko saath dekhein. ${sun.sign} Sun purpose par, ${moon.sign} Moon emotional comfort par aur ${asc} Rising nayi situation mein aapki shuruaat par sochne ka lens hai. Ek recent pehli mulaqat yaad karein. Kahan ${approach} ka tareeka kaam aaya aur kahan zyada comfort chahiye tha?`,
+    ][i];
+  }
+  if ((tool === "d1" || tool === "d9") && scoped.topic === "overview" && !scoped.planets.length && moon && approach) {
+    return tool === "d9" ? [
+      `
+
+Read ${asc} Navamsha lagna and its ${moon.sign} Moon as prompts for how commitments mature. Pick one commitment you want to sustain. When does ${approach} help, and what kind of support makes it easier to follow through?`,
+      `
+
+${asc} नवांश लग्न और उसके ${moon.sign} चंद्रमा से प्रतिबद्धताओं पर विचार करें। एक प्रतिबद्धता चुनें। उसे निभाने में ${approach} का तरीका और दूसरों का कौन सा सहयोग मदद करता है?`,
+      `
+
+${asc} Navamsha lagna aur ${moon.sign} Moon se commitments par sochiye. Ek commitment chunein. Use nibhane mein ${approach} ka tareeka aur kis tarah ka support madad karta hai?`,
+    ][i] : [
+      `
+
+${asc} D1 lagna and ${moon.sign} Moon give two lenses for everyday choices. Recall a recent change of routine. When did ${approach} help you get started, and what helped you settle into the change?`,
+      `
+
+${asc} D1 लग्न और ${moon.sign} चंद्रमा से दिनचर्या के चुनावों पर विचार करें। किसी हालिया बदलाव में ${approach} से कहाँ मदद मिली और बदलाव के बाद सहज होने के लिए क्या उपयोगी रहा?`,
+      `
+
+${asc} D1 lagna aur ${moon.sign} Moon se roz ke decisions par sochiye. Ek recent routine change yaad karein. Kahan ${approach} se shuruaat mein madad mili, aur kis cheez se aap settle hue?`,
+    ][i];
+  }
+  return "";
+}
+
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, knowledge?: string | { title: string; summary?: string }, worldLang?: WorldLanguage) {
   const knowledgeTitle = typeof knowledge === "string" ? knowledge : knowledge?.title;
@@ -36,8 +125,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
   const western = snapshot.provenance.method === "western-tropical-whole-sign";
   const summaries = snapshot.summaries;
-  const requested = [...new Set(intent.tools ?? [])];
-  const tools = requested.filter(tool => tool !== "western" || requested.length === 1 || !requested.includes("transit"));
+  const tools = [...new Set(intent.tools ?? [])];
   const unavailableBase = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",
     "Is consultant ke verified tools mein available nahi hai."][i]!;
   const unavailable = worldDeterministicText("tool_unavailable", worldLang, unavailableBase);
@@ -48,13 +136,17 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
         : tool === "d1" ? snapshot.chart : snapshot.divisionalCharts.find(c => c.division === division);
       // A topic varga answers its own topic; D1 answers every topic asked.
       const vargaTopic = VARGA_TOPIC[tool];
-      const scoped: InterpretationIntent = vargaTopic && asked.has(vargaTopic)
-        ? { ...intent, topic: vargaTopic, topics: undefined } : intent;
-      const placement = chart && projectChartFacts(chart, scoped, snapshot.provenance.version);
-      const limit = scoped.includeAscendant || scoped.planets.length > 1 || (scoped.topics?.length ?? 0) > 1
+      const scoped: InterpretationIntent = vargaTopic && (asked.has(vargaTopic) || tool === "d10")
+        ? { ...intent, topic: vargaTopic, topics: undefined }
+        : tool === "western" && intent.topic === "overview" && !intent.planets.length && !intent.includeAscendant
+          ? { ...intent, planets: ["Sun", "Moon"], includeAscendant: true } : intent;
+      const placement = chart && projectChartFacts(chart, scoped, snapshot.provenance.version, Math.max(4, scoped.planets.length));
+      const limit = scoped.planets.length ? scoped.planets.length + Number(Boolean(scoped.includeAscendant)) : scoped.includeAscendant || scoped.planets.length > 1 || (scoped.topics?.length ?? 0) > 1
         || scoped.topic === "career" || scoped.topic === "wealth" ? 4 : 2;
-      return placement ? renderChartSelection(placement, placement.facts.slice(0, limit), language, names[tool], western,
-        chart ? topicFocus(chart, scoped) : [], explained)
+      const focus = chart ? topicFocus(chart, scoped) : [];
+      return placement && chart ? renderChartSelection(placement, placement.facts.slice(0, limit + Number(scoped.planets.length > 1 && placement.facts.at(-1)?.kind === "shared-house")), language, names[tool], western,
+        focus, explained)
+        + (readingDetail(tool, chart, scoped, focus, i) ?? "")
         + (vargaThemes[tool] ? "\n" + vargaThemes[tool][i] : "")
         : "**" + names[tool] + "**\n" + unavailable;
     }

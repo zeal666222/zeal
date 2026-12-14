@@ -12,10 +12,18 @@ export function buildTarotSSEEvent(payload: TarotSpreadPayload) {
   return { type: "tarot_spread", ...payload };
 }
 
-export function tarotFacts(payload: TarotSpreadPayload) {
+export function tarotFacts(payload: TarotSpreadPayload, request?: string) {
+  const text = request?.toLowerCase();
+  const ordinal = text && /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|middle) (?:tarot )?(?:card|one)\b/iu.exec(text)?.[1];
+  const index = ordinal === "middle" && payload.cards.length % 2 ? Math.floor(payload.cards.length / 2)
+    : ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"].indexOf(ordinal || "");
+  const focused = text && payload.cards.filter(({ name, position }, i) =>
+    i === index || text.includes(name.toLowerCase()) || text.includes(position.toLowerCase() + " position"));
+
   return {
     deck: "Rider–Waite–Smith",
     spread: payload.spreadName,
+    ...(focused && focused.length ? { focusCardIds: focused.map(({ id }) => id) } : {}),
     cards: payload.cards.map(({ id, name, isReversed, position, upright, reversed }) =>
       ({ id, name, orientation: isReversed ? "reversed" : "upright", position,
         editorialMeaning: isReversed ? reversed : upright })),
@@ -36,6 +44,8 @@ export function drawTarot(userMessage: string, consultantId?: string): TarotSpre
 
 // Only called for assistant-owned tarot_spread rows from this room. Rebuild
 // canonical names and positions from the deck rather than trusting stored text.
+export const stripTarotMetadata = (text: string) => text.replace(/^<!--tarot:[^\n]{1,12000}?-->\n/u, "");
+
 export function restoreTarot(content: string): TarotSpreadPayload | undefined {
   const match = /^<!--tarot:([^\n]{1,12000}?)-->\n/.exec(content);
   if (!match) return;
