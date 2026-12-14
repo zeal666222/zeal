@@ -33,7 +33,7 @@ import {
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
-  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, type PlaceOption } from "./kundali/private-intake";
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, savedProfileReply, type PlaceOption } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
@@ -171,6 +171,12 @@ async function readCandidate(response: Response, signal: AbortSignal, onContent:
   }
 }
 
+// Arjun's KP/Nadi calculation requests. Shared by intake routing and the reply guard so local-v1 chart
+// interpretation can never answer a KP request with a Parashari chart.
+const KP_TERMS = /\b(?:kp|krishnamurti|sublords?|sub[- ]lords?|nadi)\b/iu;
+const KP_PERSONAL = /\b(?:my|calculate|compute|give|find|name|exact|offer|tool|mera|meri|mere|batao|nikalo)\b|मेरी|मेरा|मेरे|गणना/iu;
+const isKpCalculationRequest = (text: string) => KP_TERMS.test(text) && KP_PERSONAL.test(text);
+
 function lastConsultantMessage<T extends { sender_id: string; type: string }>(rows: T[], id: string, type?: string) {
   for (let index = rows.length - 1; index >= 0; index--) {
     const row = rows[index];
@@ -254,7 +260,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     ? classifyPrivateIntake(trimmed, intakeState, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
   // A consultant without a chart tool answers topic questions ("tell me about my career") through
   // the normal consultant reply. Only explicit chart requests and birth-detail turns stay private.
-  const intake = lookupDecision === "approve"
+  // A KP/Nadi request to Arjun without birth details goes to the KP limit below, never to chart intake.
+  const kpRequest = persona.id === "ai-astro-arjun" && isKpCalculationRequest(trimmed) && !birthRedaction.disclosed;
+  const intake = kpRequest ? null : lookupDecision === "approve"
     ? { kind: "fields" as const, sensitive: true, patch: {} as SeekerPatch, invalid: undefined }
     : classified?.kind === "start" && !chartTool && !classified.explicitChart && !offersBirthDetails(trimmed)
     && !classified.sensitive ? null : classified;
@@ -516,6 +524,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           } else if (intake.kind === "private" || intake.kind === "unsupported") {
             finalText = intake.kind === "private" ? boundaryReply("private", language, worldLang)
               : chartInterpretationUnavailable(language, true, isWestern, worldLang);
+          } else if (intake.kind === "recall") {
+            finalText = profileUnavailable ? privateIntakeReply(profile, language, "failed", undefined, isWestern, worldLang)
+              : savedProfileReply(profile, language);
           } else if (intake.kind === "other" || intake.kind === "form") {
             if (intake.kind === "other" && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
             finalText = privateIntakeReply(profile, language, intake.kind, undefined, isWestern, worldLang);
@@ -734,9 +745,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           ?? (graphFollowUp && previousTopic ? graphLocale(graph.languages, previousTopic) : undefined)));
         if (graph && graphAskSources) finalText = graphSourcesReply(graph, language, graphLanguage);
         const arjun = persona.id === "ai-astro-arjun";
-        const arjunUnsupported = arjun
-          && /\b(?:kp|krishnamurti|sublords?|sub[- ]lords?|nadi)\b/iu.test(privateText)
-          && /\b(?:my|calculate|compute|give|find|name|exact|offer|tool|mera|meri|mere|batao|nikalo)\b|मेरी|मेरा|मेरे|गणना/iu.test(privateText);
+        const arjunUnsupported = arjun && isKpCalculationRequest(privateText);
         const kpLimit = language === "en" ? "I can explain KP cusps and sub-lords, but this chat cannot calculate them or verify personal Nadi timing."
           : language === "hi" || language === "mixed"
             ? "मैं KP कस्प और सब-लॉर्ड समझा सकता हूँ। इस चैट में उनकी गणना या व्यक्तिगत नाड़ी समय की पुष्टि उपलब्ध नहीं है।"

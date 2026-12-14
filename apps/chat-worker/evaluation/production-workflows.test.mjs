@@ -170,9 +170,15 @@ test("bug 3: Arjun builds Parashari D1/D9, labels the method and still declines 
   });
 });
 
-test("bug 7: tool access across all 44 consultants under production flags and the proposed local-v1 activation", () => {
-  const prod = productionVars();
+test("bug 7: tool access across all 44 consultants under the deployed flags, with and without local-v1", () => {
+  // e6be13b activated local-v1 in production; the expectation follows the deployed flag instead of assuming it.
+  const deployed = productionVars();
+  const prod = productionVars({ AI_CHART_INTERPRETATION_MODE: undefined }); // rollback configuration
   const proposed = productionVars({ AI_CHART_INTERPRETATION_MODE: "local-v1" });
+  for (const { id, category } of consultants) {
+    assert.equal(bundle.hasPrivateChartTool(deployed, id, category),
+      bundle.hasPrivateChartTool(deployed.AI_CHART_INTERPRETATION_MODE === "local-v1" ? proposed : prod, id, category), id + " deployed");
+  }
   const vedic = ["priya", "devika", "rohan", "swati", "arjun"].map(at);
   const western = ["ananya", "emma", "isabel", "kenji", "carlos", "hans", "fatima"].map(at);
   const categoryTool = { NUMEROLOGIST: "numerology", PALMIST: "palm", VASTU: "vastu", PSYCHOLOGIST: "wellbeing", HEALER: "wellbeing" };
@@ -181,7 +187,7 @@ test("bug 7: tool access across all 44 consultants under production flags and th
   assert.equal(consultants.length, 44);
   for (const { id, category } of consultants) {
     if (category === "ASTROLOGER") {
-      assert.equal(bundle.hasPrivateChartTool(prod, id, category), vedic.includes(id), id + " production");
+      assert.equal(bundle.hasPrivateChartTool(prod, id, category), vedic.includes(id), id + " without local-v1");
       assert.equal(bundle.hasPrivateChartTool(proposed, id, category), true, id + " with local-v1");
       assert.equal(bundle.hasWesternPrivateChartTool(proposed, id), western.includes(id), id);
     } else {
@@ -209,5 +215,66 @@ test("local-v1 activation preflight: production flags + local-v1 give grounded c
     const prompt = JSON.stringify(f.calls.at(-1).messages);
     assert.match(prompt, /PRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel/u);
     assert.doesNotMatch(JSON.stringify(f.calls), /Meerut|2000-02-16|11:29|28\.98/u);
+  });
+});
+
+// A brand-new customer: no D1 row, Supabase reachable with no BirthProfile yet, then onboarding saves the
+// profile through PUT /api/profile/birth exactly as apps/web/app/onboarding/page.tsx does (web place picker:
+// name + coordinates, no timezone; keys mapped by apps/web/lib/chat/seeker-sync.ts appBirthPatch).
+async function newCustomer(vars = {}, options = {}) {
+  const supabase = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    supabase.push(`${init?.method ?? "GET"} ${url.pathname}`);
+    if (url.pathname === "/rest/v1/BirthProfile") return Response.json([]);
+    if (url.pathname === "/rest/v1/rpc/mirror_chat_birth_profile") return Response.json(true);
+    return new Response("unexpected", { status: 500 });
+  };
+  const f = await fixture(worker, consultants, { roomClass: ChatRoom, model: productionModel(), vars: productionVars(vars),
+    serviceMirror: true, idempotency: true, ...options });
+  return { f, supabase };
+}
+const onboarding = { expectedRevision: -1, name: "Asha Fictional", dob: "2000-02-16", tob: "11:29",
+  pob: "Meerut, Uttar Pradesh, India", latitude: 28.9845, longitude: 77.7064 };
+
+test("new customer: onboarding profile answers profile questions and builds a Kundali (no GeoNames data)", async () => {
+  await offline(async () => {
+    const { f, supabase } = await newCustomer();
+    const saved = await f.putBirthProfile(onboarding);
+    assert.equal(saved.status, 200);
+    assert.equal(f.profile().timezone, "Asia/Kolkata", "zone completed server-side from the country rule");
+    assert.equal(f.profile().mirror_reconciled, 1);
+    assert.ok(supabase.includes("POST /rest/v1/rpc/mirror_chat_birth_profile"), "the profile is mirrored to Supabase");
+    const priya = at("priya");
+    const recall = await f.chat(priya, "Please tell me my date of birth and birthplace.");
+    assert.equal(recall.text, "Your saved birth details:\nBirth date: 16 February 2000\nBirth time: 11:29\n"
+      + "Birthplace: Meerut, Uttar Pradesh, India\nYou can change them in the private birth details form.");
+    const kundali = await f.chat(priya, "Show my kundali");
+    assert.doesNotMatch(kundali.text, /couldn't verify the chart input/u);
+    assert.ok(kundali.events.find(({ type }) => type === "kundali_chart"), kundali.text);
+    // The recalled values never reach the model.
+    await f.chat(priya, "What does Saturn represent in Vedic astrology?");
+    assert.doesNotMatch(JSON.stringify(f.calls), /Meerut|2000-02-16|16 February 2000|11:29/u);
+  });
+});
+
+test("new customer: GeoNames fills the zone for a multi-zone country; a far-away mismatch is never guessed", async () => {
+  await offline(async () => {
+    const { f } = await newCustomer({}, { geoDb: geoDb() });
+    await f.putBirthProfile({ ...onboarding, pob: "Springfield, Illinois, United States", latitude: 39.8, longitude: -89.64 });
+    assert.equal(f.profile().timezone, "America/Chicago");
+    await f.putBirthProfile({ expectedRevision: f.profile().revision, pob: "Springfield, Oregon, United States",
+      latitude: 10, longitude: 10 });
+    assert.equal(f.profile().timezone, null, "coordinates far from every match keep the zone unknown");
+  });
+});
+
+test("existing customer saved without a zone is repaired on the next chat turn", async () => {
+  await offline(async () => {
+    const { f } = await newCustomer({}, { profile: { revision: 3, mirror_reconciled: 1, mirrored_revision: 3,
+      dob: "2000-02-16", tob: "11:29", pob: "Bulandshahr, Uttar Pradesh, India", latitude: 28.4, longitude: 77.85, timezone: null } });
+    const kundali = await f.chat(at("priya"), "Please make my kundali");
+    assert.equal(f.profile().timezone, "Asia/Kolkata");
+    assert.ok(kundali.events.find(({ type }) => type === "kundali_chart"), kundali.text);
   });
 });

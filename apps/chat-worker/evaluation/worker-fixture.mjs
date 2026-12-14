@@ -34,7 +34,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { canonicalLegacyBirthDate, canonicalLegacyBirthTime } from "./src/support/legacy-birth";
         export { ensureChart, recomputeChart } from "./src/kundali/service";
         export { retrieveConsultantGraph } from "./src/knowledge/consultant-graph";
-        export { mirrorProfile, retryPendingProfiles } from "./src/profile-sync";
+        export { mirrorProfile, retryPendingProfiles, loadCanonicalProfile } from "./src/profile-sync";
         export { ChatRoom } from "./src/chat-room";
         export { geoKey, lookupGeoNamesPlace } from "./src/kundali/geonames";
         export { calculateLocalAstrology, resolveLocalBirthTime } from "./src/domain/astrology";

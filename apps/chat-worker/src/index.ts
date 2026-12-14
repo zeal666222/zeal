@@ -24,6 +24,8 @@ import {
 import { chartProvenanceOf, describeProfile, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch } from "./seeker-profile";
 import { afterProfileWrite, loadCanonicalProfile, retryPendingProfiles } from "./profile-sync";
 import { ensureChart } from "./kundali/service";
+import { needsTimezone, resolveProfileTimezone } from "./kundali/profile-timezone";
+import { lookupGeoNamesPlace } from "./kundali/geonames";
 
 export { ChatGate, ChatRoom };
 import { resourceScopeAllows, scopedConfig } from "./resource-scope";
@@ -131,6 +133,7 @@ export default {
         if (req.method === "PUT") return handleBirthProfile(req, env, ctx, corsHeaders, userId);
         try {
           let profile = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job));
+          if (needsTimezone(profile)) profile = await repairProfileTimezone(env, profile, (job) => ctx.waitUntil(job));
           for (let attempt = 0; attempt < 2; attempt++) {
             const revision = profileRevision(profile);
             const chart = canUsePrivateChart(env, consultantId, persona?.category, profile)
@@ -289,6 +292,9 @@ async function handleChatRequest(
       && (env.ENVIRONMENT === "production" || env.SUPABASE_SERVICE_ROLE_KEY)))) {
       try { seeker = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)); }
       catch { profileUnavailable = true; }
+    }
+    if (needsProfile && !profileUnavailable && needsTimezone(seeker)) {
+      seeker = await repairProfileTimezone(env, seeker, (job) => ctx.waitUntil(job));
     }
     const privateValues = [
       userId, conversationId, seeker?.name, seeker?.dob, seeker?.tob, seeker?.pob,
@@ -883,6 +889,20 @@ async function handleBirthProfile(
     // A selected location must be saved or cleared as a unit.
     Object.assign(patch, { latitude: current.latitude, longitude: current.longitude, timezone: current.timezone });
   }
+  const placeTouched = ["pob", "latitude", "longitude", "timezone"].some((key) => key in patch);
+  const effective = <K extends "pob" | "latitude" | "longitude" | "timezone">(key: K) => key in patch ? patch[key] : current?.[key];
+  const pob = effective("pob");
+  if (placeTouched && pob && !effective("timezone")) {
+    const lat = effective("latitude");
+    const lng = effective("longitude");
+    if (lat == null || lng == null) {
+      const geo = await lookupGeoNamesPlace(env, pob);
+      if (geo.kind === "found") Object.assign(patch, { latitude: geo.place.latitude, longitude: geo.place.longitude, timezone: geo.place.timezone });
+    } else {
+      const timezone = await resolveProfileTimezone(env, pob, lat, lng);
+      if (timezone) patch.timezone = timezone;
+    }
+  }
   if (!Object.keys(patch).length) return Response.json(profilePayload(describeProfile(current)), { headers });
 
   const row = await saveSeekerProfile(env, userId, patch, current);
@@ -955,4 +975,15 @@ async function forwardToRoom(env: Env, conversationId: string, req: Request): Pr
     method: "GET",
     headers: req.headers,
   }));
+}
+
+/** Repairs a profile saved before timezones were completed server-side (pob + coordinates, no zone). */
+async function repairProfileTimezone(env: Env, profile: NonNullable<Awaited<ReturnType<typeof readSeekerProfile>>>,
+  waitUntil: (job: Promise<unknown>) => void) {
+  const timezone = await resolveProfileTimezone(env, profile.pob!, profile.latitude, profile.longitude);
+  if (!timezone) return profile;
+  const row = await saveSeekerProfile(env, profile.user_id, { timezone }, profile);
+  if (!row) return (await readSeekerProfile(env, profile.user_id)) ?? profile;
+  afterProfileWrite(env, row, waitUntil);
+  return row;
 }

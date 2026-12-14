@@ -106,6 +106,8 @@ const AMBIGUOUS_PLACE = /\b(?:or|ya|maybe|possibly|either)\b|(?<![\p{L}\p{M}])(?
 // While birthplace intake is pending, questions, feelings and acknowledgements are ordinary
 // conversation, not place answers: they go to the consultant instead of the place prompt.
 const CONVERSATIONAL = /\?|^(?:what|why|how|when|who|which|can|could|should|would|will|is|are|am|do|does|did|tell|explain|kya|kaise|kyun|kyon|kab|kaun|kitna)\b|\b(?:i am|i['’]m|i feel|worried|anxious|stressed|confused|career|job|marriage|love|relationship|health|money|finance|saturn|jupiter|mars|venus|mercury|rahu|ketu|shani|dasha|planet|thank(?:s| you)?|okay|ok|hmm+|sure|alright|accha|achha|theek|thik)\b|^(?:no|nahi|nahin|hello|hi|hey|namaste)[.!\s]*$|क्या|कैसे|क्यों|कब|चिंता|धन्यवाद|ठीक/iu;
+// "What is my date of birth?" asks for saved values; it is not a request to (re)enter them.
+const RECALL = /\b(?:tell|show|give|remind|what(?:'s| is| are| was| were)|which|do you (?:know|have))\b[\s\S]{0,40}\b(?:my|mera|meri|mere)\b[\s\S]{0,30}(?:date of birth|d\.?o\.?b|birth\s*date|birthday|birth\s*place|place of birth|birth\s*time|time of birth|birth details|jan[am]+m?\s*(?:tithi|tarikh|tareekh|sthan|samay))|(?:मेरी|मेरा)\s*जन्म\s*(?:तिथि|तारीख|स्थान|समय|विवरण)/iu;
 const PLACE_CHOICE = /^\s*(?:#|no\.?\s*|option\s*)?([1-4])\s*[.)]?\s*$/iu;
 const PLACE_REJECT = /\b(?:or|ya|maybe|possibly|either|tell|explain|show|career|want|need|please)\b|(?<![\p{L}\p{M}])(?:या|शायद)(?![\p{L}\p{M}])/iu;
 
@@ -171,7 +173,7 @@ export function birthplaceLookupReply(language: ConversationLanguage, kind: keyo
   return LOOKUP_REPLIES[kind][language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2]!;
 }
 
-const PLACE_ECHO = /^(?:Birthplace: |जन्म स्थान: |Janm sthan: |I found more than one place|इस नाम की एक से ज़्यादा जगहें|Is naam ki ek se zyada jagah)/u;
+const PLACE_ECHO = /^(?:Your saved birth details|आपके सहेजे गए जन्म विवरण|Aapki saved birth details|Birthplace: |जन्म स्थान: |Janm sthan: |I found more than one place|इस नाम की एक से ज़्यादा जगहें|Is naam ki ek se zyada jagah)/u;
 
 export function isBirthplaceLookupReply(text: string) {
   return PLACE_ECHO.test(text) || Object.values(LOOKUP_REPLIES).some((replies) => replies.includes(text));
@@ -261,6 +263,9 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   const offer = offersBirthDetails(normalized);
   const thirdParty = THIRD_PARTY.test(normalized) || OTHER_SUBJECT.test(normalized);
   const pending = state?.mode === "pending";
+  if (RECALL.test(normalized) && !tokens.dates.length && !tokens.clocks.length && !thirdParty) {
+    return { kind: "recall", sensitive: true } as const;
+  }
   const choice = pending && state?.placeOptions?.length ? PLACE_CHOICE.exec(normalized) : null;
   const chosen = choice ? state?.placeOptions?.[Number(choice[1]) - 1] : undefined;
   if (chosen) return { kind: "fields", sensitive: true, patch: { ...chosen } as SeekerPatch, invalid: undefined, allowCorrection: false } as const;
@@ -296,6 +301,10 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   const hasPlaceInput = Boolean(remainderPlace || resolvedDetectedPlace || placeCandidate);
   const hasExtractedFields = hasDateOrTime || hasPlaceInput || Boolean(extractedName);
   const combinedChartAndFields = (chart || interpretation?.kind === "interpret") && hasExtractedFields && !asOfOnly && !offer;
+  // While intake is pending, a concern or question ("I am worried about my career") is conversation, even when
+  // local-v1 reads a topic into it. Only an explicit chart request ("analyse my kundali") restarts the intake prompt.
+  if (pending && !chart && !offer && !hasDateOrTime && !labeled && !disclosed && !resolvedDetectedPlace && !remainderPlace
+    && !FOLLOW_UP.test(normalized) && CONVERSATIONAL.test(normalized)) return null;
   if (!combinedChartAndFields && (chart || offer || interpretation?.kind === "interpret")) return {
     kind: "start", sensitive: (hasDateOrTime || labeled || disclosed) && !offer, explicitChart: chart || offer,
     interpretation: interpretation?.kind === "interpret" ? interpretation.intent : undefined,
@@ -306,8 +315,6 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   }
   if (concern) return { kind: "form", sensitive: true } as const;
   if (state && FOLLOW_UP.test(normalized)) return { kind: "continue", sensitive: false } as const;
-  if (pending && !hasDateOrTime && !labeled && !disclosed && !combinedChartAndFields && !resolvedDetectedPlace && !remainderPlace
-    && CONVERSATIONAL.test(normalized)) return null;
   if (!details && !extractedName && !placeCandidate) return null;
   const completeDetails = tokens.dates.length > 0 && tokens.clocks.length > 0 && hasPlaceInput;
   if (!pending && !combinedChartAndFields && !allowCorrection && !completeDetails) {
@@ -480,4 +487,22 @@ const METHOD_NOTES: Record<string, [string, string, string]> = {
 export function chartMethodNote(consultantId: string, language: ConversationLanguage) {
   const note = METHOD_NOTES[consultantId];
   return note ? note[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2] : undefined;
+}
+
+/** Answers "what are my birth details?" from the owner's own saved profile. Excluded from provider history (PLACE_ECHO). */
+export function savedProfileReply(profile: SeekerProfileRow | null | undefined, language: ConversationLanguage) {
+  const index = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+  const date = profile?.dob && /^\d{4}-\d{2}-\d{2}$/u.test(profile.dob)
+    ? new Intl.DateTimeFormat(index === 1 ? "hi-IN" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+      .format(new Date(profile.dob + "T00:00:00Z")) : undefined;
+  const notSaved = ["not saved yet", "अभी सहेजा नहीं गया", "abhi saved nahi"][index]!;
+  const rows = [
+    [["Birth date", "जन्म तिथि", "Birth date"][index], date ?? notSaved],
+    [["Birth time", "जन्म समय", "Birth time"][index], profile?.tob ?? notSaved],
+    [["Birthplace", "जन्म स्थान", "Birthplace"][index], profile?.pob ?? notSaved],
+  ];
+  const head = ["Your saved birth details:", "आपके सहेजे गए जन्म विवरण:", "Aapki saved birth details:"][index]!;
+  const tail = ["You can change them in the private birth details form.", "इन्हें निजी जन्म विवरण फ़ॉर्म में बदल सकते हैं।",
+    "Inhe private birth details form mein badal sakte hain."][index]!;
+  return [head, ...rows.map(([label, value]) => `${label}: ${value}`), tail].join("\n");
 }
