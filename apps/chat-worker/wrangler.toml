@@ -14,7 +14,7 @@ AI_CHAT_GEOCODER = "geonames"
 # Phase 7A-7B deterministic local tools (Vargas D2/D3/D7/D10/D12, Panchang, Transits, Western natal
 # for Ananya/Emma/Isabel/Kenji/Carlos/Hans/Fatima). Activate only by following
 # release/chart-interpretation-local-v1/RUNBOOK.md (preflight tests, staging check, rollback):
-# AI_CHART_INTERPRETATION_MODE = "local-v1"
+AI_CHART_INTERPRETATION_MODE = "local-v1"
 ENVIRONMENT = "production"
 ASTRO_WORKER_URL = "https://zeal-astro.zeal666-app.workers.dev"
 CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
