@@ -33,7 +33,7 @@ import {
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
-  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, savedProfileReply, type PlaceOption } from "./kundali/private-intake";
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, savedProfileReply, placeConfirmed, type PlaceOption } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
@@ -698,6 +698,15 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                   : wantsInterpretation ? chartInterpretationUnavailable(language, false, isWestern, worldLang)
                   : privateIntakeReply(profile, language, "ready", undefined, isWestern, worldLang);
               }
+            } else if (!conflict && complete && chartAllowed && profile && !placeConfirmed(profile) && !placeOptions) {
+              // The saved birthplace is text the server could not resolve on its own (an ambiguous or unknown name).
+              // Ask which place it is instead of the generic chart-verification error; the answer replaces it.
+              const geo = await lookupGeoNamesPlace(env, profile.pob!);
+              const options = geo.kind === "ambiguous" ? geo.options : undefined;
+              await roomKundaliIntake(env, conversationId, userId, "pending", interpretation, profileRevision(profile),
+                options ? { placeOptions: options } : undefined);
+              finalText = options ? birthplaceChoiceReply(language, options)
+                : privateIntakeReply(profile, language, "saved", "pob", isWestern, worldLang);
             } else if (conflict || complete) {
               if (conflict && sharedProfile && !lookupApproval) await roomKundaliIntake(env, conversationId, userId, null);
               finalText = !conflict && !chartTool ? profileOnlyReply(language, saved ? "saved" : "available", worldLang)

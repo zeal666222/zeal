@@ -36,6 +36,19 @@ export async function resolveProfileTimezone(env: Pick<Env, "DB" | "AI_CHAT_GEOC
   return ianaZoneFor(undefined, country, latitude, longitude);
 }
 
-/** True when a saved birthplace has coordinates but no zone, which blocks every chart. */
-export const needsTimezone = (profile: SeekerProfileRow | null | undefined): profile is SeekerProfileRow =>
-  Boolean(profile?.pob && profile.latitude != null && profile.longitude != null && !profile.timezone);
+/**
+ * Resolves a birthplace saved as text only (the registration form sends no coordinates or zone).
+ * Bundled gazetteer → GeoNames in this Worker's D1. Never guessed: an ambiguous name returns its
+ * options for the seeker to choose, and an unknown one returns "none".
+ */
+export async function resolveSavedPlace(env: Pick<Env, "DB" | "AI_CHAT_GEOCODER">, pob: string): Promise<
+  { kind: "found"; place: GeoPlace } | { kind: "ambiguous"; options: GeoPlace[] } | { kind: "none" }> {
+  const bundled = resolveIntakePlace(pob);
+  if (bundled) return { kind: "found", place: bundled };
+  const geo = await lookupGeoNamesPlace(env, pob);
+  return geo.kind === "found" || geo.kind === "ambiguous" ? geo : { kind: "none" };
+}
+
+/** True when a saved birthplace lacks the coordinates or zone that every chart needs. */
+export const needsPlaceRepair = (profile: SeekerProfileRow | null | undefined): profile is SeekerProfileRow =>
+  Boolean(profile?.pob && (profile.latitude == null || profile.longitude == null || !profile.timezone));

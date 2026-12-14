@@ -317,7 +317,12 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   if (state && FOLLOW_UP.test(normalized)) return { kind: "continue", sensitive: false } as const;
   if (!details && !extractedName && !placeCandidate) return null;
   const completeDetails = tokens.dates.length > 0 && tokens.clocks.length > 0 && hasPlaceInput;
-  if (!pending && !combinedChartAndFields && !allowCorrection && !completeDetails) {
+  // "My birth time is 8:30 AM." — one explicitly labelled date or time, nothing else. It only fills a missing
+  // field (missingBirthFields); a different saved value is still a conflict for the private form.
+  const singleLabelled = tokens.dates.length + tokens.clocks.length === 1 && !hasPlaceInput && !extractedName
+    && (tokens.clocks.length ? /\b(?:birth\s*time|time\s+of\s+birth|tob)\b|jan[am]+m?\s*ka\s*samay|जन्म\s*(?:का\s*)?समय/iu
+      : /\b(?:birth\s*date|dob|date\s+of\s+birth)\b|jan[am]+m?\s*(?:tarikh|tareekh|tithi)|जन्म\s*(?:तिथि|तारीख)/iu).test(normalized);
+  if (!pending && !combinedChartAndFields && !allowCorrection && !completeDetails && !singleLabelled) {
     return { kind: "form", sensitive: true } as const;
   }
 
@@ -350,13 +355,16 @@ export function hasIntakeConflict(profile: SeekerProfileRow | null | undefined, 
   if (!profile) return false;
   const sameCoordinates = patch.latitude === profile.latitude && patch.longitude === profile.longitude
     && patch.timezone === profile.timezone;
-  const samePlace = sameCoordinates || normalizePlace(patch.pob ?? "") === normalizePlace(profile.pob ?? "");
-  const confirmedPlace = profile.pob && profile.latitude != null && profile.longitude != null && profile.timezone;
+  const confirmedPlace = placeConfirmed(profile);
   return Boolean((patch.concern && profile.concern && patch.concern !== profile.concern)
     || (patch.dob && profile.dob && patch.dob !== profile.dob)
     || (patch.tob && profile.tob && patch.tob.replace(/^(\d\d:\d\d):00$/u, "$1") !== profile.tob.replace(/^(\d\d:\d\d):00$/u, "$1"))
-    || (patch.pob && profile.pob && (!samePlace || (confirmedPlace && !sameCoordinates))));
+    || (patch.pob && confirmedPlace && !sameCoordinates));
 }
+
+/** A saved birthplace a chart can use: name, coordinates and zone. Anything less still needs the seeker to clarify. */
+export const placeConfirmed = (profile: SeekerProfileRow | null | undefined) =>
+  Boolean(profile?.pob && profile.latitude != null && profile.longitude != null && profile.timezone);
 
 export function missingBirthFields(profile: SeekerProfileRow | null, patch: SeekerPatch): SeekerPatch {
   const fields: SeekerPatch = {};
@@ -365,7 +373,9 @@ export function missingBirthFields(profile: SeekerProfileRow | null, patch: Seek
   if (!profile?.tob && patch.tob) fields.tob = patch.tob;
   if (patch.concern && !profile?.concern) fields.concern = patch.concern;
   if (patch.pob && (!profile?.pob || profile.latitude == null || profile.longitude == null || !profile.timezone)) {
-    Object.assign(fields, { pob: profile?.pob ?? patch.pob, latitude: patch.latitude, longitude: patch.longitude, timezone: patch.timezone });
+    // Keep a picked place's name; a text-only one is replaced by the place the seeker just clarified.
+    const keepName = profile?.pob && profile.latitude != null && profile.longitude != null;
+    Object.assign(fields, { pob: keepName ? profile.pob : patch.pob, latitude: patch.latitude, longitude: patch.longitude, timezone: patch.timezone });
   }
   return fields;
 }
@@ -415,7 +425,7 @@ export function privateIntakeReply(profile: SeekerProfileRow | null | undefined,
     ];
     return worldLang ? worldDeterministicText("intake_form", worldLang, arr[0]!) : arr[index]!;
   }
-  if (invalid === "pob" && !profile?.pob) {
+  if (invalid === "pob" && !placeConfirmed(profile)) {
     const base = [
       "I couldn't find that birthplace. Please send the city with its state or country, for example \"Meerut, Uttar Pradesh, India\", or choose it in the private birth details form. You can also ask me anything else meanwhile.",
       "यह जन्म स्थान नहीं मिला। शहर के साथ राज्य या देश लिखिए, जैसे \"मेरठ, उत्तर प्रदेश, भारत\", या निजी जन्म विवरण फ़ॉर्म में जगह चुनिए। तब तक आप कुछ और भी पूछ सकते हैं।",

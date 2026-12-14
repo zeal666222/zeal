@@ -221,12 +221,12 @@ test("local-v1 activation preflight: production flags + local-v1 give grounded c
 // A brand-new customer: no D1 row, Supabase reachable with no BirthProfile yet, then onboarding saves the
 // profile through PUT /api/profile/birth exactly as apps/web/app/onboarding/page.tsx does (web place picker:
 // name + coordinates, no timezone; keys mapped by apps/web/lib/chat/seeker-sync.ts appBirthPatch).
-async function newCustomer(vars = {}, options = {}) {
+async function newCustomer(vars = {}, { birthProfiles = [], ...options } = {}) {
   const supabase = [];
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     supabase.push(`${init?.method ?? "GET"} ${url.pathname}`);
-    if (url.pathname === "/rest/v1/BirthProfile") return Response.json([]);
+    if (url.pathname === "/rest/v1/BirthProfile") return Response.json(birthProfiles);
     if (url.pathname === "/rest/v1/rpc/mirror_chat_birth_profile") return Response.json(true);
     return new Response("unexpected", { status: 500 });
   };
@@ -276,5 +276,96 @@ test("existing customer saved without a zone is repaired on the next chat turn",
     const kundali = await f.chat(at("priya"), "Please make my kundali");
     assert.equal(f.profile().timezone, "Asia/Kolkata");
     assert.ok(kundali.events.find(({ type }) => type === "kundali_chart"), kundali.text);
+  });
+});
+
+// The mandatory customer registration (apps/web/actions/auth.ts completeCustomerProfile): it first upserts a
+// Supabase BirthProfile row holding only registration metadata, then reads the canonical revision from the Worker
+// and saves the birth details. The birthplace is free text (no coordinates, no zone) and birth time is optional.
+const OWNER = "00000000-0000-4000-8000-000000000001";
+const registrationRow = { userId: OWNER, currentLocation: "Delhi", hometown: "Meerut", preferredLanguage: "English", phone: null,
+  fullName: null, dateOfBirth: null, timeOfBirth: null, placeOfBirth: null, latitude: null, longitude: null, timezone: null, d1Revision: null };
+async function register(placeOfBirth, options = {}) {
+  const customer = await newCustomer({}, { birthProfiles: [registrationRow], geoDb: geoDb(), ...options });
+  const canonical = await (await customer.f.getBirthProfile()).json();
+  const saved = await customer.f.putBirthProfile({ expectedRevision: canonical.revision, name: "Asha Fictional",
+    dob: "2000-02-16", pob: placeOfBirth });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  return customer;
+}
+const genericError = /couldn't verify the (?:natal )?chart input/u;
+const productionMessages = ["Please tell me my date of birth and birthplace.", "My birth time is 8:30 AM. Please generate my Kundali.",
+  "My birth time is 8:30 AM.", "Please generate my Kundali."];
+
+test("registration → chat: the four production messages, birthplace saved as text only", async () => {
+  await offline(async () => {
+    const { f, supabase } = await register("Meerut");
+    const saved = f.profile();
+    assert.deepEqual([saved.pob, saved.latitude != null, saved.timezone, saved.tob], ["Meerut", true, "Asia/Kolkata", null],
+      "coordinates and zone completed server-side; the typed name is kept");
+    assert.ok(supabase.includes("POST /rest/v1/rpc/mirror_chat_birth_profile"));
+    const priya = at("priya");
+    const replies = [];
+    for (const message of productionMessages) replies.push(await f.chat(priya, message));
+    assert.match(replies[0].text, /^Your saved birth details:\nBirth date: 16 February 2000\nBirth time: not saved yet\nBirthplace: Meerut\n/u);
+    for (const reply of replies) assert.doesNotMatch(reply.text, genericError);
+    assert.equal(f.profile().tob, "08:30", "birth time saved from the combined message");
+    for (const reply of replies.slice(1)) assert.ok(reply.events.find(({ type }) => type === "kundali_chart"), reply.text);
+    assert.equal(f.profile().dob, "2000-02-16");
+    assert.doesNotMatch(JSON.stringify(f.calls), /Meerut|2000-02-16|08:30|8:30/u, "no birth details reach the model");
+  });
+});
+
+test("a lone labelled birth time fills a missing time; a different saved time is never overwritten from chat", async () => {
+  await offline(async () => {
+    const { f } = await register("Bulandshahr");
+    const revision = f.profile().revision;
+    const filled = await f.chat(at("priya"), "My birth time is 8:30 AM.");
+    assert.doesNotMatch(filled.text, genericError);
+    assert.equal(f.profile().tob, "08:30");
+    assert.equal(f.profile().revision, revision + 1, "one revision-checked write");
+    await f.chat(at("priya"), "My birth time is 9:45 AM.");
+    assert.equal(f.profile().tob, "08:30", "a conflicting value goes to the private form, not an overwrite");
+  });
+});
+
+test("existing profile saved as text only (before this fix) is repaired on the next chat turn", async () => {
+  await offline(async () => {
+    const { f } = await newCustomer({}, { geoDb: geoDb(), profile: { revision: 3, mirror_reconciled: 1, mirrored_revision: 3,
+      name: "Asha Fictional", dob: "2000-02-16", tob: "08:30", pob: "Bulandshahr", latitude: null, longitude: null, timezone: null } });
+    const reply = await f.chat(at("priya"), "Please generate my Kundali.");
+    assert.ok(reply.events.find(({ type }) => type === "kundali_chart"), reply.text);
+    const row = f.profile();
+    assert.deepEqual([row.pob, row.dob, row.tob, row.timezone, row.revision], ["Bulandshahr", "2000-02-16", "08:30", "Asia/Kolkata", 4]);
+  });
+});
+
+test("ambiguous saved birthplace asks which one; the number picks it and builds the chart", async () => {
+  await offline(async () => {
+    const { f } = await register("Springfield");
+    assert.equal(f.profile().latitude, null, "never guessed");
+    await f.chat(at("priya"), "My birth time is 8:30 AM.");
+    const ask = await f.chat(at("priya"), "Please generate my Kundali.");
+    assert.doesNotMatch(ask.text, genericError);
+    assert.match(ask.text, /more than one place[\s\S]*1\. Springfield/u);
+    const picked = await f.chat(at("priya"), "2");
+    assert.ok(picked.events.find(({ type }) => type === "kundali_chart"), picked.text);
+    assert.match(f.profile().pob, /^Springfield, /u);
+    assert.ok(f.profile().timezone);
+    assert.doesNotMatch(JSON.stringify(f.calls), /Springfield/u, "the options never reach the model");
+  });
+});
+
+test("unknown saved birthplace asks for city and country; the clarified place replaces it", async () => {
+  await offline(async () => {
+    const { f } = await register("Xyzabad");
+    await f.chat(at("priya"), "My birth time is 8:30 AM.");
+    const ask = await f.chat(at("priya"), "Please generate my Kundali.");
+    assert.doesNotMatch(ask.text, genericError);
+    assert.match(ask.text, /couldn't find that birthplace/u);
+    const answered = await f.chat(at("priya"), "Meerut, Uttar Pradesh, India");
+    assert.ok(answered.events.find(({ type }) => type === "kundali_chart"), answered.text);
+    assert.deepEqual([f.profile().dob, f.profile().tob, f.profile().timezone], ["2000-02-16", "08:30", "Asia/Kolkata"]);
+    assert.match(f.profile().pob, /Meerut/u);
   });
 });
