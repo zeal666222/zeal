@@ -54,18 +54,7 @@ Require graph counts `3 / 41 / 44`, the existing complete-profile count and zero
 
 ## 4. Apply D1 and switch the application in the approved window
 
-The D1 ledger must show only the pending suffix of `007` through `012`. Migration `010` activates all 44 v3 graphs and preserves the current portraits. If it was previously applied, retain its history and verify portrait values separately before proceeding.
-
-```bash
-( cd apps/chat-worker
-  npx --no-install wrangler d1 migrations list DB --remote -c wrangler.toml
-  npx --no-install wrangler d1 migrations apply DB --remote -c wrangler.toml
-  npx --no-install wrangler d1 execute DB --remote -c wrangler.toml --command \
-    'SELECT version, COUNT(*) FROM consultant_graph_active GROUP BY version;
-     SELECT mirror_reconciled, COUNT(*) FROM seeker_profile GROUP BY mirror_reconciled;
-     PRAGMA foreign_key_check;'
-)
-```
+Follow the [D1 production runbook](../../../apps/chat-worker/release/d1-006-012/RUNBOOK.md) for the guarded ledger reconciliation and the verified `006`–`012` batch. Complete its postchecks before deploying the Worker.
 
 Require 44 active v3 pointers, no foreign-key failures, and all pre-existing D1 profiles quarantined. Verify the dashboard variables and existing native AI binding before using `--keep-vars`. Keep online geocoding and personalized chart narration inactive. With deployment approval, deploy the Worker and verify its Supabase check explicitly before staging Vercel.
 
