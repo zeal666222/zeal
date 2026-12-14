@@ -96,6 +96,8 @@ const THIRD_PARTY = /\b(?:his|her|their|someone else|another person|third.party|
 const OTHER_SUBJECT = /(?:^|[.!?]\s+)(?!i\b|main\b|mai\b)(?:[\p{L}\p{M}]+\s+){1,4}(?:was born|ka janam|ki kundali)\b|\b[\p{L}\p{M}]+(?:'s|’s)\s+(?:dob|birth|d9|kundali)\b/iu;
 const FIELD_LABEL = /\b(?:d\.?o\.?b|tob|pob|time of birth|date of birth|place of birth|birth\s*(?:date|time|place|details)|jan[am]+m?\s+(?:ka\s+samay|ki\s+(?:jagah|tarikh|tareekh|tithi))|(?:i was )?born)\b|जन्म\s*(?:तिथि|तारीख|दिनांक|समय|स्थान|स्थल|विवरण)|पैदा/iu;
 const LABELS = new RegExp(FIELD_LABEL.source, "giu");
+// "Using my saved birth details, explain…" points at the saved profile; it carries no field value.
+const SAVED_DETAILS = /\b(?:(?:using|use|with|from|based on|according to)\s+)?(?:my\s+)?(?:saved|stored|existing|profile)\s+(?:birth\s*)?(?:details|profile|data)\b|(?:मेरे\s+)?सहेजे\s+(?:गए|हुए)\s+(?:जन्म\s+)?विवरण/giu;
 const UNKNOWN = /\b(?:don't know|do not know|not sure|unknown|pata nahi|nahi pata)\b|पता नहीं|नहीं पता/iu;
 const CANCEL = /^(?:cancel|stop|skip|forget|never mind|rehne do|रहने दो|रद्द करें)[.!।\s]*$/iu;
 const FOLLOW_UP = /^(?:(?:please |(?:can|could|would) you )?(?:show|open|calculate|analy[sz]e|tell me about)(?: it| that| (?:the|my|this) chart)?(?: again| now)?|continue|go ahead|yes|haan|batao|phir dikhao|दिखाइए|बताइए|हाँ)[.!?।\s]*$/iu;
@@ -269,7 +271,9 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   const choice = pending && state?.placeOptions?.length ? PLACE_CHOICE.exec(normalized) : null;
   const chosen = choice ? state?.placeOptions?.[Number(choice[1]) - 1] : undefined;
   if (chosen) return { kind: "fields", sensitive: true, patch: { ...chosen } as SeekerPatch, invalid: undefined, allowCorrection: false } as const;
-  const labeled = FIELD_LABEL.test(normalized);
+  // A request that uses the saved profile is not field input; a correction of it still goes to the private form.
+  const usesSavedDetails = !/\b(?:wrong|incorrect|update|change|correct|edit|galat)\b|गलत|बदल/iu.test(normalized);
+  const labeled = FIELD_LABEL.test(usesSavedDetails ? normalized.replace(SAVED_DETAILS, " ") : normalized);
   const remainder = tokens.remainder.replace(LABELS, " ").replace(GLUE, " ").replace(SPACE, "").trim();
   const hasDateOrTime = tokens.dates.length > 0 || tokens.clocks.length > 0;
   const barePlace = PLACE_SHAPE.test(remainder) && remainder.trim().split(/\s+/u).length <= 7;

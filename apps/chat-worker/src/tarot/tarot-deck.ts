@@ -131,6 +131,8 @@ export type TarotIntent = "none" | "concept" | "spread-explanation" | "draw" | "
 const TAROT_TERMS = /\b(?:tarot|cards?|spread|deck|arcana|reversals?)\b|टैरो|कार्ड|स्प्रेड/iu;
 const NEGATED_DRAW = /\b(?:don['’]t|do not|no need to|without|instead of)\s+(?:draw(?:ing)?|pull(?:ing)?|pick(?:ing)?|deal(?:ing)?)\b|(?:mat\s+(?:nikalo|khincho)|(?:nikalo|khincho)\s+mat)|(?:कार्ड न निकाल|मत निकाल)/iu;
 const EXPLICIT_DRAW = /(?:^|[.!?]\s*|\band\s+)(?:(?:please|now)\s+|(?:can|could|would|will)\s+you\s+|(?:i['’]d like you to|i want you to)\s+)*(?:draw|pull|pick|deal)\s+(?:(?:me|us)\s+)?(?:\w+[ -]){0,5}(?:cards?|(?:tarot )?spread)\b|\b(?:tarot|cards?)\s+(?:nikal(?:o|iye|na)|khinch(?:o|iye)|draw karo)\b|(?:कार्ड|स्प्रेड)[\p{L}\p{M}\s]{0,35}(?:निकाल(?:ो|ें|िए)|खींच(?:ो|ें|िए))/iu;
+// "Can you do a three card reading…", "do another tarot reading", "tarot reading karo": a request for a new spread.
+const READING_REQUEST = /\b(?:do|give|make|start|try|lay out)\s+(?:me\s+|us\s+)?(?:(?:a|an|another|one more|new|fresh|quick)\s+)*(?:(?:one|single|three|3|ek|teen|celtic cross)[ -]card\s+|tarot\s+|card\s+)reading\b|\b(?:tarot|card)\s+reading\s+(?:karo|kariye|kar do|kar dijiye)\b|टैरो रीडिंग (?:करो|कीजिए|करें|कर दीजिए)/iu;
 const NAMED_DRAW = /\b(?:draw|pull|deal|do|lay out)\s+(?:me\s+)?(?:a\s+|the\s+)?(?:celtic cross|decision spread|change spread|relationship spread)\b|(?:सेल्टिक क्रॉस|celtic cross)\s*(?:निकालो|बनाओ|karo)/iu;
 export const unsupportedTarotDeck = /\b(?:marseille|thoth|lenormand|oracle|osho|egyptian)\b|मार्से(?:ई|ल)|ओरेकल/iu;
 const FOLLOW_UP = /\b(?:existing|previous|last|this|that|these|those|second|first|third|middle|earlier|my|our)\s+(?:tarot\s+)?(?:cards?|spread|draw)\b|\b(?:already drew|you drew|we drew|card\s+(?:you drew|number \d)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|middle) (?:one|card)|(?:past|present|future|challenge|aim|possible direction) position|what about (?:it|the reversal)|interpret (?:it|them)|read (?:it|them)|(?:pehla|doosra|dusra|teesra) card)\b|(?:पहला|दूसरा|तीसरा|पिछला|इस|उस) कार्ड|(?:पिछला|इस|उस) स्प्रेड/iu;
@@ -140,7 +142,7 @@ const IMPLICIT_FOLLOW_UP = /^(?:(?:please )?(?:interpret|explain|read) the sprea
 export function classifyTarotIntent(message: string, justDiscussedSpread = false, multilingual = true): TarotIntent {
   const text = message.normalize("NFKC").trim();
   const explaining = /\b(?:how (?:do|does|should|to)|how can i|what (?:is|does)|explain)\b|कैसे|क्या मतलब|kaise|matlab/iu.test(text);
-  if (!explaining && !NEGATED_DRAW.test(text) && (EXPLICIT_DRAW.test(text) || NAMED_DRAW.test(text))) return "draw";
+  if (!explaining && !NEGATED_DRAW.test(text) && (EXPLICIT_DRAW.test(text) || NAMED_DRAW.test(text) || READING_REQUEST.test(text))) return "draw";
   if (multilingual && justDiscussedSpread && EXISTING_TAROT_TERMS.test(text)) return "follow-up";
   if (FOLLOW_UP.test(text) || (justDiscussedSpread && IMPLICIT_FOLLOW_UP.test(text))) return "follow-up";
   if (!TAROT_TERMS.test(text)) return "none";

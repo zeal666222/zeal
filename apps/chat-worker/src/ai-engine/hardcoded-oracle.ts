@@ -167,13 +167,13 @@ type TopicLine = readonly string[];
 const TOPIC_LINES: Record<Topic, { hi_en: TopicLine; en: TopicLine; hi: TopicLine }> = {
   career: {
     hi_en: [
-      "Aapke career mein abhi ek important phase chal raha hai — patience rakhiye, results permanent honge.",
+      "Aapke career mein abhi ek important phase chal raha hai — patience aur consistent effort par dhyan dijiye.",
       "Recognition kam mil raha hai, par contribution visibly chal raha hai — ye time test hai, not a you-problem.",
       "Agli 6 weeks mein ek conversation job switch ya promotion dono ke liye trigger ban sakti hai.",
       "Ek cheez fix kijiye: apna skill stack public kijiye — LinkedIn, portfolio, referral — invisible talent ko universe reward nahi karta.",
     ],
     en: [
-      "Your career is in an important phase right now — patience will pay off permanently.",
+      "Your career is in an important phase right now — focus on patience and consistent effort.",
       "Recognition is lagging behind your contribution; that's a timing test, not a you-problem.",
       "Within the next six weeks a single conversation can unlock either a switch or an internal bump.",
       "Make your skill stack visible — the universe does not reward invisible talent.",

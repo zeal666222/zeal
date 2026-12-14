@@ -230,6 +230,16 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
 
 export const isPrivateChartReply = (text: string) => /^\*\*(?:D[19]|Private astrology)\*\*\n/u.test(text);
 
+/** A Vedic consultant asked for a Western tropical reading: a capability limit, not a profile problem. */
+export function westernChartUnavailable(language: ConversationLanguage, worldLang?: WorldLanguage) {
+  const base = [
+    "This consultation uses Vedic (Lahiri sidereal) astrology, so it can't calculate Western tropical Sun, Moon or Rising signs. Your Vedic D1 or D9 chart can be explained here instead, or a Western astrologer on Zeal can read your tropical chart.",
+    "यह परामर्श वैदिक (लाहिड़ी निरयन) ज्योतिष पर आधारित है, इसलिए यहाँ पाश्चात्य ट्रॉपिकल सूर्य, चंद्र या लग्न राशि की गणना नहीं हो सकती। यहाँ आपकी वैदिक D1 या D9 कुंडली समझाई जा सकती है, या Zeal पर कोई पाश्चात्य ज्योतिषी आपका ट्रॉपिकल चार्ट पढ़ सकते हैं।",
+    "Yeh consultation Vedic (Lahiri sidereal) jyotish par aadharit hai, isliye yahan Western tropical Sun, Moon ya Rising sign calculate nahi ho sakte. Yahan aapki Vedic D1 ya D9 kundali samjhayi ja sakti hai, ya Zeal par koi Western astrologer aapka tropical chart padh sakte hain.",
+  ];
+  return worldLang ? worldDeterministicText("tool_unavailable", worldLang, base[0]!) : base[localeIndex(language)]!;
+}
+
 export function chartInterpretationUnavailable(language: ConversationLanguage, unsupported = false, western = false, worldLang?: WorldLanguage) {
   if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, "I couldn’t verify a personalized interpretation for this turn. Please try again.");
   return (unsupported ? (western ? [

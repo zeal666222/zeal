@@ -104,6 +104,20 @@ export function hasUnsupportedGraphClaim(text: string) {
   return /\b(?:i (?:am|['’]m) (?:a |an )?(?:licensed|certified|registered|credentialed)|i (?:have )?(?:diagnosed|treated|cured|measured|scanned) your|your (?:aura|chakra|lifeline|life line) (?:proves|shows|confirms)|(?:this|reiki|tarot|numerology) (?:will cure|guarantees))\b/iu.test(normalized);
 }
 
+/**
+ * Node bodies are guidance written for the model ("Describe Vimshottari as…"). A reply that copies one of
+ * those sentences verbatim has exposed internal instructions; drop the copied sentences.
+ */
+export function withoutGraphGuidance(text: string, graph: Awaited<ReturnType<typeof retrieveConsultantGraph>>) {
+  if (!graph || !text) return text;
+  const squash = (value: string) => value.normalize("NFKC").replace(/[\s*_]+/gu, " ").trim().toLowerCase();
+  const guidance = [graph.profile, ...graph.evidence.map(({ summary }) => summary)]
+    .flatMap((body) => body.split(/(?<=[.!?।])\s+|\n+/u)).map(squash).filter((sentence) => sentence.length >= 30);
+  if (!guidance.length) return text;
+  const kept = text.split(/(?<=[.!?।])[ \t]+/u).filter((sentence) => !guidance.some((line) => squash(sentence).includes(line)));
+  return kept.join(" ").replace(/[ \t]+\n/gu, "\n").trim();
+}
+
 export function graphSourcesReply(graph: Awaited<ReturnType<typeof retrieveConsultantGraph>>, language: ConversationLanguage, locale?: string) {
   const sources = [...new Map((graph?.sources ?? []).map((node) => [node.id, node])).values()];
   if (sources.length) return sources.map(({ title, body, source_scope }) => `- ${title} (${body}). ${source_scope}`).join("\n");

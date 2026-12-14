@@ -83,7 +83,9 @@ export function localConsultantRequest(category: string, text: string, previous?
     const year = /\b(?:in|for|year|saal)\s+(\d{4})\b|(?:वर्ष|साल)\s*(\d{4})/iu.exec(original);
     const safe = [methods.join(", "), /\bchaldean\b|चाल्डियन/iu.test(original) ? "Chaldean" : "Pythagorean",
       year ? "year " + (year[1] ?? year[2]) : "", /\by (?:as|is) (?:a )?vowel\b/iu.test(original) ? "Y as vowel"
-        : /\by (?:as|is) (?:a )?consonant\b/iu.test(original) ? "Y as consonant" : ""].filter(Boolean).join(" · ");
+        : /\by (?:as|is) (?:a )?consonant\b/iu.test(original) ? "Y as consonant" : "",
+      // A non-private marker that survives the one-reply consent turn.
+      ASKS_TRAITS.test(original) ? "Strengths" : ""].filter(Boolean).join(" · ");
     const direct = /(?:^|[.!?।]\s+)(?:(?:please |i consent to )?use my saved profile\b|मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें|meri saved profile istemal karo)/iu.test(text.trim());
     return { kind: "numerology", text: safe, granted: confirmation || direct, safeRequest: NUM_PROMPT + safe };
   }
@@ -137,7 +139,7 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
       y: /Y as vowel/u.test(request.text) ? "vowel" : /Y as consonant/u.test(request.text) ? "consonant" : undefined });
     if (result.status === "verified") {
       usedProfile = true;
-      const reflection = method === "life-path" ? lifePathReflection(result.value.number, language, worldLang) : "";
+      const reflection = method === "life-path" ? lifePathReflection(result.value.number, language, worldLang, request.text) : "";
       return "- " + name + (method === "personal-year" ? " (" + year + ")" : "") + " — "
         + result.value.steps.join(" → ") + (result.value.vowelRule ? " (" + result.value.vowelRule + ")" : "") + (reflection ? "\n  " + reflection : "");
     }
@@ -170,12 +172,42 @@ const LIFE_PATH: Record<number, readonly [string, string, string, string]> = {
   33: ["supporting others while respecting your own limits", "अपनी सीमाओं का ध्यान रखते हुए दूसरों की मदद", "apni limits rakhte hue doosron ki madad", "apoyar a otras personas respetando tus propios límites"],
 };
 
-function lifePathReflection(number: number, language: ConversationLanguage, worldLang?: WorldLanguage) {
+// Conventional Pythagorean Life Path associations, offered as tradition for reflection, never as a verdict.
+// [strengths, areas to work on] in English, Hindi and roman Hindi.
+const LIFE_PATH_TRAITS: Record<number, readonly [readonly [string, string], readonly [string, string], readonly [string, string]]> = {
+  1: [["leadership and self-starting energy", "impatience and trying to do everything alone"], ["नेतृत्व और खुद शुरुआत करने की ऊर्जा", "अधीरता और सब कुछ अकेले करने की आदत"], ["leadership aur khud shuruaat karne ki energy", "impatience aur sab kuch akele karne ki aadat"]],
+  2: [["diplomacy and empathy", "people-pleasing and indecision"], ["कूटनीति और सहानुभूति", "सबको खुश रखने की कोशिश और अनिर्णय"], ["diplomacy aur empathy", "sabko khush rakhne ki koshish aur faisla na kar paana"]],
+  3: [["creativity and expressiveness", "scattered focus and unfinished projects"], ["रचनात्मकता और अभिव्यक्ति", "बिखरा ध्यान और अधूरे काम"], ["creativity aur expressiveness", "bikhra focus aur adhoore projects"]],
+  4: [["discipline and reliability", "rigidity and resisting change"], ["अनुशासन और भरोसेमंदी", "कठोरता और बदलाव से बचना"], ["discipline aur reliability", "rigidity aur badlav se bachna"]],
+  5: [["adaptability and curiosity", "restlessness and inconsistency"], ["अनुकूलन क्षमता और जिज्ञासा", "बेचैनी और अस्थिरता"], ["adaptability aur curiosity", "bechaini aur consistency ki kami"]],
+  6: [["care and a sense of responsibility", "over-giving and perfectionism"], ["देखभाल और ज़िम्मेदारी की भावना", "ज़रूरत से ज़्यादा देना और पूर्णतावाद"], ["care aur zimmedari ki bhavna", "zaroorat se zyada dena aur perfectionism"]],
+  7: [["analysis and depth of thought", "withdrawal and overthinking"], ["विश्लेषण और गहरी सोच", "दूरी बना लेना और ज़्यादा सोचना"], ["analysis aur gehri soch", "logon se doori bana lena aur overthinking"]],
+  8: [["ambition and organisation", "work-life balance and wanting control"], ["महत्त्वाकांक्षा और संगठन क्षमता", "काम और जीवन का संतुलन और नियंत्रण की चाह"], ["ambition aur organisation", "work-life balance aur control ki chaah"]],
+  9: [["compassion and a broad outlook", "holding on to the past and neglecting yourself"], ["करुणा और व्यापक दृष्टि", "अतीत को पकड़े रहना और खुद की अनदेखी"], ["karuna aur broad soch", "past ko pakde rehna aur khud ko ignore karna"]],
+  11: [["intuition and inspiring others", "nervous tension and self-doubt"], ["अंतर्ज्ञान और दूसरों को प्रेरित करना", "घबराहट और आत्म-संदेह"], ["intuition aur doosron ko inspire karna", "nervous tension aur self-doubt"]],
+  22: [["practical vision and building lasting things", "pressure and overcommitting"], ["व्यावहारिक दृष्टि और टिकाऊ निर्माण", "दबाव और ज़रूरत से ज़्यादा ज़िम्मेदारी लेना"], ["practical vision aur tikau cheezein banana", "pressure aur zaroorat se zyada commitments"]],
+  33: [["nurturing and teaching", "self-sacrifice and ignoring your own limits"], ["पोषण और सिखाना", "आत्म-त्याग और अपनी सीमाओं की अनदेखी"], ["nurturing aur sikhana", "self-sacrifice aur apni limits ko ignore karna"]],
+};
+const ASKS_TRAITS = /\b(?:strengths?|weakness(?:es)?|personality|improve(?:ment)?|areas? (?:of|for|to) (?:improvement|work|growth)|khoobi(?:yan|yaan)?|kamzori(?:yan|yaan)?|swabhav)\b|ताकत|कमज़ोरी|कमजोरी|खूबी|स्वभाव|व्यक्तित्व/iu;
+
+function lifePathTraits(number: number, language: ConversationLanguage) {
+  const traits = LIFE_PATH_TRAITS[number];
+  if (!traits) return "";
+  const [strengths, growth] = traits[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2];
+  return choose(language, [
+    `Strengths traditionally linked with ${number}: ${strengths}. Areas to work on: ${growth}. `,
+    `परंपरा में ${number} से जुड़ी खूबियाँ: ${strengths}। सुधार के क्षेत्र: ${growth}। `,
+    `Parampara mein ${number} se judi khoobiyan: ${strengths}. Sudhar ke area: ${growth}. `,
+  ]);
+}
+
+function lifePathReflection(number: number, language: ConversationLanguage, worldLang?: WorldLanguage, request = "") {
   const theme = LIFE_PATH[number];
   if (!theme) return "";
+  const traits = !worldLang && ASKS_TRAITS.test(request) ? lifePathTraits(number, language) : "";
   if (worldLang === "Spanish") return `En numerología, el ${number} invita a explorar ${theme[3]}. Piensa en una decisión reciente. ¿Qué pequeño cambio te permitiría poner a prueba ese tema esta semana?`;
   const focus = choose(language, [theme[0], theme[1], theme[2]]);
-  return choose(language, [
+  return traits + choose(language, [
     `Traditionally, ${number} invites reflection on ${focus}. Think of a recent decision. What small change could you try this week to explore that theme?`,
     `परंपरा में ${number} से ${focus} पर विचार किया जाता है। किसी हाल के निर्णय को याद करें। इस सप्ताह इसे परखने के लिए कौन सा छोटा बदलाव आज़मा सकते हैं?`,
     `Parampara mein ${number} se ${focus} par soch sakte hain. Ek recent decision yaad karein. Is hafte is theme ko parakhne ke liye kaunsa chhota badlav try karenge?`,

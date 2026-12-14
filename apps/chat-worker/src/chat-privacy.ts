@@ -18,6 +18,9 @@ export function redactBirthData(text: string) {
     if (/(?:what (?:is|does)|how (?:do|can)|explain)\s+(?:the\s+)?$/iu.test(normalized.slice(0, offset))
         && !/\p{Nd}|[:=]/u.test(clause)) return clause;
     const nextTopic = clause.search(/\.\s+(?=(?:I|Can|Please|What|How|Mujhe|Analy[sz]e|Tell|Show|Explain|Check|Calculate)\b)|\s+(?:and|but)\s+(?=I\s+(?:need|want|am|have been)\b)|\s+aur\s+(?=mujhe\b)|,\s*(?=(?:what|how|can|could|please|tell|explain|show|analy[sz]e|check|career|marriage|love|relationship|health|d\s*-?\s*\d+|kundal[iy]|navam|dasha|panchang|nakshatra|transit|batao|bataiye|samjhao|samjha|dekho|dikhao|meri|mera)\b)/iu);
+    // "Using my saved birth details, explain…": a bare label followed by the next topic carries no value.
+    if (nextTopic > 0 && /^(?:(?:my|mera|meri|mere)\s+)?(?:birth\s*(?:date|time|place|details)|(?:date|time|place) of birth)$/iu
+      .test(clause.slice(0, nextTopic).trim()) && !/\p{Nd}/u.test(clause)) return clause;
     disclosed = true;
     return "[private]" + (nextTopic < 0 ? "" : clause.slice(nextTopic));
   }).replace(DATE, () => {

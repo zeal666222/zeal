@@ -33,7 +33,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { prepareApprovedChartEvidence } from "./src/kundali/chart-egress-preflight";
         export { canonicalLegacyBirthDate, canonicalLegacyBirthTime } from "./src/support/legacy-birth";
         export { ensureChart, recomputeChart } from "./src/kundali/service";
-        export { retrieveConsultantGraph } from "./src/knowledge/consultant-graph";
+        export { retrieveConsultantGraph, withoutGraphGuidance } from "./src/knowledge/consultant-graph";
         export { mirrorProfile, retryPendingProfiles, loadCanonicalProfile } from "./src/profile-sync";
         export { ChatRoom } from "./src/chat-room";
         export { geoKey, lookupGeoNamesPlace } from "./src/kundali/geonames";
@@ -45,7 +45,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { selectCommunicationExample, PersonaEngine } from "./src/persona-engine";
         export { fingerprint, selectManagedExample } from "./src/training/config";
         export { managedConfiguration, verifyLocalBundle } from "./src/training/release";
-        export { minimizeChatText } from "./src/chat-privacy";
+        export { minimizeChatText, redactBirthData } from "./src/chat-privacy";
         export { requestBoundary, screenReply } from "./src/moderation";
         export { classifyTarotIntent } from "./src/tarot/tarot-deck";
         export { retrieveDomainKnowledge } from "./src/knowledge/retrieve";

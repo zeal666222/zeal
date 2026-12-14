@@ -10,7 +10,8 @@ const patterns = [
   new RegExp(String.raw`(?:^|[.!?।,;:]\s*)(?:(?:ab|ab se|sirf|please|अब|अब से|सिर्फ|कृपया|अभी)\s+)*${localeName}\s+(?:mein|me|में)\s+(?:reply|answer|batao|batana|bataiye|samjhao|samjhaiye|likho|likhiye|please|जवाब|उत्तर|बताइए|बताओ|समझाइए|लिखिए)(?=$|[^\p{L}\p{M}])`, "giu"),
   new RegExp(String.raw`(?:के बारे में|ke baare mein)\s+${localeName}\s+(?:mein|me|में)\s+(?:batao|bataiye|samjhao|बताइए|समझाइए)(?=$|[^\p{L}\p{M}])`, "giu"),
   new RegExp(String.raw`^\s*${localeName}\s*(?:only|please|hi boliye|ही बोलिए)\s*[.!।]?$`, "giu"),
-  new RegExp(String.raw`\bin\s+${localeName}(?=\s*(?:[.!?।]|$))`, "giu"),
+  // "…in Hinglish." / "…in simple Hinglish."
+  new RegExp(String.raw`\bin\s+(?:(?:simple|easy|plain|basic|clear|casual|everyday|normal)\s+)?${localeName}(?=\s*(?:[.!?।]|$))`, "giu"),
 ];
 
 const quoted = (text: string) => text.normalize("NFKC")

@@ -119,7 +119,6 @@ ${asc} D1 lagna aur ${moon.sign} Moon se roz ke decisions par sochiye. Ek recent
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, knowledge?: string | { title: string; summary?: string }, worldLang?: WorldLanguage) {
   const knowledgeTitle = typeof knowledge === "string" ? knowledge : knowledge?.title;
-  const knowledgeSummary = typeof knowledge === "string" ? undefined : knowledge?.summary;
   const explained = new Set<string>();
   const asked = new Set(intent.topics?.length ? intent.topics : [intent.topic]);
   const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
@@ -197,6 +196,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
 
   const disclaimer = worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   return "**Private astrology**\n" + sections.join("\n\n") + comparisonNote + "\n\n" + disclaimer
-    + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle
-      + (knowledgeSummary ? ": " + knowledgeSummary : "") : "");
+    // Only the reviewed node title is customer-facing. Node bodies are guidance written for the model
+    // ("Describe Vimshottari as…") and must never be shown verbatim.
+    + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle : "");
 }

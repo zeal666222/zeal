@@ -28,7 +28,7 @@ import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirt
 import { buildPrivateKundali } from "./kundali/private-chart";
 import { renderLocalTools } from "./kundali/local-tool-reply";
 import {
-  chartInterpretationUnavailable, isPrivateChartReply, offlineChartInterpretationEnabled,
+  chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, offlineChartInterpretationEnabled,
   prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, topicFocus, validateChartSelection,
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
@@ -37,7 +37,7 @@ import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, cl
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
-import { asksForGraphSources, graphLocale, graphSourcesReply, hasCrossTraditionAdvice, hasUnreviewedAttribution, hasUnsupportedGraphClaim,
+import { asksForGraphSources, graphLocale, graphSourcesReply, withoutGraphGuidance, hasCrossTraditionAdvice, hasUnreviewedAttribution, hasUnsupportedGraphClaim,
   retrieveConsultantGraph } from "./knowledge/consultant-graph";
 import { ensureChart } from "./kundali/service";
 import { ChatTurnConflict, completeChatTurn, insertTurnUser, type ChatTurn } from "./chat-turn";
@@ -537,6 +537,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           } else if (intake.kind === "other" || intake.kind === "form") {
             if (intake.kind === "other" && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
             finalText = privateIntakeReply(profile, language, intake.kind, undefined, isWestern, worldLang);
+          } else if (chartTool && !isWestern && intake.kind === "start" && intake.interpretation?.tools?.length
+            && intake.interpretation.tools.every(tool => tool === "western")) {
+            // Western tropical reading from a Vedic-only consultant: say so, without a chart frame or a profile error.
+            finalText = westernChartUnavailable(language, worldLang);
           } else if (intake.kind === "start" && intake.interpretation?.tools?.every(tool => tool === "unsupported")) {
             finalText = language === "en" ? "That calculation is not available in the verified private tools."
               : language === "hi" || language === "mixed" ? "यह गणना सत्यापित निजी टूल में उपलब्ध नहीं है।"
@@ -812,7 +816,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               contract: privateKundali || isTarot ? { ...persona, systemPrompt: persona.systemPrompt
                 + (privateKundali ? "\nAfter the room opener, continue the conversation without reintroducing yourself unless asked who you are." : "")
                 + chartStateNote
-                + (isTarot ? "\nThe supplied deck is Rider–Waite–Smith. Use the exact cards, positions, and orientations. Treat editorial meanings as symbolic prompts. On follow-ups, if focusCardIds is supplied, address those cards first. Offer a fresh reflection grounded in the requested card or angle. Do not claim a draw from another deck or make predictions." : "") } : persona,
+                + (isTarot ? "\nThe supplied deck is Rider–Waite–Smith. Use the exact cards, positions, and orientations. Treat editorial meanings as symbolic prompts. On follow-ups, if focusCardIds is supplied, discuss only those cards. Offer a fresh reflection grounded in the requested card or angle. Do not claim a draw from another deck or make predictions." : "") } : persona,
               consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
               tarot: spreadFacts,
               references: legacyDomain ? retrieveKnowledge(privateText, persona.category, 2, persona.specialties,
@@ -841,10 +845,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             }), signal);
             provider = result.provider;
             attempts = result.attempts;
-            const { candidate, refused } = await readCandidate(result.response, signal, () => {
+            const read = await readCandidate(result.response, signal, () => {
               upstreamFirst ??= performance.now();
               chunks += 1;
             });
+            const refused = read.refused;
+            const candidate = graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate;
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
