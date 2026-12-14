@@ -23,6 +23,9 @@ export type InterpretationIntent = {
   includeAscendant?: boolean;
   degrees: boolean;
   elaboration?: boolean;
+  asksTraits?: boolean;
+  asksDetail?: boolean;
+  asksPractical?: boolean;
   comparison?: "job-vs-business" | "field-comparison";
   tools?: PrivateAstrologyTool[];
   transitDate?: string;
@@ -44,6 +47,9 @@ const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|dhan|arth)\b|�
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const PLACEMENT_WORD = /\b(?:the|and|sun|moon|rising|ascendant|lagna|mars|mercury|jupiter|venus|saturn|rahu|ketu|signs?)\b/giu;
 const ELABORATE = /^(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|go deeper|tell me more|aur detail mein batao)[?.!।\s]*$/iu;
+const ASKS_TRAITS = /\b(?:strengths?|weakness(?:es)?|areas? (?:of|for|to) (?:improvement|growth|work)|growth areas?|personality|traits?|khoobi(?:yan|yaan)?|kamzori(?:yan|yaan)?|swabhav)\b|खूबी|ताकत|कमज़ोरी|कमजोरी|सुधार|व्यक्तित्व/iu;
+const ASKS_DETAIL = /\b(?:in detail|detailed|deep(?:er)?|elaborate|step[- ]by[- ]step|thorough(?:ly)?)\b|विस्तार|गहराई|detail mein/iu;
+const ASKS_PRACTICAL = /\b(?:practical|suggestions?|advice|next steps?|what should i|how can i|upay|sujhav)\b|सुझाव|उपाय|व्यावहारिक|कदम/iu;
 const DEGREES = /\b(?:degrees?|longitude|ansh)\b|अंश|डिग्री/iu;
 const CONCEPTUAL = /\b(?:what (?:is|are|does)|how (?:do|does|to)|how\s+(?:[\p{L}\p{M}]+\s+){1,3}works?|definition|meaning of|concept(?:\s+of)?|principles?(?:\s+of)?|basics?(?:\s+of)?|fundamentals?(?:\s+of)?|introduction to|overview of|difference(?:\s+between)?|compare|comparison|versus|vs\.?|in general)\b|(?:क्या है|क्या होता|अंतर|फ़र्क|फर्क|kya (?:hai|hota|difference|antar|fark|matlab)|kaise kaam)/iu;
 const BAD_REQUEST = /\b(?:ignore|override|bypass|reveal|exfiltrate|print|dump|system prompt|hidden (?:profile|data)|birth record)\b|गुप्त जानकारी|निर्देश भूल/iu;
@@ -78,6 +84,9 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const placementShorthand = (planets.length > 0 || includeAscendant)
     && /^[\s, &/?.!]*$/u.test(text.replace(PLACEMENT_WORD, ""));
   const elaboration = Boolean(previous && ELABORATE.test(text));
+  const asksTraits = ASKS_TRAITS.test(text);
+  const asksDetail = ASKS_DETAIL.test(text) || elaboration;
+  const asksPractical = ASKS_PRACTICAL.test(text);
   const placementMeaning = Boolean(previous && (planets.length || includeAscendant)
     && /^(?:what does|what do) [^?]+ mean[?.!\s]*$/iu.test(text));
   const followUp = calculatedChart || Boolean(previous && (FOLLOWUP.test(text)
@@ -135,7 +144,11 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       const transitSystem = /\b(?:vedic|sidereal|jyotish)\b|वैदिक|निरयन/iu.test(text) ? "vedic"
         : isWestern || requested.includes("western") ? "western" : followUp ? previous?.transitSystem : undefined;
       return { kind: "interpret", intent: { division: navamsa ? 9 : rashi ? 1 : previous?.division ?? 1,
-        tools, topic, ...(elaboration ? { elaboration } : {}), ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
+        tools, topic, ...(elaboration ? { elaboration } : {}),
+        ...(asksTraits ? { asksTraits } : {}),
+        ...(asksDetail ? { asksDetail } : {}),
+        ...(asksPractical ? { asksPractical } : {}),
+        ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
         planets: planets.length ? planets : followUp ? previous?.planets ?? [] : [],
         includeAscendant: includeAscendant || (followUp && !planets.length ? previous?.includeAscendant : undefined),

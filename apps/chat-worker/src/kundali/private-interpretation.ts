@@ -152,7 +152,7 @@ function localeIndex(language: ConversationLanguage) {
 
 // Every rendered placement comes from a validated fact. Model text is never rendered.
 export function renderChartSelection(projection: ChartProjection, facts: Fact[], language: ConversationLanguage,
-  label = `D${projection.division}`, western = false, focus: TopicFocus[] = [], explained?: Set<string>) {
+  label = `D${projection.division}`, western = false, focus: TopicFocus[] = [], explained?: Set<string>, includeDisclaimer = true) {
   const index = localeIndex(language);
   const calculated = ["Calculated placements", "गणना से प्राप्त स्थितियाँ", "Ganana se mili sthitiyan"][index];
   const tradition = (western ? ["Western symbolic interpretation", "पाश्चात्य प्रतीकात्मक व्याख्या", "Western symbolic interpretation"]
@@ -225,7 +225,8 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
   });
   const focusBlock = focusLines.length
     ? `\n\n**${["For your question", "आपके प्रश्न के लिए", "Aapke sawal ke liye"][index]}**\n${focusLines.join("\n")}` : "";
-  return `**${label}**\n${calculated}\n${placements.map((line) => "- " + line).join("\n")}${focusBlock}\n\n**${tradition}**\n${reflections.join(" ")} ${limit}`;
+  const closing = includeDisclaimer ? ` ${limit}` : "";
+  return `**${label}**\n${calculated}\n${placements.map((line) => "- " + line).join("\n")}${focusBlock}\n\n**${tradition}**\n${reflections.join(" ")}${closing}`;
 }
 
 export const isPrivateChartReply = (text: string) => /^\*\*(?:D[19]|Private astrology)\*\*\n/u.test(text);
@@ -244,12 +245,12 @@ export function chartInterpretationUnavailable(language: ConversationLanguage, u
   if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, "I couldn’t verify a personalized interpretation for this turn. Please try again.");
   return (unsupported ? (western ? [
     "I can explain verified Western tropical natal placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
-    "मैं सत्यापित पाश्चात्य जन्म स्थितियाँ समझा सकती हूँ। इस सुविधा से घटना की तारीख या गारंटी नहीं दी जा सकती।",
-    "Main verified Western natal placements samjha sakti hoon. Isse event ki tareekh ya guarantee nahi di ja sakti.",
+    "यहाँ सत्यापित पाश्चात्य जन्म स्थितियाँ समझाई जा सकती हैं। इस सुविधा से घटना की तारीख या गारंटी नहीं दी जा सकती।",
+    "Yahan verified Western natal placements samjhayi ja sakti hain. Isse event ki tareekh ya guarantee nahi di ja sakti.",
   ] : [
     "I can explain verified D1 and D9 placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
-    "मैं सत्यापित D1 और D9 स्थितियाँ समझा सकती हूँ। इस सुविधा से घटना की तारीख, दशा का पूर्वानुमान या गारंटी नहीं दी जा सकती।",
-    "Main verified D1 aur D9 sthitiyan samjha sakti hoon. Isse event ki tareekh, dasha ka forecast ya guarantee nahi di ja sakti.",
+    "यहाँ सत्यापित D1 और D9 स्थितियाँ समझाई जा सकती हैं। इस सुविधा से घटना की तारीख, दशा का पूर्वानुमान या गारंटी नहीं दी जा सकती।",
+    "Yahan verified D1 aur D9 sthitiyan samjhayi ja sakti hain. Isse event ki tareekh, dasha ka forecast ya guarantee nahi di ja sakti.",
   ]) : [
     "I couldn’t verify a personalized interpretation for this turn. Please try again.",
     "इस बार व्यक्तिगत व्याख्या की पुष्टि नहीं हो सकी। कृपया फिर कोशिश करें।",

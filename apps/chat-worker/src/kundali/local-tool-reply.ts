@@ -48,6 +48,61 @@ const workThemes: Record<string, [string, string, string]> = {
   Saturn: ["planning and following through, as in quality assurance or process management", "योजना और निरंतरता, जैसे गुणवत्ता जाँच या प्रक्रिया प्रबंधन", "planning aur follow-through, jaise quality assurance ya process management"],
 };
 
+const ELEMENT_TRAITS: readonly (readonly [string, string, string])[] = [
+  [
+    "Strengths: initiative, directness, and momentum when starting new projects. Growth areas: pacing yourself, listening before reacting, and sustaining routine follow-through.",
+    "खूबियाँ: पहल करने की ऊर्जा, स्पष्टता और नए काम शुरू करने का उत्साह। सुधार के क्षेत्र: गति संतुलित रखना, प्रतिक्रिया से पहले सुनना और नियमित निरंतरता बनाए रखना।",
+    "Khoobiyan: pahal karne ki energy, directness aur naye kaam shuru karne ka utsah. Sudhar ke area: apni pace balance rakhna, react karne se pehle sunna aur routine follow-through banaye rakhna.",
+  ],
+  [
+    "Strengths: steadiness, practical follow-through, and building reliable foundations. Growth areas: staying open to timely change and avoiding over-caution when plans shift.",
+    "खूबियाँ: स्थिरता, व्यावहारिक निरंतरता और मज़बूत आधार बनाना। सुधार के क्षेत्र: समय के साथ बदलाव को अपनाना और योजना बदलने पर अत्यधिक संकोच से बचना।",
+    "Khoobiyan: stability, practical follow-through aur mazboot base banana. Sudhar ke area: waqt ke saath badlav ko accept karna aur plan badalne par zaroorat se zyada hichkichahat se bachna.",
+  ],
+  [
+    "Strengths: curiosity, clear communication, and connecting different ideas quickly. Growth areas: narrowing your focus to one priority at a time and grounding plans in action.",
+    "खूबियाँ: जिज्ञासा, स्पष्ट संवाद और विभिन्न विचारों को जल्दी जोड़ना। सुधार के क्षेत्र: एक समय में एक प्राथमिकता चुनना और विचारों को ठोस कदमों में बदलना।",
+    "Khoobiyan: jigyasa, saaf communication aur alag ideas ko jaldi jodna. Sudhar ke area: ek waqt mein ek priority par focus rakhna aur ideas ko concrete action mein badalna.",
+  ],
+  [
+    "Strengths: empathy, emotional attentiveness, and reading nuance in people and situations. Growth areas: setting clear personal boundaries and not letting temporary moods steer long-term choices.",
+    "खूबियाँ: संवेदनशीलता, भावनात्मक समझ और स्थितियों की बारीकी पहचानना। सुधार के क्षेत्र: स्पष्ट व्यक्तिगत सीमाएँ तय करना और तात्कालिक भावनाओं में दीर्घकालिक निर्णय न बदलना।",
+    "Khoobiyan: sensitivity, emotional samajh aur situations ki bariki pehchanna. Sudhar ke area: clear personal boundaries rakhna aur temporary moods mein long-term decisions na badalna.",
+  ],
+];
+
+const PRACTICAL_NEXT_STEP: readonly [string, string, string] = [
+  "Practical suggestion: pick one priority for the next 7 days, write down one concrete habit that supports it, and review how it feels at the end of the week.",
+  "व्यावहारिक सुझाव: अगले 7 दिनों के लिए एक मुख्य प्राथमिकता चुनें, उसके लिए एक ठोस आदत लिखें और सप्ताह के अंत में उसका अनुभव देखें।",
+  "Practical sujhav: agle 7 dinon ke liye ek main priority chunein, uske liye ek concrete habit likhein aur hafte ke end mein dekhein kya kaam aaya.",
+];
+
+function chartTraitsAndGuidance(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["chart"],
+  scoped: InterpretationIntent, i: number) {
+  const parts: string[] = [];
+  const asc = chart.ascendantSign;
+  const elementIdx = signApproaches[asc as keyof typeof signApproaches];
+  if (scoped.asksTraits && elementIdx !== undefined) {
+    const traits = ELEMENT_TRAITS[elementIdx]?.[i];
+    if (traits) parts.push(traits);
+  }
+  if (scoped.asksDetail && (tool === "d1" || tool === "d9" || tool === "western")) {
+    const moon = chart.planets.find(({ planet }) => planet === "Moon");
+    const sun = chart.planets.find(({ planet }) => planet === "Sun");
+    if (moon && sun) {
+      parts.push([
+        `Putting the core pieces together: your ${asc} rising lens shapes how you start, ${sun.sign} Sun reflects what gives direction, and ${moon.sign} Moon points to what keeps you emotionally steady.`,
+        `मुख्य बिंदुओं को साथ देखें: ${asc} लग्न/राइजिंग बताता है कि आप शुरुआत कैसे करते हैं, ${sun.sign} सूर्य दिशा और उद्देश्य को दर्शाता है, और ${moon.sign} चंद्रमा भावनात्मक संतुलन की ज़रूरत दिखाता है।`,
+        `Core points ko saath dekhein: ${asc} rising batata hai aap shuruaat kaise karte hain, ${sun.sign} Sun direction aur purpose dikhata hai, aur ${moon.sign} Moon emotional balance ki zaroorat samjhata hai.`,
+      ][i]!);
+    }
+  }
+  if (scoped.asksPractical) {
+    parts.push(PRACTICAL_NEXT_STEP[i]!);
+  }
+  return parts.length ? "\n\n" + parts.join(" ") : "";
+}
+
 function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["chart"],
   scoped: InterpretationIntent, focus: ReturnType<typeof topicFocus>, i: number) {
   if (tool === "d10") {
@@ -144,8 +199,9 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
         || scoped.topic === "career" || scoped.topic === "wealth" ? 4 : 2;
       const focus = chart ? topicFocus(chart, scoped) : [];
       return placement && chart ? renderChartSelection(placement, placement.facts.slice(0, limit + Number(scoped.planets.length > 1 && placement.facts.at(-1)?.kind === "shared-house")), language, names[tool], western,
-        focus, explained)
+        focus, explained, false)
         + (readingDetail(tool, chart, scoped, focus, i) ?? "")
+        + chartTraitsAndGuidance(tool, chart, scoped, i)
         + (vargaThemes[tool] ? "\n" + vargaThemes[tool][i] : "")
         : "**" + names[tool] + "**\n" + unavailable;
     }

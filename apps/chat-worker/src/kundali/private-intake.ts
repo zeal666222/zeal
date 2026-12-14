@@ -157,7 +157,7 @@ const LOOKUP_REPLIES = {
   ask: [
     "May I send just your birth city to an external map service to find its location? You can say yes or no.",
     "क्या मैं जगह ढूँढने के लिए सिर्फ़ आपका जन्म शहर किसी बाहरी नक्शा सेवा को भेजूँ? हाँ या नहीं कह सकते हैं।",
-    "Kya jagah dhoondhne ke liye main sirf aapka janm shehar ek external map service ko bhej sakti hoon? Haan ya nahi keh sakte hain.",
+    "Kya jagah dhoondhne ke liye sirf aapka janm shehar ek external map service ko bheja ja sakta hai? Haan ya nahi keh sakte hain.",
   ],
   stopped: [
     "Any pending birthplace lookup is cancelled. You can choose a birthplace in your private birth details form.",

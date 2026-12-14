@@ -92,7 +92,7 @@ function detectTopic(msg: string): Topic {
 // ─── Content banks ────────────────────────────────────────────────────────────
 const OPENINGS_HINGLISH: readonly string[] = [
   "Dekhiye, jo aapne share kiya hai, usme kaafi clarity hai.",
-  "Bahut accha sawaal hai — main ise seedhe taur pe address karti hoon.",
+  "Bahut accha sawaal hai — ise seedhe taur par samajhte hain.",
   "Aapki energy se lagta hai aap is cheez ko kaafi soch rahi/hain.",
   "Ye topic thoda sensitive hai, isliye main gently bataungi.",
   "Sunaiye, planets ka signal clear hai — thoda patience rakhiye.",
@@ -100,7 +100,7 @@ const OPENINGS_HINGLISH: readonly string[] = [
   "Chaliye isse gehraai se dekhte hain, sirf upar-upar nahi.",
   "Meri intuition kuch strong bata rahi hai is baare mein.",
   "Ye situation complex hai, lekin solution simple hai.",
-  "Aapke sawaal mein ek pattern hai jo main dekh sakti hoon.",
+  "Aapke sawaal mein ek saaf pattern dikh raha hai.",
   "Thoda ruko — is cheez ko reflect karne dijiye.",
   "Ye sunke accha laga ki aapne trust kiya aur share kiya.",
 ];

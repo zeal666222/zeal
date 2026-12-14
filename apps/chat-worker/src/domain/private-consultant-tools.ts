@@ -188,7 +188,7 @@ const LIFE_PATH_TRAITS: Record<number, readonly [readonly [string, string], read
   22: [["practical vision and building lasting things", "pressure and overcommitting"], ["व्यावहारिक दृष्टि और टिकाऊ निर्माण", "दबाव और ज़रूरत से ज़्यादा ज़िम्मेदारी लेना"], ["practical vision aur tikau cheezein banana", "pressure aur zaroorat se zyada commitments"]],
   33: [["nurturing and teaching", "self-sacrifice and ignoring your own limits"], ["पोषण और सिखाना", "आत्म-त्याग और अपनी सीमाओं की अनदेखी"], ["nurturing aur sikhana", "self-sacrifice aur apni limits ko ignore karna"]],
 };
-const ASKS_TRAITS = /\b(?:strengths?|weakness(?:es)?|personality|improve(?:ment)?|areas? (?:of|for|to) (?:improvement|work|growth)|khoobi(?:yan|yaan)?|kamzori(?:yan|yaan)?|swabhav)\b|ताकत|कमज़ोरी|कमजोरी|खूबी|स्वभाव|व्यक्तित्व/iu;
+const ASKS_TRAITS = /\b(?:strengths?|weakness(?:es)?|personality|improve(?:ment)?|areas? (?:of|for|to) (?:improvement|work|growth)|growth areas?|khoobi(?:yan|yaan)?|kamzori(?:yan|yaan)?|swabhav)\b|ताकत|कमज़ोरी|कमजोरी|खूबी|स्वभाव|व्यक्तित्व|सुधार/iu;
 
 function lifePathTraits(number: number, language: ConversationLanguage) {
   const traits = LIFE_PATH_TRAITS[number];

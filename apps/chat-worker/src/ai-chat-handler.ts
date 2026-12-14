@@ -769,8 +769,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const arjunUnsupported = arjun && isKpCalculationRequest(privateText);
         const kpLimit = language === "en" ? "I can explain KP cusps and sub-lords, but this chat cannot calculate them or verify personal Nadi timing."
           : language === "hi" || language === "mixed"
-            ? "मैं KP कस्प और सब-लॉर्ड समझा सकता हूँ। इस चैट में उनकी गणना या व्यक्तिगत नाड़ी समय की पुष्टि उपलब्ध नहीं है।"
-            : "Main KP cusps aur sub-lords samjha sakta hoon. Is chat mein inki calculation ya personal Nadi timing verify nahi kar sakta.";
+            ? "KP कस्प और सब-लॉर्ड यहाँ समझे जा सकते हैं। इस चैट में उनकी गणना या व्यक्तिगत नाड़ी समय की पुष्टि उपलब्ध नहीं है।"
+            : "KP cusps aur sub-lords yahan samjhe ja sakte hain. Is chat mein inki calculation ya personal Nadi timing verify nahi ki ja sakti.";
         if (!localBoundary && arjunUnsupported) finalText = kpLimit;
         if (!localBoundary && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"

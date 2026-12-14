@@ -138,4 +138,22 @@ test("P1-6/7/8: prompts avoid gendered self-reference and age assumptions; fallb
   assert.match(source, /Don't assume gender or age; use neutral phrasing, including for yourself in Hindi/u);
   const oracle = readFileSync(new URL("../src/ai-engine/hardcoded-oracle.ts", import.meta.url), "utf8");
   assert.doesNotMatch(oracle, /pay off permanently|results permanent honge/u);
+  assert.doesNotMatch(oracle, /karti hoon|sakti hoon/u);
+});
+
+test("final polish: strengths/growth/practical guidance appear only when requested, with a single disclaimer", async () => {
+  await offline(async () => {
+    const f = await setup();
+    const emmaFull = await f.chat("ai-astro-emma", EMMA_FULL);
+    assert.match(emmaFull.text, /Teenon ko saath dekhein[\s\S]*Khoobiyan:[\s\S]*Sudhar ke area:/u);
+    const disclaimers = emmaFull.text.match(/Inse events predict nahi hote|cannot predict|predict events/gu) ?? [];
+    assert.equal(disclaimers.length, 1, "only one non-predictive disclaimer");
+
+    const emmaPlain = await f.chat("ai-astro-emma", "Using my saved birth details, show my Sun, Moon and Rising signs in Hinglish.");
+    assert.doesNotMatch(emmaPlain.text, /Khoobiyan:|Sudhar ke area:|Practical sujhav:/u);
+
+    const arjunPractical = await f.chat("ai-astro-arjun", "Explain my D9 Navamsa chart in detail with strengths, growth areas and practical suggestions in Hinglish.");
+    assert.match(arjunPractical.text, /Khoobiyan:[\s\S]*Sudhar ke area:[\s\S]*Practical sujhav:/u);
+    assert.equal(f.calls.length, 0, "private chart data stays local");
+  });
 });

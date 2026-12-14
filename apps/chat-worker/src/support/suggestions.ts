@@ -351,7 +351,7 @@ export function buildSuggestions(
       return [{ label: "Posición de la carta", prompt: "¿Qué aporta la posición de la carta a la lectura?", icon: "sparkle" }];
     }
     if (category === "ASTROLOGER" || !["Arabic", "Spanish", "German"].includes(options.worldLang)) {
-      return (WORLD_SUGGESTIONS[options.worldLang] ?? []).map((s) => ({ ...s })).slice(0, 3);
+      return rerankByReplyText((WORLD_SUGGESTIONS[options.worldLang] ?? []).map((s) => ({ ...s })), replyText).slice(0, 3);
     }
     return [];
   }

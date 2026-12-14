@@ -18,7 +18,7 @@ const BOUNDARIES = {
   },
   calculationUnavailable: {
     en: "I don’t have a verified personal result available here. I can explain the method or its assumptions in general.",
-    hi: "यहाँ कोई सत्यापित व्यक्तिगत गणना उपलब्ध नहीं है। मैं पद्धति और उसकी मान्यताएँ समझा सकती हूँ।",
+    hi: "यहाँ कोई सत्यापित व्यक्तिगत गणना उपलब्ध नहीं है। पद्धति और उसकी मान्यताएँ यहाँ समझाई जा सकती हैं।",
     hinglish: "Yahan verified personal result available nahi hai. Main method aur assumptions samjha sakta hoon.",
   },
   memoryReset: {
