@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "npm ci --workspaces --include-workspace-root --legacy-peer-deps",
   "crons": [{ "path": "/api/cron/post-uploads", "schedule": "17 4 * * *" }],
+  "git": {
+    "deploymentEnabled": {
+      "feature/aditya/chat-functionality": false
+    }
+  },
   "github": {
     "silent": true
   }

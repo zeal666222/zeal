@@ -1,4 +1,4 @@
-# Human Chat integration and release
+# Human Chat release runbook
 
 ## Verification boundary
 
@@ -6,12 +6,41 @@ The Chromium fixture opens the customer UI at 390 × 844 and the consultant UI a
 
 The two-account browser rehearsal can be rerun with `ZEAL_BROWSER_PLAYWRIGHT` pointing to an installed `playwright-core` package and `ZEAL_TEST_CHROME` pointing to a local Chromium or Chrome executable. Run `node apps/web/tests/human-chat.browser.mjs` from the repository root.
 
+## Production read-only preflight
+
+Confirm primary Supabase `zeal-dev` (`dvnjzwvclulwgmsdssty`) independently against the project connection details. Confirm the web session, server, Realtime, and Storage clients use that same project. A database name is insufficient to identify the project. Keep AI Worker/D1 and the legacy Chat Supabase outside the cutover.
+
+Run these files individually with an approved read-only operator connection. Use the effective catalog and grants to determine each phase's state. Record aggregate results and catalog metadata through the approved operational channel.
+
+| Order | SQL | Review |
+| --- | --- | --- |
+| 1 | [Release state](release-state.sql) | Phase RPCs and tables, Storage RLS and bucket state, enabled billing policy rows, unsettled sessions and visible scheduler state. |
+| 2 | [Phase 2 diagnostics](../human-chat-phase2/diagnostics.sql) | UUID message key, timestamp types, unique participant pair, effective RLS and grants, known message triggers, valid indexes and `realtime.send`. Review unfamiliar trigger shapes and measure missing index builds on staging. |
+| 3 | [Phase 3 preflight](../human-chat-phase3/preflight.sql) | Wallet versioning, unique wallet and consultant user keys, unique ledger reference, transaction types and legacy Human Chat sessions. The migration checks the effective key constraints. Review any legacy holds with finance before proceeding. |
+| 4 | [Legacy public attachment inventory](legacy-attachment-inventory.sql) | Aggregate references for separate remediation. A matching public link is only an inventory candidate. |
+
+Require zero enabled billing policy rows and zero unresolved managed paid sessions before reopening traffic. For Phase 4, require RLS on both Storage relations. An absent `human-chat-private` bucket is expected before installation. If that bucket exists, verify the complete Phase 4 installation, grants and policies before treating it as installed. Stop on partial phases, an unexpectedly public or conflicting bucket, unfamiliar triggers, or unverified project identity. Keep the existing schema until the discrepancy is reviewed.
+
+## Managed Supabase staging gate
+
+Use an approved separate Supabase project with the release web build, two synthetic participant accounts, and an unrelated account. These checks remain open until exercised on managed infrastructure.
+
+- **Auth and PostgREST.** Sign in through both web interfaces. Verify each phase's RPCs resolve through the correct Data API with their intended session or server role. Check that the unrelated and signed-out accounts cannot retrieve history, send, mark read, upload, or open a copied attachment URL. Check that switching accounts clears the old transcript and draft.
+- **Realtime.** Verify one canonical room message and one preview per participant inbox, private typing and Presence, outsider denial, and rejection of browser-originated message Broadcast. Disconnect and reconnect a participant, then compare recovered messages, read receipts, and unread counts after reload. Record the dashboard's `Allow public access` setting and verify private topics with the intended configuration. A project-wide setting change requires separate review because it can disconnect clients and affect other channels. [Supabase Realtime settings](https://supabase.com/docs/guides/realtime/settings)
+- **Storage.** Exercise attachment-only sends, previews, downloads, invalid files, retries, and direct public and authenticated Storage URL denial with synthetic objects. Test authorization again after a participant loses access and after sign-out. Verify the attachment cleanup job with an expired, unbound fixture and confirm attached objects survive. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
+- **Paid disabled.** Confirm the policy remains absent or disabled, the positive-rate customer send fails closed, and a free Human Chat still sends. Keep the phase's paid lifecycle exercises in the disposable synthetic wallet fixture.
+
+## Scheduler dependencies
+
+- **Abandoned uploads.** `vercel.json` schedules `GET /api/cron/post-uploads` at 04:17 UTC daily. The handler requires the configured `CRON_SECRET` Bearer header and uses the primary Supabase server credentials with the Phase 4 claim RPC. The secret stays in server configuration. Confirm the job appears in Vercel and check its latest HTTP result and `chat.removed` / `chat.failed` counters. The job reclaims unbound uploads after their 24-hour expiry, with a retry lease for unsuccessful deletions. Vercel schedules on production deployments, so a regular Preview does not validate scheduling. Use an approved isolated scheduler-enabled staging project or invoke only the staging handler with its secret and synthetic objects to verify handler behavior. [Vercel Cron Jobs](https://vercel.com/docs/cron-jobs)
+- **Paid expiry.** The Phase 3 [schedule script](../human-chat-phase3/schedule.sql) is for a future approved paid release. It requires `pg_cron`, schedules `zeal-human-chat-expiry` every minute, and calls `human_chat_paid_expire()`. Paid starts and metering require a successful sweep less than two minutes old. Leave the schedule script unapplied and paid policy disabled for this release. If a prior rollout left unsettled sessions, pause the release and preserve any existing expiry worker while finance reviews the [stop-and-drain procedure](../human-chat-phase3/rollback.sql).
+
 ## Coordinated cutover
 
-1. Verify the target is primary Supabase `zeal-dev` (`dvnjzwvclulwgmsdssty`). Run the Phase 2 [catalog diagnostics](../human-chat-phase2/diagnostics.sql) and Phase 3 [preflight](../human-chat-phase3/preflight.sql) with a read-only operator connection. Establish which phase objects already exist from the effective schema and grants. Keep paid chat disabled, with zero enabled policy rows, and identify legacy open sessions or unresolved settlements. Leave the AI Worker and legacy Chat Supabase out of the cutover.
-2. Rehearse on an approved staging target before production approval. In order, the targeted SQL is [Phase 2](../../migrations/20261215000100_human_chat_phase2.sql), [Phase 3](../../migrations/20261215000200_human_chat_settlement.sql), then [Phase 4](../../migrations/20261215000300_human_chat_attachments.sql). Apply only phases missing from the effective schema after reviewing the preflight results. Avoid historical replay and automatic migration push.
-3. Pause Human Chat traffic, capture the previous web version and catalog state, and apply the reviewed SQL in order. Phase 2 changes direct-write permissions. The final web code requires the Phase 4 RPCs. Wait for PostgREST to refresh its schema, then run Phase [2](../human-chat-phase2/verify.sql), [3](../human-chat-phase3/verify.sql), and [4](../human-chat-phase4/verify.sql) verification. Check the RPCs through PostgREST as well as the catalog to confirm the schema reload. [Supabase schema-cache documentation](https://supabase.com/kb/troubleshooting/refresh-postgrest-schema)
-4. Release the matching web version while Human Chat is paused and have testers reload open tabs. On staging, verify the private Realtime topics, cross-account reconnect, durable unread and receipts, protected attachment previews and downloads, direct Storage URL denial, and cleanup from the existing authenticated cron. Test both roles and a signed-out or unrelated account. Reopen Human Chat only after the environment checks pass. Positive-rate chats are blocked while paid chat is disabled. Keep the billing schedule and policy activation outside this release.
+1. Complete read-only preflight, record the current web deployment and catalog state, and complete the managed staging gate. Obtain approval for the production maintenance window. This workflow uses the existing production configuration and keeps paid chat disabled throughout.
+2. Pause Human Chat traffic. Apply only the missing, fully reviewed migrations in this order: [Phase 2](../../migrations/20261215000100_human_chat_phase2.sql), [Phase 3](../../migrations/20261215000200_human_chat_settlement.sql), [Phase 4](../../migrations/20261215000300_human_chat_attachments.sql). Apply each file as its own transaction. Use effective schema evidence to skip complete phases. Historical replay and `supabase db push` are outside this procedure. Phase 2 changes direct-write permissions, and the release web code requires the Phase 4 RPCs, so keep traffic paused across the SQL and web cutover.
+3. Wait for the PostgREST schema reload, then run [release state](release-state.sql) again and the Phase [2](../human-chat-phase2/verify.sql), [3](../human-chat-phase3/verify.sql), and [4](../human-chat-phase4/verify.sql) checks. Expect `paid_starts_enabled = false`, a private bucket, restrictive Storage policies on buckets and objects, participant-scoped read RPCs, and service-only send and cleanup RPCs. Confirm the data API resolves the RPCs as well as checking the catalog. [Supabase schema-cache documentation](https://supabase.com/kb/troubleshooting/refresh-postgrest-schema)
+4. Release the exact reviewed web commit while Human Chat is paused. Force stale chat tabs to reload or show the maintenance screen until refreshed. Use designated approved accounts for smoke checks, confirm paid starts remain disabled, then reopen Human Chat. Check the next scheduled cleanup result. Git-triggered Vercel deployments are disabled for `feature/aditya/chat-functionality` so publishing the branch is independent of this release. [Vercel Git configuration](https://vercel.com/docs/project-configuration/git-configuration)
 
 ## Rollback rehearsal
 
