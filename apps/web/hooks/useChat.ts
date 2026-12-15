@@ -14,6 +14,7 @@ import {useChannel, useConnection, channels, type BroadcastChange} from "@zeal/r
 import {isAiConversationId} from "@/lib/chat/conversation-id";
 import {useWorkerRoom} from "@/hooks/use-worker-room";
 import {useHumanChat} from "@/hooks/use-human-chat";
+import type { HumanAttachment } from "@/lib/chat/attachment-types";
 
 export interface ChatMessage {
   id: string;
@@ -22,6 +23,7 @@ export interface ChatMessage {
   content: string;
   type: string;
   createdAt: string;
+  attachments?: HumanAttachment[];
   editedAt?: string | null;
   deletedAt?: string | null;
   metadata?: Record<string, unknown> | null;
@@ -101,10 +103,6 @@ interface UseChatOptions {
   pageSize?: number;
   /** Background poll interval in ms. 0 disables polling. */
   pollMs?: number;
-  /** Partner metadata for IndexedDB offline cache. */
-  partnerId?: string;
-  partnerName?: string;
-  partnerAvatar?: string | null;
   isAI?: boolean;
   privateKundali?: boolean;
 }
@@ -114,9 +112,6 @@ export function useChat({
   currentUserId,
   pageSize = 50,
   pollMs = 15_000,
-  partnerId = "",
-  partnerName = "",
-  partnerAvatar = null,
   isAI = false,
   privateKundali = false,
 }: UseChatOptions) {
@@ -181,18 +176,6 @@ export function useChat({
         setMessages(list);
         setHasMore(!!data.hasMore && list.length > 0);
 
-        // ─── IndexedDB write-through ─────────────────────────────────────
-        // Persist every server-originated load so cold-open is instant.
-        void (async () => {
-          try {
-            const { cacheConversation } = await import("@/lib/chat/offline-store");
-            await cacheConversation(
-              conversationId,
-              list as never,
-              { partnerId, partnerName, partnerAvatar, isAI },
-            );
-          } catch { /* cache failure is non-fatal */ }
-        })();
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Failed to load");

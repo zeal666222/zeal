@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import {createContext, useContext, useEffect, useState} from "react";
+import { purgeLegacyChatCache } from "@/lib/chat/transcript-privacy";
 import type { User, Session, AuthChangeEvent } from "@supabase/supabase-js";
 import {createClient} from "@zeal/database";
 
@@ -41,6 +42,8 @@ export function SupabaseAuthProvider({ children }: { children: React.ReactNode }
     }
   });
   const [isLoading, setIsLoading] = useState(Boolean(supabase));
+
+  useEffect(() => { purgeLegacyChatCache(); }, [user?.id]);
 
   useEffect(() => {
     if (!supabase) return;

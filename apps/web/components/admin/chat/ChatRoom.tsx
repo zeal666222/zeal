@@ -17,6 +17,10 @@ import { AlertCircle, ArrowLeft, CheckCheck, Loader2, RefreshCw, Send, ShieldChe
 import { useChat } from "@/hooks/admin/admin-useChat";
 import { useTyping } from "@/hooks/useTyping";
 import { useHumanChatReceipts } from "@/hooks/use-human-chat-receipts";
+import { useHumanAttachments } from "@/hooks/use-human-attachments";
+import { AttachmentDrafts, AttachmentPicker, HumanAttachments } from "@/components/chat/HumanAttachments";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
+import { humanMessageText } from "@/lib/chat/attachment-types";
 import { hasSeenMessage } from "@/lib/chat/human-messages";
 import type { ChatMessage } from "@/types/chat-admin";
 import { cn } from "@zeal/ui";
@@ -64,7 +68,14 @@ interface Props {
 const formatTime = (t: string) =>
   new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export function ChatRoom({
+export function ChatRoom(props: Props) {
+  const { user, isLoading } = useAuth();
+  if (!props.isAI && isLoading) return <p role="status" className="p-4 text-sm">Loading conversation…</p>;
+  if (!props.isAI && user?.id !== props.currentUserId) return <p role="status" className="p-4 text-sm">This conversation is unavailable for the current account.</p>;
+  return <ChatRoomContent {...props} key={props.isAI ? undefined : props.currentUserId + ":" + props.conversationId} />;
+}
+
+function ChatRoomContent({
   conversationId,
   currentUserId,
   partnerId,
@@ -86,6 +97,9 @@ export function ChatRoom({
     retry,
     historyError, hasMore, isLoadingOlder, loadOlder, reload, failedText,
   } = useChat({ conversationId, currentUserId, isAI });
+  const attachmentDraft = useHumanAttachments(isAI ? null : conversationId, currentUserId);
+  const submitting = useRef(false);
+  const composer = useRef<HTMLFormElement>(null);
 
   const { typingUsers, onlineUsers, setTyping } = useTyping(conversationId, currentUserId, !isAI);
 
@@ -144,7 +158,8 @@ export function ChatRoom({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
-    if (!text || isSending) return;
+    if ((!text && !attachmentDraft.files.length) || isSending || submitting.current) return;
+    submitting.current = true;
     setInput("");
     setLocalError(null);
     setTyping(false);
@@ -157,14 +172,20 @@ export function ChatRoom({
         });
         setStreamingText(null);
       } else {
-        await send(text);
+        const attached = attachmentDraft.files.length ? await attachmentDraft.upload() : [];
+        if (!attached) throw new Error("Some files could not be uploaded. Try sending again.");
+        await send(text, attached);
+        attachmentDraft.clearSent(attached.map(({ id }) => id));
       }
     } catch (err: unknown) {
       setInput((draft) => draft || text);
       setStreamingText(null);
       setLocalError(
-        friendlyChatError(err instanceof Error ? err.message : "send failed"),
+        isAI ? friendlyChatError(err instanceof Error ? err.message : "send failed")
+          : err instanceof Error ? err.message : "Message wasn't sent. Try again.",
       );
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -174,10 +195,13 @@ export function ChatRoom({
   };
 
   const handleRetry = async () => {
+    if (!isAI) {
+      composer.current?.requestSubmit();
+      return;
+    }
     setLocalError(null);
     try {
       await retry();
-      if (!isAI) setInput((draft) => draft === failedText ? "" : draft);
     } catch (err: unknown) {
       setLocalError(
         friendlyChatError(err instanceof Error ? err.message : "retry failed"),
@@ -293,7 +317,10 @@ export function ChatRoom({
                     m._optimistic && "opacity-70",
                   )}
                 >
-                  {m.content}
+                  {isAI ? m.content : <>
+                    <div className="whitespace-pre-wrap">{humanMessageText(m.content, Boolean(m.attachments?.length))}</div>
+                    <HumanAttachments room={conversationId} files={m.attachments} />
+                  </>}
                 </div>
                 <div className="flex items-center gap-1 mt-1 px-1">
                   <span className="text-[10px] text-slate-600 font-medium">
@@ -340,8 +367,9 @@ export function ChatRoom({
         <div className="flex-none mx-3 md:mx-4 mb-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-medium flex items-center gap-2">
           <AlertCircle size={14} className="shrink-0" />
           <span className="flex-1">{displayedError}</span>
-          {(isAI || failedText) && <button
+          {(isAI || failedText !== null || attachmentDraft.files.length > 0) && <button
             onClick={handleRetry}
+            disabled={isSending || attachmentDraft.busy}
             className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-700 dark:text-rose-200 font-bold shrink-0"
           >
             <RefreshCw size={11} /> Retry
@@ -355,9 +383,13 @@ export function ChatRoom({
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
       >
         <form
+          ref={composer}
           onSubmit={submit}
-          className="max-w-4xl mx-auto flex items-center gap-2 md:gap-3"
+          className="max-w-4xl mx-auto"
         >
+          {!isAI && <AttachmentDrafts draft={attachmentDraft} disabled={attachmentDraft.busy || isSending} />}
+          <div className="flex items-center gap-2 md:gap-3">
+          {!isAI && <AttachmentPicker draft={attachmentDraft} disabled={attachmentDraft.busy || isSending} />}
           <input
             ref={inputRef}
             type="text"
@@ -374,7 +406,7 @@ export function ChatRoom({
             }
             maxLength={4000}
             disabled={showCancel}
-            className="flex-1 bg-surface-raised border border-border rounded-full px-5 py-3.5 text-sm focus:outline-none focus:border-purple-500 text-foreground placeholder:text-muted-foreground disabled:opacity-60"
+            className="min-w-0 flex-1 bg-surface-raised border border-border rounded-full px-5 py-3.5 text-sm focus:outline-none focus:border-purple-500 text-foreground placeholder:text-muted-foreground disabled:opacity-60"
           />
 
           {showCancel ? (
@@ -389,11 +421,11 @@ export function ChatRoom({
           ) : (
             <button
               type="submit"
-              disabled={!input.trim() || isSending}
+              disabled={(!input.trim() && !attachmentDraft.files.length) || isSending || attachmentDraft.busy}
               aria-label="Send"
               className={cn(
                 "w-12 h-12 md:w-14 md:h-14 rounded-full flex items-center justify-center transition-all shrink-0",
-                input.trim() && !isSending
+                (input.trim() || attachmentDraft.files.length > 0) && !isSending && !attachmentDraft.busy
                   ? "bg-gradient-to-br from-purple-500 to-indigo-600 text-white active:scale-95"
                   : "bg-slate-800 text-slate-500 cursor-not-allowed",
               )}
@@ -405,6 +437,7 @@ export function ChatRoom({
               )}
             </button>
           )}
+          </div>
         </form>
       </div>
     </div>

@@ -113,6 +113,7 @@ export const aiAnonLimiter       = createLimiter(1200, 60, "ai:anon");
 export const aiStrictLimiter     = createLimiter(2000, 60, "ai-strict");
 export const aiStrictAnonLimiter = createLimiter(600,  60, "ai-strict:anon");
 export const billingLimiter      = createLimiter(2000, 60, "billing");
+export const chatAttachmentLimiter = createLimiter(30, 60, "human-chat-upload");
 export const adminLimiter        = createLimiter(6000, 60, "admin");
 
 export async function checkRateLimit(

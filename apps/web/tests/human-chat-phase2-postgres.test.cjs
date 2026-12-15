@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { readFile } = require("node:fs/promises");
 const { resolve } = require("node:path");
 const { test } = require("node:test");
-const { startBatchBPostgres } = require("./fixtures/batch-b-postgres.cjs");
+const { startBatchBPostgres, seedStorage } = require("./fixtures/batch-b-postgres.cjs");
 
 const setupPath = process.env.ZEAL_CHAT_TEST_POSTGRES;
 const root = resolve(__dirname, "../../..");
@@ -173,6 +173,7 @@ test("Human Chat Phase 2 on a disposable PostgreSQL cluster", { skip: !setupPath
 test("paid Human Chat transactions on disposable PostgreSQL", { skip: !setupPath && "set ZEAL_CHAT_TEST_POSTGRES" }, async (t) => {
   const db = await startBatchBPostgres(setupPath, async (client) => {
     await seed(client);
+    await seedStorage(client);
     await client.query(`
       CREATE TABLE public."User" (id uuid PRIMARY KEY);
       INSERT INTO public."User" VALUES ('${buyer}'),('${consultant}'),('${outsider}');
@@ -191,12 +192,84 @@ test("paid Human Chat transactions on disposable PostgreSQL", { skip: !setupPath
   t.after(db.stop);
   await db.sql(await read(migration));
   await db.sql(await read("supabase/migrations/20261215000200_human_chat_settlement.sql"));
+  await db.sql(await read("supabase/migrations/20261215000300_human_chat_attachments.sql"));
+  await db.sql(await read("supabase/release/human-chat-phase4/verify.sql"));
   const service = async (query) => JSON.parse(await db.sql(`BEGIN; SET LOCAL ROLE service_role; SELECT ${query}; COMMIT;`));
   const send = (target, message, accepted = "1000") => service(`public.human_chat_send_customer('${target}','${buyer}','${id(message)}','fixture chat',${accepted})`);
   const control = (session, action, actor = buyer) => service(`public.human_chat_paid_control('${room}','${actor}','${session}','${action}')`);
   const advance = (session, interval) => db.sql(`UPDATE public."HumanChatPaidSession" SET last_seen_at=clock_timestamp()-interval '${interval}' WHERE id='${session}'`);
   const money = () => db.sql(`SELECT balance,escrow,version FROM public."Wallet" WHERE id IN ('${id(11)}','${id(12)}') ORDER BY id`);
   let session;
+
+  await t.test("private attachments are bound once and scoped to current participants", async () => {
+    const file = id(1500), reply = id(1501), pending = id(1502), orphan = id(1503), wrongRoom = id(1504);
+    const messageId = id(1510), replyId = id(1511);
+    const as = (actor, query, role = "authenticated") => db.sql(
+      `BEGIN; SET LOCAL ROLE ${role}; SET LOCAL fixture.actor = '${actor}'; ${query}; COMMIT;`,
+    );
+    const sendFile = (message, files, actor = buyer, customer = true) => service(
+      `public.human_chat_send_with_attachments('${room}','${actor}','${message}','',
+        ARRAY[${files.map((key) => "'" + key + "'").join(",")}]::uuid[],${customer},NULL)`,
+    );
+    await db.sql(`
+      INSERT INTO public."HumanChatAttachment"(id, room_id, uploader_id, name, mime, size, digest, state)
+      VALUES ('${file}','${room}','${buyer}','demo.txt','text/plain',11,repeat('a',64),'ready'),
+        ('${reply}','${room}','${consultant}','reply.txt','text/plain',12,repeat('b',64),'ready'),
+        ('${pending}','${room}','${buyer}','pending.txt','text/plain',8,repeat('c',64),'pending'),
+        ('${orphan}','${room}','${buyer}','unused.txt','text/plain',8,repeat('c',64),'ready'),
+        ('${wrongRoom}','${otherRoom}','${buyer}','other.txt','text/plain',8,repeat('c',64),'ready');
+      INSERT INTO storage.buckets VALUES ('unrelated','unrelated',true,NULL,NULL);
+      INSERT INTO storage.objects VALUES ('human-chat-private','fixture'), ('unrelated','fixture');
+    `);
+    assert.equal(await db.sql("SELECT public FROM storage.buckets WHERE id='human-chat-private'"), "f");
+    for (const role of ["authenticated", "anon"]) {
+      assert.equal(await as(buyer, "SELECT bucket_id FROM storage.objects", role), "unrelated");
+      await assert.rejects(as(buyer, "INSERT INTO storage.objects VALUES ('human-chat-private','direct')", role), /row-level security/);
+      assert.equal(await as(buyer, `WITH changed AS (UPDATE storage.buckets SET public=true
+        WHERE id='human-chat-private' RETURNING 1) SELECT count(*) FROM changed`, role), "0");
+    }
+    await assert.rejects(as(buyer, 'SELECT * FROM public."HumanChatAttachment"'), /permission denied/);
+    await assert.rejects(as("", `SELECT * FROM public.human_chat_attachment_access('${room}','${file}')`, "anon"), /permission denied/);
+    const access = (actor, attachment, target = room) => as(actor,
+      `SELECT count(*) FROM public.human_chat_attachment_access('${target}','${attachment}')`);
+    assert.equal(await access(buyer, file), "0");
+    assert.equal((await sendFile(messageId, [file])).error, "paid_chat_disabled");
+    assert.equal(await db.sql(`SELECT count(*) FROM public."Message" WHERE id='${messageId}'`), "0");
+    assert.equal(await db.sql(`SELECT count(*) FROM public."HumanChatAttachment" WHERE message_id IS NOT NULL`), "0");
+    await db.sql(`UPDATE public."Consultant" SET "chatRate"=0 WHERE "userId"='${consultant}'`);
+    assert.equal((await sendFile(messageId, [file, pending])).error, "attachments_unavailable");
+    assert.equal((await sendFile(messageId, [file, reply])).error, "attachments_unavailable");
+    assert.equal((await sendFile(messageId, [wrongRoom])).error, "attachments_unavailable");
+    assert.equal((await sendFile(messageId, [file], outsider)).error, "forbidden");
+    await assert.rejects(as(buyer, `SELECT public.human_chat_send_with_attachments('${room}','${buyer}','${messageId}','',ARRAY['${file}']::uuid[],true,NULL)`), /permission denied/);
+    const results = await Promise.all([sendFile(messageId, [file]), sendFile(messageId, [file])]);
+    assert(results.every(({ message }) => message?.content === "[Attachment]" && message.attachments[0].id === file));
+    assert.equal(await db.sql(`SELECT count(*) FROM public."Message" WHERE id='${messageId}'`), "1");
+    assert.equal((await sendFile(messageId, [orphan])).error, "message_conflict");
+    assert.equal((await sendFile(id(1512), [file])).error, "attachments_unavailable");
+    assert.equal((await sendFile(replyId, [reply], consultant, false)).message.attachments[0].id, reply);
+    assert.equal(await access(consultant, file), "1");
+    assert.equal(await access(buyer, reply), "1");
+    assert.equal(await access(outsider, file), "0");
+    assert.equal(await access(buyer, file, otherRoom), "0");
+    assert.equal(await as(consultant, `SELECT id FROM public.human_chat_attachment_list('${room}',ARRAY['${messageId}']::uuid[])`), file);
+    assert.equal(await as(outsider, `SELECT count(*) FROM public.human_chat_attachment_list('${room}',ARRAY['${messageId}']::uuid[])`), "0");
+    await db.sql(`DELETE FROM public."ConversationParticipant" WHERE "conversationId"='${room}' AND "userId"='${consultant}'`);
+    assert.equal(await access(consultant, file), "0");
+    await db.sql(`INSERT INTO public."ConversationParticipant" ("conversationId","userId") VALUES ('${room}','${consultant}')`);
+    await db.sql(`UPDATE public."Message" SET "deletedAt"=now() WHERE id='${messageId}'`);
+    assert.equal(await access(buyer, file), "0");
+
+    await db.sql(`UPDATE public."HumanChatAttachment" SET cleanup_after=now()-interval '1 second' WHERE id IN ('${pending}','${orphan}','${file}')`);
+    const claim = 'SELECT jsonb_agg(id ORDER BY id) FROM public.human_chat_claim_orphan_uploads()';
+    const claimed = await Promise.all([as(buyer, claim, "service_role"), as(buyer, claim, "service_role")]);
+    assert.deepEqual(claimed.filter(Boolean).flatMap(JSON.parse).sort(), [pending, orphan]);
+    assert.equal((await sendFile(id(1512), [orphan])).error, "attachments_unavailable");
+    await db.sql(`UPDATE public."HumanChatAttachment" SET cleanup_after=now()-interval '1 second' WHERE id='${orphan}'`);
+    assert.deepEqual(JSON.parse(await as(buyer, claim, "service_role")), [orphan]);
+    assert.equal(await db.sql('SELECT count(*) FROM public."HumanChatPaidSession"'), "0");
+    await db.sql(`UPDATE public."Consultant" SET "chatRate"=10 WHERE "userId"='${consultant}'`);
+  });
 
   await t.test("disabled pricing, exact quote, concurrent start, replay, and a failed first insert", async () => {
     assert.equal((await send(room, 1100)).error, "paid_chat_disabled");

@@ -17,6 +17,10 @@ import Image from "next/image";
 import { useChat, type BillingInfo, type ChatMessage, type StageEvent, type Suggestion } from "@/hooks/useChat";
 import { useTyping } from "@/hooks/useTyping";
 import { useHumanChatReceipts } from "@/hooks/use-human-chat-receipts";
+import { useHumanAttachments } from "@/hooks/use-human-attachments";
+import { AttachmentDrafts, AttachmentPicker, HumanAttachments } from "@/components/chat/HumanAttachments";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
+import { humanMessageText } from "@/lib/chat/attachment-types";
 import { hasSeenMessage, type HumanReadCursor } from "@/lib/chat/human-messages";
 import { useConnection } from "@zeal/realtime";
 import { BillingPanel } from "./BillingPanel";
@@ -232,7 +236,7 @@ function MessageContent({ content, streaming = false }: { content: string; strea
 }
 
 const TranscriptMessage = memo(function TranscriptMessage({
-  msg, isMe, newDay, seen, delay, partnerAvatar, partnerName,
+  msg, isMe, newDay, seen, delay, partnerAvatar, partnerName, isAI,
 }: {
   msg: ChatMessage;
   isMe: boolean;
@@ -241,9 +245,11 @@ const TranscriptMessage = memo(function TranscriptMessage({
   delay: number;
   partnerAvatar?: string | null;
   partnerName: string;
+  isAI: boolean;
 }) {
-  const tarotData = msg.type === "tarot_spread" ? parseTarotFromContent(msg.content) : null;
-  const displayContent = tarotData ? stripTarotPrefix(msg.content) : msg.content;
+  const tarotData = isAI && msg.type === "tarot_spread" ? parseTarotFromContent(msg.content) : null;
+  const displayContent = isAI ? (tarotData ? stripTarotPrefix(msg.content) : msg.content)
+    : humanMessageText(msg.content, Boolean(msg.attachments?.length));
   return (
     <div data-chat-message-id={msg.id}>
       {newDay && (
@@ -298,7 +304,10 @@ const TranscriptMessage = memo(function TranscriptMessage({
                 ? "bg-gradient-to-br from-amber-100 to-amber-50 text-[#1a1a2e] rounded-br-sm shadow-lg shadow-amber-500/10"
                 : "bg-[#1a1a2e] text-amber-50 border border-amber-500/10 rounded-bl-sm"
             )}>
-              <MessageContent content={displayContent} />
+              {isAI ? <MessageContent content={displayContent} /> : <>
+                {displayContent && <div className="whitespace-pre-wrap">{displayContent}</div>}
+                <HumanAttachments room={msg.conversationId} files={msg.attachments} />
+              </>}
             </div>
           )}
           <span className="flex items-center gap-1.5 text-[10px] text-amber-100/40 mt-1 px-1">
@@ -316,13 +325,14 @@ const TranscriptMessage = memo(function TranscriptMessage({
 });
 
 const ChatTranscript = memo(function ChatTranscript({
-  messages, currentUserId, partnerName, partnerAvatar, partnerReadAt,
+  messages, currentUserId, partnerName, partnerAvatar, partnerReadAt, isAI,
 }: {
   messages: ChatMessage[];
   currentUserId: string;
   partnerName: string;
   partnerAvatar?: string | null;
   partnerReadAt: HumanReadCursor | null;
+  isAI: boolean;
 }) {
   let lastMine: ChatMessage | undefined;
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -351,6 +361,7 @@ const ChatTranscript = memo(function ChatTranscript({
             delay={Math.min(index, 8) * 0.03}
             partnerAvatar={partnerAvatar}
             partnerName={partnerName}
+            isAI={isAI}
           />
         );
       })}
@@ -444,7 +455,14 @@ function MoonPhaseBar({ date }: { date: Date }) {
   );
 }
 
-export function ChatInterface({
+export function ChatInterface(props: Props) {
+  const { user, isLoading } = useAuth();
+  if (!props.isAI && isLoading) return <BrandLoader variant="chat-bubble" label="Loading conversation…" />;
+  if (!props.isAI && user?.id !== props.currentUserId) return <p role="status">This conversation is unavailable for the current account.</p>;
+  return <ChatInterfaceContent {...props} key={props.isAI ? undefined : props.currentUserId + ":" + props.conversationId} />;
+}
+
+function ChatInterfaceContent({
   conversationId,
   currentUserId,
   partnerId,
@@ -477,9 +495,6 @@ export function ChatInterface({
   const { messages, isLoading, isSending, send, sendToAI, hasMore, isLoadingOlder, loadOlder, roomLive, profileEvent, historyError, retry } = useChat({
     conversationId,
     currentUserId,
-    partnerId,
-    partnerName,
-    partnerAvatar,
     isAI,
     privateKundali: authoritativePanel,
   });
@@ -502,16 +517,14 @@ export function ChatInterface({
   const previousTarotId = previousTarot?.id ?? null;
   const tarotSpread = transientTarot?.previousMessageId === previousTarotId ? transientTarot.spread : null;
   const [terminationReason, setTerminationReason] = useState<string | null>(null);
-  const [attachments, setAttachments] = useState<File[]>([]);
+  const attachmentDraft = useHumanAttachments(isAI ? null : conversationId, currentUserId);
   const [sendError, setSendError] = useState<string | null>(null);
   const [failedText, setFailedText] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [chartType, setChartType] = useState<PrivateChartTab>("D1");
   const [kundaliBarExpanded, setKundaliBarExpanded] = useState(false);
   const [showEditIntake, setShowEditIntake] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -768,19 +781,6 @@ export function ChatInterface({
     }
   };
 
-  const uploadFiles = async (files: File[]): Promise<Array<{ url: string; name: string; mime: string }>> => {
-    const results: Array<{ url: string; name: string; mime: string }> = [];
-    for (const file of files) {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      if (!res.ok) throw new Error(`Upload failed: ${file.name}`);
-      const data = await res.json();
-      results.push({ url: data.url, name: file.name, mime: data.mime ?? file.type });
-    }
-    return results;
-  };
-
   const streamAI = async (content: string, isOpener: boolean) => {
     setStreamingText("");
     setFillerText(null);
@@ -876,7 +876,7 @@ export function ChatInterface({
     })();
   }, [isAI, isLoading, messages.length, intake.ready, intake.open]);
 
-  const deliver = async (messageText: string, restoreText: string) => {
+  const deliver = async (messageText: string, restoreText: string, includeDraft = false) => {
     if (inFlightRef.current || isSending) return;
     if (needsRateConfirmation && !acceptedRate) {
       setInput((current) => current || restoreText);
@@ -888,16 +888,22 @@ export function ChatInterface({
       if (isAI) {
         await streamAI(messageText, false);
       } else {
-        const result = await send(messageText, acceptedRate && rate > 0 ? Math.round(rate * 100) : undefined);
+        const attached = includeDraft && attachmentDraft.files.length ? await attachmentDraft.upload() : [];
+        if (!attached) {
+          setInput((cur) => cur || restoreText);
+          setSendError("Some files could not be uploaded. Try sending again.");
+          return;
+        }
+        const result = await send(messageText, acceptedRate && rate > 0 ? Math.round(rate * 100) : undefined, attached);
+        if (!result) throw new Error("Could not confirm the message was sent.");
         if (result?.billing) handleBilling(result.billing);
         const b = result?.billing;
         if (b && b.success === false) {
           setInput((cur) => (cur ? cur : restoreText));
-          if (b.error === "resume_required") {
-            setSendError("Resume your paid chat before sending again.");
-            return;
-          }
+          if (b.error === "resume_required") setSendError("Resume your paid chat before sending again.");
+          return;
         }
+        attachmentDraft.clearSent(attached.map(({ id }) => id));
       }
       setSendError(null);
       setFailedText(null);
@@ -908,7 +914,7 @@ export function ChatInterface({
           ? "Low wallet balance — recharge and send again."
           : msg.includes("rate limit")
             ? "You hit a rate limit — please wait a moment and try again."
-            : "Message wasn't sent. Try again.",
+            : !isAI && msg ? msg : "Message wasn't sent. Try again.",
       );
       setInput((cur) => (cur ? cur : restoreText));
       setFailedText(messageText);
@@ -922,41 +928,13 @@ export function ChatInterface({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
-    if (uploading || (!text && (isAI || attachments.length === 0)) || isSending || inFlightRef.current) return;
+    if (attachmentDraft.busy || (!text && !attachmentDraft.files.length) || isSending || inFlightRef.current) return;
     setSendError(null);
     setFailedText(null);
     setInput("");
     setTyping(false);
 
-    let messageText = text;
-    let uploadedFiles: Array<{ url: string; name: string; mime: string }> = [];
-
-    if (!isAI && attachments.length > 0) {
-      setUploading(true);
-      try {
-        uploadedFiles = await uploadFiles(attachments);
-        const fileLines = uploadedFiles
-          .map((f) => {
-            const isImage = f.mime.startsWith("image/");
-            return isImage
-              ? `![${f.name}](${f.url})`
-              : `[${f.name}](${f.url})`;
-          })
-          .join("\n");
-        messageText = text
-          ? `${text}\n\n${fileLines}`
-          : fileLines;
-      } catch (err) {
-        setSendError(err instanceof Error ? err.message : "Upload failed. Please try again.");
-        setInput((cur) => (cur ? cur : text));
-        setUploading(false);
-        return;
-      }
-      setUploading(false);
-    }
-
-    clearAttachments();
-    await deliver(messageText, text);
+    await deliver(text, text, !isAI);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -968,23 +946,6 @@ export function ChatInterface({
     setSessionId(null);
     setAcceptedRate(false);
     setTerminationReason(null);
-  };
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (isAI) return;
-    const files = Array.from(e.target.files ?? []);
-    if (!files.length) return;
-    const next = [...attachments, ...files].slice(0, 5);
-    setAttachments(next);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const clearAttachments = () => setAttachments([]);
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes}B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
   };
 
   const handleDeleteConversation = async () => {
@@ -1378,6 +1339,7 @@ export function ChatInterface({
             partnerName={partnerName}
             partnerAvatar={partnerAvatar}
             partnerReadAt={isAI ? null : partnerReadAt}
+            isAI={isAI}
           />
         )}
 
@@ -1475,7 +1437,7 @@ export function ChatInterface({
                   transition={{ delay: i * 0.05 }}
                   type="button"
                   onClick={() => void deliver(s.prompt, "")}
-                  disabled={isSending || uploading}
+                  disabled={isSending || attachmentDraft.busy}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-white/5 border border-amber-500/20 text-amber-100 hover:bg-white/10 hover:border-amber-500/40 transition-all disabled:opacity-50"
                 >
                   <SuggestionIcon name={s.icon} />
@@ -1538,13 +1500,13 @@ export function ChatInterface({
           {!isAI && sendError && (
             <div className="mb-2 flex items-center gap-3 text-sm text-rose-200" role="alert">
               {sendError}
-              {failedText && <button type="button" className="underline" disabled={isSending} onClick={() => {
-                if (input.trim() === failedText) setInput("");
-                void deliver(failedText, input);
-              }}>Retry send</button>}
+              {(failedText !== null || attachmentDraft.files.length > 0) && <button type="submit"
+                className="underline" disabled={isSending || attachmentDraft.busy}>Retry send</button>}
             </div>
           )}
+          {!isAI && <div className="text-amber-100"><AttachmentDrafts draft={attachmentDraft} disabled={attachmentDraft.busy || isSending} /></div>}
           <div className="flex items-center gap-2">
+            {!isAI && <span className="text-amber-100"><AttachmentPicker draft={attachmentDraft} disabled={attachmentDraft.busy || isSending} /></span>}
             <textarea
               dir="auto"
               value={input}
@@ -1560,14 +1522,14 @@ export function ChatInterface({
               placeholder={consultantTopic ? `Ask ${partnerName} about ${consultantTopic}…` : `Message ${partnerName}…`}
               maxLength={4000}
               rows={1}
-              className="flex-1 bg-white/5 border border-amber-500/20 rounded-2xl px-4 py-3 text-sm text-amber-50 placeholder:text-amber-100/30 resize-none overflow-hidden min-h-[48px] max-h-[120px] leading-snug focus:outline-none focus:border-amber-500/40 transition-all"
+              className="min-w-0 flex-1 bg-white/5 border border-amber-500/20 rounded-2xl px-4 py-3 text-sm text-amber-50 placeholder:text-amber-100/30 resize-none overflow-hidden min-h-[48px] max-h-[120px] leading-snug focus:outline-none focus:border-amber-500/40 transition-all"
               style={{ height: "auto" }}
               ref={composerRef}
             />
             <button
               type="submit"
               aria-label="Send message"
-              disabled={!input.trim() || isSending || showStreaming || (needsRateConfirmation && !acceptedRate)}
+              disabled={(!input.trim() && !attachmentDraft.files.length) || attachmentDraft.busy || isSending || showStreaming || (needsRateConfirmation && !acceptedRate)}
               className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all"
             >
               {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} className="ml-0.5" />}

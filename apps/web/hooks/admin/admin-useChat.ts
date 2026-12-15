@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useChannel, channels } from "@zeal/realtime";
 import type { BroadcastChange, ChatMessage } from "@/types/chat-admin";
 import { useHumanChat } from "@/hooks/use-human-chat";
+import type { HumanAttachment } from "@/lib/chat/attachment-types";
 
 export type { ChatMessage };
 
@@ -46,7 +47,7 @@ export interface UseChatResult {
   reload: () => void;
   failedText: string | null;
   /** Send a message to a human partner. */
-  send: (content: string) => Promise<void>;
+  send: (content: string, attachments?: HumanAttachment[]) => Promise<void>;
   /** Send a message to an AI consultant with streaming deltas. */
   sendToAI: (
     consultantId: string,
@@ -339,8 +340,10 @@ export function useChat({
   if (!isAI) return {
     ...humanChat,
     isStreaming, error: null, sendToAI, cancelStream,
-    send: async (content) => { await humanChat.send(content); },
-    retry: async () => { if (humanChat.failedText) await humanChat.send(humanChat.failedText); },
+    send: async (content, attachments) => {
+      if (!await humanChat.send(content, undefined, attachments)) throw new Error("Could not confirm the message was sent.");
+    },
+    retry: async () => { humanChat.reload(); },
   };
 
   return {

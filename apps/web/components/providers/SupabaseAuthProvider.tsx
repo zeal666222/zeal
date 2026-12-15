@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { getBrowserSupabase } from "@/lib/supabase/client";
+import { purgeLegacyChatCache } from "@/lib/chat/transcript-privacy";
 import { useAppStore, type User as StoreUser, type Wallet } from "@/lib/store/appStore";
 
 import { createSelfProfileRequest } from "@/lib/profile/self-profile-request";
@@ -45,6 +46,8 @@ export function SupabaseAuthProvider({
   const [user, setUser]       = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(supabase));
+
+  useEffect(() => { purgeLegacyChatCache(); }, [user?.id]);
 
   useEffect(() => {
     if (!supabase) return;

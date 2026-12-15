@@ -104,9 +104,14 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       before.push(name);
       if (name === "reserve_booking_checkout" && conflict) return { data: { error: "slot_conflict" } };
       if (name === "record_booking_checkout" && storeFault) return { error: { code: "fixture" } };
-      if (name === "human_chat_send_customer" && membershipFault) return { error: { message: "fixture network fault" } };
-      assert(["booking_decision", "reserve_booking_checkout", "record_booking_checkout", "human_chat_store_message", "human_chat_send_customer"].includes(name));
-      return outcome(() => read(`SELECT public.${name}(${Object.values(args).map(quote).join(",")})`, "SET ROLE service_role;"));
+      if (name === "human_chat_send_with_attachments" && membershipFault) return { error: { message: "fixture network fault" } };
+      assert(["booking_decision", "reserve_booking_checkout", "record_booking_checkout", "human_chat_send_with_attachments"].includes(name));
+      const ordered = name === "human_chat_send_with_attachments" ? [
+        args.p_room, args.p_actor, args.p_message, args.p_content, args.p_attachments, args.p_customer, args.p_accepted_rate_paise,
+      ] : Object.values(args);
+      const values = ordered.map((value) => Array.isArray(value)
+        ? `ARRAY[${value.map(quote).join(",")}]::uuid[]` : quote(value));
+      return outcome(() => read(`SELECT public.${name}(${values.join(",")})`, "SET ROLE service_role;"));
     },
   };
   const session = {
@@ -160,6 +165,9 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "../errors": "lib/errors.ts",
       "@/lib/infra/guards": "lib/infra/guards.ts",
       "@/lib/chat/read-rpc": "lib/chat/read-rpc.ts",
+      "@/lib/chat/attachment-storage": "lib/chat/attachment-storage.ts",
+      "./attachment-types": "lib/chat/attachment-types.ts",
+      "./attachment-content": "lib/chat/attachment-content.ts",
       "./human-messages": "lib/chat/human-messages.ts",
       "@/lib/chat/conversation-id": "lib/chat/conversation-id.ts",
       "@/lib/booking/decision": "lib/booking/decision.ts",

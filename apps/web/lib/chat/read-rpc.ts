@@ -1,4 +1,4 @@
-import type { createServerClientFromCookies } from "@zeal/database/server";
+import { ATTACHMENT_LIMIT } from "./attachment-types";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
@@ -74,17 +74,14 @@ export function readChatHistoryPage(data: unknown) {
 
 export function readHumanMessageInput(body: unknown) {
   if (!body || typeof body !== "object") return null;
-  const { content, messageId } = body as Record<string, unknown>;
+  const { content, messageId, attachmentIds = [] } = body as Record<string, unknown>;
   if (typeof content !== "string" || (messageId !== undefined &&
     (typeof messageId !== "string" || !isChatRoomUuid(messageId)))) return null;
   const trimmed = content.trim();
-  if (!trimmed || trimmed.length > 4000) return null;
-  return { content: trimmed, messageId: typeof messageId === "string" ? messageId.toLowerCase() : undefined };
-}
-
-export function findOwnChatMessage(
-  supabase: Awaited<ReturnType<typeof createServerClientFromCookies>>,
-  conversationId: string, messageId: string,
-) {
-  return supabase.rpc("human_chat_own_message", { p_room: conversationId, p_message: messageId });
+  if (!Array.isArray(attachmentIds) || attachmentIds.length > ATTACHMENT_LIMIT || attachmentIds.some(
+    (id) => typeof id !== "string" || !isChatRoomUuid(id),
+  )) return null;
+  const ids = attachmentIds.map((id: string) => id.toLowerCase());
+  if ((!trimmed && !ids.length) || trimmed.length > 4000 || new Set(ids).size !== ids.length) return null;
+  return { content: trimmed, messageId: typeof messageId === "string" ? messageId.toLowerCase() : undefined, attachmentIds: ids };
 }

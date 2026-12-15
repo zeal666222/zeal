@@ -19,6 +19,7 @@ export interface ChatMessage {
   content: string;
   type: string;
   createdAt: string;
+  attachments?: import("@/lib/chat/attachment-types").HumanAttachment[];
   _optimistic?: boolean;
 }
 

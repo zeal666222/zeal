@@ -1,7 +1,7 @@
 // ZEAL_PHASE2_V1
 // apps/web/app/api/chat/[id]/messages/route.ts
 // GET  → paginated messages
-// POST → insert + best-effort auto_start_chat_billing
+// POST → atomically send a Human Chat message with any uploaded attachments
 //
 // `ai-` rooms are Cloudflare worker rooms: their transcript lives in D1 and the
 // human turn is written by the worker as part of the SSE stream, so this route
@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { isAiConversationId, readMessages } from "@/lib/chat/worker";
+import { withChatAttachments } from "@/lib/chat/attachment-storage";
 
 import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
 
@@ -71,7 +72,10 @@ export async function GET(
   if (!page.isParticipant) {
     return NextResponse.json({ error: "Not a participant" }, { status: 403 });
   }
-  return NextResponse.json({ messages: page.messages, hasMore: page.hasMore ?? page.messages.length === limit });
+  const messages = human ? await withChatAttachments(supabase, conversationId, page.messages) : page.messages;
+  if (!messages) return NextResponse.json({ error: "Failed to load attachments" }, { status: 503 });
+  return NextResponse.json({ messages, hasMore: page.hasMore ?? page.messages.length === limit },
+    { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(
@@ -103,18 +107,21 @@ export async function POST(
   }
   const input = readHumanMessageInput(body);
   if (!input) return NextResponse.json({ error: "Invalid message" }, { status: 400 });
-  const { content, messageId } = input;
+  const { content, messageId, attachmentIds } = input;
 
   const accepted = (body as { acceptedRatePaise?: unknown }).acceptedRatePaise ?? null;
   if (accepted !== null && (typeof accepted !== "number" || !Number.isInteger(accepted) || accepted < 1 || accepted > 2147483647)) {
     return NextResponse.json({ error: "Invalid accepted chat rate" }, { status: 400 });
   }
-  const { data, error } = await createAdminClient().rpc("human_chat_send_customer", {
+  const { data, error } = await createAdminClient().rpc("human_chat_send_with_attachments", {
     p_room: conversationId, p_actor: user.id, p_message: messageId ?? randomUUID(), p_content: content,
-    p_accepted_rate_paise: accepted,
+    p_accepted_rate_paise: accepted, p_customer: true, p_attachments: attachmentIds,
   });
   if (error || !data) return NextResponse.json({ error: "Could not save message. Please retry." }, { status: 503 });
   if (data.error === "forbidden") return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  if (data.error === "attachments_unavailable") return NextResponse.json({
+    error: "An attachment expired or could not be saved. Remove it and add it again.",
+  }, { status: 409 });
   if (data.error === "insufficient_balance") {
     return NextResponse.json(
       {

@@ -35,8 +35,8 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
         return { data: args ? visible.filter(({ id }) => id === args.p_conversation_id.toLowerCase()) : visible };
       }
       if (name === "human_chat_room_access" || name === "human_chat_mark_read") return { data: visible.some(({ id }) => id === args.p_room) };
-      if (name === "human_chat_own_message" || name === "human_chat_store_message") return { data: savedMessage?.() };
-      if (name === "human_chat_send_customer") {
+      if (name === "human_chat_attachment_list") return { data: [] };
+      if (name === "human_chat_send_with_attachments") {
         if (!visible.some(({ id }) => id === args.p_room)) return { data: { error: "forbidden" } };
         const saved = savedMessage?.() ?? savedMessage?.();
         return { data: saved?.content === args.p_content ? { message: saved } : { error: "message_conflict" } };
@@ -107,6 +107,10 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
     new Function("require", "module", "exports", outputText)((key) => {
       if (key === "node:crypto") return require(key);
       if (key === "@/lib/chat/read-rpc") return load("lib/chat/read-rpc.ts");
+      if (key === "./attachment-types") return load("lib/chat/attachment-types.ts");
+      if (key === "@/lib/chat/attachment-storage") return load("lib/chat/attachment-storage.ts");
+      if (key === "./attachment-content") return load("lib/chat/attachment-content.ts");
+      if (key === "sharp") return require(key);
       if (key === "./human-messages" || key === "@/lib/chat/human-messages") return load("lib/chat/human-messages.ts");
       assert(Object.hasOwn(stubs, key), key);
       return stubs[key];
@@ -183,9 +187,10 @@ test("a concurrent insert collision acknowledges the committed message on both r
     const response = await f.post(route, { messageId: otherRoomId, content: "hello" });
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).message, saved);
-    const expected = route === human
-      ? ["human_chat_send_customer", { p_room: roomId, p_actor: "member", p_message: otherRoomId, p_content: "hello", p_accepted_rate_paise: null }]
-      : ["human_chat_store_message", { p_room: roomId, p_sender: "member", p_message: otherRoomId, p_content: "hello" }];
+    const expected = ["human_chat_send_with_attachments", {
+      p_room: roomId, p_actor: "member", p_message: otherRoomId, p_content: "hello",
+      p_accepted_rate_paise: null, p_customer: route === human, p_attachments: [],
+    }];
     assert.deepEqual(f.calls.filter(([name]) => name === expected[0]), [expected]);
   }
 });
@@ -207,7 +212,7 @@ test("read cursor advances only within the caller's participant row and rejects 
 
 test("live events, acknowledgements and history merge by ID while repeated text stays distinct", () => {
   const { hasSeenMessage, mergeHumanMessages, readMessageBroadcast } = fixture().load("lib/chat/human-messages.ts");
-  const first = { ...message, id: roomId, content: "hello", createdAt: "2026-01-01T00:00:00.000003Z" };
+  const first = { ...message, id: roomId, content: "hello", createdAt: "2026-01-01T00:00:00.000003Z", deletedAt: null };
   const second = { ...first, id: otherRoomId, createdAt: "2026-01-01T00:00:00.000004Z" };
   let messages = mergeHumanMessages([], [{ ...second, _optimistic: true }]);
   messages = mergeHumanMessages(messages, [readMessageBroadcast({ eventType: "INSERT", new: second })]);
@@ -219,6 +224,11 @@ test("live events, acknowledgements and history merge by ID while repeated text 
   const cursor = { lastReadAt: first.createdAt, lastReadMessageId: first.id };
   assert.equal(hasSeenMessage(cursor, first), true);
   assert.equal(hasSeenMessage(cursor, { ...second, createdAt: first.createdAt }), false);
+  const attached = mergeHumanMessages(messages, [{ ...first, attachments: [{ id: otherRoomId, name: "test.txt", mime: "text/plain", size: 2 }] }]);
+  assert.equal(mergeHumanMessages(attached, [readMessageBroadcast({ type: "INSERT", record: first })]), attached);
+  const deleted = mergeHumanMessages(attached, [{ ...first, deletedAt: time, content: "[Message deleted]" }]);
+  assert.deepEqual(deleted[0].attachments, []);
+  assert.equal(mergeHumanMessages(deleted, [first]), deleted);
 });
 
 test("Human Chat unread badge uses the scoped summary without querying the Worker or full inbox", async () => {

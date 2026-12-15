@@ -1,3 +1,5 @@
+import type { HumanAttachment } from "./attachment-types";
+
 export interface HumanMessage {
   id: string;
   conversationId: string;
@@ -5,6 +7,8 @@ export interface HumanMessage {
   content: string;
   type: string;
   createdAt: string;
+  deletedAt?: string | null;
+  attachments?: HumanAttachment[];
   _optimistic?: boolean;
 }
 
@@ -34,10 +38,14 @@ export function mergeHumanMessages(previous: HumanMessage[], incoming: HumanMess
   let changed = false;
   for (const message of incoming) {
     const current = messages.get(message.id);
+    if (current?.deletedAt && !message.deletedAt) continue;
+    const attachments = message.deletedAt ? [] : message.attachments ?? current?.attachments;
     if (current && current.content === message.content && current.senderId === message.senderId &&
       current.createdAt === message.createdAt && current.type === message.type &&
+      (current.deletedAt ?? null) === (message.deletedAt ?? null) &&
+      JSON.stringify(attachments) === JSON.stringify(current.attachments) &&
       Boolean(current._optimistic) === Boolean(message._optimistic)) continue;
-    messages.set(message.id, message);
+    messages.set(message.id, { ...message, attachments });
     changed = true;
   }
   return changed ? [...messages.values()].sort(compareMessages) : previous;

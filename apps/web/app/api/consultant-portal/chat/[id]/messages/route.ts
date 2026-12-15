@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import {NextResponse} from "next/server";
 import {createAdminClient, createServerClientFromCookies, readVerifiedProfileRole} from "@zeal/database/server";
 
-import { findOwnChatMessage, isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
+import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
+import { withChatAttachments } from "@/lib/chat/attachment-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +36,15 @@ export async function GET(
   if (!page.isParticipant) {
     return NextResponse.json({ error: "Not a participant" }, { status: 403 });
   }
+  const rows = page.messages.map(({ id, conversationId, senderId, content, type, createdAt }) => ({
+    id, conversationId, senderId, content, type, createdAt,
+  }));
+  const messages = human ? await withChatAttachments(supabase, conversationId, page.messages) : rows;
+  if (!messages) return NextResponse.json({ error: "Failed to load attachments" }, { status: 503 });
   return NextResponse.json({
     hasMore: page.hasMore ?? page.messages.length === limit,
-    messages: page.messages.map(({ id, conversationId, senderId, content, type, createdAt }) => ({
-      id, conversationId, senderId, content, type, createdAt,
-    })),
-  });
+    messages,
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(
@@ -62,23 +66,19 @@ export async function POST(
 
   const input = readHumanMessageInput(body);
   if (!input) return NextResponse.json({ error: "Invalid message" }, { status: 400 });
-  const { content, messageId } = input;
+  const { content, messageId, attachmentIds } = input;
 
   const { data: participant, error: membershipError } = await supabase.rpc("human_chat_room_access", { p_room: conversationId });
   if (membershipError) return NextResponse.json({ error: "Could not verify room access" }, { status: 503 });
   if (!participant) return NextResponse.json({ error: "Not a participant" }, { status: 403 });
-  if (messageId) {
-    const existing = await findOwnChatMessage(supabase, conversationId, messageId);
-    if (existing.error) return NextResponse.json({ error: "Could not verify message status" }, { status: 503 });
-    if (existing.data) return existing.data.content === content
-      ? NextResponse.json({ message: existing.data })
-      : NextResponse.json({ error: "Message ID already used" }, { status: 409 });
-  }
-
-  const { data: message, error } = await createAdminClient().rpc("human_chat_store_message", {
-    p_room: conversationId, p_sender: user.id, p_message: messageId ?? randomUUID(), p_content: content,
+  const { data, error } = await createAdminClient().rpc("human_chat_send_with_attachments", {
+    p_room: conversationId, p_actor: user.id, p_message: messageId ?? randomUUID(), p_content: content,
+    p_accepted_rate_paise: null, p_customer: false, p_attachments: attachmentIds,
   });
   if (error) return NextResponse.json({ error: "Could not save message" }, { status: 503 });
-  if (!message) return NextResponse.json({ error: "Could not confirm this message" }, { status: 409 });
-  return NextResponse.json({ message });
+  if (data?.error === "forbidden") return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  if (!data?.message) return NextResponse.json({ error: data?.error === "attachments_unavailable"
+    ? "An attachment expired or could not be saved. Remove it and add it again."
+    : "Could not confirm this message" }, { status: 409 });
+  return NextResponse.json({ message: data.message });
 }

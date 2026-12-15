@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { ChevronRight, Edit3, MessageCircle, Search, Sparkles } from "lucide-react";
 import { useConversations } from "@/hooks/admin/admin-useConversations";
 import type { ConversationItem } from "@/hooks/admin/admin-useConversations";
+import { humanMessageText } from "@/lib/chat/attachment-types";
 import { cn } from "@zeal/ui";
 
 interface Props {
@@ -170,7 +171,7 @@ export function InboxList({ currentUserId, initialConversations }: Props) {
                   </div>
                   <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
                     {meLast && <span className="text-slate-500">You:</span>}
-                    <span>{conv.lastMessage || "Start a conversation"}</span>
+                    <span>{(conv.isAI ? conv.lastMessage : humanMessageText(conv.lastMessage ?? "")) || "Start a conversation"}</span>
                   </p>
                 </div>
                 {Boolean(conv.unreadCount) && <span className="rounded-full bg-purple-600 px-2 py-0.5 text-xs text-white" aria-label={`${conv.unreadCount} unread messages`}>{conv.unreadCount}</span>}

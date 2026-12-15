@@ -16,6 +16,7 @@ import {
   Pin,
 } from "lucide-react";
 import { useConversations, type ConversationItem } from "@/hooks/useConversations";
+import { humanMessageText } from "@/lib/chat/attachment-types";
 import { cn } from "@zeal/ui";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -353,7 +354,7 @@ function ConversationRow({
               unread > 0 ? "text-foreground font-medium" : "text-muted-foreground",
             )}>
               {isMeLast && <span className="text-muted-foreground">You:</span>}
-              <span>{conv.lastMessage || "Start a conversation"}</span>
+              <span>{(conv.isAI ? conv.lastMessage : humanMessageText(conv.lastMessage ?? "")) || "Start a conversation"}</span>
             </p>
             {unread > 0 && (
               <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-[var(--color-primary)] text-white text-[9px] font-black min-w-[18px] text-center">

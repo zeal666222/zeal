@@ -12,6 +12,21 @@ const migrations = resolve(__dirname, "../../../../supabase/migrations");
 const bootstrap = resolve(__dirname, "../../../../supabase/bootstrap");
 const actorId = (n) => `00000000-0000-0000-0000-00000000000${n}`;
 
+async function seedStorage(client) {
+  await client.query(`
+    CREATE SCHEMA storage;
+    CREATE TABLE storage.buckets (id text PRIMARY KEY, name text UNIQUE, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    CREATE TABLE storage.objects (bucket_id text REFERENCES storage.buckets, name text);
+    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY;
+    GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects TO anon, authenticated, service_role;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON storage.buckets TO anon, authenticated, service_role;
+    CREATE POLICY fixture_broad_storage ON storage.objects FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+    CREATE POLICY fixture_broad_buckets ON storage.buckets FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+  `);
+}
+
 async function allocatePort() {
   const server = createServer();
   await new Promise((accept, reject) => {
@@ -84,6 +99,7 @@ async function seed(client) {
     GRANT SELECT, INSERT ON public."Message" TO authenticated;
     GRANT SELECT, INSERT ON realtime.messages TO authenticated;
   `);
+  await seedStorage(client);
   for (const name of [
     "20261201000100_restrict_wallet_mutation_rpc.sql",
     "20261201000200_staff_authority.sql",
@@ -94,6 +110,7 @@ async function seed(client) {
     "20261201000700_reserve_booking_checkout.sql",
     "20261215000100_human_chat_phase2.sql",
     "20261215000200_human_chat_settlement.sql",
+    "20261215000300_human_chat_attachments.sql",
   ]) {
     await client.query(await readFile(join(migrations, name), "utf8"));
   }
@@ -181,4 +198,4 @@ async function startBatchBPostgres(dependencyDirectory, seedDatabase = seed) {
   return { sql, stop };
 }
 
-module.exports = { startBatchBPostgres };
+module.exports = { startBatchBPostgres, seedStorage };

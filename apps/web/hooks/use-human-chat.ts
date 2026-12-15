@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { channels, onConnectionStateChange, useChannel } from "@zeal/realtime";
 import { compareMessages, mergeHumanMessages, readMessageBroadcast, type HumanMessage } from "@/lib/chat/human-messages";
+import { ATTACHMENT_PLACEHOLDER, type HumanAttachment } from "@/lib/chat/attachment-types";
 import type { BillingInfo } from "./useChat";
 
 interface Page { messages: HumanMessage[]; hasMore: boolean }
@@ -35,9 +36,10 @@ export function useHumanChat(conversationId: string | null, userId: string, page
   const [failedText, setFailedText] = useState<string | null>(null);
   const requests = useRef<{ scope: string; controller: AbortController } | null>(null);
   const olderPending = useRef(false);
-  const failedSend = useRef<{ id: string; content: string } | null>(null);
+  const failedSend = useRef<{ id: string; signature: string } | null>(null);
   const sending = useRef(false);
   const refresh = useRef<() => void>(() => {});
+  const refreshAfterEvent = useRef<() => void>(() => {});
   if (activeScope !== scope) {
     setActiveScope(scope);
     setMessages([]);
@@ -56,6 +58,7 @@ export function useHumanChat(conversationId: string | null, userId: string, page
       const message = readMessageBroadcast(payload);
       if (message?.conversationId === conversationId) {
         setMessages((previous) => mergeHumanMessages(previous, [message]));
+        refreshAfterEvent.current();
       }
     },
   });
@@ -73,6 +76,8 @@ export function useHumanChat(conversationId: string | null, userId: string, page
     let checkpoint: HumanMessage | undefined;
     let recovery: { newest: HumanMessage; before: HumanMessage } | undefined;
     let nextRecovery: number | undefined;
+    let eventTimer: number | undefined;
+    let refreshPending = false;
 
     const sync = async () => {
       if (inFlight || signal.aborted || document.visibilityState === "hidden") return;
@@ -106,6 +111,10 @@ export function useHumanChat(conversationId: string | null, userId: string, page
       } finally {
         inFlight = false;
         if (!signal.aborted) setIsLoading(false);
+        if (refreshPending && !signal.aborted) {
+          refreshPending = false;
+          refreshAfterEvent.current();
+        }
       }
     };
 
@@ -114,6 +123,13 @@ export function useHumanChat(conversationId: string | null, userId: string, page
       void sync();
     };
     refresh.current = trigger;
+    refreshAfterEvent.current = () => {
+      window.clearTimeout(eventTimer);
+      eventTimer = window.setTimeout(() => {
+        if (inFlight) refreshPending = true;
+        else trigger();
+      }, 150);
+    };
     trigger();
     const timer = window.setInterval(trigger, 15_000);
     window.addEventListener("online", trigger);
@@ -124,8 +140,10 @@ export function useHumanChat(conversationId: string | null, userId: string, page
     return () => {
       controller.abort();
       refresh.current = () => {};
+      refreshAfterEvent.current = () => {};
       window.clearInterval(timer);
       window.clearTimeout(nextRecovery);
+      window.clearTimeout(eventTimer);
       unsubscribe();
       window.removeEventListener("online", trigger);
       document.removeEventListener("visibilitychange", trigger);
@@ -156,21 +174,25 @@ export function useHumanChat(conversationId: string | null, userId: string, page
     }
   }, [endpoint, hasMore, messages, pageSize, scope]);
 
-  const send = useCallback(async (text: string, acceptedRatePaise?: number): Promise<{ billing?: BillingInfo } | undefined> => {
+  const send = useCallback(async (text: string, acceptedRatePaise?: number,
+    attachments: HumanAttachment[] = []): Promise<{ billing?: BillingInfo } | undefined> => {
     const content = text.trim();
     const signal = requests.current?.scope === scope ? requests.current.controller.signal : undefined;
-    if (!content || !conversationId || !endpoint || !signal || signal.aborted || sending.current) return;
-    const messageId = failedSend.current?.content === content ? failedSend.current.id : crypto.randomUUID();
+    if ((!content && !attachments.length) || !conversationId || !endpoint || !signal || signal.aborted || sending.current) return;
+    const attachmentIds = attachments.map(({ id }) => id).sort();
+    const signature = JSON.stringify([content, attachmentIds]);
+    const messageId = failedSend.current?.signature === signature ? failedSend.current.id : crypto.randomUUID();
     sending.current = true;
     setIsSending(true);
     setFailedText(null);
     setMessages((previous) => previous.some((message) => message.id === messageId) ? previous : mergeHumanMessages(previous, [{
-      id: messageId, conversationId, senderId: userId, content, type: "text", createdAt: new Date().toISOString(), _optimistic: true,
+      id: messageId, conversationId, senderId: userId, content: content || ATTACHMENT_PLACEHOLDER,
+      type: "text", createdAt: new Date().toISOString(), _optimistic: true,
     }]));
     try {
       const response = await fetch(endpoint, {
         method: "POST", signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, messageId, acceptedRatePaise }),
+        body: JSON.stringify({ content, messageId, acceptedRatePaise, attachmentIds }),
       });
       const result = await response.json().catch(() => null) as { message?: HumanMessage; billing?: BillingInfo; error?: string; available?: number; required?: number } | null;
       if (signal.aborted) return;
@@ -188,7 +210,7 @@ export function useHumanChat(conversationId: string | null, userId: string, page
     } catch (error) {
       if (signal.aborted) return;
       setMessages((previous) => previous.filter((message) => message.id !== messageId || !message._optimistic));
-      failedSend.current = { id: messageId, content };
+      failedSend.current = { id: messageId, signature };
       setFailedText(content);
       refresh.current();
       throw error;
