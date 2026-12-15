@@ -6,7 +6,8 @@
     "deploymentEnabled": {
       "feature/aditya/chat-functionality": false,
       "fix/consultant-navigation": false,
-      "fix/chat-expert-picker": false
+      "fix/chat-expert-picker": false,
+      "fix/yash/admin-consultant-management": false
     }
   },
   "github": {

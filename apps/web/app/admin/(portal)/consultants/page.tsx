@@ -160,7 +160,7 @@ export default function ConsultantsPage() {
                   <div className="flex items-center gap-2 mt-1.5 text-xs">
                     <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
                       <Star size={11} className="fill-amber-600 dark:fill-amber-400" />
-                      {c.rating.toFixed(1)}
+                    {(c.rating ?? 0).toFixed(1)}
                     </span>
                     <span className="flex items-center gap-1 text-orange-600 dark:text-orange-400">
                       <Flame size={11} />
