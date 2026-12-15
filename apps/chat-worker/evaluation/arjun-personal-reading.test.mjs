@@ -46,7 +46,7 @@ test("exact messages, saved profile: Nadi request gets a labelled Parashari read
     const nadi = await f.chat(ARJUN, NADI_ABOUT_ME);
     assert.ok(hasChart(nadi), nadi.text);
     assert.doesNotMatch(nadi.text, OLD_LIMIT);
-    assert.match(nadi.text, /^\*\*Private astrology\*\*\nNadi ki calculation is chat mein available nahi hai, isliye yeh reading aapki saved birth details se verified Parashari \(Lahiri sidereal\) paddhati par hai\. Yeh Nadi result nahi hai\.\n\n\*\*D1 · Rashi\*\*/u);
+    assert.match(nadi.text, /^\*\*Aapka chart\*\*\nNadi ki calculation is chat mein available nahi hai, isliye yeh reading aapki saved birth details se verified Parashari \(Lahiri sidereal\) paddhati par hai\. Yeh Nadi result nahi hai\.\n\n\*\*D1 · Rashi\*\*/u);
     assert.match(nadi.text, /Lagna — Pisces/u, "verified D1 placements in the Hinglish template");
 
     const followUp = await f.chat(ARJUN, ABOUT_ME);
@@ -83,13 +83,17 @@ test("English, Hindi and Hinglish personal-reading requests use the same verifie
       ["Mere baare mein aur batao", /Ganana se mili sthitiyan[\s\S]*Lagna — Pisces/u],
       ["Describe my personality from my chart", /Calculated placements[\s\S]*Ascendant — Pisces/u],
     ];
+    const replies = [];
     for (const [message, template] of cases) {
       const reply = await f.chat(ARJUN, message);
       assert.ok(hasChart(reply), message);
       assert.match(reply.text, template, message);
+      replies.push(reply.text);
     }
-    assert.match((await f.chat(ARJUN, "मेरे बारे में बताइए")).text, /पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी \(लाहिरी निरयन\)/u,
+    assert.match(replies[1], /पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी \(लाहिरी निरयन\)/u,
       "Lahiri is sidereal (निरयन), never सायन (tropical)");
+    // The method note is said once per conversation, not under every reply.
+    assert.doesNotMatch((await f.chat(ARJUN, "मेरे बारे में बताइए")).text, /पद्धति:/u);
     assert.equal(f.calls.length, 0);
   });
 });

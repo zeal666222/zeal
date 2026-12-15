@@ -19,7 +19,7 @@ export async function prepareApprovedChartEvidence(env: Env, scope: {
     const room = await loadConversation(env, roomId);
     if (room?.user_id !== userId || room.ai_consultant_id !== consultantId) return null;
     const profile = await readSeekerProfile(env, userId);
-    if (!profile || profile.consultant_consent === 0) return null;
+    if (!profile || profile.consultant_consent !== 1) return null;
     const receiptIsCurrent = async () => {
       const now = Date.now();
       const grant = await env.DB.prepare(`

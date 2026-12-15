@@ -1,5 +1,5 @@
 import { calendarDate } from "./domain/result";
-import { canUsePrivateChart, privateKundaliEnabled, resolveIntakePlace, sharedAstrologyProfile } from "./kundali/private-intake";
+import { canUsePrivateChart, privateKundaliEnabled, resolveIntakePlace, savedDetailsQuestion, sharedAstrologyProfile } from "./kundali/private-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
 import type { Env } from "./env";
 import { validateJWT, extractBearer, authSnapshot, mintRoomTicket } from "./auth";
@@ -284,7 +284,8 @@ async function handleChatRequest(
       turn = claim.turn;
     }
 
-    const needsProfile = privateKundaliEnabled(env, persona.id) || sharedAstrologyProfile(env, persona.category);
+    const needsProfile = privateKundaliEnabled(env, persona.id) || sharedAstrologyProfile(env, persona.category)
+      || Boolean(content && savedDetailsQuestion(content));
     let seeker = await readSeekerProfile(env, userId);
     let profileUnavailable = false;
     if (needsProfile && (!seeker || (seeker.mirror_reconciled !== 1

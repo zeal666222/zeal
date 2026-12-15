@@ -2,7 +2,7 @@ import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
-import { projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
+import { chartHeader, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 
 const names: Record<PrivateAstrologyTool, string> = {
   d1: "D1 · Rashi", d2: "D2 · Hora", d3: "D3 · Drekkana", d7: "D7 · Saptamsha", d9: "D9 · Navamsha",
@@ -15,6 +15,7 @@ const traditions: [string, string, string] = [
   "ये गणना या परंपरागत पद्धति के परिणाम हैं। इनसे घटनाओं की भविष्यवाणी नहीं होती।",
   "Yeh ganana ya parampara ke results hain. Inse events predict nahi hote.",
 ];
+export const TRADITION_NOTES: readonly string[] = traditions;
 const vargaThemes: Partial<Record<PrivateAstrologyTool, [string, string, string]>> = {
   d2: ["Hora is used traditionally to reflect on resources and their stewardship.", "होरा में संसाधनों और उनके उपयोग पर विचार किया जाता है।", "Hora mein resources aur unke istemal par socha jata hai."],
   d3: ["Drekkana is traditionally associated with siblings and initiative.", "द्रेष्काण को पारंपरिक रूप से भाई-बहनों और पहल से जोड़ा जाता है।", "Drekkana ko parampara mein siblings aur initiative se joda jata hai."],
@@ -307,7 +308,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   }
 
   const disclaimer = worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
-  return "**Private astrology**\n" + sections.join("\n\n") + comparisonNote + "\n\n" + disclaimer
+  return chartHeader(language, worldLang) + "\n" + sections.join("\n\n") + comparisonNote + "\n\n" + disclaimer
     // Only the reviewed node title is customer-facing. Node bodies are guidance written for the model
     // ("Describe Vimshottari as…") and must never be shown verbatim.
     + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle : "");

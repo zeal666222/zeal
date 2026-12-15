@@ -17,6 +17,12 @@ export const isPersonalChartRequest = (result: ReturnType<typeof modelCalculatio
 const HOUSE_CLAIM = /\byour\s+(?:\d{1,2}(?:st|nd|rd|th)\s+house|chart)\s+(?:contains|shows|places|confirms|has)\b/iu;
 const DRAW_CLAIM = /\b(?:i (?:just |have |have just )?(?:drew|drawn|pulled)|the cards i (?:drew|pulled))\b|मैंने.{0,24}कार्ड (?:निकाला|खींचा)/iu;
 export const isUnverifiedPersonalClaim = (text: string) => PERSONAL_CLAIM.test(text) || HOUSE_CLAIM.test(text);
+// The provider never receives the seeker's chart, so any placement it states about the seeker is invented, whatever
+// was asked ("Meri details batao" produced "aapka lagna Taurus hai"). Only an explicit hypothetical stays allowed.
+const HYPOTHETICAL = /\b(?:if|suppose|say|for example|e\.g\.|agar|maan\s+lijiye|jaise\s+ki)\b[^.!?\n]{0,24}\b(?:your|aapka|aapki|aapke)\b|(?:अगर|यदि|मान लीजिए)[^.!?।\n]{0,24}आपक[ाीे]/iu;
+/** A placement stated as fact about the seeker, outside any explicitly hypothetical sentence. */
+export const assertsPersonalPlacement = (text: string) =>
+  isUnverifiedPersonalClaim(text.split(/(?<=[.!?।\n])/u).filter((sentence) => !HYPOTHETICAL.test(sentence)).join(""));
 export const claimsNewDraw = (text: string) => DRAW_CLAIM.test(text);
 
 export function practiceCalculation(text: string, multilingual = true) {

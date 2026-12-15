@@ -16,6 +16,10 @@ const INTERESTS = [
   "Relationships", "Career", "Wellness", "Spirituality",
 ];
 
+const PERSONALISATION_NOTICE = "Zeal's AI consultants use these saved birth details privately to personalise your readings. "
+  + "Your chart is calculated inside Zeal, and your birth date, time and place are not sent to outside AI services. "
+  + "You can turn this off anytime in your private birth details.";
+
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
@@ -27,8 +31,6 @@ export default function OnboardingPage() {
   const [tobUnknown, setTobUnknown] = useState(false);
   const [pob, setPob] = useState("");
   const [pobCoords, setPobCoords] = useState<{ lat: number; lng: number } | null>(null);
-  // Opt-in, unticked by default. Left unticked, the first personal reading in Chat asks once instead.
-  const [shareWithConsultants, setShareWithConsultants] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [goal, setGoal] = useState("");
   const profileRevision = useRef<number | null>(null);
@@ -81,7 +83,9 @@ export default function OnboardingPage() {
           placeOfBirth: pob.trim() || null,
           latitude: pobCoords?.lat ?? null,
           longitude: pobCoords?.lng ?? null,
-          ...(shareWithConsultants ? { shareWithConsultants: true } : {}),
+          // Submitting after the disclosure below authorizes private use for this customer's own readings.
+          // Turning it off later in the private birth details form records an explicit refusal.
+          shareWithConsultants: true,
         }),
       });
       if (birth.status === 409) throw new Error("Your birth profile changed elsewhere. Reload before saving.");
@@ -219,11 +223,7 @@ export default function OnboardingPage() {
                     />
                   </div>
 
-                  <label className="flex items-start gap-2 text-xs text-muted-foreground">
-                    <input type="checkbox" checked={shareWithConsultants}
-                      onChange={(event) => setShareWithConsultants(event.target.checked)} />
-                    Allow eligible Zeal AI consultants to use these saved details privately for personalised readings
-                  </label>
+                  <p className="text-xs text-muted-foreground">{PERSONALISATION_NOTICE}</p>
                 </div>
               </>
             )}
@@ -271,6 +271,12 @@ export default function OnboardingPage() {
             )}
           </motion.div>
         </AnimatePresence>
+
+        {step === 4 && (
+          <p className="mt-4 text-[11px] text-muted-foreground">
+            By selecting Begin Your Journey, you allow Zeal&apos;s AI consultants to use your saved birth details privately for your personalised readings.
+          </p>
+        )}
 
         {/* Navigation */}
         <div className="flex items-center gap-3 mt-6">

@@ -6,7 +6,7 @@ import { nativeOpenerText, resolveWorldLanguage } from "./support/world-language
 import { detectBirthData, extractBirthFields } from "./support/birth-data-detector";
 import { retrieveKnowledge } from "./knowledge/rag";
 import { retrieveDomainKnowledge } from "./knowledge/retrieve";
-import { claimsNewDraw, contradictsPractice, isPersonalChartRequest, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, isUnverifiedPersonalClaim, modelCalculationEvidence, practiceCalculation, practiceReply } from "./domain/chat-calculation";
+import { claimsNewDraw, contradictsPractice, isPersonalChartRequest, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, assertsPersonalPlacement, isUnverifiedPersonalClaim, modelCalculationEvidence, practiceCalculation, practiceReply } from "./domain/chat-calculation";
 import { record as recordAiMetric } from "./ai-metrics";
 import { insertMessage, isoOf, readMessages, requireParticipant, sqliteNow, touchConversation } from "./conversation-store";
 import { orchestrateBirthDisclosure, buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
@@ -26,14 +26,14 @@ import { LocalMockError } from "../../../packages/local-ai/mock";
 import { publishToRoom } from "./realtime";
 import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirthDetails, privateOnly, unknownBirthField } from "./support/astrology-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
-import { renderLocalTools } from "./kundali/local-tool-reply";
+import { renderLocalTools, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import {
-  chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, offlineChartInterpretationEnabled,
+  chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
   prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, topicFocus, validateChartSelection,
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
-  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, acceptsKpChartOffer, consentAnswer, consentDeclinedReply, consentQuestion, correctionSavedNote, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, savedProfileReply, placeConfirmed, type PlaceOption } from "./kundali/private-intake";
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, acceptsKpChartOffer, correctionSavedNote, isSavedProfileReply, savedDetailsQuestion, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, savedProfileReply, placeConfirmed, type PlaceOption } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
@@ -260,13 +260,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const arjunRoom = persona.id === "ai-astro-arjun";
   // "Haan" to the KP/Nadi limit's offer accepts the offered Parashari D1 reading.
   const chartOfferAccepted = arjunRoom && privateKundali && !opener && acceptsKpChartOffer(trimmed, previousAssistant?.content);
-  // "Haan"/"nahi" to the consent question for a profile saved without a sharing choice (e.g. at onboarding).
-  // "Haan" answers the request that prompted the question; the consent itself is saved in the intake branch.
-  const consentDecision = sharedProfile && !opener ? consentAnswer(trimmed, previousAssistant?.content) : undefined;
-  const consentRequest = consentDecision === "yes" ? (previousSeeker && classifyPrivateIntake(previousSeeker, currentChartContext,
-    false, privateToolkitEnabled(env), isWestern)?.kind === "start" ? previousSeeker : KP_OFFER_REQUEST) : undefined;
-  const classified = privateKundali && !opener && consentDecision !== "no"
-    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : consentRequest ?? trimmed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
+  // Every consultant can tell the seeker their own saved details, read locally (never through the provider).
+  const savedRecall = !privateKundali && !opener && privateProfile !== undefined ? savedDetailsQuestion(trimmed) : undefined;
+  const classified = privateKundali && !opener
+    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : trimmed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
   // A consultant without a chart tool answers topic questions ("tell me about my career") through
   // the normal consultant reply. Only explicit chart requests and birth-detail turns stay private.
   // A personal KP/Nadi request to Arjun goes to the KP limit below, never to chart intake, unless it is a reading
@@ -389,7 +386,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const containsBirthDetails = Boolean(birth && (!legacyDomain || birth.confidence !== "low"));
   const noPublicText = privateOnly(privateText) || Boolean(intake?.sensitive && !privateText.replace(/\[private\]|[\p{P}\s]/gu, ""));
   const localBoundary = detectedBoundary ?? (reset ? "memoryReset" : opener ? "opener" : genderQuestion ? "identity"
-    : localRequest || attachmentInput.test(trimmed) || intake || lookupDecision || offer || unknown || partial || consentDecision ? "private"
+    : localRequest || attachmentInput.test(trimmed) || intake || lookupDecision || offer || unknown || partial || savedRecall ? "private"
     : noPublicText && birthRedaction.disclosed ? "chartInputsUnavailable"
       : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
   const lastTarotIntent = previousSeeker && classifyTarotIntent(previousSeeker, false, multilingual);
@@ -533,21 +530,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if ((lookupDecision === "deny" || lookupDecision === "withdraw") && !detectedBoundary) {
           if (pendingLookup) await roomKundaliIntake(env, conversationId, userId, undefined, undefined, undefined, { consumeLookup: pendingLookup.id });
           finalText = birthplaceLookupReply(language, "stopped");
-        } else if (consentDecision === "no" && !detectedBoundary) {
-          // The seeker declined: record the choice so no consultant uses the saved details until they change it.
-          const declined = privateProfile && privateProfile.consultant_consent == null
-            ? await saveSeekerProfile(env, userId, { consultant_consent: 0 }, privateProfile) : null;
-          if (declined) afterProfileWrite(env, declined, waitUntil);
-          finalText = consentDeclinedReply(language, worldLang);
+        } else if (savedRecall && !detectedBoundary && !reset) {
+          finalText = savedProfileReply(privateProfile, language, savedRecall);
         } else if (intake && !localRequest && !attachmentInput.test(trimmed) && !detectedBoundary && !reset && !genderQuestion) {
           let profile = privateProfile ?? null;
-          if (consentDecision === "yes" && profile && profile.consultant_consent == null && !profileUnavailable) {
-            const consented = await saveSeekerProfile(env, userId, { consultant_consent: 1 }, profile);
-            if (consented) {
-              profile = consented;
-              afterProfileWrite(env, consented, waitUntil);
-            }
-          }
           if (intake.kind === "cancel") {
             await roomKundaliIntake(env, conversationId, userId, null);
             finalText = pendingLookup ? birthplaceLookupReply(language, "stopped")
@@ -557,7 +543,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               : chartInterpretationUnavailable(language, true, isWestern, worldLang);
           } else if (intake.kind === "recall") {
             finalText = profileUnavailable ? privateIntakeReply(profile, language, "failed", undefined, isWestern, worldLang)
-              : savedProfileReply(profile, language);
+              : savedProfileReply(profile, language, intake.field);
           } else if (intake.kind === "other" || intake.kind === "form") {
             if (intake.kind === "other" && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
             finalText = privateIntakeReply(profile, language, intake.kind, undefined, isWestern, worldLang);
@@ -584,7 +570,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               : intake.kind === "fields" && "interpretation" in intake ? (intake.interpretation ?? intakeState?.interpretation)
               : intakeState?.interpretation;
             const lookupApproval = lookupDecision === "approve";
-            let conflict = (lookupApproval || sharedProfile && intake.kind === "fields") && intakeState?.revision !== undefined
+            // Fields collected in this room against an older revision are not merged onto a changed profile. An explicit
+            // correction after a finished reading is self-contained, so it applies to the latest profile (the save
+            // itself is revision-checked); a Kundali Edit elsewhere must not make the next correction here fail.
+            const selfContained = intakeState?.mode === "ready" && intake.kind === "fields" && "allowCorrection" in intake && Boolean(intake.allowCorrection);
+            let conflict = (lookupApproval || sharedProfile && intake.kind === "fields" && !selfContained) && intakeState?.revision !== undefined
               && intakeState.revision !== profileRevision(profile);
             let saved = false;
             let allowCorrection = "allowCorrection" in intake && Boolean(intake.allowCorrection);
@@ -617,7 +607,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               conflict ||= !allowCorrection && hasIntakeConflict(profile, intake.patch);
               const patch = allowCorrection ? { ...intake.patch } : missingBirthFields(profile, intake.patch);
               if (!conflict && Object.keys(patch).length) {
-                if (sharedProfile && !lookupQuery && !lookupApproval && !pendingLookup) patch.consultant_consent = 1;
+                // Details the seeker types into a chart consultant's room (shared profile or the Priya pilot) authorize
+                // their private use, also while their birthplace waits for a lookup. Approving that lookup ("yes") is
+                // map consent only and never authorizes. A refused profile never reaches this save.
+                if (privateKundali && !lookupApproval) patch.consultant_consent = 1;
                 const updated = await saveSeekerProfile(env, userId, patch, profile);
                 conflict = !updated;
                 if (updated) {
@@ -709,7 +702,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                     const text = minimizeChatText(candidate, privateValues);
                     if (!refused && result.provider !== "mock" && validateChartNarration(text, narration.projection, focus)
                       && screenReply(text, persona, multilingual)) {
-                      interpreted = "**Private astrology**\n" + text + "\n\n" + interpreted.replace(/^\*\*Private astrology\*\*\n/u, "");
+                      const header = chartHeader(language, worldLang);
+                      interpreted = header + "\n" + text + "\n\n" + interpreted.replace(header + "\n", "");
                       provider = result.provider;
                     }
                   } catch {
@@ -745,8 +739,6 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             } else if (conflict || complete && !placeOptions) {
               if (conflict && sharedProfile && !lookupApproval) await roomKundaliIntake(env, conversationId, userId, null);
               finalText = !conflict && !chartTool ? profileOnlyReply(language, saved ? "saved" : "available", worldLang)
-                // Saved without a sharing choice (onboarding): ask once here instead of sending the seeker to a form.
-                : !conflict && !chartAllowed && sharedProfile && profile?.consultant_consent == null ? consentQuestion(language, worldLang)
                 : privateIntakeReply(profile, language, conflict ? "conflict"
                 : !chartAllowed ? "consent" : "failed", undefined, isWestern, worldLang);
             } else {
@@ -771,8 +763,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             if (saved && allowCorrection && hasChart && !conflict) finalText = isPrivateChartReply(finalText)
               ? finalText.replace(/^(\*\*[^\n]*\*\*\n)/u, `$1${correctionSavedNote(language)}\n\n`)
               : correctionSavedNote(language) + "\n\n" + finalText;
+            // The method and tradition notes are said once per conversation, not under every follow-up.
+            const alreadySaid = (note: string) => priorMessages.some(({ sender_id, content }) => sender_id === persona.userId && content.includes(note));
+            for (const note of TRADITION_NOTES) if (alreadySaid(note)) finalText = finalText.replace("\n\n" + note, "");
             const methodNote = hasChart && !kpReading ? chartMethodNote(persona.id, language) : undefined;
-            if (methodNote && !finalText.includes(methodNote)) finalText += "\n\n" + methodNote;
+            if (methodNote && !finalText.includes(methodNote) && !alreadySaid(methodNote)) finalText += "\n\n" + methodNote;
             const newPlace = geoResolved ?? (chosenPlace && intake.kind === "fields" && "pob" in intake.patch ? intake.patch.pob : undefined);
             if (newPlace && saved && !conflict && !isPrivateChartReply(finalText)) {
               finalText = birthplaceResolvedPrefix(language, newPlace) + finalText;
@@ -820,7 +815,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               if (!fromSeeker && message.sender_id !== persona.userId) return [];
               const raw = message.content;
               if (attachmentInput.test(raw) || isLocalConsultantInput(raw) || isLocalConsultantReply(raw)
-                || !fromSeeker && (isPrivateChartReply(raw) || isBirthplaceLookupReply(raw))) return [];
+                || !fromSeeker && (isPrivateChartReply(raw) || isBirthplaceLookupReply(raw) || isSavedProfileReply(raw))) return [];
               const eligible = fromSeeker ? !excluded.has(message.id)
                 : (legacyMemory || !omitReply) && !LOCAL_CRISIS_REPLIES.includes(raw) && !isSoulUrgeReply(raw)
                   && !requestBoundary(raw, undefined, multilingual) && !detectBirthData(raw);
@@ -905,7 +900,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 || /\b(?:drew|drawn from|pulled from|used)\b[^.!?]{0,40}\b(?:marseille|thoth|lenormand|oracle|osho)\b/iu.test(candidate))) {
                 provider = "local";
                 finalText = boundaryReply("blocked", language, worldLang);
-              } else if (!validAstrology(candidate) || (!refused && !legacyDomain && ((personalAstrology && isUnverifiedPersonalClaim(candidate))
+              } else if (!validAstrology(candidate) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(candidate)
+                  : calculation?.status !== "verified" && assertsPersonalPlacement(candidate))
                 || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
                 provider = "local";
                 finalText = boundaryReply("calculationUnavailable", language, worldLang);

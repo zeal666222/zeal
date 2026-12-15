@@ -229,7 +229,12 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
   return `**${label}**\n${calculated}\n${placements.map((line) => "- " + line).join("\n")}${focusBlock}\n\n**${tradition}**\n${reflections.join(" ")}${closing}`;
 }
 
-export const isPrivateChartReply = (text: string) => /^\*\*(?:D[19]|Private astrology)\*\*\n/u.test(text);
+// The first line of every private chart reply. It reads naturally to the seeker and also marks the reply so it is
+// never replayed to the provider; "Private astrology" is the earlier marker, still present in stored messages.
+const CHART_HEADERS = ["**Your chart**", "**आपका चार्ट**", "**Aapka chart**"] as const;
+export const chartHeader = (language: ConversationLanguage, worldLang?: WorldLanguage) =>
+  CHART_HEADERS[worldLang || language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2];
+export const isPrivateChartReply = (text: string) => /^\*\*(?:D[19]|Private astrology|Your chart|आपका चार्ट|Aapka chart)\*\*\n/u.test(text);
 
 /** A Vedic consultant asked for a Western tropical reading: a capability limit, not a profile problem. */
 export function westernChartUnavailable(language: ConversationLanguage, worldLang?: WorldLanguage) {
@@ -279,7 +284,7 @@ export function prepareChartInterpretation(input: {
 }) {
   const { env, userId, conversationId, consultantId, category, profile, chart, intent, language } = input;
   if (!offlineChartInterpretationEnabled(env) || !privateKundaliEnabled(env, consultantId)
-    || category !== "ASTROLOGER" || profile.user_id !== userId || profile.consultant_consent === 0) return null;
+    || category !== "ASTROLOGER" || profile.user_id !== userId || profile.consultant_consent !== 1) return null;
   const projection = projectVerifiedChart(chart, intent);
   if (!projection) return null;
   const minimized = JSON.stringify(projection);
@@ -290,7 +295,7 @@ export function prepareChartInterpretation(input: {
     const room = await loadConversation(env, conversationId);
     if (room?.user_id !== userId || room.ai_consultant_id !== consultantId) return false;
     const latest = await readSeekerProfile(env, userId);
-    return Boolean(latest?.user_id === userId && latest.consultant_consent !== 0 && birthProfileMatches(latest, profile));
+    return Boolean(latest?.user_id === userId && latest.consultant_consent === 1 && birthProfileMatches(latest, profile));
   };
   const authorizeAttempt: NonNullable<CallAIOptions["authorizeAttempt"]> = async (provider, model) => {
     if (provider !== "mock" || model !== LOCAL_MOCK_MODEL) return false;

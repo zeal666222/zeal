@@ -30,10 +30,12 @@ export function hasPrivateChartTool(env: Env, id: string, category: string | nul
   return privateKundaliEnabled(env, id) || (sharedAstrologyProfile(env, category)
     && (hasVedicCalculator(id) || hasWesternPrivateChartTool(env, id)));
 }
+// Saved birth details are used only with an explicit authorization (1): onboarding submission after its disclosure,
+// the one-time profile authorization card, the private form, or details the seeker types in chat. A legacy profile
+// with no recorded choice (null) is never treated as authorized, and an explicit refusal (0) always withholds them.
+// The Priya pilot follows the same rule: her chat intake records the authorization like every other consultant's.
 export function canUsePrivateChart(env: Env, id: string, category: string | null | undefined, profile: SeekerProfileRow | null) {
-  if (profile?.consultant_consent === 0) return false;
-  return privateKundaliEnabled(env, id)
-    || (hasPrivateChartTool(env, id, category) && profile?.consultant_consent === 1);
+  return profile?.consultant_consent === 1 && hasPrivateChartTool(env, id, category);
 }
 
 export function profileOnlyReply(language: ConversationLanguage, reason: "unsupported" | "start" | "saved" | "available", worldLang?: WorldLanguage) {
@@ -110,6 +112,29 @@ const AMBIGUOUS_PLACE = /\b(?:or|ya|maybe|possibly|either)\b|(?<![\p{L}\p{M}])(?
 const CONVERSATIONAL = /\?|^(?:what|why|how|when|who|which|can|could|should|would|will|is|are|am|do|does|did|tell|explain|kya|kaise|kyun|kyon|kab|kaun|kitna)\b|\b(?:i am|i['’]m|i feel|worried|anxious|stressed|confused|career|job|marriage|love|relationship|health|money|finance|saturn|jupiter|mars|venus|mercury|rahu|ketu|shani|dasha|planet|thank(?:s| you)?|okay|ok|hmm+|sure|alright|accha|achha|theek|thik)\b|^(?:no|nahi|nahin|hello|hi|hey|namaste)[.!\s]*$|क्या|कैसे|क्यों|कब|चिंता|धन्यवाद|ठीक/iu;
 // "What is my date of birth?" asks for saved values; it is not a request to (re)enter them.
 const RECALL = /\b(?:tell|show|give|remind|what(?:'s| is| are| was| were)|which|do you (?:know|have))\b[\s\S]{0,40}\b(?:my|mera|meri|mere)\b[\s\S]{0,30}(?:date of birth|d\.?o\.?b|birth\s*date|birthday|birth\s*place|place of birth|birth\s*time|time of birth|birth details|jan[am]+m?\s*(?:tithi|tarikh|tareekh|sthan|samay))|(?:मेरी|मेरा)\s*जन्म\s*(?:तिथि|तारीख|स्थान|समय|विवरण)/iu;
+// A question about the seeker's own saved details, in any word order ("Mera birth time kya hai?",
+// "Meri DOB kya thi?", "Mera janm kahan hua?", "Meri details batao"). Answered locally from the saved profile.
+const RECALL_OWNER = /\b(?:my|mera|meri|mere|mujhe|main|mai)\b|\bwhere was i born\b|\bwhen was i born\b|(?:मेरा|मेरी|मेरे|मैं|मुझे)(?![\p{L}\p{M}])/iu;
+const RECALL_ASK = /\b(?:what|when|where|which|tell|show|give|remind|share|confirm|kya|kab|kahan|kahaan|kaha|kaun|kitne|batao|bataiye|batayiye|bata\s*do|bata\s*dijiye|dikhao|dikhaiye|dekhna|yaad)\b|\?|(?:क्या|कब|कहाँ|कहां|बताओ|बताइए|बताइये|बता दो|दिखाओ|दिखाइए)/iu;
+const RECALL_FIELDS: [RecallField, RegExp][] = [
+  ["date", /\b(?:date of birth|d\.?o\.?b|birth\s*-?date|birthday|jan[am]+m?a?\s*(?:tithi|tarikh|tareekh|din|date)|when was i born|kab\s+(?:paida|janm|janam)\w*)\b|जन्म\s*(?:तिथि|तारीख|दिन)|कब\s*(?:पैदा|जन्म)/iu],
+  ["time", /\b(?:birth\s*-?time|time of birth|jan[am]+m?a?\s*(?:samay|time|ka\s+(?:samay|time))|kitne\s+baje\s+(?:paida|janm|janam)\w*)\b|जन्म\s*(?:का\s*)?समय|कितने\s*बजे/iu],
+  ["place", /\b(?:birth\s*-?place|place of birth|where was i born|jan[am]+m?a?\s*(?:sthan|sthaan|place|jagah|shahar)|(?:jan[am]+m?a?|paida)\s+kaha+n?\s+(?:hua|hui|huaa)|kaha+n?\s+(?:paida|janm|janam)\w*)\b|जन्म\s*(?:स्थान|कहाँ|कहां)|कहाँ\s*(?:पैदा|जन्म)|कहां\s*(?:पैदा|जन्म)/iu],
+  ["all", /\b(?:birth\s+details|(?:my|meri|mere|saved)\s+(?:details|detail|profile|jaankari|jankari|information|info)|janm\s*vivaran)\b|जन्म\s*विवरण|(?:मेरी|मेरा)\s*(?:डिटेल्स|जानकारी|प्रोफ़ाइल|प्रोफाइल)/iu],
+];
+// Changing the details, or using them for a reading ("using my saved birth details, explain my Sun sign"), is not recall.
+const RECALL_NOT = /\b(?:update|change|correct|wrong|galat|badal|badlo|save|add|kar\s*do|kar\s*dijiye|hata|delete|remove|using|use|based on|according to|hisaab|hisab|anusaar|sun|moon|rising|ascendant|lagna|signs?|planets?|personality|strengths?|weakness(?:es)?|career|reading|horoscope|predict\w*|nakshatra|dasha|houses?|bhav|rashi|chart|marriage|future)\b|बदल|सुधार|हटा|गलत|लग्न|राशि|ग्रह|दशा|भविष्य|अनुसार|हिसाब/iu;
+export type RecallField = "date" | "time" | "place" | "all";
+export function recallField(text: string): RecallField | undefined {
+  if (!RECALL_OWNER.test(text) || !RECALL_ASK.test(text) || RECALL_NOT.test(text) || CHART.test(text)) return undefined;
+  const fields = RECALL_FIELDS.filter(([, pattern]) => pattern.test(text)).map(([field]) => field);
+  return fields.length === 1 ? fields[0] : fields.length ? "all" : undefined;
+}
+/** A question about the seeker's own saved birth details, for consultants outside the chart intake. */
+export function savedDetailsQuestion(text: string): RecallField | undefined {
+  const intake = classifyPrivateIntake(text, null, false);
+  return intake?.kind === "recall" ? intake.field : undefined;
+}
 const PLACE_CHOICE = /^\s*(?:#|no\.?\s*|option\s*)?([1-4])\s*[.)]?\s*$/iu;
 const PLACE_REJECT = /\b(?:or|ya|maybe|possibly|either|tell|explain|show|career|want|need|please)\b|(?<![\p{L}\p{M}])(?:या|शायद)(?![\p{L}\p{M}])/iu;
 
@@ -312,9 +337,9 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   const offer = offersBirthDetails(normalized);
   const thirdParty = THIRD_PARTY.test(normalized) || OTHER_SUBJECT.test(normalized);
   const pending = state?.mode === "pending";
-  if (RECALL.test(normalized) && !tokens.dates.length && !tokens.clocks.length && !thirdParty) {
-    return { kind: "recall", sensitive: true } as const;
-  }
+  const recall = !tokens.dates.length && !tokens.clocks.length && !thirdParty
+    ? (RECALL.test(normalized) ? recallField(normalized) ?? "all" : recallField(normalized)) : undefined;
+  if (recall) return { kind: "recall", sensitive: true, field: recall } as const;
   const choice = pending && state?.placeOptions?.length ? PLACE_CHOICE.exec(normalized) : null;
   const chosen = choice ? state?.placeOptions?.[Number(choice[1]) - 1] : undefined;
   // The options were offered for a place the seeker typed, so picking one is their own (possibly corrected) birthplace.
@@ -436,6 +461,15 @@ export function privateIntakeReply(profile: SeekerProfileRow | null | undefined,
   reason: "start" | "saved" | "cancel" | "other" | "form" | "conflict" | "ready" | "failed" | "consent",
   invalid?: "dob" | "tob" | "pob", western = false, worldLang?: WorldLanguage) {
   const index = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+  if (reason === "consent" && profile && profile.consultant_consent == null) {
+    // A legacy profile with no recorded choice: the one-time authorization card outside the conversation decides.
+    const pending = [
+      "To use your saved birth details for readings, choose Allow in the card above the message box. It's asked once and applies to every consultant.",
+      "सहेजे गए जन्म विवरण से रीडिंग के लिए संदेश बॉक्स के ऊपर वाले कार्ड में Allow चुनें। यह एक ही बार पूछा जाता है और सभी सलाहकारों पर लागू होता है।",
+      "Saved birth details se reading ke liye message box ke upar wale card mein Allow chunein. Yeh ek hi baar poocha jata hai aur sabhi consultants par lagu hota hai.",
+    ][index]!;
+    return worldLang ? worldDeterministicText("intake_consent", worldLang, pending) : pending;
+  }
   if (reason === "consent") {
     const base = [
       "You can choose whether eligible consultants may use your saved details in the private profile form.",
@@ -582,31 +616,6 @@ export function acceptsKpChartOffer(text: string, previousReply: string | undefi
 }
 export const KP_OFFER_REQUEST = "Tell me about myself";
 
-// A profile saved without a sharing choice (onboarding, consent left unticked) is asked about once, in the chat,
-// before any consultant uses it. "Haan" records consent and answers the request; "nahi" records the refusal.
-const CONSENT_QUESTION: [string, string, string] = [
-  "Your birth details are already saved privately. May Zeal's AI consultants use them for your personalised readings? Reply yes or no; you can change this anytime in the private profile form.",
-  "आपके जन्म विवरण पहले से निजी रूप से सहेजे हुए हैं। क्या Zeal के AI सलाहकार आपकी व्यक्तिगत रीडिंग के लिए इनका उपयोग कर सकते हैं? हाँ या नहीं लिखिए; निजी प्रोफ़ाइल फ़ॉर्म में इसे कभी भी बदल सकते हैं।",
-  "Aapki birth details pehle se private mein saved hain. Kya Zeal ke AI consultants aapki personal reading ke liye inhe use kar sakte hain? Haan ya nahi likhiye; private profile form mein ise kabhi bhi badal sakte hain.",
-];
-const CONSENT_DECLINED: [string, string, string] = [
-  "Understood. Your saved birth details won't be used for readings. You can still ask general questions, or turn sharing on later in the private profile form.",
-  "ठीक है। आपके सहेजे जन्म विवरण रीडिंग के लिए उपयोग नहीं होंगे। आप सामान्य प्रश्न पूछ सकते हैं, या बाद में निजी प्रोफ़ाइल फ़ॉर्म में साझा करना चालू कर सकते हैं।",
-  "Theek hai. Aapki saved birth details reading ke liye use nahi hongi. Aap general sawal pooch sakte hain, ya baad mein private profile form mein sharing on kar sakte hain.",
-];
-const DECLINE = /^(?:no|nope|nahi|nahin|nhi|na|mat karo|don'?t|do not|नहीं|ना|मत)[\s,.!।]*(?:thanks|thank you|ji|shukriya)?[\s.!।]*$/iu;
-export function consentQuestion(language: ConversationLanguage, worldLang?: WorldLanguage) {
-  return worldLang ? worldDeterministicText("intake_consent", worldLang, CONSENT_QUESTION[0]) : CONSENT_QUESTION[localeOf(language)]!;
-}
-export function consentDeclinedReply(language: ConversationLanguage, worldLang?: WorldLanguage) {
-  return worldLang ? worldDeterministicText("intake_consent", worldLang, CONSENT_DECLINED[0]) : CONSENT_DECLINED[localeOf(language)]!;
-}
-/** The seeker's answer to the consent question just asked in this room, if this turn is one. */
-export function consentAnswer(text: string, previousReply: string | undefined): "yes" | "no" | undefined {
-  if (!previousReply || !CONSENT_QUESTION.includes(previousReply.trim())) return undefined;
-  const answer = text.normalize("NFKC").trim();
-  return ACCEPT.test(answer) ? "yes" : DECLINE.test(answer) ? "no" : undefined;
-}
 const CORRECTION_SAVED: [string, string, string] = [
   "Updated your saved birth details and recalculated your chart.",
   "आपके सहेजे जन्म विवरण अपडेट किए गए और कुंडली दोबारा गणना की गई।",
@@ -637,19 +646,49 @@ export function chartMethodNote(consultantId: string, language: ConversationLang
 }
 
 /** Answers "what are my birth details?" from the owner's own saved profile. Excluded from provider history (PLACE_ECHO). */
-export function savedProfileReply(profile: SeekerProfileRow | null | undefined, language: ConversationLanguage) {
+// Every saved-profile reply (all details, or one field) starts with one of these. They carry the seeker's own values
+// in display formats ("20 August 1995", "10:00 AM") that value redaction may not match, so provider history drops
+// the whole reply by its opening rather than relying on redaction. The first three are the earlier templates.
+const SAVED_PROFILE_REPLY = /^(?:Your saved birth details:|आपके सहेजे गए जन्म विवरण:|Aapki saved birth details:|Here are your saved birth details:|Your saved (?:date of birth|birth time|birthplace) is |Your (?:date of birth|birth time|birthplace) isn't saved yet\.|आपकी सहेजी गई जन्म तिथि |आपका सहेजा गया जन्म (?:समय|स्थान) |आपकी जन्म तिथि अभी सहेजी नहीं गई है।|आपका जन्म (?:समय|स्थान) अभी सहेजा नहीं गया है।|Aapki saved date of birth |Aapka saved (?:birth time|birthplace) |Aapki date of birth abhi saved nahi hai\.|Aapka (?:birth time|birthplace) abhi saved nahi hai\.)/u;
+export const isSavedProfileReply = (text: string) => SAVED_PROFILE_REPLY.test(text.trimStart());
+const savedClock = (tob: string) => {
+  const match = /^(\d{2}):(\d{2})/u.exec(tob);
+  if (!match) return tob;
+  const hour = Number(match[1]);
+  return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? "AM" : "PM"}`;
+};
+/** The seeker's own saved details, read locally from the profile; never generated by a model. */
+export function savedProfileReply(profile: SeekerProfileRow | null | undefined, language: ConversationLanguage, field: RecallField = "all") {
   const index = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
   const date = profile?.dob && /^\d{4}-\d{2}-\d{2}$/u.test(profile.dob)
     ? new Intl.DateTimeFormat(index === 1 ? "hi-IN" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
       .format(new Date(profile.dob + "T00:00:00Z")) : undefined;
+  const values = { date, time: profile?.tob ? savedClock(profile.tob) : undefined, place: profile?.pob ?? undefined };
+  const saved = {
+    date: [(v: string) => `Your saved date of birth is ${v}.`, (v: string) => `आपकी सहेजी गई जन्म तिथि ${v} है।`, (v: string) => `Aapki saved date of birth ${v} hai.`],
+    time: [(v: string) => `Your saved birth time is ${v}.`, (v: string) => `आपका सहेजा गया जन्म समय ${v} है।`, (v: string) => `Aapka saved birth time ${v} hai.`],
+    place: [(v: string) => `Your saved birthplace is ${v}.`, (v: string) => `आपका सहेजा गया जन्म स्थान ${v} है।`, (v: string) => `Aapka saved birthplace ${v} hai.`],
+  } as const;
+  const missing = {
+    date: ["Your date of birth isn't saved yet.", "आपकी जन्म तिथि अभी सहेजी नहीं गई है।", "Aapki date of birth abhi saved nahi hai."],
+    time: ["Your birth time isn't saved yet.", "आपका जन्म समय अभी सहेजा नहीं गया है।", "Aapka birth time abhi saved nahi hai."],
+    place: ["Your birthplace isn't saved yet.", "आपका जन्म स्थान अभी सहेजा नहीं गया है।", "Aapka birthplace abhi saved nahi hai."],
+  } as const;
+  const addHere = ["Share it here and I'll save it.", "इसे यहीं लिख दीजिए, सहेज दिया जाएगा।", "Yahin likh dijiye, save ho jayega."][index]!;
+  if (field !== "all") {
+    const value = values[field];
+    return value ? saved[field][index]!(value) : missing[field][index]! + " " + addHere;
+  }
   const notSaved = ["not saved yet", "अभी सहेजा नहीं गया", "abhi saved nahi"][index]!;
   const rows = [
-    [["Birth date", "जन्म तिथि", "Birth date"][index], date ?? notSaved],
-    [["Birth time", "जन्म समय", "Birth time"][index], profile?.tob ?? notSaved],
-    [["Birthplace", "जन्म स्थान", "Birthplace"][index], profile?.pob ?? notSaved],
+    ...(profile?.name ? [[["Name", "नाम", "Naam"][index]!, profile.name]] : []),
+    [["Date of birth", "जन्म तिथि", "Date of birth"][index]!, values.date ?? notSaved],
+    [["Birth time", "जन्म समय", "Birth time"][index]!, values.time ?? notSaved],
+    [["Birthplace", "जन्म स्थान", "Birthplace"][index]!, values.place ?? notSaved],
   ];
-  const head = ["Your saved birth details:", "आपके सहेजे गए जन्म विवरण:", "Aapki saved birth details:"][index]!;
-  const tail = ["You can change them in the private birth details form.", "इन्हें निजी जन्म विवरण फ़ॉर्म में बदल सकते हैं।",
-    "Inhe private birth details form mein badal sakte hain."][index]!;
-  return [head, ...rows.map(([label, value]) => `${label}: ${value}`), tail].join("\n");
+  const head = ["Here are your saved birth details:", "आपके सहेजे गए जन्म विवरण:", "Aapki saved birth details:"][index]!;
+  const tail = values.date && values.time && values.place
+    ? ["If anything is wrong, just tell me the correct value here.", "कुछ गलत हो तो सही जानकारी यहीं लिख दीजिए।", "Kuch galat ho to sahi value yahin bata dijiye."][index]!
+    : addHere;
+  return [head, ...rows.map(([label, value]) => `${label}: ${value}`), "", tail].join("\n");
 }

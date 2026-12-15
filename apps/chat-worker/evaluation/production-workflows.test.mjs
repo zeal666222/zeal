@@ -235,8 +235,9 @@ async function newCustomer(vars = {}, { birthProfiles = [], ...options } = {}) {
     serviceMirror: true, idempotency: true, ...options });
   return { f, supabase };
 }
+// What app/onboarding/page.tsx sends: submitting after its disclosure authorizes private use.
 const onboarding = { expectedRevision: -1, name: "Asha Fictional", dob: "2000-02-16", tob: "11:29",
-  pob: "Meerut, Uttar Pradesh, India", latitude: 28.9845, longitude: 77.7064 };
+  pob: "Meerut, Uttar Pradesh, India", latitude: 28.9845, longitude: 77.7064, shareWithConsultants: true };
 
 test("new customer: onboarding profile answers profile questions and builds a Kundali (no GeoNames data)", async () => {
   await offline(async () => {
@@ -248,8 +249,8 @@ test("new customer: onboarding profile answers profile questions and builds a Ku
     assert.ok(supabase.includes("POST /rest/v1/rpc/mirror_chat_birth_profile"), "the profile is mirrored to Supabase");
     const priya = at("priya");
     const recall = await f.chat(priya, "Please tell me my date of birth and birthplace.");
-    assert.equal(recall.text, "Your saved birth details:\nBirth date: 16 February 2000\nBirth time: 11:29\n"
-      + "Birthplace: Meerut, Uttar Pradesh, India\nYou can change them in the private birth details form.");
+    assert.equal(recall.text, "Here are your saved birth details:\nName: Asha Fictional\nDate of birth: 16 February 2000\n"
+      + "Birth time: 11:29 AM\nBirthplace: Meerut, Uttar Pradesh, India\n\nIf anything is wrong, just tell me the correct value here.");
     const kundali = await f.chat(priya, "Show my kundali");
     assert.doesNotMatch(kundali.text, /couldn't verify the chart input/u);
     assert.ok(kundali.events.find(({ type }) => type === "kundali_chart"), kundali.text);
@@ -272,7 +273,7 @@ test("new customer: GeoNames fills the zone for a multi-zone country; a far-away
 
 test("existing customer saved without a zone is repaired on the next chat turn", async () => {
   await offline(async () => {
-    const { f } = await newCustomer({}, { profile: { revision: 3, mirror_reconciled: 1, mirrored_revision: 3,
+    const { f } = await newCustomer({}, { profile: { revision: 3, mirror_reconciled: 1, mirrored_revision: 3, consultant_consent: 1,
       dob: "2000-02-16", tob: "11:29", pob: "Bulandshahr, Uttar Pradesh, India", latitude: 28.4, longitude: 77.85, timezone: null } });
     const kundali = await f.chat(at("priya"), "Please make my kundali");
     assert.equal(f.profile().timezone, "Asia/Kolkata");
@@ -308,7 +309,7 @@ test("registration → chat: the four production messages, birthplace saved as t
     const priya = at("priya");
     const replies = [];
     for (const message of productionMessages) replies.push(await f.chat(priya, message));
-    assert.match(replies[0].text, /^Your saved birth details:\nBirth date: 16 February 2000\nBirth time: not saved yet\nBirthplace: Meerut\n/u);
+    assert.match(replies[0].text, /^Here are your saved birth details:\n(?:Name: [^\n]+\n)?Date of birth: 16 February 2000\nBirth time: not saved yet\nBirthplace: Meerut\n\nShare it here and I'll save it\.$/u);
     for (const reply of replies) assert.doesNotMatch(reply.text, genericError);
     assert.equal(f.profile().tob, "08:30", "birth time saved from the combined message");
     for (const reply of replies.slice(1)) assert.ok(reply.events.find(({ type }) => type === "kundali_chart"), reply.text);
@@ -332,7 +333,7 @@ test("a lone labelled birth time fills a missing time; a different saved time is
 
 test("existing profile saved as text only (before this fix) is repaired on the next chat turn", async () => {
   await offline(async () => {
-    const { f } = await newCustomer({}, { geoDb: geoDb(), profile: { revision: 3, mirror_reconciled: 1, mirrored_revision: 3,
+    const { f } = await newCustomer({}, { geoDb: geoDb(), profile: { revision: 3, mirror_reconciled: 1, mirrored_revision: 3, consultant_consent: 1,
       name: "Asha Fictional", dob: "2000-02-16", tob: "08:30", pob: "Bulandshahr", latitude: null, longitude: null, timezone: null } });
     const reply = await f.chat(at("priya"), "Please generate my Kundali.");
     assert.ok(reply.events.find(({ type }) => type === "kundali_chart"), reply.text);

@@ -98,7 +98,7 @@ export function BirthIntakeModal({
   const [primaryConcern, setPrimaryConcern] = useState(existingProfile?.primaryConcern ?? "");
 
   const [expectedRevision] = useState(existingProfile?.revision);
-  const [shareWithConsultants, setShareWithConsultants] = useState(existingProfile?.shareWithConsultants ?? false);
+  const [shareWithConsultants, setShareWithConsultants] = useState(existingProfile?.shareWithConsultants === true);
   const canSubmit = privateKundali || Boolean(fullName.trim() && dateOfBirth && placeOfBirth.trim());
   const showingSaving = step === "saving" && !error;
 
@@ -116,7 +116,9 @@ export function BirthIntakeModal({
       timezone: coords?.timezone ?? null,
       primaryConcern: primaryConcern.trim(),
       expectedRevision,
-      ...(privateKundali ? { shareWithConsultants } : {}),
+      // A legacy profile with no recorded choice stays undecided unless the box is ticked: an untouched box never
+      // records a refusal, and never authorizes.
+      ...(privateKundali && (shareWithConsultants || existingProfile?.shareWithConsultants != null) ? { shareWithConsultants } : {}),
     };
 
     onSubmit(data);
@@ -257,7 +259,7 @@ export function BirthIntakeModal({
               {privateKundali && (
                 <label className="flex items-start gap-2 text-xs text-muted-foreground">
                   <input type="checkbox" checked={shareWithConsultants} onChange={(event) => setShareWithConsultants(event.target.checked)} />
-                  Allow eligible Zeal AI consultants to use these saved details privately
+                  Let Zeal AI consultants use these saved details privately for my readings
                 </label>
               )}
 

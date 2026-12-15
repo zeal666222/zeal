@@ -166,13 +166,15 @@ test("first-time birth details resume in their private room after one-time geoco
       const priya = at("priya");
       const details = "16 February 2000, 11.29 AM, Bulandshahr";
       assert.match((await f.chat(priya, details)).text, /external map service/u);
-      assert.equal(f.profile().consultant_consent, null);
+      // The details she typed authorize their private use (shared rule); the map lookup still needs its own consent.
+      assert.equal(f.profile().consultant_consent, 1);
       assert.equal(f.profile().pob, null);
+      assert.deepEqual(lookups, [], "sharing consent never authorizes the lookup");
       await f.chat(at("rohan"), "Yes");
       assert.deepEqual(lookups, []);
       const result = await f.chat(priya, "Yes, you can look it up");
       assert.equal(result.events.find(({ type }) => type === "kundali_chart").birth.pob, "Bulandshahr, Uttar Pradesh, India");
-      assert.equal(f.profile().consultant_consent, null);
+      assert.equal(f.profile().consultant_consent, 1, "approving the lookup changes no sharing choice");
       assert.equal(f.history.find(({ content }) => content === details).type, "private_birthplace");
       await f.chat(priya, "Yes");
       await f.chat(priya, "Withdraw geocoding permission");

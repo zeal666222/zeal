@@ -7,7 +7,8 @@ const { worker, ChatRoom, minimizeChatText } = await bundleWorker();
 const priya = loadCatalog().manifest.consultants.find(({ id }) => id === "ai-astro-priya");
 const scoped = { privateKundali: true, roomClass: ChatRoom };
 const chartEvent = (reply) => reply.events.find(({ type }) => type === "kundali_chart");
-const fiction = { dob: "2000-02-16", tob: "11:29", pob: "Prayagraj", latitude: 25.4358, longitude: 81.8463, timezone: "Asia/Kolkata" };
+// An authorized saved profile: the pilot follows the shared rule, so private use needs consultant_consent 1.
+const fiction = { dob: "2000-02-16", tob: "11:29", pob: "Prayagraj", latitude: 25.4358, longitude: 81.8463, timezone: "Asia/Kolkata", consultant_consent: 1 };
 
 test("private D9 intake accepts all three details and returns distinct D1 and D9", async () => {
   await offline(async () => {
@@ -30,6 +31,45 @@ test("private D9 intake accepts all three details and returns distinct D1 and D9
     const general = await f.chat(priya.id, "What do houses mean in traditional astrology?");
     assert.equal(general.source, "cfBinding");
     assert.doesNotMatch(JSON.stringify(f.calls), /2000-02-16|11[.:]29|Prayagraj|25\.4358|81\.8463|divisionalCharts|ascendantSign/i);
+  });
+});
+
+test("Priya follows the shared authorization: a new user's typed details authorize, a legacy profile needs the card, a refusal holds", async () => {
+  await offline(async () => {
+    // New user: the details typed into her room authorize them, so the first complete message is a direct reading.
+    const fresh = await fixture(worker, [priya], { ...scoped });
+    const reading = await fresh.chat(priya.id, "My D9 chart analysis, 2000-02-16, 11.29 AM, Prayagraj");
+    assert.ok(chartEvent(reading), reading.text);
+    assert.equal(fresh.profile().consultant_consent, 1);
+
+    // Legacy profile with no recorded choice: no chart, no in-chat question, no narration call, panel stays empty.
+    const { consultant_consent: _authorized, ...legacy } = fiction;
+    const f = await fixture(worker, [priya], { ...scoped, profile: { ...legacy } });
+    assert.equal(f.profile().consultant_consent ?? null, null);
+    const blocked = await f.chat(priya.id, "My D9 chart analysis");
+    assert.equal(chartEvent(blocked), undefined);
+    assert.match(blocked.text, /choose Allow in the card above the message box/u);
+    assert.doesNotMatch(blocked.text, /Reply yes or no|Haan ya nahi/u, "no consent question inside the conversation");
+    assert.equal((await (await f.privateChart(priya.id)).json()).chart, null);
+    await f.chat(priya.id, "yes");
+    assert.equal(f.profile().consultant_consent ?? null, null, "a chat reply cannot authorize");
+    // "yes" is ordinary conversation for the model; nothing private reaches it.
+    assert.doesNotMatch(JSON.stringify(f.calls), /2000-02-16|11[.:]29|Prayagraj|25\.4358|81\.8463|ascendantSign/i);
+    // The one-time card records the choice on the profile; then the same request reads the chart.
+    assert.equal((await f.putBirthProfile({ expectedRevision: f.profile().revision, shareWithConsultants: true })).status, 200);
+    assert.ok(chartEvent(await f.chat(priya.id, "My D9 chart analysis")));
+    assert.notEqual((await (await f.privateChart(priya.id)).json()).chart, null);
+
+    // Explicit refusal: typed details neither save nor flip it, and nothing is calculated.
+    const refused = await fixture(worker, [priya], { ...scoped, profile: { ...fiction, consultant_consent: 0 } });
+    const revision = refused.profile().revision;
+    const reply = await refused.chat(priya.id, "My D9 chart analysis, 2000-02-16, 4 PM, Prayagraj");
+    assert.equal(chartEvent(reply), undefined);
+    assert.equal(refused.profile().consultant_consent, 0);
+    assert.equal(refused.profile().tob, "11:29");
+    assert.equal(refused.profile().revision, revision);
+    assert.equal((await (await refused.privateChart(priya.id)).json()).chart, null);
+    assert.doesNotMatch(JSON.stringify(refused.calls), /2000-02-16|11[.:]29|Prayagraj|ascendantSign/i);
   });
 });
 
@@ -155,6 +195,7 @@ test("a chart calculated for an old profile and one with an ambiguous local time
 
     const ambiguous = await fixture(worker, [priya], { ...scoped, profile: {
       dob: "2000-10-29", tob: "01:30", pob: "New York", latitude: 40.7128, longitude: -74.006, timezone: "America/New_York",
+      consultant_consent: 1,
     } });
     const reply = await ambiguous.chat(priya.id, "My D9 chart analysis");
     assert.equal(chartEvent(reply), undefined);

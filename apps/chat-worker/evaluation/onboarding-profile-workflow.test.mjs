@@ -45,7 +45,8 @@ const onboarding = { expectedRevision: -1, name: "Asha Fictional", dob: "2000-02
 const PRIVATE_VALUES = ["2000-02-16", "16 February 2000", "11:29", "16:00", "Meerut", "Asha Fictional", "28.98", "77.70"];
 const hasChart = (reply) => reply.events.some(({ type }) => type === "kundali_chart");
 const lagna = (reply) => /(?:Lagna|Ascendant)(?: \(Rising\))? — (\w+)/u.exec(reply.text)?.[1];
-const CONSENT_Q = /Kya Zeal ke AI consultants aapki personal reading ke liye inhe use kar sakte hain\? Haan ya nahi likhiye/u;
+// The in-chat consent question was removed; no reply may ask it.
+const CONSENT_Q = /Kya Zeal ke AI consultants|May Zeal's AI consultants use|Haan ya nahi likhiye/u;
 const FORM_PROMPT = /Private profile form mein chunein|couldn't verify|verify nahi hui/u;
 const mirrored = (supabase) => supabase.filter((call) => call === "POST /rest/v1/rpc/mirror_chat_birth_profile").length;
 const assertNoPrivateValues = (f) => {
@@ -53,69 +54,85 @@ const assertNoPrivateValues = (f) => {
   for (const value of PRIVATE_VALUES) assert.ok(!prompts.includes(value), "private value reached the model: " + value);
 };
 
-test("new user, sharing left unticked: one consent reply, then the first reading uses the onboarding profile", async () => {
+test("new user: onboarding submission authorizes use, and the first message in every eligible room is a reading", async () => {
   await offline(async () => {
     const { f, supabase } = await newCustomer();
-    assert.equal((await f.putBirthProfile(onboarding)).status, 200);
-    assert.equal(f.profile().consultant_consent, null, "onboarding without the checkbox records no choice");
-    const ask = await f.chat(ARJUN, "Mere baare mein batao");
-    assert.match(ask.text, CONSENT_Q);
-    assert.doesNotMatch(ask.text, FORM_PROMPT, "no duplicate entry or form detour");
-    assert.ok(!hasChart(ask), "nothing is used before the seeker agrees");
-    const before = mirrored(supabase);
-    const reading = await f.chat(ARJUN, "haan");
-    assert.ok(hasChart(reading), reading.text);
-    assert.match(reading.text, /\*\*D1 · Rashi\*\*[\s\S]*Lagna — \w+/u);
+    // app/onboarding/page.tsx now always sends shareWithConsultants: true, after disclosing the use.
+    assert.equal((await f.putBirthProfile({ ...onboarding, shareWithConsultants: true })).status, 200);
     assert.equal(f.profile().consultant_consent, 1);
-    assert.ok(mirrored(supabase) > before, "the consent is mirrored through the existing sync");
-    // Every eligible consultant now uses the same profile without asking again.
+    assert.ok(mirrored(supabase) > 0, "the authorization is mirrored through the existing sync");
+    const first = await f.chat(ARJUN, "Mere baare mein batao");
+    assert.ok(hasChart(first), first.text);
+    assert.match(first.text, /^\*\*Aapka chart\*\*\n\*\*D1 · Rashi\*\*[\s\S]*Lagna — \w+/u);
+    assert.doesNotMatch(first.text, CONSENT_Q);
+    assert.doesNotMatch(first.text, FORM_PROMPT, "no duplicate entry or form detour");
     const rohan = await f.chat(ROHAN, "Explain my D1 chart");
     assert.ok(hasChart(rohan), rohan.text);
-    assert.equal(lagna(rohan), lagna(reading));
-    assert.ok(hasChart(await f.chat(EMMA, "Tell me about myself")));
+    assert.equal(lagna(rohan), lagna(first));
+    for (const id of [EMMA, PRIYA]) assert.ok(hasChart(await f.chat(id, "Tell me about myself")), id);
+    assert.equal(f.calls.length, 0);
     assertNoPrivateValues(f);
   });
 });
 
-test("new user who ticked the onboarding checkbox gets a reading on the very first message", async () => {
+test("a legacy profile with no recorded choice is never used silently; the one-time profile authorization decides", async () => {
+  await offline(async () => {
+    const { f, supabase } = await newCustomer();
+    await f.putBirthProfile(onboarding);
+    assert.equal(f.profile().consultant_consent, null);
+    for (const id of [ARJUN, ROHAN, EMMA]) {
+      const reply = await f.chat(id, "Mere baare mein batao");
+      assert.ok(!hasChart(reply), id + ": " + reply.text);
+      assert.match(reply.text, /message box ke upar wale card mein Allow chunein/u, id);
+      assert.doesNotMatch(reply.text, CONSENT_Q, "no consent question inside the conversation");
+      const panel = await f.privateChart(id);
+      const body = panel.status === 200 ? await panel.json() : {};
+      assert.equal(body.chart?.chart, undefined, id + ": no chart from an unauthorized profile");
+    }
+    // "haan" in chat is ordinary text: it cannot authorize.
+    await f.chat(ARJUN, "haan");
+    assert.equal(f.profile().consultant_consent, null, "no choice is invented for the seeker");
+    // The card above the composer records the choice on the profile (ProfileAuthorizationCard → /api/profile/birth).
+    const before = mirrored(supabase);
+    assert.equal((await f.putBirthProfile({ expectedRevision: f.profile().revision, shareWithConsultants: true })).status, 200);
+    assert.equal(f.profile().consultant_consent, 1);
+    assert.ok(mirrored(supabase) > before, "mirrored through the existing sync");
+    for (const id of [ARJUN, ROHAN, EMMA]) assert.ok(hasChart(await f.chat(id, "Mere baare mein batao")), id);
+    assertNoPrivateValues(f);
+  });
+});
+
+test("choosing Don't allow on the one-time card records a refusal that chat cannot override", async () => {
   await offline(async () => {
     const { f } = await newCustomer();
-    await f.putBirthProfile({ ...onboarding, shareWithConsultants: true });
-    assert.equal(f.profile().consultant_consent, 1);
-    for (const id of [ARJUN, ROHAN, PRIYA]) {
+    await f.putBirthProfile(onboarding);
+    assert.equal((await f.putBirthProfile({ expectedRevision: f.profile().revision, shareWithConsultants: false })).status, 200);
+    assert.equal(f.profile().consultant_consent, 0);
+    const reply = await f.chat(ARJUN, "Mere baare mein batao");
+    assert.ok(!hasChart(reply));
+    assert.doesNotMatch(reply.text, /card mein Allow/u, "a decided profile is not offered the card again");
+  });
+});
+
+test("an explicit refusal is respected by every consultant and never overridden", async () => {
+  await offline(async () => {
+    const { f } = await newCustomer();
+    await f.putBirthProfile({ ...onboarding, shareWithConsultants: false });
+    assert.equal(f.profile().consultant_consent, 0);
+    for (const id of [ARJUN, ROHAN, EMMA]) {
       const reply = await f.chat(id, "Mere baare mein batao");
-      assert.ok(hasChart(reply), id + ": " + reply.text);
+      assert.ok(!hasChart(reply), id + ": " + reply.text);
       assert.doesNotMatch(reply.text, CONSENT_Q);
     }
-    assert.equal(f.calls.length, 0);
-  });
-});
-
-test("declining the consent question is recorded and respected by every consultant", async () => {
-  await offline(async () => {
-    const { f } = await newCustomer();
-    await f.putBirthProfile(onboarding);
-    await f.chat(ROHAN, "Explain my D1 chart");
-    const declined = await f.chat(ROHAN, "nahi");
-    // The question followed an English request, so the answer is in English.
-    assert.match(declined.text, /^Understood\. Your saved birth details won't be used for readings\./u);
+    const panel = await f.privateChart(ARJUN);
+    const body = panel.status === 200 ? await panel.json() : {};
+    assert.equal(body.chart?.chart, undefined, "no chart is built from a refused profile");
+    // "haan" is ordinary text now; it cannot flip the stored refusal.
+    await f.chat(ARJUN, "haan");
     assert.equal(f.profile().consultant_consent, 0);
-    const later = await f.chat(ARJUN, "Mere baare mein batao");
-    assert.ok(!hasChart(later));
-    assert.doesNotMatch(later.text, CONSENT_Q, "an explicit refusal is not asked again");
+    // The seeker's own details are still theirs to read.
+    assert.match((await f.chat(ARJUN, "Mera birth time kya hai?")).text, /^Aapka saved birth time 11:29 AM hai\.$/u);
     assertNoPrivateValues(f);
-  });
-});
-
-test("a consent answer only counts directly after the consent question", async () => {
-  await offline(async () => {
-    const { f } = await newCustomer();
-    await f.putBirthProfile(onboarding);
-    await f.chat(ARJUN, "What is KP astrology?");
-    const reply = await f.chat(ARJUN, "haan");
-    assert.ok(!hasChart(reply));
-    assert.equal(f.profile().consultant_consent, null);
-    assert.equal(bundle.consentAnswer("haan", "Some other reply."), undefined);
   });
 });
 
@@ -167,7 +184,7 @@ test("conversational corrections are recognised, saved, recalculated and confirm
     assert.equal(f.profile().revision, revision + 1);
     assert.ok(mirrored(supabase) > before);
     assert.ok(hasChart(corrected));
-    assert.match(corrected.text, /^\*\*Private astrology\*\*\nAapki saved birth details update ho gayi hain aur kundali dobara calculate ki gayi hai\./u,
+    assert.match(corrected.text, /^\*\*Aapka chart\*\*\nAapki saved birth details update ho gayi hain aur kundali dobara calculate ki gayi hai\./u,
       "confirmed, and the chart reply keeps its private marker");
     assert.notEqual(lagna(corrected), lagna(first));
     assert.equal(lagna(await f.chat(ROHAN, "Explain my D1 chart")), lagna(corrected), "other consultants use the corrected profile");

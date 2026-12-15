@@ -10,6 +10,7 @@ const fatima = catalogue.find(({ id }) => id === "ai-astro-fatima");
 const birth = {
   name: "Synthetic seeker", dob: "2000-02-16", tob: "11:29", pob: "Prayagraj",
   timezone: "Asia/Kolkata", latitude: 25.4358, longitude: 81.8463,
+  consultant_consent: 1, // authorized: the pilot follows the shared rule
 };
 const privateInputs = /Synthetic seeker|2000-02-16|11[:.]29|Prayagraj|25\.4358|81\.8463|Asia\/Kolkata|00000000-0000-4000-8000-000000000001|ai-phase9c|profileRevision/i;
 const gate = { mode: "offline-v1", policy: "synthetic-only-v1", model: "mock:zeal-local-mock-v1" };

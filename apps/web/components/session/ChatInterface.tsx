@@ -26,6 +26,7 @@ import { useConnection } from "@zeal/realtime";
 import { BillingPanel } from "./BillingPanel";
 import { WalletGateDialog, type WalletGateInfo } from "@/components/billing/WalletGateDialog";
 import { BirthIntakeModal } from "@/components/chat/BirthIntakeModal";
+import { ProfileAuthorizationCard } from "@/components/chat/ProfileAuthorizationCard";
 import { useRoomIntake } from "@/lib/chat/use-room-intake";
 import { cn, BrandLoader, PendingDot, StreamingIndicator, ConfirmDialog } from "@zeal/ui";
 import { ChatWelcomeSuggestions } from "./ChatWelcomeSuggestions";
@@ -1423,6 +1424,19 @@ function ChatInterfaceContent({
               </motion.div>
             </div>
           </div>
+        )}
+
+        {/* Legacy profile without a recorded sharing choice: one-time authorization outside the conversation */}
+        {isAI && authoritativePanel && intake.prefill?.dateOfBirth && intake.prefill.shareWithConsultants === null
+          && typeof intake.prefill.revision === "number" && intake.prefill.revision >= 0 && (
+          <ProfileAuthorizationCard
+            revision={intake.prefill.revision}
+            onRecorded={(revision) => {
+              void intake.refreshPrefill();
+              profileChannel.current?.postMessage(revision);
+              void refreshPrivateKundali(revision);
+            }}
+          />
         )}
 
         {/* Suggestions */}

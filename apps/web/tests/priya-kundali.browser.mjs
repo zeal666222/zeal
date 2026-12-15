@@ -328,7 +328,7 @@ await offline(async () => {
       }
       await until("document.body.innerText.includes('Birth Panchang') && document.body.innerText.includes('Moon Nakshatra / Pada')", "calculated summary panel");
       await submit("Please show my D10 and birth Panchang");
-      await until("document.body.innerText.includes('Private astrology') && document.body.innerText.includes('Tithi:')", "combined private interpretation");
+      await until("/Your chart|Aapka chart|आपका चार्ट/.test(document.body.innerText) && document.body.innerText.includes('Tithi:')", "combined private interpretation");
       assert.equal(f.calls.length, 0);
     }
     const other = await openTab(rohan);
