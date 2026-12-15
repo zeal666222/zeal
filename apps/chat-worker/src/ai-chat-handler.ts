@@ -33,7 +33,7 @@ import {
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
-  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, savedProfileReply, placeConfirmed, type PlaceOption } from "./kundali/private-intake";
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, acceptsKpChartOffer, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, savedProfileReply, placeConfirmed, type PlaceOption } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
@@ -171,11 +171,9 @@ async function readCandidate(response: Response, signal: AbortSignal, onContent:
   }
 }
 
-// Arjun's KP/Nadi calculation requests. Shared by intake routing and the reply guard so local-v1 chart
-// interpretation can never answer a KP request with a Parashari chart.
-const KP_TERMS = /\b(?:kp|krishnamurti|sublords?|sub[- ]lords?|nadi)\b/iu;
-const KP_PERSONAL = /\b(?:my|calculate|compute|give|find|name|exact|offer|tool|mera|meri|mere|batao|nikalo)\b|मेरी|मेरा|मेरे|गणना/iu;
-const isKpCalculationRequest = (text: string) => KP_TERMS.test(text) && KP_PERSONAL.test(text);
+// A model reply that claims to have calculated KP/Nadi results, or states a personal sub-lord or cusp.
+// Parashari statements ("I can calculate your D1 chart, including your Moon sign") are not KP claims.
+const KP_CLAIM = /\bi (?:can|will|have|just) (?:calculate|calculated|compute|computed|verify|verified|work(?:ed)? out)\b[^.!?]{0,48}\b(?:kp|krishnamurti|sub[- ]?lords?|cusps?|nadi|significators?|ruling planets?)\b|\b(?:your|aapk[aie]|tumhar[aie])\b[^.!?]{0,24}\b(?:sub[- ]?lords?|kp cusps?|cusps?|significators?)\b[^.!?]{0,24}\b(?:mars|venus|saturn|mercury|jupiter|moon|sun|rahu|ketu|mangal|shukra|shani|budh|guru|chandra|surya)\b/iu;
 
 function lastConsultantMessage<T extends { sender_id: string; type: string }>(rows: T[], id: string, type?: string) {
   for (let index = rows.length - 1; index >= 0; index--) {
@@ -258,12 +256,19 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
   const currentChartContext = intakeState?.mode === "ready" && intakeState.revision !== profileRevision(privateProfile)
     ? { ...intakeState, interpretation: undefined } : intakeState;
+  const arjunRoom = persona.id === "ai-astro-arjun";
+  // "Haan" to the KP/Nadi limit's offer accepts the offered Parashari D1 reading.
+  const chartOfferAccepted = arjunRoom && privateKundali && !opener && acceptsKpChartOffer(trimmed, previousAssistant?.content);
   const classified = privateKundali && !opener
-    ? classifyPrivateIntake(trimmed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
+    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : trimmed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
   // A consultant without a chart tool answers topic questions ("tell me about my career") through
   // the normal consultant reply. Only explicit chart requests and birth-detail turns stay private.
-  // A KP/Nadi request to Arjun without birth details goes to the KP limit below, never to chart intake.
-  const kpRequest = persona.id === "ai-astro-arjun" && isKpCalculationRequest(trimmed) && !birthRedaction.disclosed;
+  // A personal KP/Nadi request to Arjun goes to the KP limit below, never to chart intake, unless it is a reading
+  // the verified Parashari engine supports (a personal overview or topic, no sub-lords, cusps, timing or dates).
+  const kpPersonal = arjunRoom && isKpPersonalRequest(trimmed) && !birthRedaction.disclosed;
+  const kpReading = kpPersonal && chartTool && classified?.kind === "start" && Boolean(classified.interpretation?.tools?.length)
+    && !classified.interpretation?.tools?.includes("unsupported") && !isKpCalculation(trimmed);
+  const kpRequest = kpPersonal && !kpReading;
   const intake = kpRequest ? null : lookupDecision === "approve"
     ? { kind: "fields" as const, sensitive: true, patch: {} as SeekerPatch, invalid: undefined }
     : classified?.kind === "start" && !chartTool && !classified.explicitChart && !offersBirthDetails(trimmed)
@@ -734,7 +739,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               // Never send the identical intake prompt twice in a row.
               if (!placeOptions && finalText === previousAssistant?.content) finalText = intakeNudgeReply(language, profile);
             }
-            const methodNote = hasChart ? chartMethodNote(persona.id, language) : undefined;
+            if (kpReading) {
+              // Asked "according to KP/Nadi": say up front which method answers it, and that it is not a KP/Nadi result.
+              const lead = kpReadingNote(trimmed, language, hasChart && isPrivateChartReply(finalText));
+              finalText = isPrivateChartReply(finalText) ? finalText.replace(/^(\*\*[^\n]*\*\*\n)/u, `$1${lead}\n\n`)
+                : finalText + "\n\n" + lead;
+            }
+            const methodNote = hasChart && !kpReading ? chartMethodNote(persona.id, language) : undefined;
             if (methodNote && !finalText.includes(methodNote)) finalText += "\n\n" + methodNote;
             const newPlace = geoResolved ?? (chosenPlace && intake.kind === "fields" && "pob" in intake.patch ? intake.patch.pob : undefined);
             if (newPlace && saved && !conflict && !isPrivateChartReply(finalText)) {
@@ -765,12 +776,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const graphLanguage = worldLang ?? (graph && (graphLocale(graph.languages, privateText)
           ?? (!roomLanguageSpecified && graphFollowUp && previousTopic ? graphLocale(graph.languages, previousTopic) : undefined)));
         if (graph && graphAskSources) finalText = graphSourcesReply(graph, language, graphLanguage);
-        const arjun = persona.id === "ai-astro-arjun";
-        const arjunUnsupported = arjun && isKpCalculationRequest(privateText);
-        const kpLimit = language === "en" ? "I can explain KP cusps and sub-lords, but this chat cannot calculate them or verify personal Nadi timing."
-          : language === "hi" || language === "mixed"
-            ? "KP कस्प और सब-लॉर्ड यहाँ समझे जा सकते हैं। इस चैट में उनकी गणना या व्यक्तिगत नाड़ी समय की पुष्टि उपलब्ध नहीं है।"
-            : "KP cusps aur sub-lords yahan samjhe ja sakte hain. Is chat mein inki calculation ya personal Nadi timing verify nahi ki ja sakti.";
+        const arjun = arjunRoom;
+        const arjunUnsupported = kpRequest;
+        const kpLimit = kpCalculationLimit(language, Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob), worldLang);
         if (!localBoundary && arjunUnsupported) finalText = kpLimit;
         if (!localBoundary && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"
@@ -808,9 +816,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // Value-free state only: the model learns whether a verified chart exists, never its contents.
             const chartReady = Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob);
             const chartStateNote = !privateKundali || !chartTool ? ""
-              : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel. You cannot see its values, so never ask for birth details again or invent placements. For a chart-specific question, invite them to ask for a chart reading (for example \"Analyse my D1 for career\"); otherwise answer the question itself."
+              : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel, and the app reads it for them on request; the limits on personal charts above mean only that you cannot see its values. Never ask for birth details again, invent placements, or say no personal information is available. For a personal or chart-specific question, invite them to ask for a chart reading (for example \"Tell me about myself\" or \"Analyse my D1 for career\"); otherwise answer the question itself."
                 : intakeState?.mode === "pending" ? "\nPRIVATE CHART STATE: The app is collecting birth details privately. Answer the seeker's actual question. Do not ask for birth details yourself; the app does that."
-                  : "";
+                  : "\nPRIVATE CHART STATE: No birth details are saved yet. For a personal reading, say the app can calculate a verified chart once they share birth date, time and place here privately; never claim to know them already.";
             const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, isAstrologer);
             const messages = PersonaEngine.buildMessages({
               contract: privateKundali || isTarot ? { ...persona, systemPrompt: persona.systemPrompt
@@ -857,7 +865,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const screeningStart = performance.now();
             const passesScreen = Boolean(candidate && screenReply(candidate, persona, multilingual));
             if (passesScreen) {
-              if (arjun && /\b(?:i (?:can|will) (?:calculate|compute|verify)|your [^.]{0,24}(?:sub[- ]?lord|kp cusp) is)\b[^.!?]{0,48}(?:\b(?:kp|sub[- ]?lords?|nadi|mars|venus|saturn|mercury|jupiter|moon|sun|rahu|ketu)\b)/iu.test(candidate)) {
+              if (arjun && KP_CLAIM.test(candidate)) {
                 provider = "local";
                 finalText = kpLimit;
               } else if (graph && (hasUnreviewedAttribution(candidate) || hasUnsupportedGraphClaim(candidate)

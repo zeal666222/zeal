@@ -1,0 +1,200 @@
+// Production regression: Arjun (KP and Nadi) answered "Nadi astrology ke hisaab se mere baare mein batao" with a
+// fixed KP limit and no next step, and "Mere baare mein batao" reached the model, which said no personal
+// information was available. Exact customer messages, production flags, saved and missing profiles.
+// The model is the fixture binding (no inference): these tests pin routing, local templates and prompt inputs.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { bundleWorker, fixture, offline, mockWire } from "./worker-fixture.mjs";
+import { loadCatalog } from "./catalog.mjs";
+import { productionVars, productionModel } from "./production-env.mjs";
+
+const bundle = await bundleWorker();
+const { worker, ChatRoom } = bundle;
+const consultants = loadCatalog().manifest.consultants;
+const ARJUN = "ai-astro-arjun";
+const NADI_ABOUT_ME = "Nadi astrology ke hisaab se mere baare mein batao";
+const ABOUT_ME = "Mere baare mein batao";
+const savedProfile = () => ({ revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consultant_consent: 1, name: "Asha Fictional",
+  dob: "2000-02-16", tob: "08:30", pob: "Meerut, Uttar Pradesh, India", latitude: 28.9845, longitude: 77.7064, timezone: "Asia/Kolkata" });
+// A signed-in customer whose reconciled profile has no birth details yet.
+const missingProfile = () => ({ revision: 1, mirror_reconciled: 1, mirrored_revision: 1 });
+const PRIVATE_VALUES = ["2000-02-16", "16 February 2000", "08:30", "8:30", "Meerut", "Asha Fictional", "28.98", "77.70"];
+function graphDb() {
+  const db = new DatabaseSync(":memory:");
+  for (const file of ["001_schema.sql", "003_consultant_identity.sql", "008_consultant_knowledge_graph.sql",
+    "009_consultant_graph_roster.sql", "010_consultant_graph_release.sql"]) {
+    db.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
+  }
+  return db;
+}
+const setup = (profile, options = {}) => fixture(worker, consultants, { roomClass: ChatRoom, model: productionModel(),
+  vars: productionVars(), profile, graphDb: graphDb(), ...options });
+const hasChart = (reply) => reply.events.some(({ type }) => type === "kundali_chart");
+const OLD_LIMIT = /KP cusps aur sub-lords yahan samjhe ja sakte hain|cannot calculate them or verify personal Nadi timing/u;
+const NO_INFO = /no personal information|koi personal jaankari nahi/iu;
+const INTAKE = /birth date, exact birth time (?:and|aur) birthplace|जन्म तिथि, जन्म का सही समय और जन्म स्थान/u;
+const assertNoPrivateValues = (f) => {
+  const prompts = JSON.stringify(f.calls.map(({ messages }) => messages));
+  for (const value of PRIVATE_VALUES) assert.ok(!prompts.includes(value), "private value reached the model: " + value);
+};
+
+test("exact messages, saved profile: Nadi request gets a labelled Parashari reading, the follow-up a D1 overview", async () => {
+  await offline(async () => {
+    const f = await setup(savedProfile());
+    const nadi = await f.chat(ARJUN, NADI_ABOUT_ME);
+    assert.ok(hasChart(nadi), nadi.text);
+    assert.doesNotMatch(nadi.text, OLD_LIMIT);
+    assert.match(nadi.text, /^\*\*Private astrology\*\*\nNadi ki calculation is chat mein available nahi hai, isliye yeh reading aapki saved birth details se verified Parashari \(Lahiri sidereal\) paddhati par hai\. Yeh Nadi result nahi hai\.\n\n\*\*D1 · Rashi\*\*/u);
+    assert.match(nadi.text, /Lagna — Pisces/u, "verified D1 placements in the Hinglish template");
+
+    const followUp = await f.chat(ARJUN, ABOUT_ME);
+    assert.ok(hasChart(followUp), followUp.text);
+    assert.match(followUp.text, /\*\*D1 · Rashi\*\*[\s\S]*Lagna — Pisces[\s\S]*Paramparik Jyotish ki vyakhya/u);
+    assert.match(followUp.text, /Method: yeh verified Vedic engine se bani Parashari \(Lahiri sidereal\)/u);
+    assert.doesNotMatch(followUp.text, NO_INFO);
+    assert.equal(f.calls.length, 0, "personal readings come from the verified chart, not the model");
+    assert.equal(f.profile().revision, 2, "the saved profile is read, never rewritten");
+  });
+});
+
+test("exact messages, missing profile: birth details are requested naturally, never a validation error", async () => {
+  await offline(async () => {
+    const f = await setup(missingProfile());
+    const nadi = await f.chat(ARJUN, NADI_ABOUT_ME);
+    assert.ok(!hasChart(nadi));
+    assert.match(nadi.text, /Abhi birth date, exact birth time aur birthplace chahiye/u);
+    assert.match(nadi.text, /Nadi ki calculation is chat mein available nahi hai; details milne par reading verified Parashari/u);
+    const plain = await f.chat(ARJUN, ABOUT_ME);
+    assert.ok(!hasChart(plain));
+    assert.match(plain.text, /Abhi birth date, exact birth time aur birthplace chahiye/u);
+    for (const reply of [nadi, plain]) assert.doesNotMatch(reply.text, /verify nahi hui|couldn't verify/u);
+    assert.equal(f.calls.length, 0);
+  });
+});
+
+test("English, Hindi and Hinglish personal-reading requests use the same verified D1 overview", async () => {
+  await offline(async () => {
+    const f = await setup(savedProfile());
+    const cases = [
+      ["Tell me about myself", /Calculated placements[\s\S]*Ascendant — Pisces[\s\S]*Traditional Jyotish interpretation/u],
+      ["मेरे बारे में बताइए", /गणना से प्राप्त स्थितियाँ[\s\S]*लग्न — Pisces[\s\S]*पारंपरिक ज्योतिष व्याख्या/u],
+      ["Mere baare mein aur batao", /Ganana se mili sthitiyan[\s\S]*Lagna — Pisces/u],
+      ["Describe my personality from my chart", /Calculated placements[\s\S]*Ascendant — Pisces/u],
+    ];
+    for (const [message, template] of cases) {
+      const reply = await f.chat(ARJUN, message);
+      assert.ok(hasChart(reply), message);
+      assert.match(reply.text, template, message);
+    }
+    assert.match((await f.chat(ARJUN, "मेरे बारे में बताइए")).text, /पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी \(लाहिरी निरयन\)/u,
+      "Lahiri is sidereal (निरयन), never सायन (tropical)");
+    assert.equal(f.calls.length, 0);
+  });
+});
+
+test("genuine KP/Nadi calculations get a specific limit with an offer; accepting it continues the consultation", async () => {
+  await offline(async () => {
+    const f = await setup(savedProfile());
+    for (const message of ["Calculate my KP sub-lords", "What is my 7th cusp sub-lord?", "Nadi ke hisaab se meri shaadi kab hogi",
+      "Meri Nadi leaf reading karo", "KP chart nikalo mera"]) {
+      const reply = await f.chat(ARJUN, message);
+      assert.ok(!hasChart(reply), message);
+      assert.match(reply.text, /separate calculations this chat can't make|alag calculations hain jo is chat mein nahi ho sakti/u, message);
+      assert.match(reply.text, /Shall I start with the D1 overview\?|Kya D1 overview se shuru karein\?/u, message);
+    }
+    const hindi = await f.chat(ARJUN, "मेरी KP सब-लॉर्ड की गणना कीजिए");
+    assert.match(hindi.text, /^KP सब-लॉर्ड, कस्प और नाड़ी पत्ती[\s\S]*क्या D1 अवलोकन से शुरू करें\?$/u);
+    const accepted = await f.chat(ARJUN, "haan");
+    assert.ok(hasChart(accepted), accepted.text);
+    assert.match(accepted.text, /\*\*D1 · Rashi\*\*/u);
+    assert.equal(f.calls.length, 0, "no KP/Nadi request reaches the model to be guessed");
+  });
+  await offline(async () => {
+    const f = await setup(missingProfile());
+    const limit = await f.chat(ARJUN, "Calculate my KP sub-lords");
+    assert.match(limit.text, /With your birth date, time and place, the verified Parashari \(Lahiri sidereal\) method can read your D1 chart[\s\S]*Would you like to share them privately here\?$/u);
+    const accepted = await f.chat(ARJUN, "yes please");
+    assert.ok(!hasChart(accepted));
+    assert.match(accepted.text, INTAKE);
+  });
+});
+
+test("an affirmative reply without the KP offer is not treated as a chart request", async () => {
+  await offline(async () => {
+    const f = await setup(savedProfile());
+    await f.chat(ARJUN, "What is Nadi astrology?");
+    const reply = await f.chat(ARJUN, "haan");
+    assert.ok(!hasChart(reply));
+    assert.equal(f.calls.length, 2, "conceptual turns and plain replies stay with the model");
+  });
+});
+
+test("conceptual KP/Nadi questions still reach the model, which is told the chart is available on request", async () => {
+  await offline(async () => {
+    const f = await setup(savedProfile());
+    const reply = await f.chat(ARJUN, "What is Nadi astrology?");
+    assert.ok(!hasChart(reply));
+    assert.equal(f.calls.length, 1);
+    const system = f.calls[0].messages.filter(({ role }) => role === "system").map(({ content }) => content).join("\n");
+    assert.match(system, /the app reads it for them on request[\s\S]*Never ask for birth details again, invent placements, or say no personal information is available/u);
+    assert.match(system, /call them Parashari, never KP or Nadi/u, "Arjun's capability limit is unchanged");
+    assertNoPrivateValues(f);
+  });
+  await offline(async () => {
+    const f = await setup(missingProfile());
+    await f.chat(ARJUN, "What is Nadi astrology?");
+    const system = f.calls[0].messages.filter(({ role }) => role === "system").map(({ content }) => content).join("\n");
+    assert.match(system, /No birth details are saved yet[\s\S]*never claim to know them already/u);
+    assert.doesNotMatch(system, /verified chart is already in their private chart panel/u);
+  });
+});
+
+test("the reply guard blocks KP/Nadi calculation claims but keeps Parashari statements", async () => {
+  await offline(async () => {
+    const parashari = "I can calculate your Parashari D1 chart from your saved details, including your Moon sign. Would you like that?";
+    const fabricated = "Your 7th cusp sub-lord is Venus, which shows a strong marriage promise.";
+    const claimed = "I have calculated your KP sub-lords and they look favourable.";
+    const f = await setup(savedProfile(), { wires: [parashari, fabricated, claimed].map(mockWire.reply) });
+    assert.equal((await f.chat(ARJUN, "What is KP astrology?")).text, parashari);
+    for (const message of ["How does KP differ from Parashari?", "What is a Nadi reading like?"]) {
+      const reply = await f.chat(ARJUN, message);
+      assert.match(reply.text, /^KP sub-lords, cusps and Nadi leaf or timing readings are separate calculations/u, message);
+    }
+  });
+});
+
+test("cross-user privacy: another account cannot read this room or its chart, and no birth value reaches the model", async () => {
+  await offline(async () => {
+    const f = await setup(savedProfile());
+    await f.chat(ARJUN, NADI_ABOUT_ME);
+    await f.chat(ARJUN, "What is Nadi astrology?");
+    assert.equal((await f.chat(ARJUN, ABOUT_ME, { who: "outsider" })).status, 403);
+    assert.equal((await f.privateChart(ARJUN, "outsider")).status, 403);
+    assert.equal(f.calls.length, 1);
+    assertNoPrivateValues(f);
+  });
+});
+
+test("shared routing across representative consultants", async () => {
+  await offline(async () => {
+    const f = await setup(savedProfile());
+    const priya = await f.chat("ai-astro-priya", ABOUT_ME);
+    assert.ok(hasChart(priya), priya.text);
+    assert.match(priya.text, /\*\*D1 · Rashi\*\*[\s\S]*Lagna — Pisces/u);
+    assert.doesNotMatch(priya.text, /Nadi|KP/u, "only Arjun's room adds the KP/Nadi note");
+    const emma = await f.chat("ai-astro-emma", "Tell me about myself");
+    assert.ok(hasChart(emma), emma.text);
+    assert.match(emma.text, /Western natal · Tropical[\s\S]*Ascendant \(Rising\) — Pisces/u);
+    const calls = f.calls.length;
+    const sophia = await f.chat("ai-tarot-sophia", ABOUT_ME);
+    assert.ok(!hasChart(sophia), "Tarot readers never get chart routing");
+    assert.equal(f.calls.length, calls + 1);
+    for (const message of ["What do you know about me?", "Mere bhai ke baare mein batao", "Tell me about yourself"]) {
+      const reply = await f.chat("ai-astro-priya", message);
+      assert.ok(!hasChart(reply), message);
+    }
+    assertNoPrivateValues(f);
+  });
+});

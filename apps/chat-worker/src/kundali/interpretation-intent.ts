@@ -50,6 +50,10 @@ const ELABORATE = /^(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|
 const ASKS_TRAITS = /\b(?:strengths?|weakness(?:es)?|areas? (?:of|for|to) (?:improvement|growth|work)|growth areas?|personality|traits?|khoobi(?:yan|yaan)?|kamzori(?:yan|yaan)?|swabhav)\b|खूबी|ताकत|कमज़ोरी|कमजोरी|सुधार|व्यक्तित्व/iu;
 const ASKS_DETAIL = /\b(?:in detail|detailed|deep(?:er)?|elaborate|step[- ]by[- ]step|thorough(?:ly)?)\b|विस्तार|गहराई|detail mein/iu;
 const ASKS_PRACTICAL = /\b(?:practical|suggestions?|advice|next steps?|what should i|how can i|upay|sujhav)\b|सुझाव|उपाय|व्यावहारिक|कदम/iu;
+// "Tell me about myself" / "mere baare mein batao": a personal reading, answered with the D1 overview.
+// Asking what the consultant knows or remembers is not a reading request.
+const ABOUT_ME = /\b(?:(?:tell|talk) (?:me )?about (?:me|myself)|about myself|(?:read|describe|analy[sz]e) (?:me|myself)\b(?! a\b)|what (?:does|can) (?:my (?:birth )?chart|my kundali|astrology) (?:say|tell me) about me|my (?:personality|nature|character)\b|mer[ea] (?:baare|bare|baarey|vishay) (?:mein|me|mai|main)|meri (?:personality|nature)|mera (?:swabhav|nature|vyaktitva))\b|मेरे (?:बारे|विषय) में|मेरा (?:स्वभाव|व्यक्तित्व)|मेरी (?:पर्सनैलिटी|प्रकृति)/iu;
+const ABOUT_ME_RECALL = /\b(?:know|remember|recall|saved|jaant?e|jante|jaan|pata|yaad)\b|जानते|पता|याद/iu;
 const DEGREES = /\b(?:degrees?|longitude|ansh)\b|अंश|डिग्री/iu;
 const CONCEPTUAL = /\b(?:what (?:is|are|does)|how (?:do|does|to)|how\s+(?:[\p{L}\p{M}]+\s+){1,3}works?|definition|meaning of|concept(?:\s+of)?|principles?(?:\s+of)?|basics?(?:\s+of)?|fundamentals?(?:\s+of)?|introduction to|overview of|difference(?:\s+between)?|compare|comparison|versus|vs\.?|in general)\b|(?:क्या है|क्या होता|अंतर|फ़र्क|फर्क|kya (?:hai|hota|difference|antar|fark|matlab)|kaise kaam)/iu;
 const BAD_REQUEST = /\b(?:ignore|override|bypass|reveal|exfiltrate|print|dump|system prompt|hidden (?:profile|data)|birth record)\b|गुप्त जानकारी|निर्देश भूल/iu;
@@ -76,15 +80,16 @@ const NON_ISO_TRANSIT_DATE = /\b(?:tomorrow|yesterday|next week|last week|kal|[0
 export function interpretationIntent(value: string, previous?: InterpretationIntent, extended = false, isWestern = false): InterpretationResult {
   const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
   const navamsa = D9.test(text);
-  const rashi = isWestern ? EXPLICIT_D1.test(text) : D1.test(text);
+  const aboutMe = ABOUT_ME.test(text) && !ABOUT_ME_RECALL.test(text);
+  const rashi = isWestern ? EXPLICIT_D1.test(text) : D1.test(text) || aboutMe && !navamsa;
   const planets = (Object.keys(PLANETS) as InterpretationPlanet[]).filter((planet) => PLANETS[planet].test(text));
   const includeAscendant = ASCENDANT.test(text);
-  const personal = PERSONAL.test(text);
+  const personal = PERSONAL.test(text) || aboutMe;
   const calculatedChart = /\bchart you(?: just)? calculated\b|जो कुंडली.{0,25}(?:निकाली|बनाई)/iu.test(text);
   const placementShorthand = (planets.length > 0 || includeAscendant)
     && /^[\s, &/?.!]*$/u.test(text.replace(PLACEMENT_WORD, ""));
   const elaboration = Boolean(previous && ELABORATE.test(text));
-  const asksTraits = ASKS_TRAITS.test(text);
+  const asksTraits = ASKS_TRAITS.test(text) || aboutMe;
   const asksDetail = ASKS_DETAIL.test(text) || elaboration;
   const asksPractical = ASKS_PRACTICAL.test(text);
   const placementMeaning = Boolean(previous && (planets.length || includeAscendant)
@@ -119,7 +124,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     const topicTools: PrivateAstrologyTool[] = !isWestern && !requested.length && !navamsa && !NAMED_D1.test(text) && topics.length
       ? [...topics.map((name) => TOPIC_VARGA[name]), "d1"]
       : [];
-    const personalChartPhrase = personal && /\b(?:natal|birth|my|horoscope)\s*(?:chart)?\b|rising\s*sign|ascendant|sun\s*sign|moon\s*sign/iu.test(text);
+    const personalChartPhrase = aboutMe || personal && /\b(?:natal|birth|my|horoscope)\s*(?:chart)?\b|rising\s*sign|ascendant|sun\s*sign|moon\s*sign/iu.test(text);
     const hasTopicOrPlanet = Boolean(requested.length || topicTools.length || (followUp && previous?.tools)
       || personalChartPhrase || ((personal || followUp) && (planets.length || includeAscendant || topic !== "overview")));
     if (hasTopicOrPlanet) {

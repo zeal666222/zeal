@@ -477,7 +477,7 @@ export function intakeNudgeReply(language: ConversationLanguage, profile?: Seeke
 const METHOD_NOTES: Record<string, [string, string, string]> = {
   "ai-astro-arjun": [
     "Method: these are Parashari (Lahiri sidereal) D1 and D9 charts from the verified Vedic engine. KP cusps, sub-lords and Nadi readings are separate systems this chat cannot calculate.",
-    "पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी (लाहिरी सायन) D1 और D9 कुंडलियाँ हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग पद्धतियाँ हैं, जिनकी गणना यह चैट नहीं कर सकती।",
+    "पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी (लाहिरी निरयन) D1 और D9 कुंडलियाँ हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग पद्धतियाँ हैं, जिनकी गणना यह चैट नहीं कर सकती।",
     "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) D1 aur D9 kundali hain. KP cusps, sub-lords aur Nadi alag systems hain, jinki calculation yeh chat nahi kar sakti.",
   ],
   "ai-astro-hans": [
@@ -496,6 +496,59 @@ const METHOD_NOTES: Record<string, [string, string, string]> = {
     "Method: yeh Western tropical whole-sign natal chart hai. Eclipse dates aur personal forecast yahan calculate nahi hote.",
   ],
 };
+
+// Arjun (KP and Nadi). Any personal KP/Nadi request is a calculation the app cannot make, except a personal
+// reading the verified Parashari engine can answer ("Nadi ke hisaab se mere baare mein batao"): that reading is
+// given and labelled. Sub-lords, cusps, Nadi leaves, timing and "when" questions always get the limit.
+const KP_TERMS = /\b(?:kp|krishnamurti|sub[- ]?lords?|nadi|naadi)\b|नाड़ी|नाडी/iu;
+const KP_PERSONAL = /\b(?:my|me|calculate|compute|give|find|name|exact|offer|tool|mera|meri|mere|batao|bataiye|nikalo)\b|मेरी|मेरा|मेरे|गणना|बताइए|बताओ/iu;
+const KP_CALCULATION = /\b(?:sub[- ]?lords?|cusps?|significators?|ruling planets?|horary|prashna|kp (?:chart|number|horoscope|kundali|kundli)|n(?:a)?adi (?:chart|leaf|leaves|patti|patta|timing|dasha|amsa|amsha|reading|kundali|kundli)|calculat\w*|comput\w*|nikal\w*|ganana|timing|kab|when)\b|गणना|कब|पत्ती|कस्प|सब-लॉर्ड/iu;
+export const isKpPersonalRequest = (text: string) => KP_TERMS.test(text) && KP_PERSONAL.test(text);
+export const isKpCalculation = (text: string) => KP_CALCULATION.test(text);
+
+const KP_LIMIT: Record<"saved" | "missing", [string, string, string]> = {
+  saved: [
+    "KP sub-lords, cusps and Nadi leaf or timing readings are separate calculations this chat can't make, so I won't guess them. Your saved birth details can still be read with the verified Parashari (Lahiri sidereal) method: a D1 overview of your nature, strengths and areas to work on, or D9 for relationships. Shall I start with the D1 overview?",
+    "KP सब-लॉर्ड, कस्प और नाड़ी पत्ती या समय-निर्धारण अलग गणनाएँ हैं, जो इस चैट में नहीं हो सकतीं, इसलिए उनका अनुमान नहीं लगाया जाएगा। आपकी सहेजी जन्म जानकारी को सत्यापित पाराशरी (लाहिरी निरयन) पद्धति से ज़रूर पढ़ा जा सकता है: D1 अवलोकन में आपका स्वभाव, खूबियाँ और सुधार के क्षेत्र, या रिश्तों के लिए D9। क्या D1 अवलोकन से शुरू करें?",
+    "KP sub-lords, cusps aur Nadi leaf ya timing alag calculations hain jo is chat mein nahi ho sakti, isliye unka andaza nahi lagaya jayega. Aapki saved birth details ko verified Parashari (Lahiri sidereal) paddhati se zaroor padha ja sakta hai: D1 overview mein aapka swabhav, khoobiyan aur sudhar ke area, ya rishton ke liye D9. Kya D1 overview se shuru karein?",
+  ],
+  missing: [
+    "KP sub-lords, cusps and Nadi leaf or timing readings are separate calculations this chat can't make, so I won't guess them. With your birth date, time and place, the verified Parashari (Lahiri sidereal) method can read your D1 chart for your nature, strengths and areas to work on. Would you like to share them privately here?",
+    "KP सब-लॉर्ड, कस्प और नाड़ी पत्ती या समय-निर्धारण अलग गणनाएँ हैं, जो इस चैट में नहीं हो सकतीं, इसलिए उनका अनुमान नहीं लगाया जाएगा। अपनी जन्म तिथि, समय और स्थान भेजें तो सत्यापित पाराशरी (लाहिरी निरयन) पद्धति से आपकी D1 कुंडली पढ़ी जा सकती है: स्वभाव, खूबियाँ और सुधार के क्षेत्र। क्या आप ये विवरण यहाँ निजी रूप से साझा करना चाहेंगे?",
+    "KP sub-lords, cusps aur Nadi leaf ya timing alag calculations hain jo is chat mein nahi ho sakti, isliye unka andaza nahi lagaya jayega. Apni janam tithi, samay aur sthan bhejein to verified Parashari (Lahiri sidereal) paddhati se aapka D1 chart padha ja sakta hai: swabhav, khoobiyan aur sudhar ke area. Kya aap yeh details yahan privately share karna chahenge?",
+  ],
+};
+const localeOf = (language: ConversationLanguage) => language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+
+/** The KP/Nadi calculation limit, with the supported Parashari reading offered as the next step. */
+export function kpCalculationLimit(language: ConversationLanguage, hasProfile: boolean, worldLang?: WorldLanguage) {
+  const texts = KP_LIMIT[hasProfile ? "saved" : "missing"];
+  return worldLang ? worldDeterministicText("tool_unavailable", worldLang, texts[0]) : texts[localeOf(language)]!;
+}
+
+const ACCEPT = /^(?:(?:ha+n?|haa?n ji|ji(?: haan)?|yes|yeah|yep|sure|ok(?:ay)?|theek hai|thik hai|chalo|please|go ahead|kariye|karo|shuru karo|start|हाँ|हां|जी|ठीक है|कीजिए|करो)[\s,.!।]*)+(?:please|ji|kariye|karo|do it|start)?[\s.!।]*$/iu;
+/** "Haan" after the KP/Nadi limit's offer accepts the offered D1 reading (or, without a profile, starts intake). */
+export function acceptsKpChartOffer(text: string, previousReply: string | undefined) {
+  return Boolean(previousReply && Object.values(KP_LIMIT).some((texts) => texts.includes(previousReply.trim()))
+    && ACCEPT.test(text.normalize("NFKC").trim()));
+}
+export const KP_OFFER_REQUEST = "Tell me about myself";
+
+/** Lead line for a personal reading asked "according to KP/Nadi" and answered with the Parashari chart. */
+export function kpReadingNote(text: string, language: ConversationLanguage, chart: boolean) {
+  const nadi = /\bn(?:a)?adi\b|नाड़ी|नाडी/iu.test(text);
+  const name = nadi ? "Nadi" : "KP";
+  const hindi = nadi ? "नाड़ी" : "KP";
+  return (chart ? [
+    `${name} calculations aren't available in this chat, so this reading uses your saved birth details with the verified Parashari (Lahiri sidereal) method. It is not a ${name} result.`,
+    `${hindi} गणना इस चैट में उपलब्ध नहीं है, इसलिए यह विश्लेषण आपकी सहेजी जन्म जानकारी से सत्यापित पाराशरी (लाहिरी निरयन) पद्धति पर आधारित है। यह ${hindi} परिणाम नहीं है।`,
+    `${name} ki calculation is chat mein available nahi hai, isliye yeh reading aapki saved birth details se verified Parashari (Lahiri sidereal) paddhati par hai. Yeh ${name} result nahi hai.`,
+  ] : [
+    `${name} calculations aren't available in this chat; once your details are in, the reading will use the verified Parashari (Lahiri sidereal) method.`,
+    `${hindi} गणना इस चैट में उपलब्ध नहीं है; विवरण मिलने पर विश्लेषण सत्यापित पाराशरी (लाहिरी निरयन) पद्धति से होगा।`,
+    `${name} ki calculation is chat mein available nahi hai; details milne par reading verified Parashari (Lahiri sidereal) paddhati se hogi.`,
+  ])[localeOf(language)]!;
+}
 
 /** States which method produced the chart, for consultants whose tradition is not the calculator's. */
 export function chartMethodNote(consultantId: string, language: ConversationLanguage) {

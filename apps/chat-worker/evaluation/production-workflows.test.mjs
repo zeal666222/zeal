@@ -164,7 +164,8 @@ test("bug 3: Arjun builds Parashari D1/D9, labels the method and still declines 
     assert.ok(reply.events.find(({ type }) => type === "kundali_chart"), reply.text);
     assert.match(reply.text, /Parashari \(Lahiri sidereal\) D1 and D9[\s\S]*KP cusps, sub-lords and Nadi/u);
     const kp = await f.chat(arjun, "Calculate my KP sub-lords");
-    assert.match(kp.text, /cannot calculate them/u);
+    assert.match(kp.text, /separate calculations this chat can't make, so I won't guess them/u);
+    assert.ok(!kp.events.some(({ type }) => type === "kundali_chart"), "a KP calculation request never gets a Parashari chart");
     const system = f.calls.at(-1)?.messages?.[0]?.content ?? "";
     if (system) assert.match(system, /call them Parashari, never KP or Nadi/u);
   });
