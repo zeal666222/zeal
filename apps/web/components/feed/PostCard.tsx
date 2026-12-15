@@ -1,5 +1,5 @@
 "use client";
-import {useState, useCallback} from "react";
+import {useState, useCallback, useEffect} from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Flag, Heart, MessageCircle, Share2 } from "lucide-react";
@@ -14,6 +14,7 @@ export interface PostCardData {
  imageUrl?: string | null;
  author: { id?: string; username?: string; name?: string | null; avatar?: string | null } | null;
  cheerCount: number;
+ isCheered?: boolean;
  commentCount: number;
  shareCount: number;
  createdAt: string;
@@ -55,28 +56,39 @@ function ReportMenu({ postId }: { postId: string }) {
 }
 export function PostCard({ post }: PostCardProps) {
  const { guard } = useAuthGuard();
- const [cheered, setCheered] = useState(false);
+ const [cheered, setCheered] = useState(post.isCheered ?? false);
  const [cheers, setCheers] = useState(post.cheerCount);
+ const [cheering, setCheering] = useState(false);
+
+ useEffect(() => {
+ setCheered(post.isCheered ?? false);
+ setCheers(post.cheerCount);
+ }, [post.isCheered, post.cheerCount]);
 
  const handleCheer = useCallback(() => {
  guard(async () => {
- const wasCheered = cheered;
- const next = wasCheered ? cheers - 1 : cheers + 1;
- setCheers(next);
- setCheered(!wasCheered);
+ if (cheering) return;
+ setCheering(true);
  try {
  const res = await fetch("/api/posts/" + post.id + "/cheer", {
  method: "POST",
  });
- if (!res.ok) throw new Error("Failed");
- const data = await res.json();
- if (typeof data.cheers === "number") setCheers(data.cheers);
- } catch {
- setCheers(cheers);
- setCheered(wasCheered);
+ const data = await res.json().catch(() => ({})) as {
+   cheered?: boolean;
+   cheers?: number;
+   error?: string;
+ };
+ if (!res.ok) throw new Error(data.error ?? `Could not update like (${res.status})`);
+ if (typeof data.cheered !== "boolean" || typeof data.cheers !== "number") {
+   throw new Error("Unexpected response while updating like");
+ }
+ setCheers(data.cheers);
+ setCheered(data.cheered);
+ } finally {
+ setCheering(false);
  }
  });
- }, [post.id, cheered, cheers, guard]);
+ }, [post.id, cheering, guard]);
 
  const handleShare = useCallback(async () => {
  const url = typeof window !== "undefined" ? window.location.origin + "/post/" + post.id : "";
@@ -111,7 +123,7 @@ export function PostCard({ post }: PostCardProps) {
  )}
  <p className="p-4 text-muted-foreground whitespace-pre-wrap break-words">{post.content}</p>
  <footer className="flex items-center justify-around p-3 border-t border-border">
- <button onClick={handleCheer} className={"flex items-center gap-1 text-sm transition-colors " + (cheered ? "text-red-500" : "text-[var(--color-subtle-foreground)] hover:text-[var(--color-primary)]")}>
+ <button onClick={handleCheer} disabled={cheering} className={"flex items-center gap-1 text-sm transition-colors disabled:opacity-50 " + (cheered ? "text-red-500" : "text-[var(--color-subtle-foreground)] hover:text-[var(--color-primary)]")}>
  <Heart className={"w-5 h-5 " + (cheered ? "fill-red-500" : "")} />
  <span>{cheers}</span>
  </button>

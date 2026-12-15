@@ -20,6 +20,7 @@ interface PostData {
   content: string;
   mediaUrls: string[] | null;
   cheerCount: number;
+  isCheered: boolean;
   commentCount: number;
   createdAt: string;
   author: {
@@ -39,6 +40,7 @@ export default function PostDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [cheered, setCheered] = useState(false);
   const [cheers, setCheers] = useState(0);
+  const [cheering, setCheering] = useState(false);
 
   useEffect(() => {
     if (!params.id) return;
@@ -51,6 +53,7 @@ export default function PostDetailPage() {
         if (!cancelled) {
           setPost(data.post);
           setCheers(data.post.cheerCount);
+          setCheered(data.post.isCheered);
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load");
@@ -62,15 +65,27 @@ export default function PostDetailPage() {
   }, [params.id]);
 
   const handleCheer = () => {
-    if (!post) return;
+    if (!post || cheering) return;
     guard(async () => {
-      setCheered((v) => !v);
-      setCheers((c) => (cheered ? c - 1 : c + 1));
+      setCheering(true);
       try {
-        await fetch(`/api/posts/${post.id}/cheer`, {
+        const res = await fetch(`/api/posts/${post.id}/cheer`, {
           method: "POST",
         });
-      } catch { /* revert on next load */ }
+        const data = await res.json().catch(() => ({})) as {
+          cheered?: boolean;
+          cheers?: number;
+          error?: string;
+        };
+        if (!res.ok) throw new Error(data.error ?? `Could not update like (${res.status})`);
+        if (typeof data.cheered !== "boolean" || typeof data.cheers !== "number") {
+          throw new Error("Unexpected response while updating like");
+        }
+        setCheered(data.cheered);
+        setCheers(data.cheers);
+      } finally {
+        setCheering(false);
+      }
     });
   };
 
@@ -166,9 +181,10 @@ export default function PostDetailPage() {
         <footer className="flex items-center gap-6 mt-6 pt-4 border-t border-border">
           <button
             onClick={handleCheer}
+            disabled={cheering}
             className={`flex items-center gap-1.5 text-sm font-bold transition-colors ${
               cheered ? "text-rose-400" : "text-muted-foreground hover:text-rose-400"
-            }`}
+            } disabled:opacity-50`}
           >
             <Heart size={16} className={cheered ? "fill-rose-400" : ""} />
             {cheers}

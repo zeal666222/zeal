@@ -3,16 +3,18 @@
 // If not authenticated, shows a toast and redirects to login with the current path as redirect.
 import { useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { useAppStoreShallow } from "@/lib/store/appStore";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { toast } from "@/components/ui/toaster";
 
 export function useAuthGuard() {
   const router = useRouter();
   const pathname = usePathname();
-  const isAuthenticated = useAppStoreShallow((s) => s.isAuthenticated);
+  const { user, isLoading } = useAuth();
+  const isAuthenticated = Boolean(user);
 
   const guard = useCallback(
     (action: () => void | Promise<void>) => {
+      if (isLoading) return;
       if (!isAuthenticated) {
         toast({
           title: "Please log in first",
@@ -30,8 +32,8 @@ export function useAuthGuard() {
         });
       }
     },
-    [isAuthenticated, router, pathname],
+    [isAuthenticated, isLoading, router, pathname],
   );
 
-  return { isAuthenticated, guard };
+  return { isAuthenticated, isLoading, guard };
 }

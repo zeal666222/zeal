@@ -11,20 +11,20 @@ interface Comment {
  id: string;
  content: string;
  createdAt: string;
- author: { id: string; username: string; name?: string | null; avatar?: string | null };
+ author: { id: string; username: string | null; name?: string | null; avatar?: string | null } | null;
  replies?: Comment[];
 }
 
 export function CommentThread({ postId }: { postId: string }) {
  const qc = useQueryClient();
  const [text, setText] = useState("");
- const { isAuthenticated, guard } = useAuthGuard();
+ const { isAuthenticated, isLoading: authLoading, guard } = useAuthGuard();
 
- const { data, isLoading } = useQuery<{ comments: Comment[] }>({
+ const { data, isLoading, error: loadError, refetch } = useQuery<{ comments: Comment[] }>({
  queryKey: ["comments", postId],
  queryFn: async () => {
  const res = await fetch("/api/posts/" + postId + "/comments");
- if (!res.ok) throw new Error("Failed");
+ if (!res.ok) throw new Error(`Failed to load comments (${res.status})`);
  return res.json();
  },
  });
@@ -36,10 +36,14 @@ export function CommentThread({ postId }: { postId: string }) {
  headers: { "Content-Type": "application/json" },
  body: JSON.stringify({ content }),
  });
- if (!res.ok) throw new Error("Failed");
- return res.json();
+ const data = await res.json().catch(() => ({})) as { error?: string };
+ if (!res.ok) throw new Error(data.error ?? `Failed to post comment (${res.status})`);
+ return data;
  },
- onSuccess: () => { setText(""); qc.invalidateQueries({ queryKey: ["comments", postId] }); },
+ onSuccess: () => {
+ setText("");
+ qc.invalidateQueries({ queryKey: ["comments", postId] });
+ },
  });
 
  const handleSubmit = useCallback((e: React.FormEvent) => {
@@ -48,7 +52,17 @@ export function CommentThread({ postId }: { postId: string }) {
  guard(() => { send.mutate(text.trim()); });
  }, [text, send, guard]);
 
- if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-[var(--color-primary)]" /></div>;
+ if (authLoading || isLoading) return <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-[var(--color-primary)]" /></div>;
+ if (loadError) {
+ return (
+ <div className="text-center py-6 text-sm text-rose-400">
+ <p>Comments could not be loaded.</p>
+ <Button variant="secondary" size="sm" className="mt-2" onClick={() => void refetch()}>
+ Retry
+ </Button>
+ </div>
+ );
+ }
  const comments = data?.comments || [];
 
  return (
@@ -78,6 +92,12 @@ export function CommentThread({ postId }: { postId: string }) {
  </div>
  )}
 
+ {send.error && (
+ <p role="alert" className="text-sm text-rose-400">
+ {send.error instanceof Error ? send.error.message : "Comment could not be posted."}
+ </p>
+ )}
+
  {comments.length === 0 ? (
  <div className="text-center py-8 text-[var(--color-subtle-foreground)] text-sm flex flex-col items-center gap-2">
  <MessageCircle className="w-6 h-6" />
@@ -88,12 +108,12 @@ export function CommentThread({ postId }: { postId: string }) {
  {comments.map((c, i) => (
  <motion.div key={c.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} className="flex gap-3">
  <Avatar className="w-9 h-9 flex-shrink-0">
- <AvatarImage src={c.author.avatar || undefined} alt={c.author.username} />
- <AvatarFallback>{c.author.username[0]?.toUpperCase()}</AvatarFallback>
+ <AvatarImage src={c.author?.avatar || undefined} alt={c.author?.username ?? "user"} />
+ <AvatarFallback>{(c.author?.username ?? "Z")[0]?.toUpperCase()}</AvatarFallback>
  </Avatar>
  <div className="flex-1 min-w-0">
  <div className="flex items-baseline gap-2">
- <span className="font-medium text-sm text-muted-foreground">@{c.author.username}</span>
+ <span className="font-medium text-sm text-muted-foreground">@{c.author?.username ?? "user"}</span>
  <span className="text-xs text-[var(--color-subtle-foreground)]">{formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}</span>
  </div>
  <p className="text-sm text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">{c.content}</p>
