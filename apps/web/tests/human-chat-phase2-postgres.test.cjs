@@ -190,10 +190,38 @@ test("paid Human Chat transactions on disposable PostgreSQL", { skip: !setupPath
     `);
   });
   t.after(db.stop);
+  const phase3 = await read("supabase/migrations/20261215000200_human_chat_settlement.sql");
+  const phase4 = await read("supabase/migrations/20261215000300_human_chat_attachments.sql");
+  await assert.rejects(db.sql(phase3), /preflight|Phase 2/i);
+  await assert.rejects(db.sql(phase4), /prerequisites/);
   await db.sql(await read(migration));
-  await db.sql(await read("supabase/migrations/20261215000200_human_chat_settlement.sql"));
-  await db.sql(await read("supabase/migrations/20261215000300_human_chat_attachments.sql"));
+  await assert.rejects(db.sql(phase4), /prerequisites/);
+  await db.sql(phase3);
+  // Phase 3 web can continue operating against the additive Phase 4 schema.
+  const legacySend = `SELECT public.human_chat_send_customer('${room}','${buyer}','${id(1499)}','fixture',NULL)->>'error'`;
+  assert.equal(await db.sql(legacySend), "paid_chat_disabled");
+  await db.sql(phase4);
+  assert.equal(await db.sql(legacySend), "paid_chat_disabled");
   await db.sql(await read("supabase/release/human-chat-phase4/verify.sql"));
+  await assert.rejects(db.sql(await read(`${release}/rollback.sql`)), /would break installed billing or attachments/);
+  await t.test("legacy inventory classifies reference candidates without outputting urls or identities", async () => {
+    const objectKey = `uploads/${buyer}/${id(1497)}.png`;
+    const candidate = "https://dvnjzwvclulwgmsdssty.supabase.co/storage/v1/object/public/public-media/" + objectKey;
+    await db.sql(`
+      INSERT INTO storage.buckets VALUES ('public-media','public-media',true,NULL,NULL);
+      INSERT INTO storage.objects VALUES ('public-media','${objectKey}');
+      SELECT public.human_chat_store_message('${room}','${buyer}','${id(1497)}','![fixture](${candidate})');
+      SELECT public.human_chat_store_message('${room}','${consultant}','${id(1498)}','[fixture](${candidate}) [unknown](https://outside.invalid/other)');
+      INSERT INTO public."Message" (id,"conversationId","senderId",content,type)
+      VALUES ('${id(1496)}','${legacy}','${buyer}','![legacy AI](${candidate})','text');
+    `);
+    const inventory = await db.sql(await read("supabase/release/human-chat-phase5/legacy-attachment-inventory.sql"));
+    assert.equal(inventory, [
+      "primary-supabase|candidate-storage-record|f|1|1|1",
+      "primary-supabase|sender-mismatch|f|1|1|1",
+      "unclassified|unverified-host|f|1|1|1",
+    ].join("\n"));
+  });
   const service = async (query) => JSON.parse(await db.sql(`BEGIN; SET LOCAL ROLE service_role; SELECT ${query}; COMMIT;`));
   const send = (target, message, accepted = "1000") => service(`public.human_chat_send_customer('${target}','${buyer}','${id(message)}','fixture chat',${accepted})`);
   const control = (session, action, actor = buyer) => service(`public.human_chat_paid_control('${room}','${actor}','${session}','${action}')`);
@@ -223,7 +251,7 @@ test("paid Human Chat transactions on disposable PostgreSQL", { skip: !setupPath
     `);
     assert.equal(await db.sql("SELECT public FROM storage.buckets WHERE id='human-chat-private'"), "f");
     for (const role of ["authenticated", "anon"]) {
-      assert.equal(await as(buyer, "SELECT bucket_id FROM storage.objects", role), "unrelated");
+      assert.equal(await as(buyer, "SELECT bucket_id FROM storage.objects ORDER BY bucket_id", role), "public-media\nunrelated");
       await assert.rejects(as(buyer, "INSERT INTO storage.objects VALUES ('human-chat-private','direct')", role), /row-level security/);
       assert.equal(await as(buyer, `WITH changed AS (UPDATE storage.buckets SET public=true
         WHERE id='human-chat-private' RETURNING 1) SELECT count(*) FROM changed`, role), "0");

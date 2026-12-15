@@ -3,6 +3,15 @@ BEGIN;
 SET LOCAL search_path = pg_catalog;
 SET LOCAL lock_timeout = '5s';
 
+DO $check$
+BEGIN
+  IF to_regprocedure('public.human_chat_send_customer(uuid,uuid,uuid,text,integer)') IS NOT NULL
+     OR to_regclass('public."HumanChatAttachment"') IS NOT NULL THEN
+    RAISE EXCEPTION 'Phase 2 rollback would break installed billing or attachments; use the coordinated rollback procedure';
+  END IF;
+END;
+$check$;
+
 DO $restore$
 DECLARE guarded record; events text;
 BEGIN

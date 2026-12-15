@@ -140,4 +140,5 @@ GRANT EXECUTE ON FUNCTION public.human_chat_attachment_list(uuid,uuid[]), public
 GRANT EXECUTE ON FUNCTION public.human_chat_send_with_attachments(uuid,uuid,uuid,text,uuid[],boolean,integer),
   public.human_chat_claim_orphan_uploads() TO service_role;
 
+NOTIFY pgrst, 'reload schema';
 COMMIT;

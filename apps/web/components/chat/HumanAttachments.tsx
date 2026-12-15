@@ -52,7 +52,7 @@ function AttachmentItem({ href, file }: { href: string; file: HumanAttachment })
       // eslint-disable-next-line @next/next/no-img-element
       : <img src={href} alt={file.name} loading="lazy" onError={() => setFailed(true)}
         className="max-h-60 max-w-full rounded-lg object-contain" />)}
-    <a href={href + "&download=1"} download className="flex items-center gap-2 py-1 text-xs underline">
+    <a href={href + "&download=1"} download={file.name} className="flex items-center gap-2 py-1 text-xs underline">
       <Download size={14} className="shrink-0" /><span className="break-all">{file.name}</span>
     </a>
   </li>;

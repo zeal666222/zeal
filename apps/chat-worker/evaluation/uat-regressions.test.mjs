@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { bundleWorker, fixture, offline } from "./worker-fixture.mjs";
 import { loadCatalog } from "./catalog.mjs";
 import { DatabaseSync } from "node:sqlite";
@@ -263,7 +264,7 @@ test("live-test health is ready without R2 or Supabase, keeps the scope guard, a
 test("Worker fetches never use redirect: \"error\", which workerd rejects before any request is sent", async () => {
   const { readdir, readFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
-  const root = new URL("../src/", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("../src/", import.meta.url));
   const files = (await readdir(root, { recursive: true })).filter((file) => file.endsWith(".ts"));
   for (const file of files) {
     const source = await readFile(join(root, file), "utf8");
