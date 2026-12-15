@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@zeal/database/server";
+import { consultantPresenceCutoff } from "@/lib/services/consultant-presence";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,21 +43,21 @@ export async function GET(
       .from("Consultant")
       .select(
         `id, "userId", "chatRate", "perMinuteRate", "isActive", status,
-         user:User!fk_consultant_user(name, full_name, username, is_online, "lastSeenAt")`,
+         user:User!userId(name, full_name, username, is_online, "lastSeenAt")`,
       )
       .eq("id", id)
       .maybeSingle();
 
     const c = cRow as ConsultantRow | null;
 
-    if (c && c.status === "VERIFIED" && c.isActive !== false) {
+    if (c && c.status === "VERIFIED" && c.isActive === true) {
       const u = Array.isArray(c.user) ? c.user[0] : c.user;
       return NextResponse.json(
         {
           id: c.id,
           userId: c.userId,
           name: u?.name ?? u?.full_name ?? u?.username ?? "Guide",
-          is_online: Boolean(u?.is_online),
+          is_online: u?.is_online === true && Date.parse(u.lastSeenAt ?? "") >= Date.parse(consultantPresenceCutoff()),
           lastSeenAt: u?.lastSeenAt ?? null,
           perMinuteRate: Number(c.chatRate ?? c.perMinuteRate ?? 50),
           isAI: false,

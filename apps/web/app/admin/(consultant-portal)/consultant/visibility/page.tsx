@@ -36,11 +36,10 @@ const CHECK_LABEL: Record<string, string> = {
   consultant_verified:      "Consultant status VERIFIED",
   consultant_active:        "Consultant is active",
   consultant_verified_flag: "Verified flag set",
-  in_directory_mv:          "Present in public directory",
+  in_directory_mv:          "Present in the directory index",
   has_services:             "At least one service selected",
   has_bio:                  "Bio is 20+ characters",
   has_specialties:          "Specialties configured",
-  has_subdomain:            "White-label subdomain assigned",
 };
 
 export default function ConsultantVisibilityPage() {
@@ -77,8 +76,9 @@ export default function ConsultantVisibilityPage() {
   }
 
   const checks = report.checks ?? {};
-  const passing = Object.values(checks).filter(Boolean).length;
-  const total = Object.keys(checks).length;
+  const results = Object.entries(checks).filter(([key]) => key !== "has_subdomain");
+  const passing = results.filter(([, passed]) => passed).length;
+  const total = results.length;
   const allPass = passing === total;
 
   return (
@@ -93,7 +93,7 @@ export default function ConsultantVisibilityPage() {
             <Eye className="w-6 h-6 text-purple-600 dark:text-purple-400" /> Visibility Audit
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Confirms your profile is live on the homepage, explore directory, and services pages.
+            Approved and active profiles can appear in Human Consultants. A white-label site is optional.
           </p>
         </div>
         <button
@@ -137,7 +137,7 @@ export default function ConsultantVisibilityPage() {
         <h2 className="text-sm font-black text-muted-foreground uppercase tracking-widest mb-3">
           Visibility Checks
         </h2>
-        {Object.entries(checks).map(([key, ok]) => (
+        {results.map(([key, ok]) => (
           <div
             key={key}
             className={`flex items-center gap-3 p-3 rounded-xl ${
@@ -201,9 +201,8 @@ export default function ConsultantVisibilityPage() {
             {!checks.has_services && <li>Tag services on <a href="/admin/consultant/services" className="text-purple-600 dark:text-purple-400 underline">/admin/consultant/services</a></li>}
             {!checks.has_bio && <li>Write a 20+ character bio in <a href="/admin/consultant/settings" className="text-purple-600 dark:text-purple-400 underline">/admin/consultant/settings</a></li>}
             {!checks.has_specialties && <li>Add at least one specialty in settings</li>}
-            {!checks.in_directory_mv && <li>Your row exists but hasn&apos;t been indexed — refresh the page in 30 seconds (auto-heals)</li>}
+            {!checks.in_directory_mv && <li>Your profile is missing from the directory index. Check the Human Consultants view in Explore for the live listing.</li>}
             {!checks.role_is_client_admin && <li>Role promotion pending — try refreshing your session (re-login)</li>}
-            {!checks.has_subdomain && <li>Subdomain is auto-assigned — check settings</li>}
           </ul>
         </div>
       )}

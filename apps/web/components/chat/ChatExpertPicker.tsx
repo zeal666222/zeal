@@ -18,7 +18,7 @@ async function loadExperts(customerId: string, signal: AbortSignal) {
   const experts = new Map<string, Expert>();
   let offset = 0;
   for (;;) {
-    const response = await fetch("/api/explore/consultants?online=true&limit=100&offset=" + offset,
+    const response = await fetch("/api/explore/consultants?human=true&online=true&limit=100&offset=" + offset,
       { cache: "no-store", signal });
     if (!response.ok) throw new Error("Consultant directory unavailable");
     const { consultants, total } = await response.json() as { consultants: Expert[]; total: number };

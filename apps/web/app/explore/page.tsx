@@ -8,6 +8,7 @@ import { Compass, ShieldCheck, Sparkles } from "lucide-react";
 import { ConsultantDirectory } from "./ConsultantDirectory";
 import { FreeServicesGrid } from "@/components/shared/FreeServicesGrid";
 import { SEO } from "@/lib/seo/metadata";
+import { loadLiveHumanDirectory } from "@/lib/services/live-human-directory";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,12 +21,11 @@ export const metadata: Metadata = {
 
 interface MvRow {
   id: string; userId: string; name: string | null; username: string | null;
-  avatar_url: string | null; is_online: boolean; lastSeenAt: string | null;
+  avatar_url: string | null; is_online: boolean;
   category: string | null; perMinuteRate: number | null; rating: number | null;
   sparkScore: number | null; isVerified: boolean | null; isActive: boolean | null;
-  status: string | null; subdomain: string | null; subdomainActive: boolean | null;
   specialties: string[] | null; languages: string[] | null; bio: string | null;
-  totalConsultations: number | null; service_slugs: string[] | null; category_ids: string[] | null;
+  totalConsultations: number | null; service_slugs: string[] | null;
   isAI: boolean | null;
 }
 
@@ -36,8 +36,9 @@ async function loadDirectory(): Promise<{ rows: MvRow[]; total: number; error: s
       p_filters: { limit: 24, sort: "relevance" },
     });
     if (error) {
-      console.error("[explore/page] search_consultants failed:", error.message);
-      return { rows: [], total: 0, error: error.message };
+      console.error("[explore/page] search_consultants failed", { code: error.code });
+      const live = await loadLiveHumanDirectory({ limit: 24, offset: 0, online: false });
+      return { rows: live.consultants, total: live.total, error: null };
     }
     const payload = (data ?? {}) as { consultants?: MvRow[]; total?: number };
     const rows = payload.consultants ?? [];

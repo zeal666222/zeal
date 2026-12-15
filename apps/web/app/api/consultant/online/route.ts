@@ -10,7 +10,10 @@ export const runtime = "nodejs";
 export const POST = withErrorHandler(async (req: Request) => {
   const guard = await requireUserAPI();
   if (!guard.ok) return guard.response;
-  const { userId, admin } = guard;
+  const { userId, admin, role, isImpersonatingAI } = guard;
+  if (role !== "CLIENT_ADMIN" || isImpersonatingAI) {
+    throw new AppError("Consultant access required.", 403, ErrorCode.AUTH_FORBIDDEN);
+  }
 
   let body: { is_online?: boolean };
   try {
@@ -25,9 +28,9 @@ export const POST = withErrorHandler(async (req: Request) => {
   let completenessWarning: Record<string, unknown> = {};
 
   if (body.is_online === true) {
-    const c = await safeQueryOne<{ status: string }>(
+    const c = await safeQueryOne<{ status: string; isActive: boolean }>(
       admin.from("Consultant")
-        .select('bio, "perMinuteRate", specialties, languages, availability, category, status')
+        .select('bio, "perMinuteRate", specialties, languages, availability, category, status, "isActive"')
         .eq("userId", userId)
         .maybeSingle(),
       "online.consultant",
@@ -36,30 +39,35 @@ export const POST = withErrorHandler(async (req: Request) => {
     if (!c) {
       throw new AppError("Sign up as a consultant first.", 403, ErrorCode.AUTH_FORBIDDEN);
     }
-    if (c.status === "SUSPENDED") {
-      throw new AppError("Account suspended.", 403, ErrorCode.AUTH_FORBIDDEN);
+    if (c.status !== "VERIFIED" || !c.isActive) {
+      throw new AppError("Your consultant profile must be approved and active to go online.", 403, ErrorCode.AUTH_FORBIDDEN);
     }
 
     const report = evaluateConsultantProfile(c);
     if (!report.isLive) {
       completenessWarning = {
         warning: "PROFILE_INCOMPLETE",
-        message: "You're online, but you won't appear in the directory until your profile is complete.",
+        message: "You're online. Complete your profile to help customers choose your services.",
         score: report.score, checks: report.checks,
       };
     }
   }
 
+  const now = new Date().toISOString();
   await safeQuery(
-    admin.from("User").update({ is_online: body.is_online }).eq("id", userId),
+    admin.from("User").update({
+      is_online: body.is_online,
+      ...(body.is_online ? { lastSeenAt: now } : {}),
+    }).eq("id", userId),
     "online.update",
   );
 
   safePublish(`consultant:${userId}:status`, "status_updated", {
-    consultantId: userId, is_online: body.is_online,
+    type: "UPDATE", table: "User", schema: "public",
+    record: { consultantId: userId, is_online: body.is_online },
   });
   safePublish("consultants:live", "status_changed", {
-    consultantId: userId, is_online: body.is_online, at: new Date().toISOString(),
+    consultantId: userId, is_online: body.is_online, at: now,
   });
 
   return NextResponse.json({ success: true, is_online: body.is_online, ...completenessWarning });

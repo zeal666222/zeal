@@ -10,17 +10,35 @@ const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const BlockSchema = z.object({ start: TimeSchema, end: TimeSchema })
   .refine((b) => b.end > b.start, { message: "end must be after start" });
 const AvailabilitySchema = z.object({
-  availability: z.record(z.enum(DAYS), z.array(BlockSchema).max(10)).optional(),
+  availability: z.partialRecord(z.enum(DAYS), z.array(BlockSchema).max(10)).optional(),
   bufferMinutes: z.number().int().min(0).max(120).optional(),
 }).strict();
+
+function unavailable(code: string) {
+  console.error("[consultant-availability] Schedule query failed", { code });
+  return NextResponse.json({ error: "Your schedule is temporarily unavailable." }, { status: 503 });
+}
+
+function missingBuffer(error: { code: string; message: string } | null) {
+  return Boolean(error && ["42703", "PGRST204"].includes(error.code) &&
+    error.message.includes("bufferMinutes"));
+}
 
 export async function GET() {
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: c } = await supabase
+  const { data: c, error } = await supabase
     .from("Consultant").select("availability, bufferMinutes").eq("userId", user.id).maybeSingle();
+  if (missingBuffer(error)) {
+    const schedule = await supabase.from("Consultant").select("availability")
+      .eq("userId", user.id).maybeSingle();
+    if (schedule.error) return unavailable(schedule.error.code);
+    if (!schedule.data) return NextResponse.json({ error: "NOT_CONSULTANT" }, { status: 403 });
+    return NextResponse.json({ availability: schedule.data.availability ?? {}, bufferMinutes: null });
+  }
+  if (error) return unavailable(error.code);
   if (!c) return NextResponse.json({ error: "NOT_CONSULTANT" }, { status: 403 });
 
   return NextResponse.json({
@@ -45,8 +63,9 @@ export async function PUT(req: Request) {
     }, { status: 400 });
   }
 
-  const { data: consultant } = await supabase
+  const { data: consultant, error: consultantError } = await supabase
     .from("Consultant").select("id").eq("userId", user.id).maybeSingle();
+  if (consultantError) return unavailable(consultantError.code);
   if (!consultant) return NextResponse.json({ error: "NOT_CONSULTANT" }, { status: 403 });
 
   const patch: Record<string, unknown> = {};
@@ -55,8 +74,11 @@ export async function PUT(req: Request) {
 
   const { data: updated, error } = await supabase
     .from("Consultant").update(patch).eq("id", consultant.id)
-    .select("availability, bufferMinutes").single();
+    .select(parsed.data.bufferMinutes === undefined ? "availability" : "availability, bufferMinutes").single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (missingBuffer(error)) {
+    return NextResponse.json({ error: "Session buffers are unavailable. Reload before saving your schedule." }, { status: 409 });
+  }
+  if (error) return unavailable(error.code);
   return NextResponse.json(updated);
 }

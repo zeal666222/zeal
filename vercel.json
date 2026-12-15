@@ -7,7 +7,8 @@
       "feature/aditya/chat-functionality": false,
       "fix/consultant-navigation": false,
       "fix/chat-expert-picker": false,
-      "fix/yash/admin-consultant-management": false
+      "fix/yash/admin-consultant-management": false,
+      "fix/yash/consultant-visibility-presence": false
     }
   },
   "github": {

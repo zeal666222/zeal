@@ -139,6 +139,7 @@ test("Experts exposes in-chat controls while guest browsing can open the public 
         },
       }) },
       "./ConsultantDirectory": { ConsultantDirectory: ({ initialConsultants }) => initialConsultants[0].name },
+      "@/lib/services/live-human-directory": { loadLiveHumanDirectory: assert.fail },
       "@/components/shared/FreeServicesGrid": { FreeServicesGrid: () => "Free services" },
       "@/lib/seo/metadata": { SEO: { explore: {} } },
     });

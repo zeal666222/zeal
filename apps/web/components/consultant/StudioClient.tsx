@@ -53,22 +53,15 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
         if (err?.error === "PROFILE_INCOMPLETE") {
           setToast(`Complete your profile to go live (${err.score ?? 0}%)`);
         } else {
-          setToast(err?.message || "Could not toggle status");
+          setToast(err?.error?.message ?? err?.message ?? "Could not toggle status");
         }
         return;
       }
       setOnline(next);
-      const sb = getBrowserSupabase();
-      if (sb) {
-        const ch = sb.channel(`consultant:${initialProfile.id}:status`);
-        await ch.subscribe();
-        await ch.send({ type: "broadcast", event: "status_updated", payload: { consultantId: initialProfile.id, is_online: next } });
-        try { await sb.removeChannel(ch); } catch {}
-      }
     } catch {
       setToast("Network error");
     } finally { setToggling(false); }
-  }, [online, initialProfile.id]);
+  }, [online]);
 
   const accept = (r: Incoming) => { setIncoming((p) => p.filter((x) => x.id !== r.id)); router.push(`/chat/${r.id}`); };
 

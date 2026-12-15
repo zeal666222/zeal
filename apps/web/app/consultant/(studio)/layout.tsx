@@ -1,6 +1,7 @@
 import {redirect} from "next/navigation";
 import {createAdminClient, createServerClientFromCookies, evaluateConsultantProfile} from "@zeal/database/server";
 import {WorkspaceSidebar} from "@/components/consultant/WorkspaceSidebar";
+import {PresenceHeartbeat} from "@/components/consultant/PresenceHeartbeat";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Consultant Studio | Zeal" };
@@ -61,6 +62,7 @@ export default async function ConsultantLayout({ children }: { children: React.R
 
   return (
     <div className="min-h-screen-app bg-background text-foreground">
+      {consultant.status === "VERIFIED" && consultant.isActive && <PresenceHeartbeat />}
       <WorkspaceSidebar
         user={{ name: profile?.name ?? null, email: profile?.email ?? null, avatar: profile?.avatar ?? null }}
         consultant={{ status: consultant.status, subdomain: consultant.subdomain }}

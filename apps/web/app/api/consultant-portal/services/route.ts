@@ -39,22 +39,33 @@ export const GET = withErrorHandler(async () => {
 
   const admin = createAdminClient();
 
-  const { data: consultant } = await admin
+  const { data: consultant, error: consultantError } = await admin
     .from("Consultant")
     .select("id")
     .eq("userId", userId)
     .maybeSingle();
 
+  if (consultantError) {
+    throw new AppError("Could not load your consultant profile.", 503, ErrorCode.INTERNAL_DATABASE);
+  }
   if (!consultant) {
     return NextResponse.json({ services: [] });
   }
 
-  const { data } = await admin
+  let result = await admin
     .from("ConsultantService")
     .select("service_id, proficiency, Service(name, slug, parent_category)")
     .eq("consultant_id", consultant.id);
 
-  return NextResponse.json({ services: data ?? [] });
+  if (result.error?.code === "42703" && /proficiency|parent_category/.test(result.error.message)) {
+    result = await admin.from("ConsultantService")
+      .select("service_id, Service(name, slug, parent_category:category_id)")
+      .eq("consultant_id", consultant.id);
+  }
+  if (result.error) {
+    throw new AppError("Could not load your selected services.", 503, ErrorCode.INTERNAL_DATABASE);
+  }
+  return NextResponse.json({ services: result.data ?? [] });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -81,12 +92,15 @@ export const PUT = withErrorHandler(async (req: Request) => {
 
   const admin = createAdminClient();
 
-  const { data: consultant } = await admin
+  const { data: consultant, error: consultantError } = await admin
     .from("Consultant")
     .select("id")
     .eq("userId", userId)
     .maybeSingle();
 
+  if (consultantError) {
+    throw new AppError("Could not load your consultant profile.", 503, ErrorCode.INTERNAL_DATABASE);
+  }
   if (!consultant) {
     throw new AppError("No consultant profile", 403, ErrorCode.AUTH_FORBIDDEN);
   }
@@ -101,13 +115,19 @@ export const PUT = withErrorHandler(async (req: Request) => {
     .filter((x): x is string => Boolean(x));
 
   // Resolve slugs → ids
-  let idSet = new Set<string>(requestedIds);
+  const idSet = new Set<string>(requestedIds);
   if (requestedSlugs.length > 0) {
-    const { data: rows } = await admin
+    const { data: rows, error } = await admin
       .from("Service")
       .select("id, slug")
       .in("slug", requestedSlugs);
-    for (const r of (rows ?? []) as Array<{ id: string; slug: string }>) {
+    if (error) {
+      throw new AppError("Could not look up the selected services.", 503, ErrorCode.INTERNAL_DATABASE);
+    }
+    if (rows?.length !== new Set(requestedSlugs).size) {
+      throw new AppError("The service catalog changed. Reload it before saving.", 422, ErrorCode.VALIDATION_INPUT);
+    }
+    for (const r of rows as Array<{ id: string; slug: string }>) {
       idSet.add(r.id);
     }
   }
@@ -132,15 +152,15 @@ export const PUT = withErrorHandler(async (req: Request) => {
   const toRemove = Array.from(existing).filter((id) => !idSet.has(id));
 
   if (toAdd.length > 0) {
-    const { error: insertErr } = await admin.from("ConsultantService").insert(
-      toAdd.map((id) => ({
-        consultant_id: consultant.id,
-        service_id: id,
-        proficiency: 3,
-      })),
-    );
-    if (insertErr) {
-      throw new AppError(insertErr.message, 500, ErrorCode.INTERNAL_SERVER);
+    const rows = toAdd.map((id) => ({ consultant_id: consultant.id, service_id: id }));
+    let insert = await admin.from("ConsultantService")
+      .insert(rows.map((row) => ({ ...row, proficiency: 3 })));
+    if (["PGRST204", "42703"].includes(insert.error?.code ?? "") &&
+        insert.error?.message.includes("proficiency")) {
+      insert = await admin.from("ConsultantService").insert(rows);
+    }
+    if (insert.error) {
+      throw new AppError("Could not save the selected services.", 503, ErrorCode.INTERNAL_DATABASE);
     }
   }
 
@@ -151,7 +171,7 @@ export const PUT = withErrorHandler(async (req: Request) => {
       .eq("consultant_id", consultant.id)
       .in("service_id", toRemove);
     if (deleteErr) {
-      console.warn("[services] prune failed (extra tags retained):", deleteErr.message);
+      throw new AppError("Some selections could not be removed. Retry to finish saving.", 503, ErrorCode.INTERNAL_DATABASE);
     }
   }
 

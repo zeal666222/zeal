@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Activity, Calendar, Check, ChevronRight, Flame, IndianRupee, Loader2, MessageCircle,
   Power, Radio, Sparkles, Star, Users, Wallet } from "lucide-react";
@@ -37,6 +38,7 @@ interface ScheduleItem {
 }
 
 export default function ConsultantDashboardPage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<{ id: string; name?: string; is_online?: boolean } | null>(null);
   const [pulse, setPulse] = useState<PulseData>({ balance: 0, rating: 5, sessions: 0, sparks: 0 });
   const [online, setOnline] = useState(false);
@@ -190,6 +192,7 @@ export default function ConsultantDashboardPage() {
       });
       if (res.ok) {
         setOnline(!online);
+        router.refresh();
         const data = await res.json().catch(() => null);
         if (data?.warning === "PROFILE_INCOMPLETE") {
           setToast("You are live! Complete your profile for better visibility.");
@@ -197,9 +200,12 @@ export default function ConsultantDashboardPage() {
         }
       } else {
         const data = await res.json().catch(() => null);
-        setToast(data?.error ?? "Could not update status");
+        setToast(data?.error?.message ?? data?.message ?? "Could not update status");
         setTimeout(() => setToast(null), 4000);
       }
+    } catch {
+      setToast("Could not update status. Check your connection and try again.");
+      setTimeout(() => setToast(null), 4000);
     } finally {
       setToggling(false);
     }
@@ -348,6 +354,7 @@ export default function ConsultantDashboardPage() {
             </h2>
             <div className="space-y-2">
               <QuickLink icon={Calendar} label="Set availability" href="/admin/consultant/availability" />
+              <QuickLink icon={Sparkles} label="Manage services" href="/admin/consultant/services" />
               <QuickLink icon={Wallet}   label="View earnings"    href="/admin/consultant/earnings" />
               <QuickLink icon={Users}    label="My clients"       href="/admin/consultant/clients" />
             </div>

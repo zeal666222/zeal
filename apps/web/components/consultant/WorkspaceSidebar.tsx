@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname} from "next/navigation";
 import {useEffect, useState} from "react";
-import { Calendar, Check, Clock, Copy, DollarSign, ExternalLink, LayoutDashboard, LogOut, Menu, Palette, Settings, Users, X, Eye } from "lucide-react";
+import { Calendar, Check, Clock, Copy, DollarSign, ExternalLink, LayoutDashboard, LogOut, Menu, Palette, Settings, Sparkles, Users, X, Eye } from "lucide-react";
 import {cn} from "@zeal/ui";
 import type { CompletenessReport } from "@zeal/types";
 import { getImageUrl } from "@/lib/storage/r2";
@@ -17,6 +17,7 @@ const NAV: NavItem[] = [
   { icon: DollarSign,      label: "Earnings",    href: "/consultant/earnings",     mobile: true },
   { icon: Eye, label: "Visibility", href: "/consultant/visibility", mobile: false },
   { icon: Clock,           label: "Schedule",    href: "/consultant/availability", mobile: false },
+  { icon: Sparkles,        label: "Services",    href: "/admin/consultant/services", mobile: false },
   { icon: Palette,         label: "White-Label", href: "/consultant/settings",     mobile: false },
   { icon: Settings,        label: "Settings",    href: "/consultant/settings",     mobile: true },
 ];

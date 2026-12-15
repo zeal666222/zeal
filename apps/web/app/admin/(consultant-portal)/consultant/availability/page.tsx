@@ -18,7 +18,8 @@ export default function AvailabilityPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [availability, setAvailability] = useState<Availability>(EMPTY);
-  const [bufferMinutes, setBufferMinutes] = useState(10);
+  const [bufferMinutes, setBufferMinutes] = useState<number | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -30,8 +31,12 @@ export default function AvailabilityPage() {
             setAvailability({ ...EMPTY, ...data.availability });
           }
           if (typeof data.bufferMinutes === "number") setBufferMinutes(data.bufferMinutes);
+        } else {
+          setLoadFailed(true);
         }
-      } catch { /* ignore */ }
+      } catch {
+        setLoadFailed(true);
+      }
       setLoading(false);
     })();
   }, []);
@@ -51,7 +56,7 @@ export default function AvailabilityPage() {
       const res = await fetch("/api/consultant-portal/availability", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ availability, bufferMinutes }),
+        body: JSON.stringify({ availability, bufferMinutes: bufferMinutes ?? undefined }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -67,6 +72,14 @@ export default function AvailabilityPage() {
 
   if (loading) {
     return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" /></div>;
+  }
+  if (loadFailed) {
+    return (
+      <div role="alert" className="space-y-2">
+        <p>Your schedule could not be loaded.</p>
+        <button type="button" className="underline" onClick={() => window.location.reload()}>Reload schedule</button>
+      </div>
+    );
   }
 
   return (
@@ -107,13 +120,13 @@ export default function AvailabilityPage() {
           </div>
         ))}
 
-        <div className="pt-4 border-t border-border">
+        {bufferMinutes !== null && <div className="pt-4 border-t border-border">
           <label className="block text-xs font-black text-muted-foreground uppercase tracking-widest mb-2">Buffer between sessions</label>
           <select value={bufferMinutes} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setBufferMinutes(Number(e.target.value))}
             className="px-4 py-2.5 bg-surface-raised border border-border rounded-xl text-sm text-foreground outline-none focus:border-indigo-500">
             {[5, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n} minutes</option>)}
           </select>
-        </div>
+        </div>}
 
         {error && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold">{error}</div>}
 

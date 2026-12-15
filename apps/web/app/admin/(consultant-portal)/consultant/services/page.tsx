@@ -33,7 +33,7 @@ export default function ServicesPickerPage() {
       fetch("/api/consultants/service-catalog", options),
       fetch("/api/consultant-portal/services", options),
     ]).then(async ([catalog, mine]) => {
-      if (!catalog.ok || !mine.ok) throw new Error("Failed to load services");
+      if (!catalog.ok || !mine.ok) throw new Error("Could not load services. Reload the page to retry.");
       const catalogData = await catalog.json() as { groups?: CatalogGroup[] };
       const mineData = await mine.json() as { services?: Array<{ Service?: { slug?: string } }> };
       if (controller.signal.aborted) return;
@@ -43,7 +43,7 @@ export default function ServicesPickerPage() {
         const slug = row.Service?.slug;
         if (slug) slugs.add(slug);
       }
-      setGroups(catalogData.groups ?? []);
+      setGroups((catalogData.groups ?? []).filter((group) => group.services.length > 0));
       setSelected(slugs);
       setInitial(new Set(slugs));
     }).catch((error: unknown) => {
@@ -89,7 +89,7 @@ export default function ServicesPickerPage() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error((body as { error?: string }).error || `HTTP ${res.status}`);
+        throw new Error(body.error?.message ?? body.message ?? `HTTP ${res.status}`);
       }
       setInitial(new Set(selected));
       setSaved(true);
@@ -125,6 +125,11 @@ export default function ServicesPickerPage() {
       />
 
       <div className="space-y-4">
+        {!error && filtered.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            {query.trim() ? "No services match your search." : "There are no active services in the catalog."}
+          </p>
+        )}
         {filtered.map((group) => (
           <motion.div key={group.categoryId}
             initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}

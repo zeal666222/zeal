@@ -174,11 +174,15 @@ async function actor(initial, path, viewport) {
       conversationRequests.push({ user, body: request.postDataJSON() });
       return json({ conversationId: room, isAI: false });
     }
-    if (url.pathname === "/api/explore/consultants") return json({ consultants: [
+    if (url.pathname === "/api/explore/consultants") {
+      assert.equal(url.searchParams.get("human"), "true");
+      assert.equal(url.searchParams.get("online"), "true");
+      return json({ consultants: [
       { id: id(6), name: "AI fixture", is_online: true, isAI: true },
       { id: id(7), name: "Offline fixture", is_online: false, isAI: false },
       { id: consultantId, userId: consultant, name: "Available expert", is_online: true, isAI: false },
-    ], total: 3 });
+      ], total: 3 });
+    }
     if (url.pathname === "/api/users/me/profile") return json({ user: { id: user } });
     if (url.pathname === "/api/consultants/" + consultantId + "/status") return json({
       id: consultantId, userId: consultant, name: "Available expert", is_online: true, isAI: false, perMinuteRate: 0,

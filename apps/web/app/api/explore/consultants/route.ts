@@ -3,6 +3,7 @@
 // Falls back to the legacy path if the RPC isn't deployed yet.
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@zeal/database/server";
+import { loadLiveHumanDirectory } from "@/lib/services/live-human-directory";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -134,8 +135,18 @@ function getSearchTerms(query: string): string[] {
 
 export async function GET(req: Request) {
   try {
-    const admin = createAdminClient();
     const url = new URL(req.url);
+    const limitParam = Number(url.searchParams.get("limit") ?? 40);
+    const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number.isSafeInteger(limitParam) ? Math.min(Math.max(limitParam, 1), 100) : 40;
+    const offset = Number.isSafeInteger(offsetParam) ? Math.max(offsetParam, 0) : 0;
+    const online = url.searchParams.get("online") === "true";
+    const liveHumans = async () => NextResponse.json({
+      success: true, ...await loadLiveHumanDirectory({ limit, offset, online }), source: "live-human",
+    }, { headers: { "Cache-Control": "no-store" } });
+    if (url.searchParams.get("human") === "true") return await liveHumans();
+
+    const admin = createAdminClient();
 
     const filters: Record<string, unknown> = {};
     const category = url.searchParams.get("category");
@@ -153,12 +164,16 @@ export async function GET(req: Request) {
     if (maxRate) filters.maxRate = Number(maxRate);
     if (url.searchParams.get("online") === "true") filters.online = true;
 
-    filters.limit = Math.min(Number(url.searchParams.get("limit") ?? 40), 100);
-    filters.offset = Math.max(Number(url.searchParams.get("offset") ?? 0), 0);
+    filters.limit = limit;
+    filters.offset = offset;
 
     const { data, error } = await admin.rpc("search_consultants", {
       p_filters: filters,
     });
+
+    if (error && !category && !service && !search && !sort && !minRating && !maxRate) {
+      return await liveHumans();
+    }
 
     if (error) {
       const legacy = await admin

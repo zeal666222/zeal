@@ -63,6 +63,7 @@ export function ConsultantDirectory({
   const [query, setQuery] = useState(initialQuery ?? "");
   const [category, setCategory] = useState<string>("all");
   const [onlineOnly, setOnlineOnly] = useState(false);
+  const [humanOnly, setHumanOnly] = useState(false);
   const [loading, setLoading] = useState(false);
   const [total, setTotal] = useState<number>(initialTotal ?? initialConsultants.length);
   const [reloadKey, setReloadKey] = useState(0);
@@ -126,6 +127,7 @@ export function ConsultantDirectory({
     if (query.trim()) p.set("q", query.trim());
     if (category !== "all") p.set("category", category);
     if (onlineOnly) p.set("online", "true");
+    if (humanOnly) p.set("human", "true");
     p.set("limit", String(PAGE_SIZE));
     p.set("offset", String(offset));
 
@@ -138,10 +140,10 @@ export function ConsultantDirectory({
     }
     const rows = body.consultants ?? [];
     return { rows, total: body.total ?? rows.length };
-  }, [query, category, onlineOnly]);
+  }, [query, category, onlineOnly, humanOnly]);
 
   useEffect(() => {
-    if (useInitialResults.current && !query && category === "all" && !onlineOnly && reloadKey === 0) return;
+    if (useInitialResults.current && !query && category === "all" && !onlineOnly && !humanOnly && reloadKey === 0) return;
     useInitialResults.current = false;
     const controller = new AbortController();
     searchRequest.current = controller;
@@ -168,9 +170,9 @@ export function ConsultantDirectory({
       controller.abort();
       if (searchRequest.current === controller) searchRequest.current = null;
     };
-  }, [query, category, onlineOnly, reloadKey, fetchPage]);
+  }, [query, category, onlineOnly, humanOnly, reloadKey, fetchPage]);
 
-  const pageScope = JSON.stringify([query, category, onlineOnly, reloadKey]);
+  const pageScope = JSON.stringify([query, category, onlineOnly, humanOnly, reloadKey]);
   const pageState = more?.scope === pageScope ? more : null;
   const loadingMore = pageState?.loading ?? false;
   const moreError = pageState?.error ?? null;
@@ -256,7 +258,7 @@ export function ConsultantDirectory({
   return (
     <div className="space-y-8">
       {/* ─── Search ──────────────────────────────────────────────────────── */}
-      <div className="relative max-w-2xl mx-auto">
+      {!humanOnly && <div className="relative max-w-2xl mx-auto">
         <Search
           size={18}
           className="absolute left-5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
@@ -279,16 +281,26 @@ export function ConsultantDirectory({
             <X size={15} />
           </button>
         )}
-      </div>
+      </div>}
 
       {/* ─── Filter rail (bubble pills) ──────────────────────────────────── */}
       <div className="relative -mx-4 md:mx-0">
         <div className="pointer-events-none absolute inset-y-0 right-0 w-24 z-10 bg-gradient-to-l from-background to-transparent" />
         <div className="flex items-center gap-2 overflow-x-auto pb-2 pl-4 md:pl-0 pr-12 custom-scrollbar hide-scrollbar">
-          <Chip active={category === "all"} onClick={() => setCategory("all")}>
-            All
+          <Chip active={!humanOnly && category === "all"} onClick={() => {
+            setHumanOnly(false);
+            setCategory("all");
+          }}>
+            All guides
           </Chip>
-          {categories.slice(0, 14).map((c) => (
+          <Chip active={humanOnly} onClick={() => {
+            setQuery("");
+            setCategory("all");
+            setHumanOnly(true);
+          }}>
+            Human consultants
+          </Chip>
+          {!humanOnly && categories.slice(0, 14).map((c) => (
             <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>
               {c.display_name}
             </Chip>

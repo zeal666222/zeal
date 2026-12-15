@@ -4,6 +4,7 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@zeal/database/session";
 import { AppShell } from "@/components/admin/consultant/AppShell";
+import { PresenceHeartbeat } from "@/components/consultant/PresenceHeartbeat";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ export default async function ConsultantPortalLayout({
   ]);
 
   const profile = profileRes.data as ProfileRow | null;
-  if (consultantRes.error) throw new Error("Consultant profile is temporarily unavailable.");
+  if (consultantRes.error) return renderUnavailable(consultantRes.error.code);
   let consultant = consultantRes.data as ConsultantRow | null;
 
   if (!consultant) {
@@ -79,7 +80,7 @@ export default async function ConsultantPortalLayout({
       )
       .eq("userId", user.id)
       .maybeSingle();
-    if (retry.error) throw new Error("Consultant profile is temporarily unavailable.");
+    if (retry.error) return renderUnavailable(retry.error.code);
     consultant = retry.data as ConsultantRow | null;
   }
 
@@ -104,11 +105,23 @@ export default async function ConsultantPortalLayout({
       role="CLIENT_ADMIN"
       subdomain={consultant.subdomain}
       completeness={score}
-      isLive={score >= 60 && consultant.status === "VERIFIED"}
+      isLive={consultant.status === "VERIFIED" && consultant.isActive}
       pendingBookings={pending.count ?? 0}
       online={Boolean(profile?.is_online)}
     >
+      {consultant.status === "VERIFIED" && consultant.isActive && <PresenceHeartbeat />}
       {children}
     </AppShell>
+  );
+}
+
+function renderUnavailable(code: string) {
+  console.error("[consultant-portal] Consultant profile read failed", { code });
+  return (
+    <main className="mx-auto max-w-lg p-8">
+      <h1 className="text-xl font-bold">Consultant workspace temporarily unavailable</h1>
+      <p className="mt-2 text-muted-foreground">Your profile could not be loaded. Please try again.</p>
+      <a className="mt-4 inline-block underline" href="/admin/consultant/dashboard">Reload workspace</a>
+    </main>
   );
 }

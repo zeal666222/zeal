@@ -13,7 +13,7 @@ export async function GET() {
   try {
     const admin = createAdminClient();
 
-    const [catsRes, svcsRes] = await Promise.all([
+    const [catsRes, services] = await Promise.all([
       admin.from("Category")
         .select("id, display_name, sort_order")
         .eq("is_active", true)
@@ -23,6 +23,22 @@ export async function GET() {
         .eq("is_active", true)
         .order("name", { ascending: true }),
     ]);
+
+    // The consolidated schema names these columns differently from Phase 2.
+    const svcsRes = services.error?.code === "42703" &&
+      /parent_category|is_active/.test(services.error.message)
+      ? await admin.from("Service")
+        .select("id, name, slug, parent_category:category_id")
+        .eq("isActive", true)
+        .order("name", { ascending: true })
+      : services;
+
+    if (catsRes.error || svcsRes.error) {
+      console.error("[service-catalog] Catalog query failed", {
+        categoryCode: catsRes.error?.code, serviceCode: svcsRes.error?.code,
+      });
+      return NextResponse.json({ error: "The service catalog is temporarily unavailable." }, { status: 503 });
+    }
 
     const cats = (catsRes.data ?? []) as CatRow[];
     const svcs = (svcsRes.data ?? []) as SvcRow[];

@@ -5,9 +5,9 @@ const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 const { transpileModule, ModuleKind, ScriptTarget } = require("typescript");
 
-function loadExploreRoute(createAdminClient) {
+function loadModule(file, createAdminClient) {
   const exports = {};
-  const source = readFileSync(resolve(__dirname, "../app/api/explore/consultants/route.ts"), "utf8");
+  const source = readFileSync(resolve(__dirname, "..", file), "utf8");
   const { outputText } = transpileModule(source, {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
   });
@@ -17,12 +17,83 @@ function loadExploreRoute(createAdminClient) {
     require(name) {
       if (name === "next/server") return require("next/server");
       if (name === "@zeal/database/server") return { createAdminClient };
+      if (name === "server-only") return {};
+      if (name === "./consultant-presence") return loadModule("lib/services/consultant-presence.ts", createAdminClient);
+      if (name === "@/lib/services/live-human-directory") {
+        return loadModule("lib/services/live-human-directory.ts", createAdminClient);
+      }
       throw new Error(`Unexpected dependency: ${name}`);
     },
     console,
   });
-  return exports.GET;
+  return exports;
 }
+
+function loadExploreRoute(createAdminClient) {
+  return loadModule("app/api/explore/consultants/route.ts", createAdminClient).GET;
+}
+
+test("live human browsing uses approved active rows and filters online before pagination", async () => {
+  const calls = [];
+  const query = {
+    select(fields) { assert.match(fields, /user:User!userId!inner/); assert.doesNotMatch(fields, /subdomain|email/); return this; },
+    eq(key, value) { calls.push([key, value]); return this; },
+    gte(key, value) { assert.equal(key, "user.lastSeenAt"); assert.ok(Date.parse(value)); return this; },
+    order() { return this; },
+    range(first, last) {
+      calls.push([first, last]);
+      return { data: [{ id: "human", userId: "user", user: {
+        name: "Human Guide", is_online: true, lastSeenAt: new Date().toISOString(),
+      } }], count: 5, error: null };
+    },
+  };
+  const get = loadExploreRoute(() => ({
+    from(table) { assert.equal(table, "Consultant"); return query; }, rpc: assert.fail,
+  }));
+  const response = await get(new Request("https://zeal.test/api/explore/consultants?human=true&online=true&limit=2&offset=2"));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const data = await response.json();
+  assert.deepEqual(calls, [["status", "VERIFIED"], ["isActive", true], ["user.is_online", true], [2, 3]]);
+  assert.equal(data.total, 5);
+  assert.equal(data.consultants[0].isAI, false);
+  assert.equal(data.consultants[0].is_online, true);
+});
+
+test("mixed materialized directory keeps its AI and human results", async () => {
+  const consultants = [{ id: "ai", isAI: true }, { id: "human", isAI: false }];
+  const get = loadExploreRoute(() => ({
+    rpc: async () => ({ data: { source: "mv", consultants, total: 2 }, error: null }), from: assert.fail,
+  }));
+  const response = await get(new Request("https://zeal.test/api/explore/consultants"));
+  assert.deepEqual((await response.json()).consultants, consultants);
+});
+
+test("service catalog supports both checked-in Service schemas and surfaces database failures", async () => {
+  for (const schema of ["industrial", "consolidated", "unavailable"]) {
+    const { GET } = loadModule("app/api/consultants/service-catalog/route.ts", () => ({
+      from(table) {
+        let columns;
+        return {
+          select(fields) { columns = fields; return this; },
+          eq() { return this; },
+          async order() {
+            if (table === "Category") return { data: [{ id: "tarot", display_name: "Tarot", sort_order: 1 }] };
+            assert.equal(table, "Service");
+            if (schema === "unavailable") return { error: { code: "08000" } };
+            if (schema === "consolidated" && !columns.includes("parent_category:category_id")) {
+              return { error: { code: "42703", message: "column Service.parent_category does not exist" } };
+            }
+            return { data: [{ id: "service", slug: "oracle-cards", parent_category: "tarot" }] };
+          },
+        };
+      },
+    }));
+    const response = await GET();
+    assert.equal(response.status, schema === "unavailable" ? 503 : 200);
+    if (response.ok) assert.equal((await response.json()).groups[0].services[0].slug, "oracle-cards");
+  }
+});
 
 test("guide search falls back to useful words from a longer query", async () => {
   const calls = [];

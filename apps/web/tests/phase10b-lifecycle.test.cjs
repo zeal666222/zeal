@@ -44,7 +44,7 @@ async function sql(statement, prefix = "") {
   return stdout.trim();
 }
 
-function fixture(actor, { provider = async () => assert.fail("unexpected provider lookup"), membershipFault = false,
+function fixture(actor, { provider = async () => assert.fail("unexpected provider lookup"), membershipFault = false, profileFault = false,
   createOrder = async () => assert.fail("unexpected provider order"), conflict = false, storeFault = false } = {}) {
   const before = [];
   const broadcasts = [];
@@ -116,7 +116,13 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
   };
   const session = {
     auth,
-    from: (name) => table(name, actor),
+    from: (name) => {
+      if (name === "Consultant" && profileFault) {
+        return { select() { return this; }, eq() { return this; },
+          maybeSingle: async () => ({ data: null, error: { code: "42703" } }) };
+      }
+      return table(name, actor);
+    },
     rpc(name, args) {
       assert(["get_or_create_conversation", "human_chat_room_access", "user_is_in_conversation", "chat_read_history", "auto_start_chat_billing"].includes(name));
       before.push(name);
@@ -144,10 +150,12 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       user, supabase: session, role: actor ? await sql(`SELECT role FROM public."User" WHERE id=${quote(actor)}`) : null,
     }) },
     "@/components/admin/consultant/AppShell": { AppShell: ({ children }) => children },
+    "@/components/consultant/PresenceHeartbeat": { PresenceHeartbeat: () => null },
     "@/lib/auth/access-token": { resolveWorkerAuth: async () => ({ userId: actor, accessToken: null }) },
     "@/lib/auth": { getUserId: async () => actor },
     "@/lib/auth/api-guard": {
-      requireUserAPI: async () => actor ? { ok: true, userId: actor, admin }
+      requireUserAPI: async () => actor ? { ok: true, userId: actor, admin,
+        role: await sql(`SELECT role FROM public."User" WHERE id=${quote(actor)}`) }
         : { ok: false, response: Response.json({}, { status: 401 }) },
     },
     "@/lib/chat/fetch-conversations": {},
@@ -180,8 +188,11 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "@/lib/chat/conversation-id": "lib/chat/conversation-id.ts",
       "@/lib/booking/decision": "lib/booking/decision.ts",
       "@/lib/billing/session-service": "lib/billing/session-service.ts",
+      "@/lib/services/consultant-presence": "lib/services/consultant-presence.ts",
       "./types": "lib/billing/types.ts",
       "./cancel/route": route("bookings/[id]/cancel"),
+      "../../consultant/online/route": route("consultant/online"),
+      "../../consultant-portal/availability/route": route("consultant-portal/availability"),
     };
     return sourceModule(resolve(web, file), (key) => {
       if (Object.hasOwn(dependencies, key)) return load(dependencies[key]);
@@ -285,6 +296,7 @@ test("booking and message lifecycle across user and astrologer routes", local, a
   const rejected = bookingId(2);
 
   assert.equal((await anonymous.request("bookings")).status, 401);
+  await sql(`UPDATE public."User" SET "lastSeenAt" = now() WHERE id = ${quote(person(2))}`);
   const status = await user.request("consultants/[id]/status", "GET", guideId);
   assert.equal(status.body.is_online, true);
   assert.equal(status.body.userId, person(2));
@@ -496,11 +508,24 @@ test("staff approval and participant RPC ACLs on the disposable schema", local, 
   const approved = fixture(person(6));
   const layout = approved.load("app/admin/(consultant-portal)/layout.tsx").default;
   assert.equal(renderToStaticMarkup(await layout({ children: "Consultant dashboard" })), "Consultant dashboard");
+  const unavailableLayout = fixture(person(6), { profileFault: true }).load("app/admin/(consultant-portal)/layout.tsx").default;
+  assert.match(renderToStaticMarkup(await unavailableLayout({ children: "Consultant dashboard" })), /workspace temporarily unavailable/);
   assert.equal((await approved.request("consultant-portal/online", "POST", null, { is_online: true })).status, 200);
+  assert.equal((await fixture(person(1)).request("consultant/online", "POST", null, { is_online: true })).status, 403);
+  assert.equal((await fixture(person(7)).request("consultant/heartbeat", "POST")).status, 403);
+  assert.equal(await sql(`SELECT ("lastSeenAt" > now() - interval '2 minutes') FROM public."User" WHERE id=${quote(person(6))}`), "t");
+  assert.equal((await approved.request("consultant/heartbeat", "POST")).body.is_online, true);
   const availability = await fixture(person(1)).request("consultants/[id]/status", "GET", target);
   assert.equal(availability.status, 200);
   assert.equal(availability.body.isAI, false);
   assert.equal(availability.body.is_online, true);
+  await sql(`UPDATE public."User" SET "lastSeenAt" = now() - interval '3 minutes' WHERE id = ${quote(person(6))}`);
+  assert.equal((await fixture(person(1)).request("consultants/[id]/status", "GET", target)).body.is_online, false);
+  assert.equal((await approved.request("consultant/heartbeat", "POST")).body.is_online, true);
+  assert.equal((await fixture(person(1)).request("consultants/[id]/status", "GET", target)).body.is_online, true);
+  assert.equal((await approved.request("consultant-portal/online", "POST", null, { is_online: false })).status, 200);
+  assert.equal((await approved.request("consultant/heartbeat", "POST")).body.is_online, false);
+  assert.equal((await fixture(person(1)).request("consultants/[id]/status", "GET", target)).body.is_online, false);
   assert.equal(await sql(`SELECT count(*) FROM realtime.messages`, sqlRole(person(6)) + "SET fixture.topic='room:private';"), "0");
   assert.equal(await sql("SELECT count(*) FROM realtime.messages", sqlRole(person(4)) + "SET fixture.topic='admin:bookings';"), "1");
   assert.equal(await sql("SELECT count(*) FROM realtime.messages", sqlRole(person(4)) + "SET fixture.topic='room:private';"), "0");
