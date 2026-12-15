@@ -19,7 +19,7 @@ export async function verifyAttachment(file: File) {
   if (!name || name.length > 180 || !ATTACHMENT_MIMES.some((allowed) => allowed === mime)) {
     throw new Error("Use a PNG, JPEG, WebP, or TXT file with a name up to 180 characters.");
   }
-  let bytes = Buffer.from(await file.arrayBuffer());
+  let bytes: Buffer = Buffer.from(await file.arrayBuffer());
   if (mime === "text/plain") {
     const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     if (!/\.txt$/i.test(name) || !content.trim() || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(content)) {
