@@ -43,7 +43,7 @@ test("live human browsing uses approved active rows and filters online before pa
     range(first, last) {
       calls.push([first, last]);
       return { data: [{ id: "human", userId: "user", user: {
-        name: "Human Guide", is_online: true, lastSeenAt: new Date().toISOString(),
+        name: "Human Guide", is_online: true, lastSeenAt: new Date().toISOString(), role: "CLIENT_ADMIN",
       } }], count: 5, error: null };
     },
   };
@@ -54,10 +54,25 @@ test("live human browsing uses approved active rows and filters online before pa
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const data = await response.json();
-  assert.deepEqual(calls, [["status", "VERIFIED"], ["isActive", true], ["user.is_online", true], [2, 3]]);
+  assert.deepEqual(calls, [["status", "VERIFIED"], ["isActive", true], ["user.role", "CLIENT_ADMIN"], ["user.is_online", true], [2, 3]]);
   assert.equal(data.total, 5);
   assert.equal(data.consultants[0].isAI, false);
   assert.equal(data.consultants[0].is_online, true);
+});
+
+test("human service search joins saved service tags and keeps them out of the public payload", async () => {
+  const filters = [];
+  const query = {
+    select(fields) { assert.match(fields, /tags:ConsultantService!inner\(service:Service!inner\(slug\)\)/); return this; },
+    eq(key, value) { filters.push([key, value]); return this; },
+    order() { return this; },
+    range() { return { data: [{ id: "guide", user: {}, tags: [{ service: { slug: "reiki" } }] }], error: null, count: 1 }; },
+  };
+  const get = loadExploreRoute(() => ({ from: () => query, rpc: assert.fail }));
+  const body = await (await get(new Request("https://zeal.test/api/explore/consultants?human=true&service=reiki"))).json();
+  assert.deepEqual(filters, [["status", "VERIFIED"], ["isActive", true], ["user.role", "CLIENT_ADMIN"], ["tags.service.slug", "reiki"]]);
+  assert.equal(body.consultants[0].id, "guide");
+  assert.ok(!Object.hasOwn(body.consultants[0], "tags"));
 });
 
 test("mixed materialized directory keeps its AI and human results", async () => {

@@ -141,8 +141,9 @@ export async function GET(req: Request) {
     const limit = Number.isSafeInteger(limitParam) ? Math.min(Math.max(limitParam, 1), 100) : 40;
     const offset = Number.isSafeInteger(offsetParam) ? Math.max(offsetParam, 0) : 0;
     const online = url.searchParams.get("online") === "true";
+    const service = url.searchParams.get("service");
     const liveHumans = async () => NextResponse.json({
-      success: true, ...await loadLiveHumanDirectory({ limit, offset, online }), source: "live-human",
+      success: true, ...await loadLiveHumanDirectory({ limit, offset, online, service: service ?? undefined }), source: "live-human",
     }, { headers: { "Cache-Control": "no-store" } });
     if (url.searchParams.get("human") === "true") return await liveHumans();
 
@@ -150,7 +151,6 @@ export async function GET(req: Request) {
 
     const filters: Record<string, unknown> = {};
     const category = url.searchParams.get("category");
-    const service = url.searchParams.get("service");
     const search = url.searchParams.get("q");
     const sort = url.searchParams.get("sort");
     const minRating = url.searchParams.get("minRating");

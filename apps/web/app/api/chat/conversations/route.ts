@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { fetchUserConversations } from "@/lib/chat/fetch-conversations";
-import { AI_CONVERSATION_PREFIX, isHumanConversationId, readHumanConversationId } from "@/lib/chat/conversation-id";
+import { AI_CONVERSATION_PREFIX, isHumanConversationId, openHumanConversation, readHumanConversationId } from "@/lib/chat/conversation-id";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import {
   createConversation,
@@ -149,10 +149,7 @@ export async function POST(req: Request) {
   const maintenance = humanChatMaintenanceResponse();
   if (maintenance) return maintenance;
   const supabase = await createServerClientFromCookies();
-  const { data, error } = await supabase.rpc("get_or_create_conversation", {
-    p_user_a: userId,
-    p_user_b: partnerId,
-  });
+  const { data, error } = await openHumanConversation(supabase, userId, partnerId);
 
   if (error) {
     console.error("[chat/conversations] human create failed:", error.code);

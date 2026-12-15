@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireUserAPI } from "@/lib/auth/api-guard";
 import { withErrorHandler } from "@/lib/errors";
-import { safeQuery, safeQueryOne } from "@/lib/infra/guards";
+import { safeQueryOne } from "@/lib/infra/guards";
+import { consultantPresenceCutoff } from "@/lib/services/consultant-presence";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,23 +43,13 @@ export const GET = withErrorHandler(async () => {
     });
   }
 
-  let inMv = false;
-  try {
-    const mvRow = await safeQueryOne<{ id: string }>(
-      admin.from("mv_consultant_directory").select("id").eq("id", consultant.id).maybeSingle(),
-      "visibility.mv",
-    );
-    inMv = Boolean(mvRow);
-  } catch { /* MV missing — non-fatal */ }
-
-  let serviceCount = 0;
-  try {
-    const { count } = await admin
-      .from("ConsultantService")
-      .select("*", { count: "exact", head: true })
-      .eq("consultant_id", consultant.id);
-    serviceCount = count ?? 0;
-  } catch { /* table missing — non-fatal */ }
+  const services = await admin.from("ConsultantService")
+    .select("service_id", { count: "exact", head: true })
+    .eq("consultant_id", consultant.id);
+  const serviceCount = services.error ? null : services.count ?? 0;
+  const listed = guard.role === "CLIENT_ADMIN" && consultant.status === "VERIFIED" && consultant.isActive === true;
+  const online = user.is_online === true &&
+    Date.parse(user.lastSeenAt ?? "") >= Date.parse(consultantPresenceCutoff());
 
   const bioLength = (consultant.bio ?? "").length;
   const specCount = (consultant.specialties ?? []).length;
@@ -66,7 +57,7 @@ export const GET = withErrorHandler(async () => {
 
   return NextResponse.json({
     success: true,
-    user: { id: user.id, email: user.email, role: user.role, is_online: user.is_online, lastSeenAt: user.lastSeenAt },
+    user: { id: user.id, email: user.email, role: user.role, is_online: online, lastSeenAt: user.lastSeenAt },
     consultant: {
       id: consultant.id, status: consultant.status, isActive: consultant.isActive,
       isVerified: consultant.isVerified, subdomainActive: consultant.subdomainActive,
@@ -80,11 +71,13 @@ export const GET = withErrorHandler(async () => {
       consultant_verified: consultant.status === "VERIFIED",
       consultant_active: consultant.isActive,
       consultant_verified_flag: consultant.isVerified,
-      in_directory_mv: inMv, has_services: serviceCount > 0,
+      in_public_directory: listed,
+      ...(serviceCount === null ? {} : { has_services: serviceCount > 0 }),
       has_bio: bioLength >= 20, has_specialties: specCount > 0,
       has_subdomain: consultant.subdomain !== null,
     },
     service_count: serviceCount,
+    can_accept_human_chat: listed && guard.role === "CLIENT_ADMIN" && online,
     public_url: consultant.subdomain ? `https://${consultant.subdomain}.zealer.co.in` : null,
     profile_url: `/consultant/${consultant.id}`,
   });

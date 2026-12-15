@@ -18,6 +18,7 @@ interface ConsultantUser {
   username: string | null;
   is_online: boolean | null;
   lastSeenAt: string | null;
+  role: string | null;
 }
 
 interface ConsultantRow {
@@ -43,7 +44,7 @@ export async function GET(
       .from("Consultant")
       .select(
         `id, "userId", "chatRate", "perMinuteRate", "isActive", status,
-         user:User!userId(name, full_name, username, is_online, "lastSeenAt")`,
+         user:User!userId(name, full_name, username, is_online, "lastSeenAt", role)`,
       )
       .eq("id", id)
       .maybeSingle();
@@ -57,7 +58,8 @@ export async function GET(
           id: c.id,
           userId: c.userId,
           name: u?.name ?? u?.full_name ?? u?.username ?? "Guide",
-          is_online: u?.is_online === true && Date.parse(u.lastSeenAt ?? "") >= Date.parse(consultantPresenceCutoff()),
+          is_online: u?.role === "CLIENT_ADMIN" && u.is_online === true &&
+            Date.parse(u.lastSeenAt ?? "") >= Date.parse(consultantPresenceCutoff()),
           lastSeenAt: u?.lastSeenAt ?? null,
           perMinuteRate: Number(c.chatRate ?? c.perMinuteRate ?? 50),
           isAI: false,

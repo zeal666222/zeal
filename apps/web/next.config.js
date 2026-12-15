@@ -205,6 +205,11 @@ const nextConfig = {
       { source: "/quests",         destination: "/sparks",         permanent: false },
       { source: "/referral",       destination: "/sparks",         permanent: false },
       { source: "/bazaar",         destination: "/explore",        permanent: false },
+      {
+        source: "/consultant/:section(dashboard|bookings|clients|earnings|visibility|availability|services|settings|pricing)",
+        destination: "/admin/consultant/:section",
+        permanent: false,
+      },
     ];
   },
   // Monorepo root — must match outputFileTracingRoot so Next can resolve

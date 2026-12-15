@@ -46,11 +46,27 @@ export function ChatExpertPicker({ customerId, onBack }: { customerId: string; o
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void loadExperts(customerId, signal).then(
-      (results) => { if (!signal.aborted) setExperts(results); },
-      () => { if (!signal.aborted) setLoadError(true); },
-    );
-    return () => controller.abort();
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.visibilityState !== "visible") return;
+      pending = true;
+      try {
+        const results = await loadExperts(customerId, signal);
+        if (!signal.aborted) { setExperts(results); setLoadError(false); }
+      } catch {
+        if (!signal.aborted) setLoadError(true);
+      } finally { pending = false; }
+    };
+    void refresh();
+    const interval = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
   }, [customerId, retry]);
 
   const startChat = async (expert: Expert) => {
@@ -90,7 +106,10 @@ export function ChatExpertPicker({ customerId, onBack }: { customerId: string; o
         ) : experts === null ? (
           <p role="status" className="text-sm text-muted-foreground">Loading available experts…</p>
         ) : experts.length === 0 ? (
-          <p role="status" className="text-sm text-muted-foreground">No human consultants are online right now. Please try again later.</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            No human consultants are online right now.{" "}
+            <button type="button" className="underline" onClick={() => setRetry((value) => value + 1)}>Refresh</button>
+          </p>
         ) : (
           <ul className="space-y-2">
             {experts.map((expert) => {

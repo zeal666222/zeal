@@ -73,7 +73,7 @@ export async function PUT(req: Request) {
   if (parsed.data.bufferMinutes !== undefined) patch.bufferMinutes = parsed.data.bufferMinutes;
 
   const { data: updated, error } = await supabase
-    .from("Consultant").update(patch).eq("id", consultant.id)
+    .from("Consultant").update(patch).eq("id", consultant.id).eq("userId", user.id)
     .select(parsed.data.bufferMinutes === undefined ? "availability" : "availability, bufferMinutes").single();
 
   if (missingBuffer(error)) {

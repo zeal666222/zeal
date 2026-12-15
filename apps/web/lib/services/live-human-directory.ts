@@ -9,6 +9,7 @@ interface PublicUser {
   avatar_url: string | null;
   is_online: boolean | null;
   lastSeenAt: string | null;
+  role: string | null;
 }
 
 interface PublicConsultant {
@@ -28,18 +29,22 @@ interface PublicConsultant {
   user: PublicUser | PublicUser[] | null;
 }
 
-export async function loadLiveHumanDirectory({ limit, offset, online }: {
+export async function loadLiveHumanDirectory({ limit, offset, online, service }: {
   limit: number;
   offset: number;
   online: boolean;
+  service?: string;
 }) {
   const cutoff = consultantPresenceCutoff();
   let query = createAdminClient().from("Consultant")
     .select(`id, userId, status, isActive, isVerified, category, perMinuteRate, rating,
       sparkScore, specialties, languages, bio, totalConsultations,
-      user:User!userId!inner(name, username, avatar, avatar_url, is_online, lastSeenAt)`, { count: "exact" })
+      user:User!userId!inner(name, username, avatar, avatar_url, is_online, lastSeenAt, role)
+      ${service ? ", tags:ConsultantService!inner(service:Service!inner(slug))" : ""}`, { count: "exact" })
     .eq("status", "VERIFIED")
-    .eq("isActive", true);
+    .eq("isActive", true)
+    .eq("user.role", "CLIENT_ADMIN");
+  if (service) query = query.eq("tags.service.slug", service);
   if (online) query = query.eq("user.is_online", true).gte("user.lastSeenAt", cutoff);
 
   const { data, count, error } = await query
@@ -51,14 +56,15 @@ export async function loadLiveHumanDirectory({ limit, offset, online }: {
     throw new Error("Directory temporarily unavailable.");
   }
 
-  const consultants = ((data ?? []) as PublicConsultant[]).map(({ user, ...consultant }) => {
+  const consultants = ((data ?? []) as (PublicConsultant & { tags?: unknown })[]).map(({ user, tags: _tags, ...consultant }) => {
     const profile = Array.isArray(user) ? user[0] : user;
     return {
       ...consultant,
       name: profile?.name ?? profile?.username ?? null,
       username: profile?.username ?? null,
       avatar_url: profile?.avatar ?? profile?.avatar_url ?? null,
-      is_online: profile?.is_online === true && Date.parse(profile.lastSeenAt ?? "") >= Date.parse(cutoff),
+      is_online: profile?.role === "CLIENT_ADMIN" && profile.is_online === true &&
+        Date.parse(profile.lastSeenAt ?? "") >= Date.parse(cutoff),
       service_slugs: null,
       isAI: false as const,
     };

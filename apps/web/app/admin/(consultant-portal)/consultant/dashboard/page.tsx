@@ -44,6 +44,8 @@ export default function ConsultantDashboardPage() {
   const [online, setOnline] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [pulseError, setPulseError] = useState(false);
+  const [pulseRetry, setPulseRetry] = useState(0);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -64,7 +66,7 @@ export default function ConsultantDashboardPage() {
       setSchedule(rows.filter((b) => new Date(b.scheduledAt).toDateString() === today).slice(0, 6));
       setQueue(
         rows
-          .filter((b) => b.status === "PENDING" || b.status === "PENDING_PAYMENT")
+          .filter((b) => b.status === "PENDING")
           .slice(0, 10)
           .map((b) => ({
             id: b.id,
@@ -82,30 +84,32 @@ export default function ConsultantDashboardPage() {
 
   // ─── Initial fetch ──────────────────────────────────────────────────────
   useEffect(() => {
+    const controller = new AbortController();
+    void loadQueue();
     (async () => {
       try {
-        const [me, p] = await Promise.all([
-          fetch("/api/users/me/profile", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-          fetch("/api/consultant-portal/pulse", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-          loadQueue(),
-        ]);
-        if (me?.user) {
-          setProfile(me.user);
-          setOnline(Boolean(me.user.is_online));
-        }
-        if (p) {
+        const response = await fetch("/api/consultant-portal/pulse", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Pulse unavailable");
+        const p = await response.json();
+        if (!controller.signal.aborted && p.consultant) {
+          setProfile(p.consultant);
+          setOnline(Boolean(p.consultant.is_online));
+          setPulseError(false);
           setPulse({
             balance: p.wallet?.balance ?? p.consultant?.wallet?.balance ?? 0,
             rating: p.consultant?.rating ?? 5,
             sessions: p.consultant?.totalConsultations ?? 0,
             sparks: p.consultant?.sparkScore ?? 0,
           });
-        }
+        } else if (!controller.signal.aborted) setPulseError(true);
+      } catch {
+        if (!controller.signal.aborted) setPulseError(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
-  }, [loadQueue]);
+    return () => controller.abort();
+  }, [loadQueue, pulseRetry]);
 
   // ─── Realtime: wallet, sparks, incoming queue ──────────────────────────
   useChannel<BroadcastChange<{ balance?: number }>>({
@@ -217,6 +221,16 @@ export default function ConsultantDashboardPage() {
         <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
       </div>
     );
+  }
+
+  if (pulseError) {
+    return <div role="alert" className="space-y-3">
+      <p>Your Studio dashboard could not be loaded.</p>
+      <button type="button" className="underline" onClick={() => {
+        setLoading(true);
+        setPulseRetry((value) => value + 1);
+      }}>Retry dashboard</button>
+    </div>;
   }
 
   return (

@@ -3,6 +3,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { resolveProfileRole } from "@zeal/database/server";
 import { passwordSignInFailure } from "@/lib/auth/password-errors";
 import { checkRateLimit, adminAuthLimiter } from "@/lib/admin/rate-limit";
 
@@ -94,7 +95,7 @@ export async function adminLoginAction(
     return { ok: false, error: "Account access is temporarily unavailable. Please try again.", code: "AUTH_UNAVAILABLE" };
   }
 
-  const role = String(profile?.role ?? "USER").toUpperCase();
+  const role = resolveProfileRole(profile?.role, data.user.app_metadata?.role);
 
   if (!ADMIN_PORTAL_ROLES.has(role)) {
     await supabase.auth.signOut({ scope: "local" });

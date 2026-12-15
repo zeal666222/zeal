@@ -61,7 +61,7 @@ function destinationFor(role: AuthRole): string {
   if (role === "SUPER_ADMIN" || role === "ADMIN" || role === "SUPPORT" || role === "VIEWER") {
     return "/admin";
   }
-  if (role === "CLIENT_ADMIN") return "/consultant/dashboard";
+  if (role === "CLIENT_ADMIN") return "/admin/consultant/dashboard";
   return "/explore";
 }
 

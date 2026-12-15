@@ -1,26 +1,31 @@
-import {createServerClientFromCookies} from "@zeal/database/server";
+import {createAdminClient, createServerClientFromCookies} from "@zeal/database/server";
 import type { ConversationItem } from "@/types/chat-admin";
 
 import type { ChatInboxRoom, HumanInboxSummary } from "@/lib/chat/read-rpc";
 
 interface Partner { id: string; name: string | null; username: string | null; avatar: string | null; is_online: boolean | null; role: string | null; }
 
-export async function fetchConsultantConversations(_userId: string): Promise<ConversationItem[]> {
-  const sb = await createServerClientFromCookies();
+export async function fetchConsultantConversations(
+  sb: Awaited<ReturnType<typeof createServerClientFromCookies>>,
+): Promise<ConversationItem[]> {
   const [{ data, error }, { data: summaries, error: summaryError }] = await Promise.all([
     sb.rpc("chat_read_inbox"), sb.rpc("human_chat_inbox_summary"),
   ]);
-  if (error || summaryError || !Array.isArray(summaries)) {
+  if (error || !Array.isArray(data)) {
     throw new Error("Could not load conversations");
   }
-  const human = new Map((summaries as HumanInboxSummary[]).map((summary) => [summary.id, summary]));
+  const human = new Map((!summaryError && Array.isArray(summaries) ? summaries as HumanInboxSummary[] : [])
+    .map((summary) => [summary.id, summary]));
   const convs = (data ?? []) as ChatInboxRoom[];
   const pids = [...new Set(convs.flatMap((room) => room.partners.map(({ userId }) => userId)))];
 
   let users: Partner[] = [];
-  if (pids.length > 0) {
-    const { data: uRaw } = await sb.from("User").select("id, name, username, avatar, is_online, role").in("id", pids);
-    users = (uRaw ?? []) as Partner[];
+  const admin = pids.length ? createAdminClient() : null;
+  // Only IDs already returned by the session-authorized inbox can be loaded.
+  for (let start = 0; admin && start < pids.length; start += 100) {
+    const { data: uRaw } = await admin.from("User").select("id, name, username, avatar, is_online, role")
+      .in("id", pids.slice(start, start + 100));
+    users.push(...((uRaw ?? []) as Partner[]));
   }
   const uMap = new Map<string, Partner>();
   for (const u of users) uMap.set(u.id, u);

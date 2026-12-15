@@ -11,6 +11,7 @@ import { ArrowLeft } from "lucide-react";
 import {CATEGORY_ID_TO_NAME} from "@/lib/services/slug";
 import {getService} from "@/lib/services/registry";
 import {ConsultantCard} from "@/components/shared/ConsultantCard";
+import {loadLiveHumanDirectory} from "@/lib/services/live-human-directory";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ interface HumanConsultantRow {
     username: string;
     avatar: string | null;
     is_online: boolean | null;
-  };
+  } | null;
 }
 
 interface AIConsultantRow {
@@ -74,13 +75,15 @@ export default async function ServicePage({ params }: PageProps) {
 
   const admin = createAdminClient();
 
-  // Fetch human consultants
-  const { data: humansRaw } = await admin
+  const tagged = loadLiveHumanDirectory({ limit: 40, offset: 0, online: false, service: serviceSlug })
+    .catch(() => null);
+  // The static registry also has service pages without a database tag.
+  const legacy = admin
     .from("Consultant")
     .select(`
       id, category, specialties, languages, bio, "perMinuteRate", rating,
       "totalConsultations", "sparkScore", "isActive", "isVerified", subdomain,
-      user:User!userId(id, name, username, avatar, is_online)
+      user:User!userId!inner(id, name, username, avatar, is_online)
     `)
     .eq("category", def.category)
     .eq("status", "VERIFIED")
@@ -88,16 +91,16 @@ export default async function ServicePage({ params }: PageProps) {
     .order("sparkScore", { ascending: false })
     .limit(40);
 
-  const humans = (humansRaw ?? []) as HumanConsultantRow[];
-
   // Fetch AI consultants matching this category
-  const { data: aiRaw } = await admin
+  const ai = admin
     .from("AIConsultant")
     .select('id, name, username, avatar, category, bio, rating, "isPaid", "perMinuteRate", specialties, languages')
     .eq("isActive", true)
     .ilike("category", `%${def.category}%`)
     .limit(10);
 
+  const [taggedDirectory, { data: humansRaw }, { data: aiRaw }] = await Promise.all([tagged, legacy, ai]);
+  const humans = (humansRaw ?? []) as HumanConsultantRow[];
   const aiConsultants = (aiRaw ?? []) as AIConsultantRow[];
 
   const humanMatches = humans.filter((c: HumanConsultantRow) =>
@@ -109,7 +112,10 @@ export default async function ServicePage({ params }: PageProps) {
       )
     )
   );
-  const humanList = humanMatches.length > 0 ? humanMatches : humans;
+  const legacyHumans = (humanMatches.length > 0 ? humanMatches : humans).flatMap(({ user, ...row }) =>
+    user ? [{ ...row, userId: user.id, name: user.name, username: user.username, avatar_url: user.avatar, is_online: user.is_online }] : [],
+  );
+  const humanList = taggedDirectory?.consultants.length ? taggedDirectory.consultants : legacyHumans;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -160,19 +166,19 @@ export default async function ServicePage({ params }: PageProps) {
             Verified Human Guides
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {humanList.map((c: HumanConsultantRow) => (
+            {humanList.map((c) => (
               <ConsultantCard
                 key={c.id}
                 consultant={{
                   id: c.id,
-                  userId: c.user.id,
-                  name: c.user.name ?? c.user.username,
-                  username: c.user.username,
+                  userId: c.userId,
+                  name: c.name ?? c.username ?? "Consultant",
+                  username: c.username ?? "",
                   bio: c.bio ?? "",
-                  avatar: c.user.avatar ?? "",
+                  avatar: c.avatar_url ?? "",
                   category: c.category as never,
                   isVerified: c.isVerified ?? false,
-                  isOnline: c.user.is_online ?? false,
+                  isOnline: c.is_online ?? false,
                   perMinuteRate: c.perMinuteRate ?? 0,
                   experience: 0,
                   rating: c.rating ?? 0,

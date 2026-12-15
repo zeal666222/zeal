@@ -27,6 +27,36 @@ function load(file, stubs = {}, env = {}, fetch = assert.fail) {
   return loaded.exports;
 }
 
+test("workspace entry uses the same verified roles as its destination", async () => {
+  for (const file of ["app/admin/page.tsx", "app/dashboard/page.tsx"]) {
+    for (const [role, expected] of [["CLIENT_ADMIN", "/admin/consultant/dashboard"], ["SUPER_ADMIN", "/admin/dashboard"]]) {
+      const page = load(file, {
+        "@zeal/database/session": { getSession: async () => ({ user: { id: userId }, role }) },
+        "@zeal/database/server": { isStaffRole: (value) => value === "SUPER_ADMIN" },
+        "next/navigation": { redirect: (url) => { throw new Error(url); } },
+      }).default;
+      await assert.rejects(page(), { message: expected });
+    }
+  }
+});
+
+test("human conversation RPC fallback only follows a missing contract", async () => {
+  const { openHumanConversation } = load("lib/chat/conversation-id.ts");
+  for (const code of ["PGRST202", "42501"]) {
+    const calls = [];
+    const result = await openHumanConversation({
+      async rpc(name, args) {
+        calls.push(name);
+        if (name === "get_or_create_conversation") return { error: { code } };
+        assert.deepEqual(args, { actor: userId, partner: partnerId });
+        return { data: roomId, error: null };
+      },
+    }, userId, partnerId);
+    assert.equal(calls.length, code === "PGRST202" ? 2 : 1);
+    assert.equal(result.error?.code, code === "42501" ? code : undefined);
+  }
+});
+
 function chatFixture(result, authenticated = true) {
   const calls = [];
   const Inbox = () => null;

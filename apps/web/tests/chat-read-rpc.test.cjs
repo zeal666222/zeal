@@ -120,7 +120,7 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
     return testModule.exports;
   }
   return {
-    calls, load,
+    calls, load, db,
     get: (path, id = roomId, query = "") =>
       load(path).GET(new Request("http://mock.invalid/" + query), { params: Promise.resolve({ id }) }),
     post: (path, body) => load(path).POST(new Request("http://mock.invalid/", {
@@ -287,10 +287,10 @@ test("inbox batches authorized profiles, retains legacy AI and isolates concurre
   assert.equal(mine.at(-1).partnerName, "Legacy AI");
   assert.equal(mine.at(-1).lastMessage, "safe preview");
   const f = fixture();
-  const list = await f.load("lib/admin/chat/fetch-conversations.ts").fetchConsultantConversations("member");
+  const list = await f.load("lib/admin/chat/fetch-conversations.ts").fetchConsultantConversations(f.db);
   assert.equal(list[0].isAI, true);
   assert.equal(list[0].partnerName, "Partner");
-  assert.deepEqual(f.calls, [["chat_read_inbox", undefined], ["human_chat_inbox_summary", undefined], ["session", "User", ["partner"]]]);
+  assert.deepEqual(f.calls, [["chat_read_inbox", undefined], ["human_chat_inbox_summary", undefined], ["admin", "User", ["partner"]]]);
 });
 
 test("10, 50 and 100 human rooms use a fixed number of inbox and profile queries", async () => {

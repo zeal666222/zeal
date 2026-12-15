@@ -126,6 +126,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               onClick={onNav}
               className={`flex items-center gap-3 px-3 py-3 rounded-xl transition-all relative ${
                 on
@@ -234,6 +235,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               className="relative flex flex-col items-center gap-0.5 min-w-[56px] py-2 min-h-[52px] justify-center"
             >
               <span className={`absolute top-0 w-8 h-0.5 rounded-full transition-all ${

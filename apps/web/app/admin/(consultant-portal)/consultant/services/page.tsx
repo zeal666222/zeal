@@ -144,6 +144,7 @@ export default function ServicesPickerPage() {
                   <button
                     key={s.id}
                     type="button"
+                    aria-pressed={on}
                     onClick={() => toggle(s.slug)}
                     className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                       on

@@ -15,8 +15,9 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: consultant } = await supabase
+  const { data: consultant, error: consultantError } = await supabase
     .from("Consultant").select("id").eq("userId", user.id).maybeSingle();
+  if (consultantError) return NextResponse.json({ error: "Could not load bookings" }, { status: 503 });
   if (!consultant) return NextResponse.json({ bookings: [] });
 
   const { data: bookingsRaw, error } = await supabase

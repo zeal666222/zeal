@@ -26,7 +26,8 @@ interface Report {
     rating: number; sparkScore: number;
   };
   checks?: Record<string, boolean>;
-  service_count?: number;
+  service_count?: number | null;
+  can_accept_human_chat?: boolean;
   public_url?: string | null;
   profile_url?: string | null;
 }
@@ -36,7 +37,7 @@ const CHECK_LABEL: Record<string, string> = {
   consultant_verified:      "Consultant status VERIFIED",
   consultant_active:        "Consultant is active",
   consultant_verified_flag: "Verified flag set",
-  in_directory_mv:          "Present in the directory index",
+  in_public_directory:      "Listed under Human consultants",
   has_services:             "At least one service selected",
   has_bio:                  "Bio is 20+ characters",
   has_specialties:          "Specialties configured",
@@ -93,7 +94,7 @@ export default function ConsultantVisibilityPage() {
             <Eye className="w-6 h-6 text-purple-600 dark:text-purple-400" /> Visibility Audit
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Approved and active profiles can appear in Human Consultants. A white-label site is optional.
+            Approved, active Studio accounts can appear in Human Consultants. A white-label site is optional.
           </p>
         </div>
         <button
@@ -201,11 +202,15 @@ export default function ConsultantVisibilityPage() {
             {!checks.has_services && <li>Tag services on <a href="/admin/consultant/services" className="text-purple-600 dark:text-purple-400 underline">/admin/consultant/services</a></li>}
             {!checks.has_bio && <li>Write a 20+ character bio in <a href="/admin/consultant/settings" className="text-purple-600 dark:text-purple-400 underline">/admin/consultant/settings</a></li>}
             {!checks.has_specialties && <li>Add at least one specialty in settings</li>}
-            {!checks.in_directory_mv && <li>Your profile is missing from the directory index. Check the Human Consultants view in Explore for the live listing.</li>}
+            {!checks.in_public_directory && <li>Your profile must be approved and active to appear in Human Consultants.</li>}
             {!checks.role_is_client_admin && <li>Role promotion pending — try refreshing your session (re-login)</li>}
           </ul>
         </div>
       )}
+      {report.service_count === null && <p role="alert">Service tagging status is temporarily unavailable.</p>}
+      <p className="text-sm text-muted-foreground">
+        {report.can_accept_human_chat ? "Customers can find you in Browse Experts." : "Browse Experts shows eligible consultants with current online availability."}
+      </p>
     </motion.div>
   );
 }

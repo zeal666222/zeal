@@ -12,16 +12,18 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: consultant } = await supabase
+  const { data: consultant, error: consultantError } = await supabase
     .from("Consultant").select("id").eq("userId", user.id).maybeSingle();
+  if (consultantError) return NextResponse.json({ error: "Could not load clients" }, { status: 503 });
   if (!consultant) return NextResponse.json({ clients: [] });
 
-  const { data: bookingsRaw } = await supabase
+  const { data: bookingsRaw, error: bookingsError } = await supabase
     .from("Booking")
     .select("userId, scheduledAt")
     .eq("consultantId", consultant.id)
     .not("userId", "is", null)
     .order("scheduledAt", { ascending: false });
+  if (bookingsError) return NextResponse.json({ error: "Could not load clients" }, { status: 503 });
 
   const bookings = (bookingsRaw ?? []) as BookingRow[];
   const stats = new Map<string, { sessions: number; lastSessionAt: string }>();
@@ -39,17 +41,18 @@ export async function GET() {
   const ids = Array.from(stats.keys());
   if (ids.length === 0) return NextResponse.json({ clients: [] });
 
-  const { data: usersRaw } = await supabase
+  const { data: usersRaw, error: usersError } = await supabase
     .from("User").select("id, name, username, email").in("id", ids);
-  const users = (usersRaw ?? []) as UserRow[];
+  if (usersError) return NextResponse.json({ error: "Could not load client details" }, { status: 503 });
 
+  const users = new Map(((usersRaw ?? []) as UserRow[]).map((user) => [user.id, user]));
   return NextResponse.json({
-    clients: users.map((u) => ({
-      id: u.id,
-      name: u.name || u.username || null,
-      email: u.email,
-      lastSessionAt: stats.get(u.id)?.lastSessionAt ?? null,
-      sessions: stats.get(u.id)?.sessions ?? 0,
-    })),
+    clients: [...stats].map(([id, stat]) => {
+      const user = users.get(id);
+      return {
+        id, name: user?.name || user?.username || null, email: user?.email ?? null,
+        lastSessionAt: stat.lastSessionAt, sessions: stat.sessions,
+      };
+    }),
   });
 }
