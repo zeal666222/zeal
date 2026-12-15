@@ -104,7 +104,8 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       before.push(name);
       if (name === "reserve_booking_checkout" && conflict) return { data: { error: "slot_conflict" } };
       if (name === "record_booking_checkout" && storeFault) return { error: { code: "fixture" } };
-      assert(["booking_decision", "reserve_booking_checkout", "record_booking_checkout", "human_chat_store_message"].includes(name));
+      if (name === "human_chat_send_customer" && membershipFault) return { error: { message: "fixture network fault" } };
+      assert(["booking_decision", "reserve_booking_checkout", "record_booking_checkout", "human_chat_store_message", "human_chat_send_customer"].includes(name));
       return outcome(() => read(`SELECT public.${name}(${Object.values(args).map(quote).join(",")})`, "SET ROLE service_role;"));
     },
   };
@@ -323,6 +324,7 @@ test("booking and message lifecycle across user and astrologer routes", local, a
   const fault = fixture(person(1), { membershipFault: true });
   assert.equal((await fault.request("chat/[id]/messages", "POST", room, { content: "retry" })).status, 503);
   assert(!fault.before.includes("auto_start_chat_billing"));
+  await sql(`UPDATE public."Consultant" SET "chatRate"=0 WHERE "userId"=${quote(person(2))}`);
   assert.equal((await user.request("chat/[id]/messages", "POST", room, { content: "hello guide" })).status, 200);
   assert.equal((await guide.request("chat/[id]/messages", "POST", room, { content: "hello client" })).status, 200);
   assert.equal((await anonymous.request("chat/[id]/messages", "GET", room)).status, 401);
@@ -343,8 +345,8 @@ test("booking and message lifecycle across user and astrologer routes", local, a
   assert.match(renderToStaticMarkup(await callPage(user)), /meeting link is pending/);
 
   const session = bookingId(9);
-  await sql(`INSERT INTO public."CallSession" (id,"userId","consultantId","conversationId","startTime",status,"lockedRate")
-    VALUES (${quote(session)},${quote(person(1))},${quote(guideId)},${quote(room)},now() - interval '30 seconds','CONNECTED',0)`);
+  await sql(`INSERT INTO public."CallSession" (id,"userId","consultantId","conversationId","bookingId","startTime",status,"lockedRate")
+    VALUES (${quote(session)},${quote(person(1))},${quote(guideId)},${quote(room)},${quote(pending)},now() - interval '30 seconds','CONNECTED',0)`);
   assert.equal((await outsider.request("billing/session/end", "POST", null, { sessionId: session })).status, 400);
   assert.equal((await guide.request("billing/session/end", "POST", null, { sessionId: session })).body.success, true);
   const finished = await user.request("billing/session/end", "POST", null, { sessionId: session });

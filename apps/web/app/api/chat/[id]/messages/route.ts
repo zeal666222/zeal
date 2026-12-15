@@ -12,7 +12,7 @@ import { createAdminClient, createServerClientFromCookies } from "@zeal/database
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { isAiConversationId, readMessages } from "@/lib/chat/worker";
 
-import { findOwnChatMessage, isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
+import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -105,54 +105,34 @@ export async function POST(
   if (!input) return NextResponse.json({ error: "Invalid message" }, { status: 400 });
   const { content, messageId } = input;
 
-  const { data: isParticipant, error: membershipError } = await supabase.rpc(
-    "human_chat_room_access", { p_room: conversationId },
-  );
-  if (membershipError) {
-    return NextResponse.json({ error: "Could not check room access. Please retry." }, { status: 503 });
+  const accepted = (body as { acceptedRatePaise?: unknown }).acceptedRatePaise ?? null;
+  if (accepted !== null && (typeof accepted !== "number" || !Number.isInteger(accepted) || accepted < 1 || accepted > 2147483647)) {
+    return NextResponse.json({ error: "Invalid accepted chat rate" }, { status: 400 });
   }
-  if (isParticipant !== true) {
-    return NextResponse.json({ error: "Not a participant" }, { status: 403 });
-  }
-  if (messageId) {
-    const existing = await findOwnChatMessage(supabase, conversationId, messageId);
-    if (existing.error) return NextResponse.json({ error: "Could not verify message status" }, { status: 503 });
-    if (existing.data) return existing.data.content === content
-      ? NextResponse.json({ message: existing.data })
-      : NextResponse.json({ error: "Message ID already used" }, { status: 409 });
-  }
-
-  // ─── Billing gate ─────────────────────────────────────────────────────────
-  // Resolve the per-minute session BEFORE persisting. A paid human chat with an
-  // unfunded wallet must not be delivered for free: `auto_start_chat_billing`
-  // returns a definitive insufficient balance. Infrastructure errors are
-  // retryable and must be resolved before persisting the message.
-  const { data: billingData, error: billingError } = await supabase.rpc(
-    "auto_start_chat_billing", { p_conversation_id: conversationId, p_user_id: user.id },
-  );
-  const billing = billingData as Record<string, unknown> | null;
-  if (billingError || !billing || (billing.success !== true && billing.error !== "insufficient_balance")) {
-    return NextResponse.json({ error: "Chat is temporarily unavailable. Please retry." }, { status: 503 });
-  }
-
-  if (billing && billing.success === false && billing.error === "insufficient_balance") {
+  const { data, error } = await createAdminClient().rpc("human_chat_send_customer", {
+    p_room: conversationId, p_actor: user.id, p_message: messageId ?? randomUUID(), p_content: content,
+    p_accepted_rate_paise: accepted,
+  });
+  if (error || !data) return NextResponse.json({ error: "Could not save message. Please retry." }, { status: 503 });
+  if (data.error === "forbidden") return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  if (data.error === "insufficient_balance") {
     return NextResponse.json(
       {
         error: "Insufficient wallet balance for this per-minute session.",
         code: "insufficient_balance",
-        billing,
-        required: billing.required,
-        available: billing.available,
+        billing: { ...data, success: false },
       },
       { status: 402 },
     );
   }
-
-  const { data: message, error } = await createAdminClient().rpc("human_chat_store_message", {
-    p_room: conversationId, p_sender: user.id, p_message: messageId ?? randomUUID(), p_content: content,
-  });
-  if (error) return NextResponse.json({ error: "Could not save message" }, { status: 503 });
-  if (!message) return NextResponse.json({ error: "Could not confirm this message" }, { status: 409 });
-
-  return NextResponse.json({ message, billing });
+  if (data.error === "resume_required") return NextResponse.json({
+    error: "Resume billing before sending another message.", billing: { ...data.billing, success: false, error: data.error },
+  }, { status: 409 });
+  if (data.error === "rate_confirmation_required") return NextResponse.json({
+    error: "Confirm the current chat rate before sending. Refresh if the displayed rate has changed.", rate: data.rate,
+  }, { status: 409 });
+  if (data.error || !data.message) return NextResponse.json({ error: data.error === "active_session_exists"
+    ? "End your other paid chat before starting this one."
+    : data.error === "message_conflict" ? "Could not confirm this message." : "Paid chat is currently unavailable." }, { status: 409 });
+  return NextResponse.json({ message: data.message, billing: data.billing });
 }

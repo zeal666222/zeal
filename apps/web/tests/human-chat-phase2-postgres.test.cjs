@@ -169,3 +169,121 @@ test("Human Chat Phase 2 on a disposable PostgreSQL cluster", { skip: !setupPath
     assert.equal(await db.sql("SELECT to_regclass('public.zeal_human_message_cursor_idx') IS NULL"), "t");
   });
 });
+
+test("paid Human Chat transactions on disposable PostgreSQL", { skip: !setupPath && "set ZEAL_CHAT_TEST_POSTGRES" }, async (t) => {
+  const db = await startBatchBPostgres(setupPath, async (client) => {
+    await seed(client);
+    await client.query(`
+      CREATE TABLE public."User" (id uuid PRIMARY KEY);
+      INSERT INTO public."User" VALUES ('${buyer}'),('${consultant}'),('${outsider}');
+      CREATE TABLE public."Consultant" (id uuid PRIMARY KEY, "userId" uuid UNIQUE, status text, "isActive" bool,
+        "chatRate" double precision, "perMinuteRate" double precision, earnings double precision DEFAULT 0, "updatedAt" timestamptz DEFAULT now());
+      INSERT INTO public."Consultant" (id,"userId",status,"isActive","chatRate","perMinuteRate") VALUES ('${id(4)}','${consultant}','VERIFIED',true,10,22);
+      CREATE TABLE public."Wallet" (id uuid PRIMARY KEY, "userId" uuid UNIQUE, balance double precision, escrow double precision DEFAULT 0,
+        version int NOT NULL DEFAULT 0, "updatedAt" timestamptz DEFAULT now());
+      INSERT INTO public."Wallet" (id,"userId",balance,escrow) VALUES ('${id(11)}','${buyer}',25,7),('${id(12)}','${consultant}',0,0),('${id(13)}','${outsider}',100,0);
+      CREATE TABLE public."Transaction" (id uuid PRIMARY KEY, "walletId" uuid, type text, amount double precision, balance double precision,
+        description text, "referenceId" text UNIQUE);
+      CREATE TABLE public."CallSession" (id uuid DEFAULT gen_random_uuid() PRIMARY KEY,"conversationId" uuid,"userId" uuid,"bookingId" uuid,"isAI" boolean,status text,amount double precision DEFAULT 0);
+      INSERT INTO public."ConversationParticipant" ("conversationId","userId") VALUES ('${otherRoom}','${consultant}');
+    `);
+  });
+  t.after(db.stop);
+  await db.sql(await read(migration));
+  await db.sql(await read("supabase/migrations/20261215000200_human_chat_settlement.sql"));
+  const service = async (query) => JSON.parse(await db.sql(`BEGIN; SET LOCAL ROLE service_role; SELECT ${query}; COMMIT;`));
+  const send = (target, message, accepted = "1000") => service(`public.human_chat_send_customer('${target}','${buyer}','${id(message)}','fixture chat',${accepted})`);
+  const control = (session, action, actor = buyer) => service(`public.human_chat_paid_control('${room}','${actor}','${session}','${action}')`);
+  const advance = (session, interval) => db.sql(`UPDATE public."HumanChatPaidSession" SET last_seen_at=clock_timestamp()-interval '${interval}' WHERE id='${session}'`);
+  const money = () => db.sql(`SELECT balance,escrow,version FROM public."Wallet" WHERE id IN ('${id(11)}','${id(12)}') ORDER BY id`);
+  let session;
+
+  await t.test("disabled pricing, exact quote, concurrent start, replay, and a failed first insert", async () => {
+    assert.equal((await send(room, 1100)).error, "paid_chat_disabled");
+    await db.sql(`INSERT INTO public."HumanChatBillingPolicy" (singleton,enabled,model,fee_bps,fee_rounding,minimum_minutes,gap_seconds,idle_seconds,max_minutes)
+      VALUES (true,true,'postpaid_completed_minutes',2000,'nearest_paise_per_minute',1,90,180,10)`);
+    assert.equal((await send(room,1100)).error,'paid_chat_disabled');
+    assert.equal(await service('public.human_chat_paid_expire()'),0);
+    assert.equal((await send(room, 1100, "900")).error, "rate_confirmation_required");
+    await db.sql(`CREATE FUNCTION public.fixture_fail_message() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.id='${id(1100)}' THEN RAISE EXCEPTION 'fixture message failure'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER fixture_fail_message BEFORE INSERT ON public."Message" FOR EACH ROW EXECUTE FUNCTION public.fixture_fail_message();`);
+    await assert.rejects(send(room, 1100), /fixture message failure/);
+    assert.equal(await db.sql('SELECT count(*) FROM public."HumanChatPaidSession"'), "0");
+    const replies = await Promise.all([send(room, 1101), send(room, 1101), send(room, 1102)]);
+    session = replies[0].billing.sessionId;
+    assert(replies.every((reply) => reply.billing.sessionId === session && reply.billing.rate === 10));
+    assert.equal(await db.sql('SELECT count(*) FROM public."HumanChatPaidSession"'), "1");
+    assert.equal(await db.sql(`SELECT count(*) FROM public."Message" WHERE id IN ('${id(1101)}','${id(1102)}')`), "2");
+    assert.equal((await send(otherRoom, 1103)).error, "active_session_exists");
+    assert.equal(await money(), "25|7|0\n0|0|0");
+    await assert.rejects(db.sql(`INSERT INTO public."CallSession" ("conversationId","userId","isAI",status) VALUES ('${room}','${buyer}',false,'CONNECTED')`), /first-message transaction/);
+  });
+
+  await t.test("injected ledger failure rolls back both wallets; concurrent heartbeats charge each minute only once", async () => {
+    assert.equal((await control(session, 'heartbeat', outsider)).error, 'forbidden');
+    assert.equal((await control(session, 'heartbeat', consultant)).error, 'forbidden');
+    await advance(session,'61 seconds');
+    await db.sql(`CREATE FUNCTION public.fixture_fail_credit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.type='COMMISSION' THEN RAISE EXCEPTION 'fixture credit failure'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER fixture_fail_credit BEFORE INSERT ON public."Transaction" FOR EACH ROW EXECUTE FUNCTION public.fixture_fail_credit();`);
+    await assert.rejects(control(session,'heartbeat'), /fixture credit failure/);
+    assert.equal(await money(), "25|7|0\n0|0|0");
+    assert.equal(await db.sql('SELECT count(*) FROM public."Transaction"'), "0");
+    await db.sql('DROP TRIGGER fixture_fail_credit ON public."Transaction"');
+    const beats = await Promise.all([control(session,'heartbeat'),control(session,'heartbeat'),control(session,'heartbeat')]);
+    assert(beats.every((beat) => beat.cost === 10 && beat.minutesBilled === 1));
+    assert.equal(await money(), "15|7|1\n8|0|1");
+    assert.equal(await db.sql('SELECT earnings FROM public."Consultant"'), "8");
+  });
+
+  await t.test("pause, resume and expiry do not bill unobserved time; settlement mismatch can be repaired and retried", async () => {
+    assert.equal((await control(session,'pause')).state,'paused');
+    await advance(session,'115 seconds');
+    assert.equal((await control(session,'resume')).cost,10);
+    await advance(session,'115 seconds');
+    assert.equal((await control(session,'heartbeat')).state,'paused');
+    await db.sql(`UPDATE public."Transaction" SET amount=9 WHERE "referenceId"='human-chat:${session}:1:earning'`);
+    const pending = await control(session,'end');
+    assert.equal(pending.state,'settlement_pending');
+    assert.equal(await money(), "15|7|1\n8|0|1");
+    await db.sql(`UPDATE public."Transaction" SET amount=8 WHERE "referenceId"='human-chat:${session}:1:earning'`);
+    const ended = await control(session,'end');
+    assert.equal(ended.cost,10);
+    assert.equal(ended.state,'ended');
+    assert.equal((await control(session,'end')).cost,10);
+    assert.equal((await send(room,1101)).billing,null);
+    const newSession = (await send(room,1104)).billing.sessionId;
+    await advance(newSession,'181 seconds');
+    assert.equal(await service('public.human_chat_paid_expire()'),1);
+    assert.equal((await control(newSession,'heartbeat')).cost,0);
+    assert.equal(await money(), "15|7|1\n8|0|1");
+  });
+
+  await t.test("insufficient funds stop at committed minutes and never overdraw or release another hold", async () => {
+    const poorSession = (await send(room,1105)).billing.sessionId;
+    await advance(poorSession,'62 seconds');
+    assert.equal((await control(poorSession,'heartbeat')).cost,10);
+    await advance(poorSession,'62 seconds');
+    const ended = await control(poorSession,'heartbeat');
+    assert.equal(ended.state,'ended');
+    assert.equal(ended.reason,'insufficient_balance');
+    assert.equal(ended.cost,10);
+    assert.equal((await send(room,1106)).error,'insufficient_balance');
+    assert.equal(await money(), "5|7|2\n16|0|2");
+    assert.equal(await db.sql(`SELECT count(*) FROM public."Message" WHERE id='${id(1106)}'`),"0");
+    await assert.rejects(db.sql(`BEGIN; SET LOCAL ROLE authenticated; SELECT public.human_chat_paid_control('${room}','${buyer}','${poorSession}','end'); COMMIT;`), /permission denied/);
+  });
+
+  await t.test("verification and stop-and-drain rollback preserve committed finance rows", async () => {
+    const folder = "supabase/release/human-chat-phase3";
+    await db.sql(await read(`${folder}/preflight.sql`));
+    await db.sql(await read(`${folder}/verify.sql`));
+    assert.equal(await db.sql(await read(`${folder}/reconciliation.sql`)), "");
+    const before = await money();
+    await db.sql(await read(`${folder}/rollback.sql`));
+    assert.equal((await send(room,1107)).error,"paid_chat_disabled");
+    assert.equal(await money(),before);
+    assert.equal(await db.sql('SELECT count(*) FROM public."HumanChatChargedMinute"'),"2");
+  });
+});

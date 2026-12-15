@@ -27,6 +27,7 @@ import { useAppStore } from "@/lib/store/appStore";
 
 interface Props {
   sessionId: string;
+  humanRoomId?: string;
   rate: number;
   onEnd: () => void;
   onTerminated?: (reason: string) => void;
@@ -68,7 +69,78 @@ const TIER_STYLE: Record<Tier, { border: string; bg: string; text: string; dot: 
 };
 
 export function BillingPanel(props: Props) {
+  if (props.humanRoomId) return <HumanBillingPanel key={props.sessionId} {...props} roomId={props.humanRoomId} />;
   return <SessionBillingPanel key={props.sessionId} {...props} />;
+}
+
+type HumanAction = "heartbeat" | "pause" | "resume" | "end";
+type HumanSnapshot = { state: "running" | "paused" | "settlement_pending" | "ended"; cost: number; elapsedSeconds: number; reason?: string | null };
+
+function HumanBillingPanel({ roomId, sessionId, rate, onEnd, onTerminated }: Props & { roomId: string }) {
+  const [snapshot, setSnapshot] = useState<HumanSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const state = useRef<HumanSnapshot["state"] | null>(null);
+  const callbacks = useRef({ onEnd, onTerminated });
+  useEffect(() => { callbacks.current = { onEnd, onTerminated }; }, [onEnd, onTerminated]);
+
+  const send = useCallback(async (action: HumanAction, background = false) => {
+    const hasEnded = () => state.current === "ended";
+    if (hasEnded() || (inFlight.current && !background)) return;
+    if (!background) inFlight.current = true;
+    if (action !== "heartbeat" && !background) setBusy(true);
+    try {
+      const res = await fetch(`/api/chat/${roomId}/billing`, {
+        method: "POST", keepalive: background, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, action }),
+      });
+      const data = await res.json().catch(() => null) as (HumanSnapshot & { error?: string }) | null;
+      if (!res.ok || !data?.state) throw new Error(data?.error ?? "Could not confirm billing status");
+      if (background || hasEnded()) return;
+      state.current = data.state;
+      setSnapshot(data);
+      setError(data.state === "settlement_pending" ? "Settlement is pending. Billing has stopped." : null);
+      if (data.state === "ended") {
+        if (data.reason === "ended_by_customer") callbacks.current.onEnd();
+        else callbacks.current.onTerminated?.(data.reason === "insufficient_balance" ? "Paid chat ended because the wallet balance was too low." : "Paid chat ended.");
+      }
+    } catch (err) {
+      if (!background) setError(err instanceof Error ? err.message : "Could not confirm billing status");
+    } finally {
+      if (!background) {
+        inFlight.current = false;
+        if (action !== "heartbeat") setBusy(false);
+      }
+    }
+  }, [roomId, sessionId]);
+
+  useEffect(() => {
+    const beat = () => { if (document.visibilityState === "visible") void send("heartbeat"); };
+    const visibility = () => {
+      if (document.visibilityState === "hidden") void send("pause", true);
+      else beat();
+    };
+    beat();
+    const timer = window.setInterval(beat, 10_000);
+    window.addEventListener("online", beat);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", beat);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [send]);
+
+  return <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface px-4 py-2 text-sm">
+    <span role="status">₹{rate.toFixed(2)}/min{snapshot ? ` · ${fmtTime(snapshot.elapsedSeconds)} active · ₹${snapshot.cost.toFixed(2)} charged` : " · Checking session…"}</span>
+    {snapshot && snapshot.state !== "settlement_pending" && <button type="button" className="underline" disabled={busy}
+      onClick={() => void send(snapshot.state === "paused" ? "resume" : "pause")}>{snapshot.state === "paused" ? "Resume" : "Pause"}</button>}
+    <button type="button" className="underline" disabled={busy} onClick={() => void send("end")}>
+      {snapshot?.state === "settlement_pending" ? "Retry settlement" : "End session"}
+    </button>
+    {error && <span role="alert" className="text-rose-400">{error}</span>}
+  </div>;
 }
 
 function SessionBillingPanel({ sessionId, rate, onEnd, onTerminated }: Props) {

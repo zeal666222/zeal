@@ -74,22 +74,13 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
   let isAI = false;
   let rate = 0;
   let sessionId: string | null = null;
-
-  // ─── Query for active billing session ──────────────────────────────────────
-  const { data: activeSession } = await admin
-    .from("CallSession")
-    .select("id")
-    .eq("conversationId", conversationId)
-    .eq("userId", user.id)
-    .in("status", ["CONNECTED", "ACTIVE"])
-    .order("startTime", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (activeSession) {
-    sessionId = (activeSession as { id: string }).id;
-  }
+  let activeSessionRate: number | undefined;
 
   if (aiConsultantId) {
+    const { data: legacySession } = await admin.from("CallSession").select("id")
+      .eq("conversationId", conversationId).eq("userId", user.id).in("status", ["CONNECTED", "ACTIVE"])
+      .order("startTime", { ascending: false }).limit(1).maybeSingle();
+    sessionId = legacySession?.id ?? null;
     const { data: aiRow } = await admin
       .from("AIConsultant")
       .select("id, name, username, avatar, isPaid, perMinuteRate")
@@ -104,6 +95,11 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
       rate = a.isPaid ? Number(a.perMinuteRate ?? 0) : 0;
     }
   } else {
+    const { data: paidSession } = await admin.rpc("human_chat_paid_current", { p_room: conversationId, p_actor: user.id });
+    if (paidSession?.sessionId) {
+      sessionId = paidSession.sessionId;
+      activeSessionRate = Number(paidSession.rate);
+    }
     const { data: others } = await admin
       .from("ConversationParticipant")
       .select("userId")
@@ -158,6 +154,7 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
       isAI={isAI}
       rate={rate}
       activeSessionId={sessionId}
+      activeSessionRate={activeSessionRate}
     />
   );
 }

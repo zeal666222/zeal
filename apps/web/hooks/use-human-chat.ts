@@ -156,7 +156,7 @@ export function useHumanChat(conversationId: string | null, userId: string, page
     }
   }, [endpoint, hasMore, messages, pageSize, scope]);
 
-  const send = useCallback(async (text: string): Promise<{ billing?: BillingInfo } | undefined> => {
+  const send = useCallback(async (text: string, acceptedRatePaise?: number): Promise<{ billing?: BillingInfo } | undefined> => {
     const content = text.trim();
     const signal = requests.current?.scope === scope ? requests.current.controller.signal : undefined;
     if (!content || !conversationId || !endpoint || !signal || signal.aborted || sending.current) return;
@@ -170,11 +170,11 @@ export function useHumanChat(conversationId: string | null, userId: string, page
     try {
       const response = await fetch(endpoint, {
         method: "POST", signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, messageId }),
+        body: JSON.stringify({ content, messageId, acceptedRatePaise }),
       });
       const result = await response.json().catch(() => null) as { message?: HumanMessage; billing?: BillingInfo; error?: string; available?: number; required?: number } | null;
       if (signal.aborted) return;
-      if (response.status === 402 && !consultant) {
+      if (!consultant && (response.status === 402 || result?.billing?.error === "resume_required")) {
         setMessages((previous) => previous.filter((message) => message.id !== messageId || !message._optimistic));
         return { billing: result?.billing ?? { success: false, error: "insufficient_balance", available: result?.available, required: result?.required } };
       }

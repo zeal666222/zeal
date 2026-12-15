@@ -93,6 +93,7 @@ async function seed(client) {
     "20261201000600_recover_payment_webhook.sql",
     "20261201000700_reserve_booking_checkout.sql",
     "20261215000100_human_chat_phase2.sql",
+    "20261215000200_human_chat_settlement.sql",
   ]) {
     await client.query(await readFile(join(migrations, name), "utf8"));
   }

@@ -1,0 +1,20 @@
+# Human Chat Phase 3 billing rollout
+
+Target only primary Supabase `zeal-dev` (`dvnjzwvclulwgmsdssty`). Use a production read-only operator connection for [preflight](preflight.sql). Rehearse Phase 2 and the [Phase 3 migration](../../migrations/20261215000200_human_chat_settlement.sql) on a disposable schema before approval. Compare the effective wallet, ledger, and legacy session contracts, including `Wallet.version`, the unique non-null ledger reference, and the `PAYMENT` and `COMMISSION` transaction types. The migration inserts no policy row and enables no paid starts.
+
+## Decisions required before activation
+
+The implemented option is **postpaid for completed metered minutes**, with the chat rate locked on customer's first accepted message. It uses spendable `Wallet.balance`, creates no escrow hold, and attributes a fee in integer paise to each committed minute. Approve the commission basis points, nearest-paise **per-minute** fee rounding, starting minimum in minutes, heartbeat gap, inactivity deadline, and maximum session duration before provisioning the policy row. A gap above the configured window pauses metering without retroactive catch-up. Only accepted payer heartbeats advance the meter. Pausing, ending, and expiry settle already committed charges, with no partial-minute or final wall-clock charge. Explicit resume re-anchors the clock. This option bills the payer's metered presence and does not require proof of the consultant's live attendance. Any alternative attendance, prepay/escrow, partial-minute, commission, or refund rule requires a separate implementation and approval.
+
+The stored policy must name `postpaid_completed_minutes` and `nearest_paise_per_minute`. Production values were deliberately left unset. Confirm customer-facing pricing and applicable fees before activation. Browser background pause is best-effort. The server's configured gap and expiry delimit unattended metering whether or not the browser sends a pause.
+
+## Approval and verification
+
+1. Inventory all legacy open Human Chat sessions. Reconcile legacy wallet holds separately using attributable evidence. The phase blocks competing managed starts for those payers and does not release pooled escrow or auto-import old sessions.
+2. Pause Human Chat for the SQL and web cutover. Apply only the targeted migration to primary zeal-dev and wait for PostgREST schema-cache refresh. Run [verification](verify.sql). Deploy the matching web app while the policy remains disabled. Legacy booking/AI paths keep their existing handler. The old message path cannot create a new legacy `CallSession` against a human room.
+3. With approved access, install [the database expiry job](schedule.sql). Verify the job is active and that `cron.job_run_details` contains successful runs for it. The function records a database-side sweep timestamp. Starts and subsequent metering fail closed if no sweep has completed in the last two minutes. Validate expiry, duplicate requests, settlement retry and reconciliation in staging with synthetic wallets before enabling the policy.
+4. Provision the explicitly approved policy row, initially disabled, then enable only after the sign-off. Record the row and release version. Use [reconciliation.sql](reconciliation.sql) for pending settlements or ledger differences. Resolve differences from committed ledger evidence through an approved financial repair. Never issue a second debit or refund solely from a session duration or a pooled escrow value.
+
+## Stop and rollback
+
+Run [rollback.sql](rollback.sql) to stop new paid sessions. Keep the matching web and expiry job available while active sessions settle or expire. Unresolved settlements remain retryable, block another paid session for that payer, and retain their journal. Stop the job only after confirming zero unresolved sessions. Retain billing SQL guards, the minute journal, ledger entries and session history even if the web is rolled back. A Phase 2 application cannot safely reopen the superseded paid path. Keep paid chat disabled during any web rollback. No money rows, escrow balances, or historical migrations are reversed by the rollback script.

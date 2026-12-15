@@ -46,6 +46,7 @@ interface Props {
   profileSyncEnabled?: boolean;
   rate?: number;
   activeSessionId?: string | null;
+  activeSessionRate?: number;
 }
 
 const CONSULTANT_TOPICS: Record<string, string> = {
@@ -457,15 +458,18 @@ export function ChatInterface({
   profileSyncEnabled = false,
   rate = 0,
   activeSessionId = null,
+  activeSessionRate,
 }: Props) {
   const consultantTopic = isAI && consultantCategory ? CONSULTANT_TOPICS[consultantCategory] : undefined;
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const [sessionId, setSessionId] = useState<string | null>(
-    searchParams.get("session") ?? activeSessionId,
+    isAI ? searchParams.get("session") ?? activeSessionId : activeSessionId,
   );
-  const [liveRate, setLiveRate] = useState<number>(rate);
+  const [liveRate, setLiveRate] = useState<number>(activeSessionRate ?? rate);
+  const [acceptedRate, setAcceptedRate] = useState(false);
+  const needsRateConfirmation = !isAI && !sessionId && rate > 0;
   const [walletGate, setWalletGate] = useState<WalletGateInfo | null>(null);
 
   const authoritativePanel = privateKundali || sharedProfile;
@@ -874,16 +878,25 @@ export function ChatInterface({
 
   const deliver = async (messageText: string, restoreText: string) => {
     if (inFlightRef.current || isSending) return;
+    if (needsRateConfirmation && !acceptedRate) {
+      setInput((current) => current || restoreText);
+      setSendError("Confirm the per-minute rate before sending.");
+      return;
+    }
     inFlightRef.current = true;
     try {
       if (isAI) {
         await streamAI(messageText, false);
       } else {
-        const result = await send(messageText);
+        const result = await send(messageText, acceptedRate && rate > 0 ? Math.round(rate * 100) : undefined);
         if (result?.billing) handleBilling(result.billing);
         const b = result?.billing;
-        if (b && b.success === false && b.error === "insufficient_balance") {
+        if (b && b.success === false) {
           setInput((cur) => (cur ? cur : restoreText));
+          if (b.error === "resume_required") {
+            setSendError("Resume your paid chat before sending again.");
+            return;
+          }
         }
       }
       setSendError(null);
@@ -953,6 +966,7 @@ export function ChatInterface({
 
   const handleSessionEnd = () => {
     setSessionId(null);
+    setAcceptedRate(false);
     setTerminationReason(null);
   };
 
@@ -1504,6 +1518,10 @@ export function ChatInterface({
         <div aria-hidden="true" />
       </div>
 
+      {!isAI && sessionId && <BillingPanel sessionId={sessionId} humanRoomId={conversationId} rate={liveRate}
+        onEnd={handleSessionEnd} onTerminated={(reason) => { handleSessionEnd(); setTerminationReason(reason); }} />}
+      {!isAI && terminationReason && <p role="status" className="px-4 py-2 text-xs text-amber-100">{terminationReason}</p>}
+
       {/* Input */}
       <motion.div
         initial={{ y: 20, opacity: 0 }}
@@ -1513,6 +1531,10 @@ export function ChatInterface({
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px + var(--kb-offset, 0px))" }}
       >
         <form onSubmit={handleSubmit} className="max-w-4xl mx-auto">
+          {needsRateConfirmation && <label className="mb-2 flex items-center gap-2 text-sm text-amber-100">
+            <input type="checkbox" checked={acceptedRate} onChange={(event) => setAcceptedRate(event.target.checked)} />
+            I accept ₹{rate.toFixed(2)} per completed active minute.
+          </label>}
           {!isAI && sendError && (
             <div className="mb-2 flex items-center gap-3 text-sm text-rose-200" role="alert">
               {sendError}
@@ -1545,7 +1567,7 @@ export function ChatInterface({
             <button
               type="submit"
               aria-label="Send message"
-              disabled={!input.trim() || isSending || showStreaming}
+              disabled={!input.trim() || isSending || showStreaming || (needsRateConfirmation && !acceptedRate)}
               className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all"
             >
               {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} className="ml-0.5" />}

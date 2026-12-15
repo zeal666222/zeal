@@ -36,6 +36,11 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
       }
       if (name === "human_chat_room_access" || name === "human_chat_mark_read") return { data: visible.some(({ id }) => id === args.p_room) };
       if (name === "human_chat_own_message" || name === "human_chat_store_message") return { data: savedMessage?.() };
+      if (name === "human_chat_send_customer") {
+        if (!visible.some(({ id }) => id === args.p_room)) return { data: { error: "forbidden" } };
+        const saved = savedMessage?.() ?? savedMessage?.();
+        return { data: saved?.content === args.p_content ? { message: saved } : { error: "message_conflict" } };
+      }
       if (name === "human_chat_inbox_summary") return { data: summaries };
       if (name === "auto_start_chat_billing") return { data: { success: true, free: true } };
       if (name === "human_chat_history") {
@@ -156,7 +161,7 @@ test("both chat routes pass the exact composite cursor to the human history RPC"
   }
 });
 
-test("same-message retries return the caller's persisted row without repeating the send", async () => {
+test("same-message retries return the caller's persisted row without a separate billing request", async () => {
   const saved = { ...message, id: otherRoomId, senderId: "member", content: "hello", deletedAt: null };
   for (const route of [human, consultant]) {
     const f = fixture({ savedMessage: () => saved });
@@ -178,9 +183,10 @@ test("a concurrent insert collision acknowledges the committed message on both r
     const response = await f.post(route, { messageId: otherRoomId, content: "hello" });
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).message, saved);
-    assert.deepEqual(f.calls.filter(([name]) => name === "human_chat_store_message"), [["human_chat_store_message", {
-      p_room: roomId, p_sender: "member", p_message: otherRoomId, p_content: "hello",
-    }]]);
+    const expected = route === human
+      ? ["human_chat_send_customer", { p_room: roomId, p_actor: "member", p_message: otherRoomId, p_content: "hello", p_accepted_rate_paise: null }]
+      : ["human_chat_store_message", { p_room: roomId, p_sender: "member", p_message: otherRoomId, p_content: "hello" }];
+    assert.deepEqual(f.calls.filter(([name]) => name === expected[0]), [expected]);
   }
 });
 
