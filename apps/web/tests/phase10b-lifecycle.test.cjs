@@ -135,10 +135,15 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
   const database = {
     createAdminClient: () => admin, createServerClientFromCookies: async () => session,
     readVerifiedProfileRole: async () => "USER",
+    evaluateConsultantProfile: sourceModule(resolve(root, "packages/database/src/server.ts"), () => ({})).evaluateConsultantProfile,
   };
   const stubs = {
     "next/server": { ...require("next/server"), after: (callback) => { void callback(); } },
     "@zeal/database/server": database,
+    "@zeal/database/session": { getSession: async () => ({
+      user, supabase: session, role: actor ? await sql(`SELECT role FROM public."User" WHERE id=${quote(actor)}`) : null,
+    }) },
+    "@/components/admin/consultant/AppShell": { AppShell: ({ children }) => children },
     "@/lib/auth/access-token": { resolveWorkerAuth: async () => ({ userId: actor, accessToken: null }) },
     "@/lib/auth": { getUserId: async () => actor },
     "@/lib/auth/api-guard": {
@@ -166,6 +171,8 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "@/lib/infra/guards": "lib/infra/guards.ts",
       "@/lib/chat/read-rpc": "lib/chat/read-rpc.ts",
       "@/lib/chat/maintenance": "lib/chat/maintenance.ts",
+      "@/lib/chat/maintenance-legacy-billing": "lib/chat/maintenance-legacy-billing.ts",
+      "./maintenance": "lib/chat/maintenance.ts",
       "@/lib/chat/attachment-storage": "lib/chat/attachment-storage.ts",
       "./attachment-types": "lib/chat/attachment-types.ts",
       "./attachment-content": "lib/chat/attachment-content.ts",
@@ -486,6 +493,14 @@ test("staff approval and participant RPC ACLs on the disposable schema", local, 
   assert.equal(JSON.parse(await sql(rpc(person(4), "APPROVE"), "SET ROLE service_role;")).success, true);
   assert.equal(JSON.parse(await sql(rpc(person(4), "REJECT"), "SET ROLE service_role;")).error, "not_pending");
   assert.equal(await sql(`SELECT role FROM public."User" WHERE id=${quote(person(6))}`), "CLIENT_ADMIN");
+  const approved = fixture(person(6));
+  const layout = approved.load("app/admin/(consultant-portal)/layout.tsx").default;
+  assert.equal(renderToStaticMarkup(await layout({ children: "Consultant dashboard" })), "Consultant dashboard");
+  assert.equal((await approved.request("consultant-portal/online", "POST", null, { is_online: true })).status, 200);
+  const availability = await fixture(person(1)).request("consultants/[id]/status", "GET", target);
+  assert.equal(availability.status, 200);
+  assert.equal(availability.body.isAI, false);
+  assert.equal(availability.body.is_online, true);
   assert.equal(await sql(`SELECT count(*) FROM realtime.messages`, sqlRole(person(6)) + "SET fixture.topic='room:private';"), "0");
   assert.equal(await sql("SELECT count(*) FROM realtime.messages", sqlRole(person(4)) + "SET fixture.topic='admin:bookings';"), "1");
   assert.equal(await sql("SELECT count(*) FROM realtime.messages", sqlRole(person(4)) + "SET fixture.topic='room:private';"), "0");

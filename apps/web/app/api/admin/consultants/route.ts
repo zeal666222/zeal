@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminAPI, logAdminAction } from "@/lib/auth/api-guard";
 import { withErrorHandler, AppError, ErrorCode } from "@/lib/errors";
-import { safeQuery } from "@/lib/infra/guards";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +19,9 @@ export const GET = withErrorHandler(async (req: Request) => {
 
   let q = admin
     .from("Consultant")
-    .select(`id, category, specialties, languages, perMinuteRate, rating,
+    .select(`id, category, specialties, languages, perMinuteRate, rating, sparkScore,
       status, isActive, isVerified, subdomain, subdomainActive, createdAt,
-      user:User!userId(id, name, email, username, avatar)`, { count: "exact" })
+      user:User!userId(id, name, email, username, avatar, is_online)`, { count: "exact" })
     .order("createdAt", { ascending: false })
     .range(from, from + limit - 1);
 
@@ -61,10 +60,14 @@ export const POST = withErrorHandler(async (req: Request) => {
     case "SET_RATE": update = { perMinuteRate: Number(value) }; break;
   }
 
-  const result = await safeQuery<{ id: string; status: string; isActive: boolean; perMinuteRate: number }>(
-    admin.from("Consultant").update(update).eq("id", consultantId).select("id, status, isActive, perMinuteRate").single(),
-    "admin.consultants.update",
-  );
+  let query = admin.from("Consultant").update(update).eq("id", consultantId);
+  // Applications must go through the verification RPC, which also provisions
+  // the consultant's portal role and records the review.
+  if (action === "SUSPEND") query = query.eq("status", "VERIFIED");
+  if (action === "REACTIVATE") query = query.eq("status", "SUSPENDED");
+  const { data: result, error } = await query.select("id, status, isActive, perMinuteRate").maybeSingle();
+  if (error) throw new AppError("Consultant status could not be updated.", 500, ErrorCode.INTERNAL_DATABASE);
+  if (!result) throw new AppError("Consultant not found or status has changed.", 409, ErrorCode.VALIDATION_INPUT);
 
   await logAdminAction(admin, { adminId, action, targetType: "consultant", targetId: consultantId, metadata: { value } });
 
