@@ -122,7 +122,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
             )}
           </div>
           <Link
-            href="/explore"
+            href="/explore#consultants"
             className="p-2.5 rounded-xl bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-[var(--color-primary)]/20"
             title="Find a Consultant"
           >
@@ -419,7 +419,7 @@ function EmptyState({ tab, hasQuery }: { tab: TabKey; hasQuery: boolean }) {
       <p className="text-sm font-bold text-foreground">{msg.title}</p>
       <p className="text-xs text-muted-foreground mt-1 max-w-[220px]">{msg.desc}</p>
       <Link
-        href="/explore"
+        href={tab === "human" ? "/explore#consultants" : "/explore"}
         className="mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white text-xs font-bold hover:opacity-90 active:scale-95 transition-all"
       >
         Browse Consultants

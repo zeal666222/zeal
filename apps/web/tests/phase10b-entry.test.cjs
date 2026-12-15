@@ -95,6 +95,56 @@ test("authenticated chat index renders the conversation inbox", async () => {
   assert.deepEqual(element.props.initialConversations, []);
 });
 
+test("Experts and guest chat links open the public consultant directory section", async () => {
+  const react = require("react");
+  const { NextRequest } = require("next/server");
+  const destination = "/explore#consultants";
+  const signedIn = load("components/chat/InstagramInboxList.tsx", {
+    react: { ...react, useState: (initial) => react.useState(initial === "all" ? "human" : initial) },
+    "next/navigation": { usePathname: () => "/chat" },
+    "@/hooks/useConversations": { useConversations: () => ({ conversations: [], isLoading: false, error: null }) },
+    "@/lib/chat/attachment-types": {},
+    "@zeal/ui": { cn: (...classes) => classes.filter(Boolean).join(" ") },
+  });
+  const inbox = renderToStaticMarkup(createElement(signedIn.InstagramInboxList, {
+    currentUserId: userId, initialConversations: [],
+  }));
+  assert.match(inbox, /<a(?=[^>]*href="\/explore#consultants")(?=[^>]*title="Find a Consultant")/);
+  assert.match(inbox, /href="\/explore#consultants"[^>]*>Browse Consultants<\/a>/);
+
+  const { default: ChatPage } = load("app/chat/page.tsx", {
+    "@zeal/database/server": {
+      createServerClientFromCookies: async () => ({ auth: { getUser: async () => ({ data: { user: null } }) } }),
+    },
+    "next/navigation": { redirect: assert.fail },
+  });
+  const guest = renderToStaticMarkup(await ChatPage({ searchParams: Promise.resolve({}) }));
+  assert.match(guest, /href="\/explore#consultants"[^>]*>.*Browse Guides<\/a>/);
+
+  const { middleware } = load("middleware.ts");
+  for (const headers of [{}, { cookie: "fixture-session=customer" }]) {
+    const url = new URL(destination, "https://zealer.co.in");
+    const response = middleware(new NextRequest(url.origin + url.pathname, { headers }));
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(response.headers.get("x-middleware-next"), "1");
+
+    const { default: ExplorePage } = load("app/explore/page.tsx", {
+      "@zeal/database/server": { createServerClientFromCookies: async () => ({
+        auth: { getUser: assert.fail },
+        rpc: async (name) => {
+          assert.equal(name, "search_consultants");
+          return { data: { consultants: [{ id: partnerId, name: "Fixture consultant" }], total: 1 } };
+        },
+      }) },
+      "./ConsultantDirectory": { ConsultantDirectory: ({ initialConsultants }) => initialConsultants[0].name },
+      "@/components/shared/FreeServicesGrid": { FreeServicesGrid: () => "Free services" },
+      "@/lib/seo/metadata": { SEO: { explore: {} } },
+    });
+    const html = renderToStaticMarkup(await ExplorePage({ searchParams: Promise.resolve({}) }));
+    assert.match(html, /id="consultants"[^>]*>Fixture consultant<\/div>/);
+  }
+});
+
 for (const [name, data] of [["UUID", roomId], ["JSON", { success: true, conversationId: roomId }]]) {
   test(`human chat entry points accept the ${name} RPC contract`, async () => {
     const fixture = chatFixture({ data });

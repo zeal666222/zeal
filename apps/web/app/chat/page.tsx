@@ -125,7 +125,7 @@ export default async function ChatIndexPage({ searchParams }: ChatIndexProps) {
         </p>
 
         <Link
-          href="/explore"
+          href="/explore#consultants"
           className="px-6 py-3 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-sm shadow-xl shadow-purple-600/20 transition-all active:scale-95 flex items-center gap-2"
         >
           <Sparkles size={16} /> Browse Guides

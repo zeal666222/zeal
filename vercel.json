@@ -4,7 +4,8 @@
   "crons": [{ "path": "/api/cron/post-uploads", "schedule": "17 4 * * *" }],
   "git": {
     "deploymentEnabled": {
-      "feature/aditya/chat-functionality": false
+      "feature/aditya/chat-functionality": false,
+      "fix/consultant-navigation": false
     }
   },
   "github": {

@@ -107,7 +107,7 @@ export default async function ExplorePage({
       </div>
 
       {/* ─── Client directory ────────────────────────────────────────────── */}
-      <div className="max-w-6xl mx-auto px-6 md:px-10 lg:px-16 py-10">
+      <div id="consultants" className="scroll-mt-16 max-w-6xl mx-auto px-6 md:px-10 lg:px-16 py-10">
         <ConsultantDirectory
           initialConsultants={consultants}
           initialTotal={total}
