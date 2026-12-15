@@ -33,7 +33,7 @@ import {
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
-  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, acceptsKpChartOffer, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, savedProfileReply, placeConfirmed, type PlaceOption } from "./kundali/private-intake";
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, acceptsKpChartOffer, consentAnswer, consentDeclinedReply, consentQuestion, correctionSavedNote, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, savedProfileReply, placeConfirmed, type PlaceOption } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
@@ -254,13 +254,19 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const intakeState = privateKundali && !opener ? await roomKundaliIntake(env, conversationId, userId) : null;
   const pendingLookup = intakeState?.placeLookup;
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
-  const currentChartContext = intakeState?.mode === "ready" && intakeState.revision !== profileRevision(privateProfile)
-    ? { ...intakeState, interpretation: undefined } : intakeState;
+  // The room keeps what was asked (value-free intent) across a profile edit or correction; every reply rebuilds
+  // the chart from the latest saved profile, so a follow-up ("aur weaknesses?") answers from the new chart.
+  const currentChartContext = intakeState;
   const arjunRoom = persona.id === "ai-astro-arjun";
   // "Haan" to the KP/Nadi limit's offer accepts the offered Parashari D1 reading.
   const chartOfferAccepted = arjunRoom && privateKundali && !opener && acceptsKpChartOffer(trimmed, previousAssistant?.content);
-  const classified = privateKundali && !opener
-    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : trimmed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
+  // "Haan"/"nahi" to the consent question for a profile saved without a sharing choice (e.g. at onboarding).
+  // "Haan" answers the request that prompted the question; the consent itself is saved in the intake branch.
+  const consentDecision = sharedProfile && !opener ? consentAnswer(trimmed, previousAssistant?.content) : undefined;
+  const consentRequest = consentDecision === "yes" ? (previousSeeker && classifyPrivateIntake(previousSeeker, currentChartContext,
+    false, privateToolkitEnabled(env), isWestern)?.kind === "start" ? previousSeeker : KP_OFFER_REQUEST) : undefined;
+  const classified = privateKundali && !opener && consentDecision !== "no"
+    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : consentRequest ?? trimmed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
   // A consultant without a chart tool answers topic questions ("tell me about my career") through
   // the normal consultant reply. Only explicit chart requests and birth-detail turns stay private.
   // A personal KP/Nadi request to Arjun goes to the KP limit below, never to chart intake, unless it is a reading
@@ -383,7 +389,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const containsBirthDetails = Boolean(birth && (!legacyDomain || birth.confidence !== "low"));
   const noPublicText = privateOnly(privateText) || Boolean(intake?.sensitive && !privateText.replace(/\[private\]|[\p{P}\s]/gu, ""));
   const localBoundary = detectedBoundary ?? (reset ? "memoryReset" : opener ? "opener" : genderQuestion ? "identity"
-    : localRequest || attachmentInput.test(trimmed) || intake || lookupDecision || offer || unknown || partial ? "private"
+    : localRequest || attachmentInput.test(trimmed) || intake || lookupDecision || offer || unknown || partial || consentDecision ? "private"
     : noPublicText && birthRedaction.disclosed ? "chartInputsUnavailable"
       : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
   const lastTarotIntent = previousSeeker && classifyTarotIntent(previousSeeker, false, multilingual);
@@ -527,8 +533,21 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if ((lookupDecision === "deny" || lookupDecision === "withdraw") && !detectedBoundary) {
           if (pendingLookup) await roomKundaliIntake(env, conversationId, userId, undefined, undefined, undefined, { consumeLookup: pendingLookup.id });
           finalText = birthplaceLookupReply(language, "stopped");
+        } else if (consentDecision === "no" && !detectedBoundary) {
+          // The seeker declined: record the choice so no consultant uses the saved details until they change it.
+          const declined = privateProfile && privateProfile.consultant_consent == null
+            ? await saveSeekerProfile(env, userId, { consultant_consent: 0 }, privateProfile) : null;
+          if (declined) afterProfileWrite(env, declined, waitUntil);
+          finalText = consentDeclinedReply(language, worldLang);
         } else if (intake && !localRequest && !attachmentInput.test(trimmed) && !detectedBoundary && !reset && !genderQuestion) {
           let profile = privateProfile ?? null;
+          if (consentDecision === "yes" && profile && profile.consultant_consent == null && !profileUnavailable) {
+            const consented = await saveSeekerProfile(env, userId, { consultant_consent: 1 }, profile);
+            if (consented) {
+              profile = consented;
+              afterProfileWrite(env, consented, waitUntil);
+            }
+          }
           if (intake.kind === "cancel") {
             await roomKundaliIntake(env, conversationId, userId, null);
             finalText = pendingLookup ? birthplaceLookupReply(language, "stopped")
@@ -723,9 +742,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 options ? { placeOptions: options } : undefined);
               finalText = options ? birthplaceChoiceReply(language, options)
                 : privateIntakeReply(profile, language, "saved", "pob", isWestern, worldLang);
-            } else if (conflict || complete) {
+            } else if (conflict || complete && !placeOptions) {
               if (conflict && sharedProfile && !lookupApproval) await roomKundaliIntake(env, conversationId, userId, null);
               finalText = !conflict && !chartTool ? profileOnlyReply(language, saved ? "saved" : "available", worldLang)
+                // Saved without a sharing choice (onboarding): ask once here instead of sending the seeker to a form.
+                : !conflict && !chartAllowed && sharedProfile && profile?.consultant_consent == null ? consentQuestion(language, worldLang)
                 : privateIntakeReply(profile, language, conflict ? "conflict"
                 : !chartAllowed ? "consent" : "failed", undefined, isWestern, worldLang);
             } else {
@@ -745,6 +766,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               finalText = isPrivateChartReply(finalText) ? finalText.replace(/^(\*\*[^\n]*\*\*\n)/u, `$1${lead}\n\n`)
                 : finalText + "\n\n" + lead;
             }
+            // A correction typed in chat ("10 AM nahi, 11 AM hai") is confirmed without repeating the values.
+            // A chart reply keeps its leading marker, which keeps it out of provider history.
+            if (saved && allowCorrection && hasChart && !conflict) finalText = isPrivateChartReply(finalText)
+              ? finalText.replace(/^(\*\*[^\n]*\*\*\n)/u, `$1${correctionSavedNote(language)}\n\n`)
+              : correctionSavedNote(language) + "\n\n" + finalText;
             const methodNote = hasChart && !kpReading ? chartMethodNote(persona.id, language) : undefined;
             if (methodNote && !finalText.includes(methodNote)) finalText += "\n\n" + methodNote;
             const newPlace = geoResolved ?? (chosenPlace && intake.kind === "fields" && "pob" in intake.patch ? intake.patch.pob : undefined);
@@ -816,7 +842,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // Value-free state only: the model learns whether a verified chart exists, never its contents.
             const chartReady = Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob);
             const chartStateNote = !privateKundali || !chartTool ? ""
-              : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel, and the app reads it for them on request; the limits on personal charts above mean only that you cannot see its values. Never ask for birth details again, invent placements, or say no personal information is available. For a personal or chart-specific question, invite them to ask for a chart reading (for example \"Tell me about myself\" or \"Analyse my D1 for career\"); otherwise answer the question itself."
+              : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel, and the app reads it for them on request; the limits on personal charts above mean only that you cannot see its values. Never ask for birth details again, invent placements, or say no personal information is available. "
+                + (intakeState?.mode === "ready" && intakeState.interpretation
+                  ? " A reading from it is already in this conversation: never offer to analyse the chart again; answer the question asked."
+                  : " For a personal or chart-specific question, invite them to ask for a chart reading (for example \"Tell me about myself\" or \"Analyse my D1 for career\"); otherwise answer the question itself.")
                 : intakeState?.mode === "pending" ? "\nPRIVATE CHART STATE: The app is collecting birth details privately. Answer the seeker's actual question. Do not ask for birth details yourself; the app does that."
                   : "\nPRIVATE CHART STATE: No birth details are saved yet. For a personal reading, say the app can calculate a verified chart once they share birth date, time and place here privately; never claim to know them already.";
             const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, isAstrologer);

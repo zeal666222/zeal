@@ -24,6 +24,8 @@ export type InterpretationIntent = {
   degrees: boolean;
   elaboration?: boolean;
   asksTraits?: boolean;
+  /** A direct personality / strengths / weaknesses question: answer that, not the whole chart overview. */
+  traitsFocus?: "personality" | "strengths" | "weaknesses" | "both";
   asksDetail?: boolean;
   asksPractical?: boolean;
   comparison?: "job-vs-business" | "field-comparison";
@@ -47,12 +49,24 @@ const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|dhan|arth)\b|�
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const PLACEMENT_WORD = /\b(?:the|and|sun|moon|rising|ascendant|lagna|mars|mercury|jupiter|venus|saturn|rahu|ketu|signs?)\b/giu;
 const ELABORATE = /^(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|go deeper|tell me more|aur detail mein batao)[?.!।\s]*$/iu;
-const ASKS_TRAITS = /\b(?:strengths?|weakness(?:es)?|areas? (?:of|for|to) (?:improvement|growth|work)|growth areas?|personality|traits?|khoobi(?:yan|yaan)?|kamzori(?:yan|yaan)?|swabhav)\b|खूबी|ताकत|कमज़ोरी|कमजोरी|सुधार|व्यक्तित्व/iu;
+// Spelling variants seen in live chats: "personaliti", "strenghts", "weeknesses", "kamjoriyan", "swabhaav".
+const ASKS_STRENGTHS = /\b(?:stren(?:gth|ght|th)s?|khoo?bi(?:yan|yaan|ya)?|khubi(?:yan|yaan|ya)?|achhai(?:yan|yaan)?|good (?:qualities|points))\b|खूबी|खूबियाँ|खूबियां|ख़ूबियाँ|ताकत|ताक़त|अच्छाइयाँ/iu;
+const ASKS_WEAKNESSES = /\b(?:w(?:ea|ee|e)kn?es+(?:es)?|areas? (?:of|for|to) (?:improvement|growth|work)|growth areas?|kam[zj]or(?:i|iyan|iyaan|iya)|kamiy[aā]n|khamiy[aā]n|flaws?)\b|कमज़ोरी|कमज़ोरियाँ|कमजोरी|कमजोरियाँ|कमजोरियां|कमियाँ|सुधार के क्षेत्र/iu;
+const ASKS_PERSONALITY = /\b(?:personalit(?:y|i|ee)|persnalit(?:y|i)|traits?|character|swa?bhaa?v|svabhaa?v|nature|vyaktitva)\b|व्यक्तित्व|स्वभाव|पर्सनैलिटी|प्रकृति/iu;
+const ASKS_TRAITS = new RegExp([ASKS_STRENGTHS, ASKS_WEAKNESSES, ASKS_PERSONALITY].map(({ source }) => "(?:" + source + ")").join("|"), "iu");
+// "Meri weakness hai ki main overthink karta hoon" describes a concern; it is not a request for a reading.
+const TRAIT_STATEMENT = /\b(?:hai ki|is that|i am|i'm|hoon|hun)\b|है कि|हूँ|हूं/iu;
+// Someone else's personality is never read from the seeker's chart (mirrors the intake's third-party rule).
+const OTHER_PERSON = /\b(?:his|her|their|uski|uska|unki|unka|sister|brother|mother|father|mom|dad|friend|child|daughter|son|wife|husband|partner|boyfriend|girlfriend|cousin|behen|bahen|bhai|dost|bet[ai]|pati|patni|mummy|papa|maa)\b|\b[\p{L}\p{M}]+(?:'s|’s)\b|उसकी|उसका|उनकी|उनका|बहन|भाई|माँ|पिता|पति|पत्नी|दोस्त|बेटा|बेटी/iu;
+// After a reading, a short follow-up ("aur weaknesses?", "what about my strengths") continues it.
+const TRAIT_FOLLOW_UP = /^(?:and|aur|or|what about|phir|toh|to|और|फिर)\b/iu;
+const TRAIT_CHART = /\b(?:charts?|kundali|kundli|horoscope|signs?|rising|ascendant|lagna|navamsa|navamsha)\b|कुंडली|कुण्डली|लग्न/iu;
+const TRAIT_TOPIC = /\b(?:career|job|work|business|marriage|relationships?|love|partner|money|wealth|finance|naukri|shaadi|paisa)\b|करियर|नौकरी|शादी|रिश्त|पैसा|धन/iu;
 const ASKS_DETAIL = /\b(?:in detail|detailed|deep(?:er)?|elaborate|step[- ]by[- ]step|thorough(?:ly)?)\b|विस्तार|गहराई|detail mein/iu;
 const ASKS_PRACTICAL = /\b(?:practical|suggestions?|advice|next steps?|what should i|how can i|upay|sujhav)\b|सुझाव|उपाय|व्यावहारिक|कदम/iu;
 // "Tell me about myself" / "mere baare mein batao": a personal reading, answered with the D1 overview.
 // Asking what the consultant knows or remembers is not a reading request.
-const ABOUT_ME = /\b(?:(?:tell|talk) (?:me )?about (?:me|myself)|about myself|(?:read|describe|analy[sz]e) (?:me|myself)\b(?! a\b)|what (?:does|can) (?:my (?:birth )?chart|my kundali|astrology) (?:say|tell me) about me|my (?:personality|nature|character)\b|mer[ea] (?:baare|bare|baarey|vishay) (?:mein|me|mai|main)|meri (?:personality|nature)|mera (?:swabhav|nature|vyaktitva))\b|मेरे (?:बारे|विषय) में|मेरा (?:स्वभाव|व्यक्तित्व)|मेरी (?:पर्सनैलिटी|प्रकृति)/iu;
+const ABOUT_ME = /\b(?:(?:tell|talk) (?:me )?about (?:me|myself)|about myself|(?:read|describe|analy[sz]e) (?:me|myself)\b(?! a\b)|what (?:does|can) (?:my (?:birth )?chart|my kundali|astrology) (?:say|tell me) about me|mer[ea] (?:baare|bare|baarey|vishay) (?:mein|me|mai|main))\b|मेरे (?:बारे|विषय) में/iu;
 const ABOUT_ME_RECALL = /\b(?:know|remember|recall|saved|jaant?e|jante|jaan|pata|yaad)\b|जानते|पता|याद/iu;
 const DEGREES = /\b(?:degrees?|longitude|ansh)\b|अंश|डिग्री/iu;
 const CONCEPTUAL = /\b(?:what (?:is|are|does)|how (?:do|does|to)|how\s+(?:[\p{L}\p{M}]+\s+){1,3}works?|definition|meaning of|concept(?:\s+of)?|principles?(?:\s+of)?|basics?(?:\s+of)?|fundamentals?(?:\s+of)?|introduction to|overview of|difference(?:\s+between)?|compare|comparison|versus|vs\.?|in general)\b|(?:क्या है|क्या होता|अंतर|फ़र्क|फर्क|kya (?:hai|hota|difference|antar|fark|matlab)|kaise kaam)/iu;
@@ -81,10 +95,20 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
   const navamsa = D9.test(text);
   const aboutMe = ABOUT_ME.test(text) && !ABOUT_ME_RECALL.test(text);
-  const rashi = isWestern ? EXPLICIT_D1.test(text) : D1.test(text) || aboutMe && !navamsa;
+  // "Meri personality kaisi hai?", "Meri strengths aur weaknesses batao", or "aur weaknesses?" after a reading.
+  const traitQuestion = !aboutMe && ASKS_TRAITS.test(text) && !TRAIT_STATEMENT.test(text) && !ABOUT_ME_RECALL.test(text)
+    && !TRAIT_TOPIC.test(text) && !OTHER_PERSON.test(text)
+    // A named chart, division, sign or planet ("Explain my D9 chart … strengths") is a chart reading with traits added.
+    && !D1.test(text) && !D9.test(text) && !TRAIT_CHART.test(text) && !Object.values(PLANETS).some((planet) => planet.test(text))
+    && (PERSONAL.test(text) || Boolean(previous) && (TRAIT_FOLLOW_UP.test(text.trim()) || text.trim().split(/\s+/u).length <= 3));
+  const traitsFocus: InterpretationIntent["traitsFocus"] = !traitQuestion ? undefined
+    : ASKS_STRENGTHS.test(text) && ASKS_WEAKNESSES.test(text) ? "both"
+    : ASKS_PERSONALITY.test(text) ? "personality"
+    : ASKS_STRENGTHS.test(text) ? "strengths" : "weaknesses";
+  const rashi = isWestern ? EXPLICIT_D1.test(text) : D1.test(text) || (aboutMe || traitQuestion) && !navamsa;
   const planets = (Object.keys(PLANETS) as InterpretationPlanet[]).filter((planet) => PLANETS[planet].test(text));
   const includeAscendant = ASCENDANT.test(text);
-  const personal = PERSONAL.test(text) || aboutMe;
+  const personal = PERSONAL.test(text) || aboutMe || traitQuestion;
   const calculatedChart = /\bchart you(?: just)? calculated\b|जो कुंडली.{0,25}(?:निकाली|बनाई)/iu.test(text);
   const placementShorthand = (planets.length > 0 || includeAscendant)
     && /^[\s, &/?.!]*$/u.test(text.replace(PLACEMENT_WORD, ""));
@@ -124,7 +148,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     const topicTools: PrivateAstrologyTool[] = !isWestern && !requested.length && !navamsa && !NAMED_D1.test(text) && topics.length
       ? [...topics.map((name) => TOPIC_VARGA[name]), "d1"]
       : [];
-    const personalChartPhrase = aboutMe || personal && /\b(?:natal|birth|my|horoscope)\s*(?:chart)?\b|rising\s*sign|ascendant|sun\s*sign|moon\s*sign/iu.test(text);
+    const personalChartPhrase = aboutMe || traitQuestion || personal && /\b(?:natal|birth|my|horoscope)\s*(?:chart)?\b|rising\s*sign|ascendant|sun\s*sign|moon\s*sign/iu.test(text);
     const hasTopicOrPlanet = Boolean(requested.length || topicTools.length || (followUp && previous?.tools)
       || personalChartPhrase || ((personal || followUp) && (planets.length || includeAscendant || topic !== "overview")));
     if (hasTopicOrPlanet) {
@@ -151,6 +175,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       return { kind: "interpret", intent: { division: navamsa ? 9 : rashi ? 1 : previous?.division ?? 1,
         tools, topic, ...(elaboration ? { elaboration } : {}),
         ...(asksTraits ? { asksTraits } : {}),
+        ...(traitsFocus ? { traitsFocus } : {}),
         ...(asksDetail ? { asksDetail } : {}),
         ...(asksPractical ? { asksPractical } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),

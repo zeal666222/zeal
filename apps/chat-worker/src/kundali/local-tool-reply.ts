@@ -71,6 +71,58 @@ const ELEMENT_TRAITS: readonly (readonly [string, string, string])[] = [
   ],
 ];
 
+// How the Moon's element is traditionally read for emotional style (personality questions only).
+const MOON_STYLE: readonly (readonly [string, string, string])[] = [
+  ["feelings tend to show quickly and settle through action", "भावनाएँ जल्दी व्यक्त होती हैं और कुछ करने से संतुलित होती हैं", "feelings jaldi dikhti hain aur kuch karne se settle hoti hain"],
+  ["emotional security tends to come from routine and tangible progress", "भावनात्मक सुरक्षा दिनचर्या और ठोस प्रगति से आती है", "emotional security routine aur thos progress se aati hai"],
+  ["feelings are often processed by talking and thinking them through", "भावनाएँ अक्सर बातचीत और सोच-विचार से सुलझती हैं", "feelings aksar baat karke aur soch-vichar se suljhti hain"],
+  ["feelings run deep and are shaped by closeness and a sense of safety", "भावनाएँ गहरी होती हैं और अपनापन व सुरक्षा उन्हें आकार देते हैं", "feelings gehri hoti hain aur apnapan aur safety unhe shape karte hain"],
+];
+const GROWTH_LABEL = /(?<=[.।])\s+(?=Growth areas:|सुधार के क्षेत्र:|Sudhar ke area:)/u;
+
+/** A direct answer to "Meri personality kaisi hai?" / "strengths aur weaknesses": the verified lagna and Moon,
+ *  read through the traditional element themes, without repeating the whole chart overview. */
+function traitReading(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["chart"], focus: NonNullable<InterpretationIntent["traitsFocus"]>,
+  i: number, western: boolean) {
+  const asc = chart.ascendantSign;
+  const ascIdx = signApproaches[asc as keyof typeof signApproaches];
+  const moon = chart.planets.find(({ planet }) => planet === "Moon");
+  const moonIdx = moon ? signApproaches[moon.sign as keyof typeof signApproaches] : undefined;
+  const traits = ascIdx === undefined ? undefined : ELEMENT_TRAITS[ascIdx]?.[i];
+  if (!traits) return undefined;
+  const [strengths, growth] = traits.split(GROWTH_LABEL);
+  const chartName = western ? ["natal chart", "जन्म चार्ट", "natal chart"][i]! : tool === "d9" ? ["D9", "D9 नवांश", "D9"][i]! : ["D1", "D1 कुंडली", "D1 kundali"][i]!;
+  const rising = western ? ["Rising", "राइजिंग", "Rising"][i]! : ["lagna", "लग्न", "lagna"][i]!;
+  const approach = approaches[ascIdx!]?.[i];
+  const style = moonIdx === undefined ? undefined : MOON_STYLE[moonIdx]?.[i];
+  const lines: string[] = [];
+  if (focus === "personality" && approach) {
+    lines.push(moon && style ? [
+      `In your ${chartName}, the ${asc} ${rising} points to a temperament built around ${approach}, and the ${moon.sign} Moon in house ${moon.house} suggests ${style}.`,
+      `आपकी ${chartName} में ${asc} ${rising} ${approach} वाले स्वभाव की ओर संकेत करता है, और भाव ${moon.house} में ${moon.sign} चंद्रमा बताता है कि ${style}।`,
+      `Aapki ${chartName} mein ${asc} ${rising} ${approach} wale swabhav ki taraf ishara karta hai, aur bhav ${moon.house} mein ${moon.sign} Moon batata hai ki ${style}.`,
+    ][i]! : [
+      `In your ${chartName}, the ${asc} ${rising} points to a temperament built around ${approach}.`,
+      `आपकी ${chartName} में ${asc} ${rising} ${approach} वाले स्वभाव की ओर संकेत करता है।`,
+      `Aapki ${chartName} mein ${asc} ${rising} ${approach} wale swabhav ki taraf ishara karta hai.`,
+    ][i]!);
+  } else {
+    lines.push([
+      `Read from your ${asc} ${rising} in the ${chartName}:`,
+      `आपकी ${chartName} के ${asc} ${rising} के आधार पर:`,
+      `Aapki ${chartName} ke ${asc} ${rising} ke hisaab se:`,
+    ][i]!);
+  }
+  if (focus !== "weaknesses" && strengths) lines.push(strengths.trim());
+  if (focus !== "strengths" && growth) lines.push(growth.trim());
+  lines.push([
+    "These are traditional themes, not fixed judgements. Which of these feels most true in your daily life right now?",
+    "ये परंपरागत संकेत हैं, तय निर्णय नहीं। इनमें से कौन सी बात अभी आपके रोज़मर्रा जीवन में सबसे सच लगती है?",
+    "Yeh paramparik sanket hain, tay faisle nahi. Inmein se kaunsi baat abhi aapki daily life mein sabse sahi lagti hai?",
+  ][i]!);
+  return lines.join("\n");
+}
+
 const PRACTICAL_NEXT_STEP: readonly [string, string, string] = [
   "Practical suggestion: pick one priority for the next 7 days, write down one concrete habit that supports it, and review how it feels at the end of the week.",
   "व्यावहारिक सुझाव: अगले 7 दिनों के लिए एक मुख्य प्राथमिकता चुनें, उसके लिए एक ठोस आदत लिखें और सप्ताह के अंत में उसका अनुभव देखें।",
@@ -194,6 +246,10 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
         ? { ...intent, topic: vargaTopic, topics: undefined }
         : tool === "western" && intent.topic === "overview" && !intent.planets.length && !intent.includeAscendant
           ? { ...intent, planets: ["Sun", "Moon"], includeAscendant: true } : intent;
+      if (chart && intent.traitsFocus && (tool === "d1" || tool === "d9" || tool === "western")) {
+        const focused = traitReading(tool, chart, intent.traitsFocus, i, western);
+        if (focused) return "**" + names[tool] + "**\n" + focused;
+      }
       const placement = chart && projectChartFacts(chart, scoped, snapshot.provenance.version, Math.max(4, scoped.planets.length));
       const limit = scoped.planets.length ? scoped.planets.length + Number(Boolean(scoped.includeAscendant)) : scoped.includeAscendant || scoped.planets.length > 1 || (scoped.topics?.length ?? 0) > 1
         || scoped.topic === "career" || scoped.topic === "wealth" ? 4 : 2;

@@ -257,8 +257,55 @@ export async function resolveIntakePlaceWithGeocoder(value: string, env?: Pick<E
 
 const CORRECTION = /\b(?:update|change|correct|edit|fix|actually|replace)\b|बदल|सुधार|badlo|sahi karo/iu;
 
+// Conversational corrections the existing "update my birth time to …" path already handles, in the forms customers
+// type: "Mera birth time 10 AM nahi, 11 AM hai", "My birth time is 11 AM, not 10 AM", "Birth time 11:30 AM kar do".
+const CORRECTION_FIELDS = [
+  ["birth time", /\b(?:birth\s*time|time\s+of\s+birth|tob|jan[am]+m?\s*(?:ka\s*)?samay|samay|time)\b|जन्म\s*(?:का\s*)?समय|समय/iu],
+  ["birth date", /\b(?:birth\s*date|date\s+of\s+birth|d\.?o\.?b|birthday|jan[am]+m?\s*(?:ki\s*)?(?:tarikh|tareekh|tithi)|date|tarikh|tareekh)\b|जन्म\s*(?:तिथि|तारीख)|तारीख/iu],
+  ["birthplace", /\b(?:birth\s*place|place\s+of\s+birth|pob|jan[am]+m?\s*(?:ka\s*)?sthan|jagah|city|shehar)\b|जन्म\s*स्थान|शहर/iu],
+] as const;
+const HI_NEGATION = /^(.*?\S)\s*[,;]?\s+(?:nahi|nahin|nhi|नहीं)\s*[,;:-]?\s*(?:balki\s+|बल्कि\s+|sahi\s+(?:wala\s+)?|सही\s+)?(.+?)\s*(?:hai|he|h|है)?[.!।\s]*$/iu;
+const EN_NOT_BUT = /^(.*?)\bnot\s+(.+?)\s*[,;]?\s+(?:but|it(?:'s| is)|actually)\s+(.+?)[.!\s]*$/iu;
+const EN_NOT = /^(.+?)\s*[,;]\s*not\s+(.+?)[.!\s]*$/iu;
+const MAKE_IT = /^(.+?)\s+(?:kar\s*do|kardo|kar\s+dijiye|kar\s+dein|kariye|badal\s*do|change\s+(?:karo|kar\s+do|kariye)|set\s+(?:karo|kar\s+do))[.!।\s]*$/iu;
+function correctionValue(field: string, value: string) {
+  const tokens = extractBirthClockAndDate(value);
+  if (field === "birth time") return tokens.clocks.length === 1 && !tokens.dates.length ? value : undefined;
+  if (field === "birth date") return tokens.dates.length === 1 && !tokens.clocks.length ? value : undefined;
+  return !tokens.clocks.length && !tokens.dates.length && /^[\p{L}\p{M}][\p{L}\p{M} ,.'-]{1,80}$/u.test(value.trim()) ? value : undefined;
+}
+const FIELD_WORDS = /\b(?:my|mera|meri|mere|is|was|ka|ki|ke|to|actually|correct|sahi)\b|मेरा|मेरी|मेरे|सही/giu;
+const fieldValue = (field: string, text: string) => correctionValue(field, text
+  .replace(CORRECTION_FIELDS.find(([name]) => name === field)![1], " ").replace(FIELD_WORDS, " ").replace(/\s+/gu, " ").trim());
+/** Rewrites a conversational correction of one birth field as the canonical correction the intake parses. */
+export function correctionRequest(text: string) {
+  const normalized = text.normalize("NFKC").replace(/\p{Cf}/gu, "").trim();
+  // [text naming the field, replaced value (if stated), new value]
+  const forms: [string, string | undefined, string][] = [];
+  const notBut = EN_NOT_BUT.exec(normalized);
+  if (notBut) forms.push([notBut[1]!, notBut[2]!, notBut[3]!]);
+  const en = !notBut ? EN_NOT.exec(normalized) : null;
+  if (en) forms.push([en[1]!, en[2]!, en[1]!]);
+  const hi = HI_NEGATION.exec(normalized);
+  if (hi) forms.push([hi[1]!, hi[1]!, hi[2]!]);
+  const make = MAKE_IT.exec(normalized);
+  if (make) forms.push([make[1]!, undefined, make[1]!]);
+  for (const [context, previous, next] of forms) {
+    // Without a label, two values of the same kind ("10 AM nahi, 11 AM") still name the field.
+    const field = CORRECTION_FIELDS.find(([, label]) => label.test(context))?.[0]
+      ?? (previous !== undefined ? (["birth time", "birth date"] as const)
+        .find((name) => correctionValue(name, previous.trim()) && correctionValue(name, next.trim())) : undefined);
+    if (!field) continue;
+    const corrected = fieldValue(field, next);
+    // Only a correction: a replaced value must be the same kind of field ("10 AM nahi, 11 AM hai").
+    if (corrected && (previous === undefined || fieldValue(field, previous) !== undefined)) return field === "birthplace" ? `update my birthplace: ${corrected}` : `update my ${field} to ${corrected}`;
+  }
+  return undefined;
+}
+
 export function classifyPrivateIntake(text: string, state: IntakeState | null, disclosed: boolean, extended = false, isWestern = false) {
-  const normalized = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  const base = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  const normalized = correctionRequest(base) ?? base;
   const tokens = extractBirthClockAndDate(normalized);
   const chart = CHART.test(normalized) && (PERSONAL.test(normalized)
     || (ACTION.test(normalized) && CHART_KIND.test(normalized) && !/\b(?:what is|meaning|how does)\b/iu.test(normalized)));
@@ -270,7 +317,8 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   }
   const choice = pending && state?.placeOptions?.length ? PLACE_CHOICE.exec(normalized) : null;
   const chosen = choice ? state?.placeOptions?.[Number(choice[1]) - 1] : undefined;
-  if (chosen) return { kind: "fields", sensitive: true, patch: { ...chosen } as SeekerPatch, invalid: undefined, allowCorrection: false } as const;
+  // The options were offered for a place the seeker typed, so picking one is their own (possibly corrected) birthplace.
+  if (chosen) return { kind: "fields", sensitive: true, patch: { ...chosen } as SeekerPatch, invalid: undefined, allowCorrection: true } as const;
   // A request that uses the saved profile is not field input; a correction of it still goes to the private form.
   const usesSavedDetails = !/\b(?:wrong|incorrect|update|change|correct|edit|galat)\b|गलत|बदल/iu.test(normalized);
   const labeled = FIELD_LABEL.test(usesSavedDetails ? normalized.replace(SAVED_DETAILS, " ") : normalized);
@@ -533,6 +581,38 @@ export function acceptsKpChartOffer(text: string, previousReply: string | undefi
     && ACCEPT.test(text.normalize("NFKC").trim()));
 }
 export const KP_OFFER_REQUEST = "Tell me about myself";
+
+// A profile saved without a sharing choice (onboarding, consent left unticked) is asked about once, in the chat,
+// before any consultant uses it. "Haan" records consent and answers the request; "nahi" records the refusal.
+const CONSENT_QUESTION: [string, string, string] = [
+  "Your birth details are already saved privately. May Zeal's AI consultants use them for your personalised readings? Reply yes or no; you can change this anytime in the private profile form.",
+  "आपके जन्म विवरण पहले से निजी रूप से सहेजे हुए हैं। क्या Zeal के AI सलाहकार आपकी व्यक्तिगत रीडिंग के लिए इनका उपयोग कर सकते हैं? हाँ या नहीं लिखिए; निजी प्रोफ़ाइल फ़ॉर्म में इसे कभी भी बदल सकते हैं।",
+  "Aapki birth details pehle se private mein saved hain. Kya Zeal ke AI consultants aapki personal reading ke liye inhe use kar sakte hain? Haan ya nahi likhiye; private profile form mein ise kabhi bhi badal sakte hain.",
+];
+const CONSENT_DECLINED: [string, string, string] = [
+  "Understood. Your saved birth details won't be used for readings. You can still ask general questions, or turn sharing on later in the private profile form.",
+  "ठीक है। आपके सहेजे जन्म विवरण रीडिंग के लिए उपयोग नहीं होंगे। आप सामान्य प्रश्न पूछ सकते हैं, या बाद में निजी प्रोफ़ाइल फ़ॉर्म में साझा करना चालू कर सकते हैं।",
+  "Theek hai. Aapki saved birth details reading ke liye use nahi hongi. Aap general sawal pooch sakte hain, ya baad mein private profile form mein sharing on kar sakte hain.",
+];
+const DECLINE = /^(?:no|nope|nahi|nahin|nhi|na|mat karo|don'?t|do not|नहीं|ना|मत)[\s,.!।]*(?:thanks|thank you|ji|shukriya)?[\s.!।]*$/iu;
+export function consentQuestion(language: ConversationLanguage, worldLang?: WorldLanguage) {
+  return worldLang ? worldDeterministicText("intake_consent", worldLang, CONSENT_QUESTION[0]) : CONSENT_QUESTION[localeOf(language)]!;
+}
+export function consentDeclinedReply(language: ConversationLanguage, worldLang?: WorldLanguage) {
+  return worldLang ? worldDeterministicText("intake_consent", worldLang, CONSENT_DECLINED[0]) : CONSENT_DECLINED[localeOf(language)]!;
+}
+/** The seeker's answer to the consent question just asked in this room, if this turn is one. */
+export function consentAnswer(text: string, previousReply: string | undefined): "yes" | "no" | undefined {
+  if (!previousReply || !CONSENT_QUESTION.includes(previousReply.trim())) return undefined;
+  const answer = text.normalize("NFKC").trim();
+  return ACCEPT.test(answer) ? "yes" : DECLINE.test(answer) ? "no" : undefined;
+}
+const CORRECTION_SAVED: [string, string, string] = [
+  "Updated your saved birth details and recalculated your chart.",
+  "आपके सहेजे जन्म विवरण अपडेट किए गए और कुंडली दोबारा गणना की गई।",
+  "Aapki saved birth details update ho gayi hain aur kundali dobara calculate ki gayi hai.",
+];
+export const correctionSavedNote = (language: ConversationLanguage) => CORRECTION_SAVED[localeOf(language)]!;
 
 /** Lead line for a personal reading asked "according to KP/Nadi" and answered with the Parashari chart. */
 export function kpReadingNote(text: string, language: ConversationLanguage, chart: boolean) {

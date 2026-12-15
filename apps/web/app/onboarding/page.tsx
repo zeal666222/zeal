@@ -27,6 +27,8 @@ export default function OnboardingPage() {
   const [tobUnknown, setTobUnknown] = useState(false);
   const [pob, setPob] = useState("");
   const [pobCoords, setPobCoords] = useState<{ lat: number; lng: number } | null>(null);
+  // Opt-in, unticked by default. Left unticked, the first personal reading in Chat asks once instead.
+  const [shareWithConsultants, setShareWithConsultants] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [goal, setGoal] = useState("");
   const profileRevision = useRef<number | null>(null);
@@ -79,6 +81,7 @@ export default function OnboardingPage() {
           placeOfBirth: pob.trim() || null,
           latitude: pobCoords?.lat ?? null,
           longitude: pobCoords?.lng ?? null,
+          ...(shareWithConsultants ? { shareWithConsultants: true } : {}),
         }),
       });
       if (birth.status === 409) throw new Error("Your birth profile changed elsewhere. Reload before saving.");
@@ -215,6 +218,12 @@ export default function OnboardingPage() {
                       recentStorageKey="zeal:recent-birth-places"
                     />
                   </div>
+
+                  <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <input type="checkbox" checked={shareWithConsultants}
+                      onChange={(event) => setShareWithConsultants(event.target.checked)} />
+                    Allow eligible Zeal AI consultants to use these saved details privately for personalised readings
+                  </label>
                 </div>
               </>
             )}

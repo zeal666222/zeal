@@ -55,7 +55,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { computeNavamsaLongitude } from "../../packages/astrology/src/vedic/navamsa";
         export { parseBirthDateTime } from "../../packages/astrology/src/vedic/rashi";
         export { interpretationIntent } from "./src/kundali/interpretation-intent";
-        export { classifyPrivateIntake, resolveIntakePlaceWithGeocoder, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, canUsePrivateChart } from "./src/kundali/private-intake";
+        export { correctionRequest, consentAnswer, classifyPrivateIntake, resolveIntakePlaceWithGeocoder, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, canUsePrivateChart } from "./src/kundali/private-intake";
         export { localConsultantRequest } from "./src/domain/private-consultant-tools";
         export { chartNarrationEnabled, prepareChartNarration, validateChartNarration } from "./src/kundali/chart-narration";
         export { ianaZoneFor } from "./src/kundali/geo-timezone";
