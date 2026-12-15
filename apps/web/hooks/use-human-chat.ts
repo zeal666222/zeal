@@ -8,7 +8,7 @@ import type { BillingInfo } from "./useChat";
 interface Page { messages: HumanMessage[]; hasMore: boolean }
 
 async function fetchPage(endpoint: string, limit: number, signal: AbortSignal, before?: HumanMessage): Promise<Page> {
-  const params = new URLSearchParams({ limit: String(limit) });
+  const params = new URLSearchParams({ human: "1", limit: String(limit) });
   if (before) {
     params.set("before", before.createdAt);
     params.set("beforeId", before.id);

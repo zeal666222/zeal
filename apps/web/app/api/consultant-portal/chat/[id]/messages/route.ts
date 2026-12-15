@@ -1,9 +1,9 @@
 // apps/admin/app/api/consultant/chat/[id]/messages/route.ts
-import {after, NextResponse} from "next/server";
-import {createServerClientFromCookies, readVerifiedProfileRole} from "@zeal/database/server";
-import {serverPublish} from "@/lib/realtime/server";
+import { randomUUID } from "node:crypto";
+import {NextResponse} from "next/server";
+import {createAdminClient, createServerClientFromCookies, readVerifiedProfileRole} from "@zeal/database/server";
 
-import { chatHistoryBoundary, chatHistorySlice, findOwnChatMessage, HUMAN_MESSAGE_FIELDS, isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
+import { findOwnChatMessage, isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
 
 export const dynamic = "force-dynamic";
 
@@ -26,20 +26,18 @@ export async function GET(
     return NextResponse.json({ error: "Invalid history parameters" }, { status: 400 });
   }
 
-  const { data, error } = await supabase.rpc("chat_read_history", {
-    p_conversation_id: conversationId, p_limit: beforeId ? 200 : limit,
-    ...(before ? { p_before: chatHistoryBoundary(before, beforeId) } : {}),
-  });
+  const human = beforeId !== null || url.searchParams.get("human") === "1";
+  const { data, error } = human
+    ? await supabase.rpc("human_chat_history", { p_room: conversationId, p_before_at: before, p_before_id: beforeId, p_limit: limit })
+    : await supabase.rpc("chat_read_history", { p_conversation_id: conversationId, p_limit: limit, ...(before ? { p_before: before } : {}) });
   const page = error ? null : readChatHistoryPage(data);
   if (!page) return NextResponse.json({ error: "Failed to load messages" }, { status: 500 });
   if (!page.isParticipant) {
     return NextResponse.json({ error: "Not a participant" }, { status: 403 });
   }
-  const slice = chatHistorySlice(page.messages, limit, before, beforeId);
-  if (!slice) return NextResponse.json({ error: "History cursor cannot advance" }, { status: 409 });
   return NextResponse.json({
-    hasMore: slice.hasMore,
-    messages: slice.messages.map(({ id, conversationId, senderId, content, type, createdAt }) => ({
+    hasMore: page.hasMore ?? page.messages.length === limit,
+    messages: page.messages.map(({ id, conversationId, senderId, content, type, createdAt }) => ({
       id, conversationId, senderId, content, type, createdAt,
     })),
   });
@@ -66,37 +64,21 @@ export async function POST(
   if (!input) return NextResponse.json({ error: "Invalid message" }, { status: 400 });
   const { content, messageId } = input;
 
-  const { data: participant, error: membershipError } = await supabase
-    .from("ConversationParticipant")
-    .select("userId")
-    .eq("conversationId", conversationId)
-    .eq("userId", user.id)
-    .maybeSingle();
+  const { data: participant, error: membershipError } = await supabase.rpc("human_chat_room_access", { p_room: conversationId });
   if (membershipError) return NextResponse.json({ error: "Could not verify room access" }, { status: 503 });
   if (!participant) return NextResponse.json({ error: "Not a participant" }, { status: 403 });
   if (messageId) {
-    const existing = await findOwnChatMessage(supabase, conversationId, user.id, messageId);
+    const existing = await findOwnChatMessage(supabase, conversationId, messageId);
     if (existing.error) return NextResponse.json({ error: "Could not verify message status" }, { status: 503 });
     if (existing.data) return existing.data.content === content
       ? NextResponse.json({ message: existing.data })
       : NextResponse.json({ error: "Message ID already used" }, { status: 409 });
   }
 
-  const { data: message, error } = await supabase
-    .from("Message")
-    .insert({ ...(messageId ? { id: messageId } : {}), conversationId, senderId: user.id, content, type: "text" })
-    .select(HUMAN_MESSAGE_FIELDS)
-    .single();
-
-  if (error?.code === "23505" && messageId) {
-    const existing = await findOwnChatMessage(supabase, conversationId, user.id, messageId);
-    if (existing.data?.content === content) return NextResponse.json({ message: existing.data });
-    return NextResponse.json({ error: "Could not confirm this message" }, { status: 409 });
-  }
-  if (error) return NextResponse.json({ error: "Could not save message" }, { status: 503 });
-
-  after(async () => {
-    await serverPublish(`room:${conversationId.toLowerCase()}:messages`, "INSERT", { type: "INSERT", record: message });
+  const { data: message, error } = await createAdminClient().rpc("human_chat_store_message", {
+    p_room: conversationId, p_sender: user.id, p_message: messageId ?? randomUUID(), p_content: content,
   });
+  if (error) return NextResponse.json({ error: "Could not save message" }, { status: 503 });
+  if (!message) return NextResponse.json({ error: "Could not confirm this message" }, { status: 409 });
   return NextResponse.json({ message });
 }

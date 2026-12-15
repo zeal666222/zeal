@@ -22,6 +22,7 @@ import {
   type WorkerConversationSummary,
 } from "@/lib/chat/worker";
 import type { ConversationItem } from "@/hooks/useConversations";
+import type { HumanInboxSummary } from "@/lib/chat/read-rpc";
 
 export const dynamic = "force-dynamic";
 
@@ -57,8 +58,17 @@ async function loadWorkerInbox(accessToken: string | null): Promise<Conversation
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const headers = { "Cache-Control": "private, no-store" };
+  if (new URL(req.url).searchParams.get("humanUnread") === "1") {
+    const supabase = await createServerClientFromCookies();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
+    const { data, error } = await supabase.rpc("human_chat_inbox_summary");
+    if (error || !Array.isArray(data)) return NextResponse.json({ error: "Unread count unavailable" }, { status: 503, headers });
+    const unreadCount = (data as HumanInboxSummary[]).reduce((total, item) => total + Number(item.unreadCount), 0);
+    return NextResponse.json({ unreadCount }, { headers });
+  }
   const auth = await resolveWorkerAuth();
   if (!auth.userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });

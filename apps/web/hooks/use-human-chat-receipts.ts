@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { messageTime, type HumanMessage } from "@/lib/chat/human-messages";
+import { hasSeenMessage, type HumanMessage, type HumanReadCursor } from "@/lib/chat/human-messages";
 
-export function useHumanChatReceipts(roomId: string | null, userId: string, messages: HumanMessage[], atLatest: boolean) {
-  const [receipt, setReceipt] = useState<{ roomId: string; userId: string; at: string | null } | null>(null);
-  const lastWrite = useRef<{ roomId: string; userId: string; at: string } | null>(null);
-  let readAt: string | undefined;
+export function useHumanChatReceipts(roomId: string | null, userId: string, partnerId: string, messages: HumanMessage[], atLatest: boolean) {
+  const [receipt, setReceipt] = useState<{ roomId: string; userId: string; cursor: HumanReadCursor | null } | null>(null);
+  const lastWrite = useRef<{ roomId: string; userId: string; cursor: HumanReadCursor } | null>(null);
+  let messageId: string | undefined;
+  let createdAt: string | undefined;
   for (let index = messages.length - 1; roomId && atLatest && index >= 0; index--) {
     const message = messages[index];
     if (message && !message._optimistic && message.senderId && message.senderId !== userId) {
-      readAt = message.createdAt;
+      messageId = message.id;
+      createdAt = message.createdAt;
       break;
     }
   }
@@ -26,20 +28,21 @@ export function useHumanChatReceipts(roomId: string | null, userId: string, mess
       pending = true;
       try {
         const last = lastWrite.current;
-        if (readAt && (!last || last.roomId !== roomId || last.userId !== userId || messageTime(last.at) < messageTime(readAt))) {
+        if (messageId && createdAt && (!last || last.roomId !== roomId || last.userId !== userId ||
+          !hasSeenMessage(last.cursor, { id: messageId, createdAt }))) {
           const saved = await fetch(url, {
-            method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ readAt }),
+            method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId }),
           });
           if (!signal.aborted && saved.ok) {
-            lastWrite.current = { roomId, userId, at: readAt };
+            lastWrite.current = { roomId, userId, cursor: { lastReadAt: createdAt, lastReadMessageId: messageId } };
             window.dispatchEvent(new Event("zeal:refresh-conversations"));
           }
         }
         const response = await fetch(url, { cache: "no-store", signal });
         if (!response.ok) return;
-        const result = await response.json() as { participants?: Array<{ userId: string; lastReadAt: string | null }> };
+        const result = await response.json() as { participants?: Array<{ userId: string } & HumanReadCursor> };
         if (!signal.aborted) {
-          setReceipt({ roomId, userId, at: result.participants?.find((participant) => participant.userId !== userId)?.lastReadAt ?? null });
+          setReceipt({ roomId, userId, cursor: result.participants?.find((participant) => participant.userId === partnerId) ?? null });
         }
       } catch { /* fall back to the last confirmed receipt until the next poll */ }
       finally { pending = false; }
@@ -52,7 +55,7 @@ export function useHumanChatReceipts(roomId: string | null, userId: string, mess
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [roomId, readAt, userId]);
+  }, [roomId, messageId, createdAt, userId, partnerId]);
 
-  return receipt?.roomId === roomId && receipt.userId === userId ? receipt.at : null;
+  return receipt?.roomId === roomId && receipt.userId === userId ? receipt.cursor : null;
 }

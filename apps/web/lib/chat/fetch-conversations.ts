@@ -1,7 +1,7 @@
 import { createServerClientFromCookies, createAdminClient } from "@zeal/database/server";
 import type { ConversationItem } from "@/hooks/useConversations";
 
-import type { ChatInboxRoom } from "./read-rpc";
+import type { ChatInboxRoom, HumanInboxSummary } from "./read-rpc";
 
 interface Partner {
   id: string;
@@ -43,11 +43,16 @@ function iso(v: unknown): string | null {
 
 export async function fetchUserConversations(_userId: string): Promise<ConversationItem[]> {
   const supabase = await createServerClientFromCookies();
-  const { data: convRaw, error: convErr } = await supabase.rpc("chat_read_inbox");
+  const [{ data: convRaw, error: convErr }, { data: summaries, error: summaryError }] = await Promise.all([
+    supabase.rpc("chat_read_inbox"), supabase.rpc("human_chat_inbox_summary"),
+  ]);
   if (convErr || !Array.isArray(convRaw)) {
     throw new Error("Chat inbox RPC failed", { cause: convErr });
   }
   if (convRaw.length === 0) return [];
+  // A summary outage must not hide the existing inbox, including Worker rooms.
+  const human = new Map((!summaryError && Array.isArray(summaries) ? summaries as HumanInboxSummary[] : [])
+    .map((summary) => [summary.id, summary]));
 
   const conversations = (convRaw as ChatInboxRoom[]).map((room) => {
     const aiId = room.metadata?.aiConsultantId;
@@ -77,6 +82,7 @@ export async function fetchUserConversations(_userId: string): Promise<Conversat
   return conversations.map(({ room, aiConsultantId, partnerId }): ConversationItem => {
     const partner = partners.get(partnerId);
     const ai = aiConsultantId ? aiConsultants.get(aiConsultantId) : undefined;
+    const summary = human.get(room.id);
     return {
       sessionId: room.id,
       partnerId: aiConsultantId ?? partnerId,
@@ -86,9 +92,10 @@ export async function fetchUserConversations(_userId: string): Promise<Conversat
       partnerAvatar: aiConsultantId ? ai?.avatar ?? null : partner?.avatar ?? partner?.avatar_url ?? null,
       isOnline: Boolean(aiConsultantId || partner?.is_online),
       isAI: Boolean(aiConsultantId),
-      lastMessage: room.lastMessageText ?? null,
-      lastMessageTime: iso(room.lastMessageAt),
-      lastMessageSenderId: null,
+      lastMessage: summary ? summary.lastMessageText : room.lastMessageText ?? null,
+      lastMessageTime: iso(summary ? summary.lastMessageAt : room.lastMessageAt),
+      lastMessageSenderId: summary?.lastMessageSenderId ?? null,
+      ...(summary ? { unreadCount: Number(summary.unreadCount), lastMessageId: summary.lastMessageId ?? undefined } : {}),
     };
   });
 }

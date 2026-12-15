@@ -20,15 +20,9 @@ import { motion } from "framer-motion";
 import { Compass, Home, MessageCircle, User } from "lucide-react";
 import { ZealMark, ZealBurst } from "@zeal/ui/brand";
 import { cn } from "@zeal/ui/utils";
-import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
-import { useState } from "react";
+import { useChannel, channels, onConnectionStateChange } from "@zeal/realtime";
+import { useEffect, useRef, useState } from "react";
 import { useAmbientAnimations } from "@/hooks/useAmbientAnimations";
-
-interface MessageRow {
-  senderId?: string;
-  conversationId?: string;
-  createdAt?: string;
-}
 
 // ─── Motion presets (tuned for a weighted, expensive feel) ───────────────────
 const GLIDE = { type: "spring", stiffness: 300, damping: 26, mass: 0.9 } as const;
@@ -172,15 +166,57 @@ function AccountBottomNav({ userId }: { userId?: string | null }) {
   const isChat = pathname?.startsWith("/chat") ?? false;
   const ambientRegion = useAmbientAnimations<HTMLDivElement>();
   const [unreadChat, setUnreadChat] = useState(0);
+  const refreshUnread = useRef(() => {});
 
-  useChannel<BroadcastChange<MessageRow>>({
-    channel: userId ? channels.userInbox(userId) : null,
-    event: "*",
-    onMessage: (p) => {
-      if (!isChat && p?.record?.senderId && p.record.senderId !== userId) {
-        setUnreadChat((n) => Math.min(99, n + 1));
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    let inFlight = false;
+    let rerun = false;
+    const refresh = async () => {
+      if (controller.signal.aborted || document.visibilityState === "hidden") return;
+      if (inFlight) { rerun = true; return; }
+      inFlight = true;
+      try {
+        const response = await fetch("/api/chat/conversations?humanUnread=1", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const data = await response.json() as { unreadCount?: number };
+        if (!controller.signal.aborted && typeof data.unreadCount === "number") setUnreadChat(data.unreadCount);
+      } catch { /* keep the last server-confirmed count until reconnect */ }
+      finally {
+        inFlight = false;
+        if (rerun) { rerun = false; schedule(); }
       }
-    },
+    };
+    const schedule = () => {
+      if (controller.signal.aborted) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, 150);
+    };
+    refreshUnread.current = schedule;
+    void refresh();
+    const polling = window.setInterval(refresh, 30_000);
+    const unsubscribe = onConnectionStateChange((state) => { if (state === "connected") schedule(); });
+    window.addEventListener("zeal:refresh-conversations", schedule);
+    window.addEventListener("online", schedule);
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      controller.abort();
+      refreshUnread.current = () => {};
+      unsubscribe();
+      window.clearTimeout(timer);
+      window.clearInterval(polling);
+      window.removeEventListener("zeal:refresh-conversations", schedule);
+      window.removeEventListener("online", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [userId]);
+
+  useChannel({
+    channel: userId ? channels.userInbox(userId) : null,
+    event: "INSERT",
+    onMessage: () => refreshUnread.current(),
   });
 
   const isHome = pathname === "/";

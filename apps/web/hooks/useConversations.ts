@@ -34,6 +34,7 @@ export function useConversations(
   const [isLoading, setIsLoading] = useState(initial.length === 0);
   const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const eventRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedAtRef = useRef(0);
 
   const inFlight = useRef<{ userId: string; controller: AbortController; request: Promise<void> } | null>(null);
@@ -100,6 +101,8 @@ export function useConversations(
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      if (eventRefresh.current) clearTimeout(eventRefresh.current);
+      eventRefresh.current = null;
       if (inFlight.current?.userId === userId) {
         inFlight.current.controller.abort();
         inFlight.current = null;
@@ -135,8 +138,13 @@ export function useConversations(
     onMessage: (payload) => {
       const record = readMessageBroadcast(payload);
       if (!record) return;
+      if (!eventRefresh.current) {
+        eventRefresh.current = setTimeout(() => {
+          eventRefresh.current = null;
+          void refresh();
+        }, 150);
+      }
       if (!conversations.some((item) => item.sessionId === record.conversationId)) {
-        void refresh();
         return;
       }
       setConversations((prev) => prev.map((item) => {
@@ -193,8 +201,9 @@ function mergeConversations(
   const merged = incoming.map((c) => {
     const prev = preserved.get(c.sessionId);
     if (prev) {
-      const newerPreview = prev.lastMessageTime && prev.lastMessageId &&
-        (!c.lastMessageTime || messageTime(prev.lastMessageTime) >= messageTime(c.lastMessageTime));
+      const newerPreview = prev.lastMessageTime && prev.lastMessageId && (!c.lastMessageTime ||
+        messageTime(prev.lastMessageTime) > messageTime(c.lastMessageTime) ||
+        (messageTime(prev.lastMessageTime) === messageTime(c.lastMessageTime) && prev.lastMessageId > (c.lastMessageId ?? "")));
       return {
         ...c,
         ...(newerPreview ? { lastMessage: prev.lastMessage, lastMessageTime: prev.lastMessageTime,

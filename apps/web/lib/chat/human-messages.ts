@@ -8,6 +8,11 @@ export interface HumanMessage {
   _optimistic?: boolean;
 }
 
+export interface HumanReadCursor {
+  lastReadAt: string | null;
+  lastReadMessageId: string | null;
+}
+
 // Preserve the database's microsecond ordering across ISO offsets.
 export function messageTime(value: string): number {
   const fraction = /\.(\d+)(?:Z|[+-]\d\d:\d\d)$/i.exec(value)?.[1] ?? "";
@@ -16,6 +21,12 @@ export function messageTime(value: string): number {
 
 export function compareMessages(a: Pick<HumanMessage, "id" | "createdAt">, b: Pick<HumanMessage, "id" | "createdAt">): number {
   return messageTime(a.createdAt) - messageTime(b.createdAt) || (a.id < b.id ? -1 : Number(a.id > b.id));
+}
+
+export function hasSeenMessage(cursor: HumanReadCursor | null, message: Pick<HumanMessage, "id" | "createdAt">): boolean {
+  if (!cursor?.lastReadAt) return false;
+  if (!cursor.lastReadMessageId) return messageTime(message.createdAt) <= messageTime(cursor.lastReadAt);
+  return compareMessages(message, { id: cursor.lastReadMessageId, createdAt: cursor.lastReadAt }) <= 0;
 }
 
 export function mergeHumanMessages(previous: HumanMessage[], incoming: HumanMessage[]): HumanMessage[] {

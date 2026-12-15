@@ -40,7 +40,10 @@ async function seed(client) {
     AS $$SELECT nullif(current_setting('fixture.actor', true), '')::uuid$$;
     CREATE FUNCTION realtime.topic() RETURNS text LANGUAGE sql STABLE
     AS $$SELECT current_setting('fixture.topic', true)$$;
-    CREATE TABLE realtime.messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+    CREATE TABLE realtime.messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), extension text);
+    CREATE TABLE realtime.fixture_events (payload jsonb, event text, topic text, private boolean);
+    CREATE FUNCTION realtime.send(jsonb, text, text, boolean) RETURNS void LANGUAGE sql
+    AS $$INSERT INTO realtime.fixture_events VALUES ($1, $2, $3, $4)$$;
     ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
     GRANT USAGE ON SCHEMA auth, realtime TO authenticated, anon, service_role;
   `);
@@ -79,7 +82,7 @@ async function seed(client) {
     GRANT EXECUTE ON FUNCTION public.immutable_array_to_string(text[],text) TO authenticated;
     GRANT SELECT, UPDATE ON public."User", public."Consultant", public."Booking" TO authenticated;
     GRANT SELECT, INSERT ON public."Message" TO authenticated;
-    GRANT SELECT ON realtime.messages TO authenticated;
+    GRANT SELECT, INSERT ON realtime.messages TO authenticated;
   `);
   for (const name of [
     "20261201000100_restrict_wallet_mutation_rpc.sql",
@@ -89,6 +92,7 @@ async function seed(client) {
     "20261201000500_realtime_publisher_authority.sql",
     "20261201000600_recover_payment_webhook.sql",
     "20261201000700_reserve_booking_checkout.sql",
+    "20261215000100_human_chat_phase2.sql",
   ]) {
     await client.query(await readFile(join(migrations, name), "utf8"));
   }
@@ -112,7 +116,7 @@ async function seed(client) {
   await client.query("INSERT INTO realtime.messages DEFAULT VALUES");
 }
 
-async function startBatchBPostgres(dependencyDirectory) {
+async function startBatchBPostgres(dependencyDirectory, seedDatabase = seed) {
   const modulePath = require.resolve("embedded-postgres", { paths: [resolve(dependencyDirectory)] });
   const { default: EmbeddedPostgres } = await import(pathToFileURL(modulePath).href);
   const port = await allocatePort();
@@ -165,7 +169,7 @@ async function startBatchBPostgres(dependencyDirectory) {
     const client = cluster.getPgClient();
     try {
       await client.connect();
-      await seed(client);
+      await seedDatabase(client);
     } finally {
       await client.end();
     }

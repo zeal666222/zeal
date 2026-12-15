@@ -16,7 +16,7 @@ export function useTyping(conversationId: string | null, currentUserId: string, 
   const [presence, setPresence] = useState<{ topic: string | null; userId: string; typing: Set<string>; online: Set<string> } | null>(null);
   const timeoutRef = useRef<number | null>(null);
 
-  const topic = conversationId ? channels.roomTyping(conversationId) : null;
+  const topic = conversationId ? (privateRoom ? `chat-presence:${conversationId.toLowerCase()}` : channels.roomTyping(conversationId)) : null;
 
   const { track } = usePresence<TypingState>(
     topic,

@@ -140,11 +140,11 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
     "next/server": { NextResponse },
     "@zeal/database/server": {
       createAdminClient: () => ({}),
-      createServerClientFromCookies: async () => ({ rpc: async () => {
-        calls.push("rpc");
+      createServerClientFromCookies: async () => ({ rpc: async (name) => {
+        calls.push(name === "human_chat_inbox_summary" ? "summary" : "rpc");
         if (gate) await gate;
         if (ms) await delay(ms);
-        return humanError ? { error: { code: "mock" } } : { data: rooms };
+        return humanError ? { error: { code: "mock" } } : { data: name === "human_chat_inbox_summary" ? [] : rooms };
       } }),
     },
     "@/lib/auth/access-token": { resolveWorkerAuth: auth },
@@ -159,7 +159,8 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
   // Compile the loader once so handler timings isolate transport fixture work.
   deps["@/lib/chat/conversation-id"] = load("lib/chat/conversation-id.ts", deps);
   deps["@/lib/chat/fetch-conversations"] = load(inboxPath, deps);
-  return { get: load(file, deps).GET, calls };
+  const { GET } = load(file, deps, { URL });
+  return { get: () => GET(new Request(`${origin}/api/chat/conversations`)), calls };
 }
 
 test("inbox starts both reads after auth, preserves AI fallback and distinguishes a failed human RPC", async () => {
@@ -171,7 +172,7 @@ test("inbox starts both reads after auth, preserves AI fallback and distinguishe
   try {
     await new Promise((done) => setImmediate(done));
     assert.equal(f.calls[0], "auth");
-    assert.deepEqual(f.calls.slice(1).sort(), ["rpc", "worker"]);
+    assert.deepEqual(f.calls.slice(1).sort(), ["rpc", "summary", "worker"]);
   } finally { release(); }
   const ok = await pending;
   assert.equal(ok.headers.get("cache-control"), "private, no-store");
@@ -225,7 +226,8 @@ function inboxHook(file, fetch) {
   };
   const listener = { addEventListener() {}, removeEventListener() {} };
   const useConversations = load(file, {
-    react, "@zeal/realtime": { useChannel() {}, channels: { userInbox: (id) => id } },
+    react, "@zeal/realtime": { useChannel() {}, useConnection: () => "disconnected", channels: { userInbox: (id) => id } },
+    "@/lib/chat/human-messages": load("lib/chat/human-messages.ts", {}),
   }, { fetch, setInterval: () => 1, clearInterval() {}, window: listener, document: listener }).useConversations;
   return (id) => {
     let result;

@@ -17,7 +17,7 @@ import { AlertCircle, ArrowLeft, CheckCheck, Loader2, RefreshCw, Send, ShieldChe
 import { useChat } from "@/hooks/admin/admin-useChat";
 import { useTyping } from "@/hooks/useTyping";
 import { useHumanChatReceipts } from "@/hooks/use-human-chat-receipts";
-import { messageTime } from "@/lib/chat/human-messages";
+import { hasSeenMessage } from "@/lib/chat/human-messages";
 import type { ChatMessage } from "@/types/chat-admin";
 import { cn } from "@zeal/ui";
 
@@ -98,7 +98,7 @@ export function ChatRoom({
   const prepend = useRef<{ node: HTMLElement; top: number; firstId: string } | null>(null);
   const [atLatest, setAtLatest] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
-  const partnerReadAt = useHumanChatReceipts(isAI ? null : conversationId, currentUserId, messages, atLatest);
+  const partnerReadAt = useHumanChatReceipts(isAI ? null : conversationId, currentUserId, partnerId, messages, atLatest);
 
   useLayoutEffect(() => {
     const anchor = prepend.current;
@@ -302,7 +302,7 @@ export function ChatRoom({
                   {me && (isAI ? <CheckCheck size={11} className="text-purple-600 dark:text-purple-400" /> : m._optimistic
                     ? <span className="text-[10px] text-muted-foreground">Sending</span>
                     : <span className="text-[10px] text-muted-foreground">
-                        {partnerReadAt && messageTime(partnerReadAt) >= messageTime(m.createdAt) ? "Seen" : "Sent"}
+                        {hasSeenMessage(partnerReadAt, m) ? "Seen" : "Sent"}
                       </span>)}
                 </div>
               </div>

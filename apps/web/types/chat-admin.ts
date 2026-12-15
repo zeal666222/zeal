@@ -8,6 +8,8 @@ export interface ConversationItem {
   lastMessage: string | null;
   lastMessageTime: string | null;
   lastMessageSenderId: string | null;
+  lastMessageId?: string;
+  unreadCount?: number;
 }
 
 export interface ChatMessage {

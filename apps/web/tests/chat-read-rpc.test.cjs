@@ -23,7 +23,7 @@ const message = {
   type: "text", createdAt: time, editedAt: null, deletedAt: time, metadata: { private: true },
 };
 
-function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms = [room], history, savedMessage, readCount = 1, lastReadAt = null } = {}) {
+function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms = [room], history, savedMessage, summaries = [] } = {}) {
   const calls = [];
   const db = {
     auth: { getUser: async () => ({ data: { user: user ? { id: user } : null } }) },
@@ -34,8 +34,15 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
       if (name === "chat_read_inbox") {
         return { data: args ? visible.filter(({ id }) => id === args.p_conversation_id.toLowerCase()) : visible };
       }
-      if (name === "user_is_in_conversation") return { data: visible.some(({ id }) => id === args.p_conversation_id) };
+      if (name === "human_chat_room_access" || name === "human_chat_mark_read") return { data: visible.some(({ id }) => id === args.p_room) };
+      if (name === "human_chat_own_message" || name === "human_chat_store_message") return { data: savedMessage?.() };
+      if (name === "human_chat_inbox_summary") return { data: summaries };
       if (name === "auto_start_chat_billing") return { data: { success: true, free: true } };
+      if (name === "human_chat_history") {
+        const isParticipant = visible.some(({ id }) => id === args.p_room);
+        const rows = isParticipant ? (history ?? []).filter(({ id }) => !args.p_before_id || id < args.p_before_id) : [];
+        return { data: { isParticipant, hasMore: rows.length > args.p_limit, messages: rows.slice(0, args.p_limit) } };
+      }
       assert.equal(name, "chat_read_history");
       const isParticipant = visible.some(({ id }) => id === args.p_conversation_id);
       const messages = isParticipant ? history ?? (!args.p_before ? [message, { ...message, id: "older" }] : []) : [];
@@ -43,19 +50,6 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
     },
   };
   function from(scope, table) {
-    if (table === "ConversationParticipant" || table === "Message") {
-      const query = {
-        select: () => query,
-        eq: (column, value) => { calls.push(["chat-filter", column, value]); return query; },
-        is: () => query,
-        insert: (input) => { calls.push(["insert", input]); return query; },
-        update: (input) => { calls.push(["read-update", input]); return query; },
-        or: async (filter) => { calls.push(["read-filter", filter]); return { count: user === "member" ? readCount : 0 }; },
-        single: async () => ({ error: { code: "23505" } }),
-        maybeSingle: async () => ({ data: table === "ConversationParticipant" ? (user === "member" ? { userId: user, lastReadAt } : null) : savedMessage?.() }),
-      };
-      return query;
-    }
     assert(["User", "AIConsultant"].includes(table), table);
     const result = { data: [{ id: "legacy", name: "Legacy AI" }, { id: "partner", role: "AI", name: "Partner" }] };
     const query = {
@@ -74,7 +68,7 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
     "next/server": { NextResponse, after: (callback) => { void callback(); } },
     "@zeal/database/server": {
       createServerClientFromCookies: async () => db,
-      createAdminClient: () => ({ from: from.bind(null, "admin") }),
+      createAdminClient: () => ({ from: from.bind(null, "admin"), rpc: db.rpc }),
       readVerifiedProfileRole: async () => role,
     },
     "@/lib/auth": { getUserId: async () => user },
@@ -97,6 +91,7 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
       },
     },
     "@/lib/auth/access-token": { resolveWorkerAuth: async () => ({ userId: user, accessToken: "mock" }) },
+    "@/lib/chat/fetch-conversations": { fetchUserConversations: () => assert.fail("unexpected full inbox read") },
     "@/lib/realtime/server": { serverPublish: async () => true },
   };
   function load(path) {
@@ -105,6 +100,7 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
       compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
     });
     new Function("require", "module", "exports", outputText)((key) => {
+      if (key === "node:crypto") return require(key);
       if (key === "@/lib/chat/read-rpc") return load("lib/chat/read-rpc.ts");
       if (key === "./human-messages" || key === "@/lib/chat/human-messages") return load("lib/chat/human-messages.ts");
       assert(Object.hasOwn(stubs, key), key);
@@ -146,7 +142,7 @@ test("consultant history preserves six fields and limit clamps", async () => {
   assert.equal(f.calls[1][1].p_limit, 1);
 });
 
-test("both inbox roles page through equal timestamps with the existing history RPC", async () => {
+test("both chat routes pass the exact composite cursor to the human history RPC", async () => {
   const ids = ["00000000-0000-0000-0000-000000000003", otherRoomId, roomId];
   const history = ids.map((id) => ({ ...message, id }));
   for (const route of [human, consultant]) {
@@ -156,7 +152,7 @@ test("both inbox roles page through equal timestamps with the existing history R
     const page = await response.json();
     assert.deepEqual(page.messages.map(({ id }) => id), [otherRoomId]);
     assert.equal(page.hasMore, true);
-    assert.deepEqual(f.calls[0][1], { p_conversation_id: roomId, p_before: "2026-01-01T00:00:00.000001Z", p_limit: 200 });
+    assert.deepEqual(f.calls[0], ["human_chat_history", { p_room: roomId, p_before_at: time, p_before_id: ids[0], p_limit: 1 }]);
   }
 });
 
@@ -167,7 +163,7 @@ test("same-message retries return the caller's persisted row without repeating t
     const response = await f.post(route, { messageId: otherRoomId, content: "hello" });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).message.id, otherRoomId);
-    assert.equal(f.calls.some(([name]) => name === "insert" || name === "auto_start_chat_billing"), false);
+    assert.equal(f.calls.some(([name]) => name === "human_chat_store_message" || name === "auto_start_chat_billing"), false);
     assert.equal((await f.post(route, { messageId: otherRoomId, content: "different" })).status, 409);
     assert.equal((await f.post(route, { content: 15 })).status, 400);
     assert.equal((await fixture({ user: "outsider", savedMessage: () => saved }).post(route, { messageId: otherRoomId, content: "hello" })).status, 403);
@@ -182,7 +178,9 @@ test("a concurrent insert collision acknowledges the committed message on both r
     const response = await f.post(route, { messageId: otherRoomId, content: "hello" });
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json()).message, saved);
-    assert.equal(f.calls.filter(([name]) => name === "insert").length, 1);
+    assert.deepEqual(f.calls.filter(([name]) => name === "human_chat_store_message"), [["human_chat_store_message", {
+      p_room: roomId, p_sender: "member", p_message: otherRoomId, p_content: "hello",
+    }]]);
   }
 });
 
@@ -193,20 +191,16 @@ test("a customer cannot send through the consultant-only route", async () => {
 });
 
 test("read cursor advances only within the caller's participant row and rejects failed writes", async () => {
-  const readAt = "2026-01-01T00:00:00.000004Z";
   const present = fixture();
-  assert.equal((await present.post(receipt, { readAt })).status, 200);
-  assert.deepEqual(present.calls, [
-    ["read-update", { lastReadAt: readAt }], ["chat-filter", "conversationId", roomId],
-    ["chat-filter", "userId", "member"], ["read-filter", `lastReadAt.is.null,lastReadAt.lt.${readAt}`],
-  ]);
-  assert.equal((await fixture({ user: "outsider" }).post(receipt, { readAt })).status, 403);
-  assert.equal((await fixture({ readCount: 0, lastReadAt: "2026-01-01T00:00:00.000003Z" }).post(receipt, { readAt })).status, 503);
-  assert.equal((await fixture({ readCount: 0, lastReadAt: readAt }).post(receipt, { readAt })).status, 200);
+  assert.equal((await present.post(receipt, { messageId: otherRoomId })).status, 200);
+  assert.deepEqual(present.calls, [["human_chat_mark_read", { p_room: roomId, p_message: otherRoomId }]]);
+  assert.equal((await fixture({ user: "outsider" }).post(receipt, { messageId: otherRoomId })).status, 403);
+  assert.equal((await fixture({ fail: true }).post(receipt, { messageId: otherRoomId })).status, 503);
+  assert.equal((await present.post(receipt, { readAt: time })).status, 400);
 });
 
 test("live events, acknowledgements and history merge by ID while repeated text stays distinct", () => {
-  const { mergeHumanMessages, readMessageBroadcast } = fixture().load("lib/chat/human-messages.ts");
+  const { hasSeenMessage, mergeHumanMessages, readMessageBroadcast } = fixture().load("lib/chat/human-messages.ts");
   const first = { ...message, id: roomId, content: "hello", createdAt: "2026-01-01T00:00:00.000003Z" };
   const second = { ...first, id: otherRoomId, createdAt: "2026-01-01T00:00:00.000004Z" };
   let messages = mergeHumanMessages([], [{ ...second, _optimistic: true }]);
@@ -216,6 +210,18 @@ test("live events, acknowledgements and history merge by ID while repeated text 
   assert.equal(Boolean(messages[1]._optimistic), false);
   assert.equal(mergeHumanMessages(messages, [second]), messages);
   assert.equal(readMessageBroadcast({ type: "UPDATE", record: first }), null);
+  const cursor = { lastReadAt: first.createdAt, lastReadMessageId: first.id };
+  assert.equal(hasSeenMessage(cursor, first), true);
+  assert.equal(hasSeenMessage(cursor, { ...second, createdAt: first.createdAt }), false);
+});
+
+test("Human Chat unread badge uses the scoped summary without querying the Worker or full inbox", async () => {
+  const path = "app/api/chat/conversations/route.ts";
+  const owner = fixture({ summaries: [{ unreadCount: "4" }, { unreadCount: 6 }] });
+  const response = await owner.get(path, roomId, "?humanUnread=1");
+  assert.deepEqual(await response.json(), { unreadCount: 10 });
+  assert.deepEqual(owner.calls, [["human_chat_inbox_summary", undefined]]);
+  assert.equal((await fixture({ user: null }).get(path, roomId, "?humanUnread=1")).status, 401);
 });
 
 test("authorization, bad inputs and RPC errors remain distinct", async () => {
@@ -266,19 +272,23 @@ test("inbox batches authorized profiles, retains legacy AI and isolates concurre
   const list = await f.load("lib/admin/chat/fetch-conversations.ts").fetchConsultantConversations("member");
   assert.equal(list[0].isAI, true);
   assert.equal(list[0].partnerName, "Partner");
-  assert.deepEqual(f.calls, [["chat_read_inbox", undefined], ["session", "User", ["partner"]]]);
+  assert.deepEqual(f.calls, [["chat_read_inbox", undefined], ["human_chat_inbox_summary", undefined], ["session", "User", ["partner"]]]);
 });
 
-test("10, 50 and 100 human rooms each use one inbox RPC and one profile batch", async () => {
+test("10, 50 and 100 human rooms use a fixed number of inbox and profile queries", async () => {
   for (const size of [10, 50, 100]) {
     const rooms = Array.from({ length: size }, (_, i) => ({
       ...room, id: "room-" + i, metadata: null, partners: [{ userId: "partner-" + i }],
     }));
-    const f = fixture({ rooms });
+    const f = fixture({ rooms, summaries: [{ id: "room-0", unreadCount: "4", lastMessageSenderId: "partner-0",
+      lastMessageId: roomId, lastMessageText: "Latest", lastMessageAt: time }] });
     const items = await f.load("lib/chat/fetch-conversations.ts").fetchUserConversations("member");
     assert.equal(items.length, size);
-    assert.equal(f.calls.length, 2);
+    assert.equal(f.calls.length, 3);
     assert.deepEqual(f.calls[0], ["chat_read_inbox", undefined]);
-    assert.equal(f.calls[1][2].length, size);
+    assert.deepEqual(f.calls[1], ["human_chat_inbox_summary", undefined]);
+    assert.equal(f.calls[2][2].length, size);
+    assert.equal(items[0].unreadCount, 4);
+    assert.equal(items[0].lastMessageSenderId, "partner-0");
   }
 });

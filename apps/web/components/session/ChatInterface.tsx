@@ -17,7 +17,7 @@ import Image from "next/image";
 import { useChat, type BillingInfo, type ChatMessage, type StageEvent, type Suggestion } from "@/hooks/useChat";
 import { useTyping } from "@/hooks/useTyping";
 import { useHumanChatReceipts } from "@/hooks/use-human-chat-receipts";
-import { messageTime } from "@/lib/chat/human-messages";
+import { hasSeenMessage, type HumanReadCursor } from "@/lib/chat/human-messages";
 import { useConnection } from "@zeal/realtime";
 import { BillingPanel } from "./BillingPanel";
 import { WalletGateDialog, type WalletGateInfo } from "@/components/billing/WalletGateDialog";
@@ -321,7 +321,7 @@ const ChatTranscript = memo(function ChatTranscript({
   currentUserId: string;
   partnerName: string;
   partnerAvatar?: string | null;
-  partnerReadAt: string | null;
+  partnerReadAt: HumanReadCursor | null;
 }) {
   let lastMine: ChatMessage | undefined;
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -331,7 +331,7 @@ const ChatTranscript = memo(function ChatTranscript({
       break;
     }
   }
-  const seenId = lastMine && partnerReadAt && messageTime(partnerReadAt) >= messageTime(lastMine.createdAt)
+  const seenId = lastMine && hasSeenMessage(partnerReadAt, lastMine)
     ? lastMine.id
     : null;
   return (
@@ -650,7 +650,7 @@ export function ChatInterface({
     }
   };
 
-  const partnerReadAt = useHumanChatReceipts(isAI ? null : conversationId, currentUserId, messages, atLatest);
+  const partnerReadAt = useHumanChatReceipts(isAI ? null : conversationId, currentUserId, partnerId, messages, atLatest);
   useEffect(() => {
     if (isAI) void fetch(`/api/chat/${conversationId}/read`, { method: "POST" }).catch(() => {});
   }, [conversationId, isAI]);
@@ -1123,7 +1123,7 @@ export function ChatInterface({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {isAI && <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
@@ -1132,7 +1132,7 @@ export function ChatInterface({
           >
             <Trash2 size={16} />
           </button>
-        </div>
+        </div>}
       </motion.div>
 
       {/* Private profile and chart controls. */}

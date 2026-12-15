@@ -104,7 +104,7 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       before.push(name);
       if (name === "reserve_booking_checkout" && conflict) return { data: { error: "slot_conflict" } };
       if (name === "record_booking_checkout" && storeFault) return { error: { code: "fixture" } };
-      assert(["booking_decision", "reserve_booking_checkout", "record_booking_checkout"].includes(name));
+      assert(["booking_decision", "reserve_booking_checkout", "record_booking_checkout", "human_chat_store_message"].includes(name));
       return outcome(() => read(`SELECT public.${name}(${Object.values(args).map(quote).join(",")})`, "SET ROLE service_role;"));
     },
   };
@@ -112,9 +112,9 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
     auth,
     from: (name) => table(name, actor),
     rpc(name, args) {
-      assert(["get_or_create_conversation", "user_is_in_conversation", "chat_read_history", "auto_start_chat_billing"].includes(name));
+      assert(["get_or_create_conversation", "human_chat_room_access", "user_is_in_conversation", "chat_read_history", "auto_start_chat_billing"].includes(name));
       before.push(name);
-      if (name === "user_is_in_conversation" && membershipFault) {
+      if (name === "human_chat_room_access" && membershipFault) {
         return { data: null, error: { message: "fixture network fault" } };
       }
       const values = Object.values(args).map(quote);
@@ -329,7 +329,7 @@ test("booking and message lifecycle across user and astrologer routes", local, a
   const reconnect = fixture(person(1));
   const history = await reconnect.request("chat/[id]/messages", "GET", room);
   assert.deepEqual(history.body.messages.map((message) => message.content), ["hello guide", "hello client"]);
-  assert.equal(user.broadcasts.length + guide.broadcasts.length, 2);
+  assert.equal(await sql(`SELECT count(*) FROM realtime.fixture_events WHERE topic = ${quote(`room:${room}:messages`)}`), "2");
 
   const callPage = (account) => account.load("app/call/[id]/page.tsx").default({
     params: Promise.resolve({ id: pending }),
