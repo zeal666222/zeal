@@ -95,7 +95,7 @@ test("authenticated chat index renders the conversation inbox", async () => {
   assert.deepEqual(element.props.initialConversations, []);
 });
 
-test("Experts and guest chat links open the public consultant directory section", async () => {
+test("Experts exposes in-chat controls while guest browsing can open the public directory", async () => {
   const react = require("react");
   const { NextRequest } = require("next/server");
   const destination = "/explore#consultants";
@@ -104,13 +104,15 @@ test("Experts and guest chat links open the public consultant directory section"
     "next/navigation": { usePathname: () => "/chat" },
     "@/hooks/useConversations": { useConversations: () => ({ conversations: [], isLoading: false, error: null }) },
     "@/lib/chat/attachment-types": {},
+    "./ChatExpertPicker": { ChatExpertPicker: assert.fail },
     "@zeal/ui": { cn: (...classes) => classes.filter(Boolean).join(" ") },
   });
   const inbox = renderToStaticMarkup(createElement(signedIn.InstagramInboxList, {
     currentUserId: userId, initialConversations: [],
   }));
-  assert.match(inbox, /<a(?=[^>]*href="\/explore#consultants")(?=[^>]*title="Find a Consultant")/);
-  assert.match(inbox, /href="\/explore#consultants"[^>]*>Browse Consultants<\/a>/);
+  assert.match(inbox, /<button[^>]*aria-label="Browse Experts"/);
+  assert.match(inbox, /<button[^>]*>Browse Consultants<\/button>/);
+  assert.doesNotMatch(inbox, /href="\/explore/);
 
   const { default: ChatPage } = load("app/chat/page.tsx", {
     "@zeal/database/server": {

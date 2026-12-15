@@ -17,10 +17,12 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const origin = "https://zeal-human-chat.fixture.invalid";
 const id = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const [room, customer, consultant, outsider] = [id(1), id(2), id(3), id(4)];
+const consultantId = id(5);
 
 const boundaries = {
   "next/navigation": `const params = new URLSearchParams(); export const useSearchParams = () => params;
-    export const useRouter = () => ({ push() {}, replace() {}, back() {}, refresh() {} });`,
+    export const usePathname = () => location.pathname;
+    export const useRouter = () => ({ push: (path) => location.assign(path), replace() {}, back() {}, refresh() {} });`,
   "next/link": `import React from "react"; export default (props) => React.createElement("a", props);`,
   "next/image": `import React from "react"; export default (props) => React.createElement("img", props);`,
   "@/components/providers/SupabaseAuthProvider": `
@@ -81,8 +83,11 @@ const bundle = (await build({
       import {createRoot} from "react-dom/client";
       import {ChatInterface} from "./apps/web/components/session/ChatInterface";
       import {ChatRoom} from "./apps/web/components/admin/chat/ChatRoom";
+      import {InstagramInboxList} from "./apps/web/components/chat/InstagramInboxList";
       const common = { conversationId: "${room}" };
-      const view = location.pathname === "/consultant"
+      const view = location.pathname === "/chat"
+        ? <InstagramInboxList currentUserId="${customer}" initialConversations={[]} />
+        : location.pathname === "/consultant"
         ? <ChatRoom {...common} currentUserId="${consultant}" partnerId="${customer}" partnerName="Customer" />
         : <ChatInterface {...common} currentUserId="${customer}" partnerId="${consultant}" partnerName="Consultant" />;
       createRoot(document.getElementById("app")).render(view);
@@ -120,6 +125,7 @@ const preview = await sharp({create: { width: 4, height: 4, channels: 3, backgro
 let loseNextSend = false;
 let missed = 0;
 const customerSendIds = [];
+const conversationRequests = [];
 
 async function relay(event, detail) {
   await Promise.all(clients.filter(({ page, paused }) => !paused && !page.isClosed()).map(({ page }) =>
@@ -158,11 +164,26 @@ async function actor(initial, path, viewport) {
     const json = (value, status = 200) => route.fulfill({ json: value, status, headers: { "cache-control": "private, no-store" } });
     if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: bundle });
     if (url.pathname === "/app.css") return route.fulfill({ contentType: "text/css", body: css });
-    if (["/customer", "/consultant"].includes(url.pathname)) return route.fulfill({
+    if (["/customer", "/consultant", "/chat", "/chat/" + room].includes(url.pathname)) return route.fulfill({
       contentType: "text/html",
       body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><main id="app" class="h-screen"></main><script src="/app.js"></script>',
     });
     if (!participant) return json({ error: "Conversation unavailable" }, user ? 404 : 401);
+    if (url.pathname === "/api/chat/conversations") {
+      if (method === "GET") return json({ items: [] });
+      conversationRequests.push({ user, body: request.postDataJSON() });
+      return json({ conversationId: room, isAI: false });
+    }
+    if (url.pathname === "/api/explore/consultants") return json({ consultants: [
+      { id: id(6), name: "AI fixture", is_online: true, isAI: true },
+      { id: id(7), name: "Offline fixture", is_online: false, isAI: false },
+      { id: consultantId, userId: consultant, name: "Available expert", is_online: true, isAI: false },
+    ], total: 3 });
+    if (url.pathname === "/api/users/me/profile") return json({ user: { id: user } });
+    if (url.pathname === "/api/consultants/" + consultantId + "/status") return json({
+      id: consultantId, userId: consultant, name: "Available expert", is_online: true, isAI: false, perMinuteRate: 0,
+    });
+    if (url.pathname === "/api/wallet/balance") return json({ wallet: { balance: 0 } });
     if (url.pathname.endsWith("/presence")) {
       presence[user] = [request.postDataJSON()];
       await json({});
@@ -231,6 +252,28 @@ async function actor(initial, path, viewport) {
 }
 
 try {
+  const inbox = await actor(customer, "/chat", { width: 1200, height: 900 });
+  await inbox.page.getByRole("button", { name: "Experts", exact: true }).click();
+  await inbox.page.getByText("Browse Consultants", { exact: true }).click();
+  await Promise.race([
+    inbox.page.waitForURL("**/explore#consultants"),
+    inbox.page.getByRole("heading", { name: "Browse Experts" }).waitFor(),
+  ]);
+  assert.equal(inbox.page.url(), origin + "/chat", "Browsing experts must keep the customer in Chat");
+  await inbox.page.getByRole("button", { name: "Back to conversations" }).click();
+  await inbox.page.getByRole("button", { name: "Browse Experts" }).click();
+  await inbox.page.getByRole("button", { name: "Chat with Available expert" }).waitFor();
+  assert.equal(await inbox.page.getByText("AI fixture", { exact: true }).count(), 0);
+  assert.equal(await inbox.page.getByText("Offline fixture", { exact: true }).count(), 0);
+  await inbox.page.getByRole("button", { name: "Chat with Available expert" }).click();
+  await inbox.page.waitForURL(origin + "/chat/" + room);
+  await inbox.page.getByRole("textbox", { name: "Message Consultant" }).waitFor();
+  assert.deepEqual(conversationRequests, [{ user: customer, body: { partnerId: consultant, isAI: false } }]);
+  assert.deepEqual(errors, []);
+  console.log("PASS signed-in customer browses available human experts and opens a conversation from Chat");
+  clients.splice(clients.findIndex(({ context }) => context === inbox.context), 1);
+  await inbox.context.close();
+
   const buyer = await actor(customer, "/customer", { width: 390, height: 844 });
   const guide = await actor(consultant, "/consultant", { width: 1280, height: 900 });
   const stranger = await actor(outsider, "/customer", { width: 900, height: 700 });

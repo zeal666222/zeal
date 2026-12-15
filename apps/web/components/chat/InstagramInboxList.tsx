@@ -19,6 +19,7 @@ import { useConversations, type ConversationItem } from "@/hooks/useConversation
 import { humanMessageText } from "@/lib/chat/attachment-types";
 import { cn } from "@zeal/ui";
 import { motion, AnimatePresence } from "framer-motion";
+import { ChatExpertPicker } from "./ChatExpertPicker";
 
 interface Props {
   currentUserId: string;
@@ -69,6 +70,11 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
   const { conversations, refresh, isLoading, error } = useConversations(currentUserId, initialConversations);
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("all");
+  const [browsingExperts, setBrowsingExperts] = useState(false);
+  const browseExperts = () => {
+    setActiveTab("human");
+    setBrowsingExperts(true);
+  };
 
   const filtered = useMemo(() => {
     let list = conversations;
@@ -104,6 +110,10 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
   const aiCount = conversations.filter((c) => c.isAI).length;
   const humanCount = conversations.filter((c) => !c.isAI).length;
 
+  if (browsingExperts) {
+    return <ChatExpertPicker key={currentUserId} customerId={currentUserId} onBack={() => setBrowsingExperts(false)} />;
+  }
+
   return (
     <div className="flex flex-col h-full bg-background select-none">
       {/* Header */}
@@ -121,13 +131,14 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
               </motion.span>
             )}
           </div>
-          <Link
-            href="/explore#consultants"
+          <button
+            type="button"
+            onClick={browseExperts}
             className="p-2.5 rounded-xl bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-[var(--color-primary)]/20"
-            title="Find a Consultant"
+            aria-label="Browse Experts"
           >
             <Compass size={16} />
-          </Link>
+          </button>
         </div>
 
         {/* Search */}
@@ -152,6 +163,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
               <button
                 key={tab.key}
                 type="button"
+                aria-label={tab.label}
                 onClick={() => setActiveTab(tab.key)}
                 className={cn(
                   "flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
@@ -194,7 +206,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          error ? null : <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} />
+          error ? null : <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} onBrowseExperts={browseExperts} />
         ) : (
           <div className="pb-4">
             {groupOrder.map((group) => {
@@ -374,7 +386,7 @@ function ConversationRow({
   );
 }
 
-function EmptyState({ tab, hasQuery }: { tab: TabKey; hasQuery: boolean }) {
+function EmptyState({ tab, hasQuery, onBrowseExperts }: { tab: TabKey; hasQuery: boolean; onBrowseExperts: () => void }) {
   if (hasQuery) {
     return (
       <div className="h-64 flex flex-col items-center justify-center p-6 text-center">
@@ -410,6 +422,7 @@ function EmptyState({ tab, hasQuery }: { tab: TabKey; hasQuery: boolean }) {
 
   const msg = messages[tab];
   const Icon = msg.icon;
+  const browseClass = "mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white text-xs font-bold hover:opacity-90 active:scale-95 transition-all";
 
   return (
     <div className="h-64 flex flex-col items-center justify-center p-6 text-center">
@@ -418,12 +431,9 @@ function EmptyState({ tab, hasQuery }: { tab: TabKey; hasQuery: boolean }) {
       </div>
       <p className="text-sm font-bold text-foreground">{msg.title}</p>
       <p className="text-xs text-muted-foreground mt-1 max-w-[220px]">{msg.desc}</p>
-      <Link
-        href={tab === "human" ? "/explore#consultants" : "/explore"}
-        className="mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white text-xs font-bold hover:opacity-90 active:scale-95 transition-all"
-      >
-        Browse Consultants
-      </Link>
+      {tab === "human"
+        ? <button type="button" onClick={onBrowseExperts} className={browseClass}>Browse Consultants</button>
+        : <Link href="/explore" className={browseClass}>Browse Consultants</Link>}
     </div>
   );
 }

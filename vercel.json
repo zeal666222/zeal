@@ -5,7 +5,8 @@
   "git": {
     "deploymentEnabled": {
       "feature/aditya/chat-functionality": false,
-      "fix/consultant-navigation": false
+      "fix/consultant-navigation": false,
+      "fix/chat-expert-picker": false
     }
   },
   "github": {
