@@ -70,6 +70,7 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
   let partnerId = "";
   let partnerName = "Chat";
   let partnerAvatar: string | null = null;
+  let partnerIsOnline: boolean | null = null;
   let isAI = false;
   let rate = 0;
   let sessionId: string | null = null;
@@ -114,7 +115,7 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
     if (partnerUserId) {
       const { data: uRow } = await admin
         .from("User")
-        .select("id, name, full_name, username, avatar, avatar_url, role")
+          .select("id, name, full_name, username, avatar, avatar_url, role, is_online")
         .eq("id", partnerUserId)
         .maybeSingle();
       const u = uRow as {
@@ -125,12 +126,14 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
         avatar: string | null;
         avatar_url: string | null;
         role: string;
+          is_online: boolean | null;
       } | null;
 
       if (u) {
         partnerId = u.id;
         partnerName = u.name ?? u.full_name ?? u.username ?? "Zeal Member";
         partnerAvatar = u.avatar ?? u.avatar_url;
+        partnerIsOnline = u.is_online;
 
         const { data: cRow } = await admin
           .from("Consultant")
@@ -145,11 +148,13 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
 
   return (
     <ChatInterface
+      key={isAI ? undefined : conversationId}
       conversationId={conversationId}
       currentUserId={user.id}
       partnerId={partnerId}
       partnerName={partnerName}
       partnerAvatar={partnerAvatar}
+      partnerIsOnline={partnerIsOnline}
       isAI={isAI}
       rate={rate}
       activeSessionId={sessionId}

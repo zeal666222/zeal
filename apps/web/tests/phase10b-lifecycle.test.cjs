@@ -131,6 +131,7 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
     readVerifiedProfileRole: async () => "USER",
   };
   const stubs = {
+    "next/server": { ...require("next/server"), after: (callback) => { void callback(); } },
     "@zeal/database/server": database,
     "@/lib/auth/access-token": { resolveWorkerAuth: async () => ({ userId: actor, accessToken: null }) },
     "@/lib/auth": { getUserId: async () => actor },
@@ -158,6 +159,7 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "../errors": "lib/errors.ts",
       "@/lib/infra/guards": "lib/infra/guards.ts",
       "@/lib/chat/read-rpc": "lib/chat/read-rpc.ts",
+      "./human-messages": "lib/chat/human-messages.ts",
       "@/lib/chat/conversation-id": "lib/chat/conversation-id.ts",
       "@/lib/booking/decision": "lib/booking/decision.ts",
       "@/lib/billing/session-service": "lib/billing/session-service.ts",

@@ -12,23 +12,26 @@ interface TypingState extends Record<string, unknown> {
   online_at?: string;
 }
 
-export function useTyping(conversationId: string | null, currentUserId: string) {
-  const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
+export function useTyping(conversationId: string | null, currentUserId: string, privateRoom = false) {
+  const [presence, setPresence] = useState<{ topic: string | null; userId: string; typing: Set<string>; online: Set<string> } | null>(null);
   const timeoutRef = useRef<number | null>(null);
 
   const topic = conversationId ? channels.roomTyping(conversationId) : null;
 
-  const { track, untrack } = usePresence<TypingState>(
+  const { track } = usePresence<TypingState>(
     topic,
     currentUserId,
     (state) => {
-      const next = new Set<string>();
+      const typing = new Set<string>();
+      const online = new Set<string>();
       for (const [key, entries] of Object.entries(state)) {
         if (key === currentUserId) continue;
-        if (entries.some((e) => e.typing)) next.add(key);
+        if (entries.length) online.add(key);
+        if (entries.some((e) => e.typing)) typing.add(key);
       }
-      setTypingUsers(next);
+      setPresence({ topic, userId: currentUserId, typing, online });
     },
+    privateRoom,
   );
 
   const setTyping = useCallback(
@@ -51,8 +54,15 @@ export function useTyping(conversationId: string | null, currentUserId: string) 
 
   useEffect(() => () => {
     if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-    untrack();
-  }, [untrack]);
+  }, [topic, currentUserId]);
 
-  return { typingUsers, setTyping };
+  useEffect(() => {
+    if (!privateRoom || !topic) return;
+    const stopWhenHidden = () => { if (document.visibilityState === "hidden") setTyping(false); };
+    document.addEventListener("visibilitychange", stopWhenHidden);
+    return () => document.removeEventListener("visibilitychange", stopWhenHidden);
+  }, [privateRoom, setTyping, topic]);
+
+  const current = presence?.topic === topic && presence?.userId === currentUserId ? presence : null;
+  return { typingUsers: current?.typing ?? new Set<string>(), onlineUsers: current?.online ?? new Set<string>(), setTyping };
 }

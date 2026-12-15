@@ -43,7 +43,7 @@ export function ChatShell({
       {/* Room / empty state */}
       <main
         className={cn(
-          "flex-1 h-full flex-col bg-background",
+          "min-w-0 flex-1 h-full flex-col bg-background",
           isRoomOpen ? "flex" : "hidden md:flex"
         )}
       >

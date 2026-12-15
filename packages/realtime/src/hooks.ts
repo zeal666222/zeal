@@ -120,6 +120,7 @@ export function usePresence<T extends Record<string, unknown>>(
   topic: string | null,
   key: string,
   onSync: (state: Record<string, T[]>) => void,
+  privateTopic = false,
 ): UsePresenceResult<T> {
   const handleRef = useRef<PresenceHandle<T> | null>(null);
   const handlerRef = useRef(onSync);
@@ -127,13 +128,13 @@ export function usePresence<T extends Record<string, unknown>>(
 
   useEffect(() => {
     if (!topic) return;
-    const handle = subscribePresence<T>(topic, key, (s) => handlerRef.current(s));
+    const handle = subscribePresence<T>(topic, key, (s) => handlerRef.current(s), privateTopic);
     handleRef.current = handle;
     return () => {
       handle.unsubscribe();
       handleRef.current = null;
     };
-  }, [topic, key]);
+  }, [topic, key, privateTopic]);
 
   const track = useCallback((state: T) => handleRef.current?.track(state), []);
   const untrack = useCallback(() => handleRef.current?.untrack(), []);

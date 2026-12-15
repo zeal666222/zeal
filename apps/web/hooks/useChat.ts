@@ -13,6 +13,7 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {useChannel, useConnection, channels, type BroadcastChange} from "@zeal/realtime";
 import {isAiConversationId} from "@/lib/chat/conversation-id";
 import {useWorkerRoom} from "@/hooks/use-worker-room";
+import {useHumanChat} from "@/hooks/use-human-chat";
 
 export interface ChatMessage {
   id: string;
@@ -119,6 +120,8 @@ export function useChat({
   isAI = false,
   privateKundali = false,
 }: UseChatOptions) {
+  const humanRoom = !isAI && !isAiConversationId(conversationId);
+  const humanChat = useHumanChat(humanRoom ? conversationId : null, currentUserId, pageSize);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(!!conversationId);
   const [isSending, setIsSending] = useState(false);
@@ -165,7 +168,7 @@ export function useChat({
 
   // ─── Initial fetch ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!conversationId) return;
+    if (!conversationId || humanRoom) return;
     const controller = new AbortController();
     seenIds.current = new Set();
 
@@ -197,14 +200,14 @@ export function useChat({
       .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
 
     return () => controller.abort();
-  }, [conversationId, currentUserId, pageSize, reloadKey]);
+  }, [conversationId, currentUserId, humanRoom, pageSize, reloadKey]);
 
   // ─── Realtime broadcast (human rooms) ─────────────────────────────────────
   // Which transport owns this room is decided by the id, not a lookup: the
   // worker mints AI rooms as `ai-<uuid>`, so Supabase never sees their turns.
   const aiRoom = isAI && isAiConversationId(conversationId);
   useChannel<BroadcastChange<MessageRow>>({
-    channel: conversationId && !aiRoom ? channels.roomMessages(conversationId) : null,
+    channel: conversationId && !aiRoom && !humanRoom ? channels.roomMessages(conversationId) : null,
     event: "*",
     onMessage: (payload) => {
       if (payload?.type !== "INSERT") return;
@@ -252,7 +255,7 @@ export function useChat({
   // AI rooms have no Supabase channel at all, so they key off the DO socket.
   const connection = useConnection();
   useEffect(() => {
-    if (!conversationId || pollMs <= 0) return;
+    if (!conversationId || humanRoom || pollMs <= 0) return;
     if (aiRoom ? roomLive : connection === "connected") return;
     const controller = new AbortController();
     let inFlight = false;
@@ -272,7 +275,7 @@ export function useChat({
     void tick();
     const id = setInterval(() => { void tick(); }, pollMs);
     return () => { controller.abort(); clearInterval(id); };
-  }, [conversationId, pageSize, pollMs, mergeIncoming, connection, aiRoom, roomLive]);
+  }, [conversationId, pageSize, pollMs, mergeIncoming, connection, aiRoom, humanRoom, roomLive]);
 
   // ─── send (user-to-user) ──────────────────────────────────────────────────
   const send = useCallback(
@@ -672,5 +675,7 @@ export function useChat({
     setIsLoadingOlder(false);
     setReloadKey((key) => key + 1);
   }, [conversationId]);
-  return { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry, roomLive, profileEvent };
+  return humanRoom
+    ? { ...humanChat, error: humanChat.historyError, retry: humanChat.reload, sendToAI, roomLive, profileEvent }
+    : { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry, roomLive, profileEvent, historyError: null, failedText: null };
 }

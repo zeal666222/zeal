@@ -14,7 +14,7 @@ export function ChatShell({ currentUserId, initialConversations, children }: Pro
       <aside className={cn("w-full md:w-80 lg:w-96 shrink-0 h-full border-r border-border", roomOpen && "hidden md:block")}>
         <InboxList currentUserId={currentUserId} initialConversations={initialConversations} />
       </aside>
-      <main className={cn("flex-1 h-full flex-col bg-background", roomOpen ? "flex" : "hidden md:flex")}>
+      <main className={cn("min-w-0 flex-1 h-full flex-col bg-background", roomOpen ? "flex" : "hidden md:flex")}>
         {children}
       </main>
     </div>

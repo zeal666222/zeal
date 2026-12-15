@@ -6,13 +6,13 @@
 // `ai-` rooms are Cloudflare worker rooms: their transcript lives in D1 and the
 // human turn is written by the worker as part of the SSE stream, so this route
 // only reads from the worker for them and refuses writes.
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { serverPublish } from "@/lib/realtime/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { isAiConversationId, readMessages } from "@/lib/chat/worker";
 
-import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage } from "@/lib/chat/read-rpc";
+import { chatHistoryBoundary, chatHistorySlice, findOwnChatMessage, HUMAN_MESSAGE_FIELDS, isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,19 +56,22 @@ export async function GET(
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  if (!isChatRoomUuid(conversationId) || limit === null || !validCursor) {
+  const beforeId = url.searchParams.get("beforeId");
+  if (!isChatRoomUuid(conversationId) || limit === null || !validCursor ||
+      (beforeId !== null && (!before || !isChatRoomUuid(beforeId)))) {
     return NextResponse.json({ error: "Invalid history parameters" }, { status: 400 });
   }
 
   const { data, error } = await supabase.rpc("chat_read_history", {
-    p_conversation_id: conversationId, p_before: before, p_limit: limit,
+    p_conversation_id: conversationId, p_before: chatHistoryBoundary(before, beforeId), p_limit: beforeId ? 200 : limit,
   });
   const page = error ? null : readChatHistoryPage(data);
   if (!page) return NextResponse.json({ error: "Failed to load messages" }, { status: 500 });
   if (!page.isParticipant) {
     return NextResponse.json({ error: "Not a participant" }, { status: 403 });
   }
-  return NextResponse.json({ messages: page.messages, hasMore: page.messages.length === limit });
+  const slice = chatHistorySlice(page.messages, limit, before, beforeId);
+  return slice ? NextResponse.json(slice) : NextResponse.json({ error: "History cursor cannot advance" }, { status: 409 });
 }
 
 export async function POST(
@@ -98,10 +101,9 @@ export async function POST(
   try { body = await req.json(); } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
-  const content = typeof body === "object" && body !== null && "content" in body
-    && typeof body.content === "string" ? body.content.trim() : "";
-  if (!content) return NextResponse.json({ error: "Empty content" }, { status: 400 });
-  if (content.length > 4000) return NextResponse.json({ error: "Too long" }, { status: 400 });
+  const input = readHumanMessageInput(body);
+  if (!input) return NextResponse.json({ error: "Invalid message" }, { status: 400 });
+  const { content, messageId } = input;
 
   const { data: isParticipant, error: membershipError } = await supabase.rpc(
     "user_is_in_conversation", { p_conversation_id: conversationId },
@@ -111,6 +113,13 @@ export async function POST(
   }
   if (isParticipant !== true) {
     return NextResponse.json({ error: "Not a participant" }, { status: 403 });
+  }
+  if (messageId) {
+    const existing = await findOwnChatMessage(supabase, conversationId, user.id, messageId);
+    if (existing.error) return NextResponse.json({ error: "Could not verify message status" }, { status: 503 });
+    if (existing.data) return existing.data.content === content
+      ? NextResponse.json({ message: existing.data })
+      : NextResponse.json({ error: "Message ID already used" }, { status: 409 });
   }
 
   // ─── Billing gate ─────────────────────────────────────────────────────────
@@ -141,17 +150,21 @@ export async function POST(
 
   const { data: message, error } = await supabase
     .from("Message")
-    .insert({ conversationId, senderId: user.id, content, type: "text" })
-    .select("id, conversationId, senderId, content, type, createdAt")
+    .insert({ ...(messageId ? { id: messageId } : {}), conversationId, senderId: user.id, content, type: "text" })
+    .select(HUMAN_MESSAGE_FIELDS)
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error?.code === "23505" && messageId) {
+    const existing = await findOwnChatMessage(supabase, conversationId, user.id, messageId);
+    if (existing.data?.content === content) return NextResponse.json({ message: existing.data, billing });
+    return NextResponse.json({ error: "Could not confirm this message" }, { status: 409 });
+  }
+  if (error) return NextResponse.json({ error: "Could not save message" }, { status: 503 });
 
   // Fan out to the room so the partner (and the sender's other tabs) see the
   // message instantly instead of waiting for the fallback poll.
-  void serverPublish(`room:${conversationId}:messages`, "INSERT", {
-    type: "INSERT",
-    record: message,
+  after(async () => {
+    await serverPublish(`room:${conversationId.toLowerCase()}:messages`, "INSERT", { type: "INSERT", record: message });
   });
 
   return NextResponse.json({ message, billing });

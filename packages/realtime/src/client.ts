@@ -532,13 +532,14 @@ export function subscribePresence<T extends Record<string, unknown>>(
   topic: string,
   key: string,
   onSync: (state: Record<string, T[]>) => void,
+  privateTopic = false,
 ): PresenceHandle<T> {
   const sb = getRealtimeClient();
   if (!sb) {
     return { unsubscribe: () => {}, track: () => {}, untrack: () => {} };
   }
 
-  const fullTopic = `presence:${topic}`;
+  const fullTopic = privateTopic ? topic : `presence:${topic}`;
   const existing = presenceChannels.get(fullTopic);
   const entry: PresenceEntry = existing ?? {
     syncListeners: new Map(), pendingTrack: new Set(), subscribed: false,
@@ -557,7 +558,7 @@ export function subscribePresence<T extends Record<string, unknown>>(
   if (!existing) {
     afterChannelRetires(fullTopic, () => {
       if (presenceChannels.get(fullTopic) !== entry) return;
-      const channel = sb.channel(fullTopic, { config: { presence: { key } } });
+      const channel = sb.channel(fullTopic, { config: { presence: { key }, ...(privateTopic ? { private: true } : {}) } });
       entry.channel = channel;
       channel.on("presence", { event: "sync" }, () => {
         if (presenceChannels.get(fullTopic) !== entry) return;
@@ -570,7 +571,12 @@ export function subscribePresence<T extends Record<string, unknown>>(
       channel.subscribe((status) => {
         if (presenceChannels.get(fullTopic) !== entry) return;
         entry.subscribed = status === "SUBSCRIBED";
-        if (entry.subscribed) for (const track of entry.pendingTrack) track();
+        if (entry.subscribed) {
+          if (privateTopic && entry.pendingTrack.size === 0) autoTrack();
+          for (const track of entry.pendingTrack) track();
+        } else if (privateTopic && (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT")) {
+          for (const listener of entry.syncListeners.values()) listener({});
+        }
       });
     });
   }

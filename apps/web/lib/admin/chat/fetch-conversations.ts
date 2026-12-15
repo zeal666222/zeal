@@ -10,7 +10,7 @@ export async function fetchConsultantConversations(_userId: string): Promise<Con
   const { data, error } = await sb.rpc("chat_read_inbox");
   if (error) {
     console.error("[consultant-inbox] conversations:", error.message);
-    return [];
+    throw new Error("Could not load conversations");
   }
   const convs = (data ?? []) as ChatInboxRoom[];
   const pids = [...new Set(convs.flatMap((room) => room.partners.map(({ userId }) => userId)))];

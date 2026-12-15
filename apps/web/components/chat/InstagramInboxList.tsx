@@ -65,7 +65,7 @@ function groupKey(ts: string | null): GroupKey {
 
 export function InstagramInboxList({ currentUserId, initialConversations }: Props) {
   const pathname = usePathname();
-  const { conversations, refresh, isLoading } = useConversations(currentUserId, initialConversations);
+  const { conversations, refresh, isLoading, error } = useConversations(currentUserId, initialConversations);
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("all");
 
@@ -99,6 +99,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
 
   const groupOrder: GroupKey[] = ["Today", "Yesterday", "This Week", "Older"];
   const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
+  const hasUnreadCounts = conversations.some((item) => typeof item.unreadCount === "number");
   const aiCount = conversations.filter((c) => c.isAI).length;
   const humanCount = conversations.filter((c) => !c.isAI).length;
 
@@ -142,7 +143,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
 
         {/* Tabs */}
         <div className="flex gap-1 p-1 bg-surface-raised rounded-xl border border-border">
-          {TABS.map((tab) => {
+          {TABS.filter((tab) => tab.key !== "unread" || hasUnreadCounts || activeTab === "unread").map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
             const count = tab.key === "ai" ? aiCount : tab.key === "human" ? humanCount : tab.key === "unread" ? totalUnread : conversations.length;
@@ -176,6 +177,9 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
 
       {/* Conversation list */}
       <div className="flex-1 overflow-y-auto custom-scrollbar">
+        {error && <p className="px-5 py-3 text-sm text-muted-foreground" role="status">
+          {error} <button type="button" className="underline" onClick={() => void refresh()}>Retry</button>
+        </p>}
         {isLoading && conversations.length === 0 ? (
           <div className="px-5 py-4 space-y-3">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -189,7 +193,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} />
+          error ? null : <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} />
         ) : (
           <div className="pb-4">
             {groupOrder.map((group) => {

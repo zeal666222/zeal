@@ -18,12 +18,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { data: pRaw } = await sb.from("ConversationParticipant").select("userId").eq("conversationId", id).neq("userId", user.id).limit(1);
   const pid = ((pRaw ?? []) as PRow[])[0]?.userId ?? "";
 
-  let pName = "Seeker", pAvatar: string | null = null, pOnline = false;
+  let pName = "Seeker", pAvatar: string | null = null, pOnline: boolean | null = null;
   if (pid) {
     const { data: uRaw } = await sb.from("User").select("name, username, avatar, is_online").eq("id", pid).maybeSingle();
     const u = uRaw as URow | null;
-    if (u) { pName = u.name || u.username || "Seeker"; pAvatar = u.avatar ?? null; pOnline = Boolean(u.is_online); }
+    if (u) { pName = u.name || u.username || "Seeker"; pAvatar = u.avatar ?? null; pOnline = u.is_online; }
   }
 
-  return <ChatRoom conversationId={id} currentUserId={user.id} partnerId={pid} partnerName={pName} partnerAvatar={pAvatar} partnerIsOnline={pOnline} />;
+  return <ChatRoom key={id} conversationId={id} currentUserId={user.id} partnerId={pid} partnerName={pName} partnerAvatar={pAvatar} partnerIsOnline={pOnline} />;
 }

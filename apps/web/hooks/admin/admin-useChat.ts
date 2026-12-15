@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useChannel, channels } from "@zeal/realtime";
 import type { BroadcastChange, ChatMessage } from "@/types/chat-admin";
+import { useHumanChat } from "@/hooks/use-human-chat";
 
 export type { ChatMessage };
 
@@ -29,6 +30,7 @@ export interface UseChatOptions {
   conversationId: string | null;
   currentUserId: string;
   pageSize?: number;
+  isAI?: boolean;
 }
 
 export interface UseChatResult {
@@ -37,6 +39,12 @@ export interface UseChatResult {
   isSending: boolean;
   isStreaming: boolean;
   error: string | null;
+  historyError: string | null;
+  hasMore: boolean;
+  isLoadingOlder: boolean;
+  loadOlder: () => Promise<boolean>;
+  reload: () => void;
+  failedText: string | null;
   /** Send a message to a human partner. */
   send: (content: string) => Promise<void>;
   /** Send a message to an AI consultant with streaming deltas. */
@@ -57,7 +65,9 @@ export function useChat({
   conversationId,
   currentUserId,
   pageSize = 50,
+  isAI = false,
 }: UseChatOptions): UseChatResult {
+  const humanChat = useHumanChat(isAI ? null : conversationId, currentUserId, pageSize, true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(!!conversationId);
   const [isSending, setIsSending] = useState(false);
@@ -78,7 +88,7 @@ export function useChat({
 
   // ─── Initial fetch ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!conversationId) return;
+    if (!conversationId || !isAI) return;
     const controller = new AbortController();
     seenIds.current = new Set();
 
@@ -106,11 +116,11 @@ export function useChat({
       });
 
     return () => controller.abort();
-  }, [conversationId, currentUserId, pageSize]);
+  }, [conversationId, currentUserId, isAI, pageSize]);
 
   // ─── Realtime subscribe (dedupe INSERTs) ──────────────────────────────────
   useChannel<BroadcastChange<Row>>({
-    channel: conversationId ? channels.roomMessages(conversationId) : null,
+    channel: conversationId && isAI ? channels.roomMessages(conversationId) : null,
     event: "*",
     onMessage: (p) => {
       if (p?.type !== "INSERT") return;
@@ -326,6 +336,13 @@ export function useChat({
     }
   }, [send, sendToAI]);
 
+  if (!isAI) return {
+    ...humanChat,
+    isStreaming, error: null, sendToAI, cancelStream,
+    send: async (content) => { await humanChat.send(content); },
+    retry: async () => { if (humanChat.failedText) await humanChat.send(humanChat.failedText); },
+  };
+
   return {
     messages,
     isLoading,
@@ -336,5 +353,11 @@ export function useChat({
     sendToAI,
     cancelStream,
     retry,
+    historyError: null,
+    hasMore: false,
+    isLoadingOlder: false,
+    loadOlder: async () => false,
+    reload: () => {},
+    failedText: null,
   };
 }

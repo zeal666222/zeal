@@ -9,6 +9,6 @@ export default async function ConsultantChatLayout({ children }: { children: Rea
   const sb = await createServerClientFromCookies();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) redirect("/admin/login?redirectedFrom=/admin/consultant/chat");
-  const conversations = await fetchConsultantConversations(user.id);
+  const conversations = await fetchConsultantConversations(user.id).catch(() => []);
   return <ChatShell currentUserId={user.id} initialConversations={conversations}>{children}</ChatShell>;
 }

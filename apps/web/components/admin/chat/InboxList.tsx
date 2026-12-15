@@ -31,7 +31,7 @@ const rel = (ts: string | null) => {
 
 export function InboxList({ currentUserId, initialConversations }: Props) {
   const pathname = usePathname();
-  const { conversations } = useConversations(currentUserId, initialConversations);
+  const { conversations, error, isLoading, refresh } = useConversations(currentUserId, initialConversations);
   const [q, setQ] = useState("");
 
   const filtered = conversations.filter((c) =>
@@ -112,7 +112,12 @@ export function InboxList({ currentUserId, initialConversations }: Props) {
 
       {/* Conversation list */}
       <div className="flex-1 overflow-y-auto divide-y divide-border">
-        {filtered.length === 0 ? (
+        {error && <p className="px-4 py-3 text-sm text-muted-foreground" role="status">
+          {error} <button type="button" className="underline" onClick={() => void refresh()}>Retry</button>
+        </p>}
+        {isLoading && conversations.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground" role="status">Loading conversations…</p>
+        ) : filtered.length === 0 ? error ? null : (
           <div className="h-64 flex flex-col items-center justify-center p-6 text-center">
             <MessageCircle size={32} className="text-muted-foreground mb-2" />
             <p className="text-sm font-bold text-foreground">No chats found</p>
@@ -168,6 +173,7 @@ export function InboxList({ currentUserId, initialConversations }: Props) {
                     <span>{conv.lastMessage || "Start a conversation"}</span>
                   </p>
                 </div>
+                {Boolean(conv.unreadCount) && <span className="rounded-full bg-purple-600 px-2 py-0.5 text-xs text-white" aria-label={`${conv.unreadCount} unread messages`}>{conv.unreadCount}</span>}
                 <ChevronRight
                   size={16}
                   className="text-muted-foreground group-hover:text-foreground transition-colors shrink-0"

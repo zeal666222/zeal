@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
+import { useChannel, useConnection, channels } from "@zeal/realtime";
+import { messageTime, readMessageBroadcast } from "@/lib/chat/human-messages";
 
 export interface ConversationItem {
   sessionId: string;
@@ -16,14 +17,7 @@ export interface ConversationItem {
   unreadCount?: number;
   isTyping?: boolean;
   isPinned?: boolean;
-}
-
-interface MessageRow {
-  id?: string;
-  conversationId?: string;
-  senderId?: string | null;
-  content?: string;
-  createdAt?: string;
+  lastMessageId?: string;
 }
 
 const FAST_POLL_MS = 5_000;
@@ -33,10 +27,12 @@ const FAST_POLL_DURATION_MS = 15_000;
 export function useConversations(
   userId: string,
   initial: ConversationItem[] = [],
+  endpoint = "/api/chat/conversations",
 ) {
   const [conversations, setConversations] = useState<ConversationItem[]>(initial);
   const [owner, setOwner] = useState(userId);
   const [isLoading, setIsLoading] = useState(initial.length === 0);
+  const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedAtRef = useRef(0);
 
@@ -46,6 +42,7 @@ export function useConversations(
     setOwner(userId);
     setConversations([]);
     setIsLoading(Boolean(userId));
+    setError(null);
   }
 
   const refresh = useCallback((): Promise<void> => {
@@ -59,15 +56,17 @@ export function useConversations(
     const request = Promise.resolve().then(async () => {
       if (signal.aborted) return;
       try {
-        const res = await fetch("/api/chat/conversations", { cache: "no-store", signal });
-        if (!res.ok || signal.aborted) return;
+        const res = await fetch(endpoint, { cache: "no-store", signal });
+        if (signal.aborted) return;
+        if (!res.ok) throw new Error(`Inbox request failed (${res.status})`);
         const data = await res.json();
         if (!signal.aborted && Array.isArray(data.items)) {
           setConversations((prev) => mergeConversations(prev, data.items));
+          setError(null);
         }
       } catch (err) {
         if (!signal.aborted) {
-          console.warn("[useConversations] refresh:", err instanceof Error ? err.message : err);
+          setError("Could not load conversations.");
         }
       } finally {
         if (inFlight.current?.controller === controller) inFlight.current = null;
@@ -76,7 +75,7 @@ export function useConversations(
     });
     inFlight.current = { userId, controller, request };
     return request;
-  }, [userId]);
+  }, [endpoint, userId]);
 
   // Fetch on mount, then poll every 5 seconds for 15 seconds and every 30 seconds after that.
   useEffect(() => {
@@ -84,6 +83,9 @@ export function useConversations(
     mountedAtRef.current = Date.now();
     void refresh();
 
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
     timerRef.current = setInterval(() => {
       const elapsed = Date.now() - mountedAtRef.current;
       const interval = elapsed < FAST_POLL_DURATION_MS ? FAST_POLL_MS : SLOW_POLL_MS;
@@ -91,9 +93,9 @@ export function useConversations(
       // only when the interval changes (fast→slow transition).
       if (elapsed >= FAST_POLL_DURATION_MS && interval === SLOW_POLL_MS) {
         if (timerRef.current) clearInterval(timerRef.current);
-        timerRef.current = setInterval(() => { void refresh(); }, SLOW_POLL_MS);
+        timerRef.current = setInterval(refreshVisible, SLOW_POLL_MS);
       }
-      void refresh();
+      refreshVisible();
     }, FAST_POLL_MS);
 
     return () => {
@@ -114,34 +116,38 @@ export function useConversations(
       }
     };
     document.addEventListener("visibilitychange", handler);
-    return () => document.removeEventListener("visibilitychange", handler);
+    window.addEventListener("online", handler);
+    return () => {
+      document.removeEventListener("visibilitychange", handler);
+      window.removeEventListener("online", handler);
+    };
   }, [refresh]);
 
-  // Supabase realtime — covers human conversation message updates.
-  useChannel<BroadcastChange<MessageRow>>({
-    channel: userId ? channels.userInbox(userId) : null,
-    event: "*",
-    onMessage: (payload) => {
-      const record = payload?.record;
-      if (!record?.conversationId || !record.content) return;
+  const connection = useConnection();
+  useEffect(() => {
+    if (connection === "connected" && document.visibilityState === "visible") void refresh();
+  }, [connection, refresh]);
 
-      setConversations((prev) => {
-        const exists = prev.some((c) => c.sessionId === record.conversationId);
-        if (!exists) {
-          void refresh();
-          return prev;
-        }
-        return prev.map((c) =>
-          c.sessionId === record.conversationId
-            ? {
-                ...c,
-                lastMessage: record.content ?? c.lastMessage,
-                lastMessageTime: record.createdAt ?? c.lastMessageTime,
-                lastMessageSenderId: record.senderId ?? c.lastMessageSenderId,
-              }
-            : c,
-        );
-      });
+  // Supabase realtime — covers human conversation message updates.
+  useChannel({
+    channel: userId ? channels.userInbox(userId) : null,
+    event: "INSERT",
+    onMessage: (payload) => {
+      const record = readMessageBroadcast(payload);
+      if (!record) return;
+      if (!conversations.some((item) => item.sessionId === record.conversationId)) {
+        void refresh();
+        return;
+      }
+      setConversations((prev) => prev.map((item) => {
+        if (item.sessionId !== record.conversationId) return item;
+        const order = item.lastMessageTime ? messageTime(record.createdAt) - messageTime(item.lastMessageTime) : 1;
+        if (order < 0 || (order === 0 && item.lastMessageId && record.id <= item.lastMessageId)) return item;
+        return {
+          ...item, lastMessage: record.content.slice(0, 120), lastMessageTime: record.createdAt,
+          lastMessageSenderId: record.senderId, lastMessageId: record.id,
+        };
+      }).sort(compareConversations));
     },
   });
 
@@ -170,7 +176,7 @@ export function useConversations(
     );
   }, []);
 
-  return { conversations, setConversations, refresh, markRead, isLoading };
+  return { conversations, setConversations, refresh, markRead, isLoading, error };
 }
 
 function mergeConversations(
@@ -187,20 +193,23 @@ function mergeConversations(
   const merged = incoming.map((c) => {
     const prev = preserved.get(c.sessionId);
     if (prev) {
+      const newerPreview = prev.lastMessageTime && prev.lastMessageId &&
+        (!c.lastMessageTime || messageTime(prev.lastMessageTime) >= messageTime(c.lastMessageTime));
       return {
         ...c,
-        unreadCount: prev.unreadCount ?? c.unreadCount ?? 0,
+        ...(newerPreview ? { lastMessage: prev.lastMessage, lastMessageTime: prev.lastMessageTime,
+          lastMessageSenderId: prev.lastMessageSenderId, lastMessageId: prev.lastMessageId } : {}),
+        unreadCount: c.unreadCount ?? prev.unreadCount,
         isPinned: prev.isPinned ?? c.isPinned ?? false,
         isTyping: prev.isTyping ?? false,
       };
     }
     return c;
   });
-  return merged.sort((a, b) => {
-    if (a.isPinned && !b.isPinned) return -1;
-    if (!a.isPinned && b.isPinned) return 1;
-    const ta = a.lastMessageTime ? new Date(a.lastMessageTime).getTime() : 0;
-    const tb = b.lastMessageTime ? new Date(b.lastMessageTime).getTime() : 0;
-    return tb - ta;
-  });
+  return merged.sort(compareConversations);
+}
+
+function compareConversations(a: ConversationItem, b: ConversationItem) {
+  return Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) ||
+    (b.lastMessageTime ? messageTime(b.lastMessageTime) : 0) - (a.lastMessageTime ? messageTime(a.lastMessageTime) : 0);
 }

@@ -13,8 +13,7 @@ export async function GET() {
   try {
     const items = await fetchConsultantConversations(user.id);
     return NextResponse.json({ items });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Could not load conversations" }, { status: 503 });
   }
 }

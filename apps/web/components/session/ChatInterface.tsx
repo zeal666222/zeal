@@ -16,6 +16,8 @@ import {
 import Image from "next/image";
 import { useChat, type BillingInfo, type ChatMessage, type StageEvent, type Suggestion } from "@/hooks/useChat";
 import { useTyping } from "@/hooks/useTyping";
+import { useHumanChatReceipts } from "@/hooks/use-human-chat-receipts";
+import { messageTime } from "@/lib/chat/human-messages";
 import { useConnection } from "@zeal/realtime";
 import { BillingPanel } from "./BillingPanel";
 import { WalletGateDialog, type WalletGateInfo } from "@/components/billing/WalletGateDialog";
@@ -38,6 +40,7 @@ interface Props {
   partnerAvatar?: string | null;
   consultantCategory?: string | null;
   isAI?: boolean;
+  partnerIsOnline?: boolean | null;
   privateKundali?: boolean;
   sharedProfile?: boolean;
   profileSyncEnabled?: boolean;
@@ -328,7 +331,7 @@ const ChatTranscript = memo(function ChatTranscript({
       break;
     }
   }
-  const seenId = lastMine && partnerReadAt && Date.parse(partnerReadAt) >= Date.parse(lastMine.createdAt)
+  const seenId = lastMine && partnerReadAt && messageTime(partnerReadAt) >= messageTime(lastMine.createdAt)
     ? lastMine.id
     : null;
   return (
@@ -446,6 +449,7 @@ export function ChatInterface({
   partnerId,
   partnerName,
   partnerAvatar,
+  partnerIsOnline = null,
   consultantCategory,
   isAI = false,
   privateKundali = false,
@@ -466,7 +470,7 @@ export function ChatInterface({
 
   const authoritativePanel = privateKundali || sharedProfile;
   const showKundali = isAI && (!profileSyncEnabled || authoritativePanel);
-  const { messages, isLoading, isSending, send, sendToAI, hasMore, isLoadingOlder, loadOlder, roomLive, profileEvent } = useChat({
+  const { messages, isLoading, isSending, send, sendToAI, hasMore, isLoadingOlder, loadOlder, roomLive, profileEvent, historyError, retry } = useChat({
     conversationId,
     currentUserId,
     partnerId,
@@ -477,7 +481,8 @@ export function ChatInterface({
   });
   const connection = useConnection();
   const intake = useRoomIntake(showKundali, authoritativePanel ? conversationId : undefined);
-  const { typingUsers, setTyping } = useTyping(conversationId, currentUserId);
+  const { typingUsers, onlineUsers, setTyping } = useTyping(conversationId, currentUserId, !isAI);
+  const [atLatest, setAtLatest] = useState(true);
 
   const [input, setInput] = useState("");
   const [streamingText, setStreamingText] = useState<string | null>(null);
@@ -596,6 +601,7 @@ export function ChatInterface({
     nearBottomRef.current = true;
     scrollTopRef.current = 0;
     prependAnchor.current = null;
+    setAtLatest(true);
   }, [conversationId]);
 
   useLayoutEffect(() => {
@@ -639,40 +645,15 @@ export function ChatInterface({
     scrollTopRef.current = el.scrollTop;
     if (prependAnchor.current) prependAnchor.current.top -= movement;
     if (movement !== 0) {
-      nearBottomRef.current = movement > 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+      nearBottomRef.current = (!isAI || movement > 0) && el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+      if (!isAI) setAtLatest(nearBottomRef.current);
     }
   };
 
-  // Seen receipts
-  const [partnerReadAt, setPartnerReadAt] = useState<string | null>(null);
+  const partnerReadAt = useHumanChatReceipts(isAI ? null : conversationId, currentUserId, messages, atLatest);
   useEffect(() => {
-    if (isAI || !conversationId) return;
-    let cancelled = false;
-    const check = async () => {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const res = await fetch(`/api/chat/${conversationId}/read`, { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as { participants?: Array<{ userId: string; lastReadAt: string | null }> };
-        if (cancelled) return;
-        const other = (data.participants ?? []).find((p) => p.userId !== currentUserId);
-        setPartnerReadAt(other?.lastReadAt ?? null);
-      } catch { /* receipts are best-effort */ }
-    };
-    void check();
-    const id = setInterval(check, 5000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [isAI, conversationId, currentUserId]);
-
-  useEffect(() => {
-    if (isAI || !conversationId || messages.length === 0) return;
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-    void fetch(`/api/chat/${conversationId}/read`, { method: "POST" }).catch(() => {});
-  }, [conversationId, messages.length, isAI]);
-
-  useEffect(() => {
-    void fetch(`/api/chat/${conversationId}/read`, { method: "POST" }).catch(() => {});
-  }, [conversationId]);
+    if (isAI) void fetch(`/api/chat/${conversationId}/read`, { method: "POST" }).catch(() => {});
+  }, [conversationId, isAI]);
 
   // Clear transitioning overlay
   useEffect(() => {
@@ -1105,8 +1086,8 @@ export function ChatInterface({
       >
         <div className="flex items-center gap-2 md:gap-3 min-w-0">
           <Link
-            href="/"
-            aria-label="Home"
+            href={isAI ? "/" : "/chat"}
+            aria-label={isAI ? "Home" : "Back to conversations"}
             className="shrink-0 p-2 rounded-xl hover:bg-white/5 text-amber-100/70 hover:text-amber-100 transition-all"
           >
             <ArrowLeft size={18} />
@@ -1128,16 +1109,16 @@ export function ChatInterface({
                 </motion.div>
               )}
             </div>
-            <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-[#0f0f1a]" />
+            {(isAI || onlineUsers.has(partnerId) || partnerIsOnline) && <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-[#0f0f1a]" />}
           </div>
           <div className="min-w-0">
             <h2 className="font-bold text-amber-100 text-sm flex items-center gap-2 truncate">
               Chat with {partnerName}
               {isAI && <Crown size={12} className="text-amber-400 shrink-0" />}
             </h2>
-            <div className="flex items-center gap-1.5 text-[10px] text-emerald-400 font-bold">
-              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {isAI ? "AI · 24/7" : "Online"}
+            <div className={cn("flex items-center gap-1.5 text-[10px] font-bold", isAI || onlineUsers.has(partnerId) ? "text-emerald-400" : "text-amber-100/60")}>
+              {(isAI || onlineUsers.has(partnerId)) && <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+              {isAI ? "AI · 24/7" : onlineUsers.has(partnerId) ? "In this chat" : partnerIsOnline === null ? "Presence unavailable" : partnerIsOnline ? "Online at last check" : "Offline at last check"}
             </div>
           </div>
         </div>
@@ -1360,11 +1341,22 @@ export function ChatInterface({
         role="log"
         aria-live="polite"
       >
+        {!isAI && hasMore && (
+          <button type="button" className="mx-auto block px-3 py-2 text-xs text-amber-200 underline" disabled={isLoadingOlder} onClick={() => void handleLoadOlder()}>
+            {isLoadingOlder ? "Loading older messages…" : "Load older messages"}
+          </button>
+        )}
+        {!isAI && historyError && (
+          <div className="flex items-center gap-3 px-3 py-2 text-sm text-amber-100" role="status">
+            {historyError}
+            <button type="button" className="underline" onClick={retry}>Refresh messages</button>
+          </div>
+        )}
         {/* Messages */}
         {isLoading && messages.length === 0 ? (
           <BrandLoader variant="chat-bubble" label="Opening the reading room…" />
         ) : messages.length === 0 ? (
-          <ChatWelcomeSuggestions isAI={isAI} />
+          historyError ? null : <ChatWelcomeSuggestions isAI={isAI} />
         ) : (
           <ChatTranscript
             messages={messages}
@@ -1521,13 +1513,24 @@ export function ChatInterface({
         style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px + var(--kb-offset, 0px))" }}
       >
         <form onSubmit={handleSubmit} className="max-w-4xl mx-auto">
+          {!isAI && sendError && (
+            <div className="mb-2 flex items-center gap-3 text-sm text-rose-200" role="alert">
+              {sendError}
+              {failedText && <button type="button" className="underline" disabled={isSending} onClick={() => {
+                if (input.trim() === failedText) setInput("");
+                void deliver(failedText, input);
+              }}>Retry send</button>}
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <textarea
               dir="auto"
               value={input}
               onChange={handleChange}
+              aria-label={`Message ${partnerName}`}
+              onBlur={() => { if (!isAI) setTyping(false); }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   handleSubmit(e as unknown as React.FormEvent);
                 }
@@ -1541,6 +1544,7 @@ export function ChatInterface({
             />
             <button
               type="submit"
+              aria-label="Send message"
               disabled={!input.trim() || isSending || showStreaming}
               className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all"
             >
