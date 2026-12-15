@@ -16,6 +16,17 @@ export const GET = withErrorHandler(async (_req: Request, { params }: { params: 
   const { id: postId } = await params;
   const admin = createAdminClient();
 
+  const { data: post, error: postError } = await admin
+    .from("Post")
+    .select("id")
+    .eq("id", postId)
+    .or("isFlagged.is.null,isFlagged.eq.false")
+    .eq("isArchived", false)
+    .maybeSingle();
+
+  if (postError) throw new AppError(postError.message, 500, ErrorCode.INTERNAL_SERVER);
+  if (!post) throw new AppError("Post not found", 404, ErrorCode.NOT_FOUND);
+
   const { data: comments, error } = await admin
     .from("Comment")
     .select(`
