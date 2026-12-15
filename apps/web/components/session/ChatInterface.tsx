@@ -952,7 +952,14 @@ function ChatInterfaceContent({
     setDeleting(true);
     try {
       const res = await fetch(`/api/chat/${conversationId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
+      if (!res.ok) {
+        const result = await res.json().catch(() => null);
+        if (!isAI && result?.code === "HUMAN_CHAT_MAINTENANCE" && typeof result.error === "string") {
+          setSendError(result.error);
+          return;
+        }
+        throw new Error("Failed to delete");
+      }
       
       // Dispatch event with a small delay to ensure sidebar listener is ready
       setTimeout(() => {

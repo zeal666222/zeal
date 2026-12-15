@@ -5,6 +5,7 @@ import { saveAttachment, storedAttachment } from "@/lib/chat/attachment-storage"
 import { ATTACHMENT_BYTES, ATTACHMENT_MIMES } from "@/lib/chat/attachment-types";
 import { isChatRoomUuid } from "@/lib/chat/read-rpc";
 import { chatAttachmentLimiter, checkRateLimit } from "@/lib/rate-limit";
+import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,6 +24,8 @@ export async function POST(request: Request, { params }: Context) {
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return failure("Sign in to upload an attachment.", 401);
+  const maintenance = humanChatMaintenanceResponse();
+  if (maintenance) return maintenance;
   const { data: member, error } = await supabase.rpc("human_chat_room_access", { p_room: room });
   if (error) return failure("Could not verify conversation access.", 503);
   if (member !== true) return failure("Conversation unavailable.", 404);

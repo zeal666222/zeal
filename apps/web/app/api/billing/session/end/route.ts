@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { endSession } from "@/lib/billing/session-service";
 import { z } from "zod";
+import { legacyHumanChatBillingMaintenance } from "@/lib/chat/maintenance-legacy-billing";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,6 +23,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "sessionId required." }, { status: 422 });
   }
 
+  const maintenance = await legacyHumanChatBillingMaintenance(parsed.data.sessionId, user.id, true);
+  if (maintenance) return maintenance;
   const result = await endSession({
     sessionId: parsed.data.sessionId,
     userId: user.id,

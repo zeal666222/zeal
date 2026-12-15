@@ -12,6 +12,7 @@ import { createAdminClient, createServerClientFromCookies } from "@zeal/database
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { isAiConversationId, readMessages } from "@/lib/chat/worker";
 import { withChatAttachments } from "@/lib/chat/attachment-storage";
+import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
 import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
 
@@ -100,6 +101,8 @@ export async function POST(
   if (!isChatRoomUuid(conversationId)) {
     return NextResponse.json({ error: "Invalid conversation ID" }, { status: 400 });
   }
+  const maintenance = humanChatMaintenanceResponse();
+  if (maintenance) return maintenance;
 
   let body: unknown;
   try { body = await req.json(); } catch {

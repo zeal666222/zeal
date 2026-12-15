@@ -94,6 +94,8 @@ test("the cleanup cron denies absent, invalid and unconfigured authorization bef
     require(name) {
       if (name === "next/server") return { NextResponse: Response };
       if (name === "@/lib/errors") return errors;
+      if (name === "@/lib/chat/maintenance") return { isHumanChatMaintenanceEnabled: () => false };
+      if (name === "@/lib/chat/attachment-storage") return { cleanAbandonedChatUploads: async () => ({ removed: 0, failed: 0 }) };
       if (name === "@/lib/storage/post-drafts") return {
         cleanAbandonedPostUploads: async () => {
           calls++;

@@ -23,6 +23,7 @@ import {
 } from "@/lib/chat/worker";
 import type { ConversationItem } from "@/hooks/useConversations";
 import type { HumanInboxSummary } from "@/lib/chat/read-rpc";
+import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -145,6 +146,8 @@ export async function POST(req: Request) {
     }
   }
 
+  const maintenance = humanChatMaintenanceResponse();
+  if (maintenance) return maintenance;
   const supabase = await createServerClientFromCookies();
   const { data, error } = await supabase.rpc("get_or_create_conversation", {
     p_user_a: userId,

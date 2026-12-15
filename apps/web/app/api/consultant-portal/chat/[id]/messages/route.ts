@@ -5,6 +5,7 @@ import {createAdminClient, createServerClientFromCookies, readVerifiedProfileRol
 
 import { isChatHistoryCursor, isChatRoomUuid, parseChatHistoryLimit, readChatHistoryPage, readHumanMessageInput } from "@/lib/chat/read-rpc";
 import { withChatAttachments } from "@/lib/chat/attachment-storage";
+import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,8 @@ export async function POST(
   }
 
   if (!isChatRoomUuid(conversationId)) return NextResponse.json({ error: "Invalid conversation ID" }, { status: 400 });
+  const maintenance = humanChatMaintenanceResponse();
+  if (maintenance) return maintenance;
 
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid JSON" }, { status: 400 }); }

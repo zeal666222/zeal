@@ -1,6 +1,7 @@
 // apps/admin/app/api/consultant/chat/[id]/read/route.ts
 import {NextResponse} from "next/server";
 import {createServerClientFromCookies} from "@zeal/database/server";
+import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ export async function POST(
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const maintenance = humanChatMaintenanceResponse();
+  if (maintenance) return maintenance;
 
   // Scope the write to the caller's own participant row, then confirm it landed.
   // Without the count check a non-participant got `success:true` from a zero-row

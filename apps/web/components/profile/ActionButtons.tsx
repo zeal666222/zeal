@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, Loader2, MessageCircle, Phone } from "lucide-react";
 import { BookingModal } from "./BookingModal";
+import { toast } from "@/components/ui/toaster";
 
 interface ActionButtonsProps {
   healerId: string;
@@ -32,8 +33,12 @@ export function ActionButtons({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ partnerId: healerId }),
       });
+      const data = (await res.json()) as { conversationId?: string; code?: string; error?: string };
+      if (data.code === "HUMAN_CHAT_MAINTENANCE" && data.error) {
+        toast({ title: data.error, variant: "destructive" });
+        return;
+      }
       if (!res.ok) throw new Error("chat");
-      const data = (await res.json()) as { conversationId?: string };
       if (data.conversationId) router.push(`/chat/${data.conversationId}`);
     } catch {
       router.push(`/login?redirectedFrom=/consultant/${healerId}`);

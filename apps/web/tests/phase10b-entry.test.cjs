@@ -18,6 +18,9 @@ function load(file, stubs = {}, env = {}, fetch = assert.fail) {
   });
   new Function("require", "module", "exports", "process", "fetch", outputText)((key) => {
     if (key === "@/lib/errors") return load("lib/errors.ts");
+    if (key === "server-only") return {};
+    if (key === "@/lib/chat/maintenance") return load("lib/chat/maintenance.ts", stubs, env);
+    if (key === "@/components/chat/HumanChatMaintenance") return load("components/chat/HumanChatMaintenance.tsx", stubs, env);
     if (key === "@/lib/chat/conversation-id" || key === "./conversation-id") return load("lib/chat/conversation-id.ts");
     return Object.hasOwn(stubs, key) ? stubs[key] : require(key);
   }, loaded, loaded.exports, { env }, fetch);

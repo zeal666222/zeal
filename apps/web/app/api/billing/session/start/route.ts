@@ -3,6 +3,7 @@ import { createServerClientFromCookies } from "@zeal/database/server";
 import { startSession } from "@/lib/billing/session-service";
 import { checkRateLimit, billingLimiter } from "@/lib/rate-limit";
 import { z } from "zod";
+import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,6 +43,10 @@ export async function POST(req: Request) {
     );
   }
 
+  if (parsed.data.conversationId && !parsed.data.aiConsultantId) {
+    const maintenance = humanChatMaintenanceResponse();
+    if (maintenance) return maintenance;
+  }
   const result = await startSession({
     userId: user.id,
     consultantId: parsed.data.consultantId ?? null,

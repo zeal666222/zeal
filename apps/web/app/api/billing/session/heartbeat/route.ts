@@ -3,6 +3,7 @@ import { createServerClientFromCookies } from "@zeal/database/server";
 import { heartbeatSession } from "@/lib/billing/session-service";
 import { checkRateLimit, billingLimiter } from "@/lib/rate-limit";
 import { z } from "zod";
+import { legacyHumanChatBillingMaintenance } from "@/lib/chat/maintenance-legacy-billing";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "sessionId required." }, { status: 422 });
   }
 
+  const maintenance = await legacyHumanChatBillingMaintenance(parsed.data.sessionId, user.id);
+  if (maintenance) return maintenance;
   const result = await heartbeatSession({
     sessionId: parsed.data.sessionId,
     userId: user.id,

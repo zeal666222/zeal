@@ -17,6 +17,7 @@ function load(file, stubs = {}) {
     "./attachment-types": "lib/chat/attachment-types.ts",
     "@/lib/chat/attachment-types": "lib/chat/attachment-types.ts",
     "@/lib/chat/read-rpc": "lib/chat/read-rpc.ts",
+    "@/lib/chat/maintenance": "lib/chat/maintenance.ts",
     "@/lib/chat/attachment-content": "lib/chat/attachment-content.ts",
     "./attachment-content": "lib/chat/attachment-content.ts",
   };
@@ -25,7 +26,7 @@ function load(file, stubs = {}) {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022, esModuleInterop: true },
   });
   new Function("require", "module", "exports", outputText)((name) =>
-    Object.hasOwn(stubs, name) ? stubs[name] : modules[name] ? load(modules[name], stubs) : require(name), mod, mod.exports);
+    name === "server-only" ? {} : Object.hasOwn(stubs, name) ? stubs[name] : modules[name] ? load(modules[name], stubs) : require(name), mod, mod.exports);
   return mod.exports;
 }
 

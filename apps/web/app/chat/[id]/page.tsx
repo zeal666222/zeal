@@ -3,6 +3,8 @@ import { redirect, notFound } from "next/navigation";
 import { ChatInterface } from "@/components/session/ChatInterface";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { getConversation, isAiConversationId, WorkerError } from "@/lib/chat/worker";
+import { HumanChatMaintenance } from "@/components/chat/HumanChatMaintenance";
+import { isHumanChatMaintenanceEnabled } from "@/lib/chat/maintenance";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -66,6 +68,7 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
 
   const metadata = (convRow as { metadata?: Record<string, unknown> } | null)?.metadata ?? {};
   const aiConsultantId = typeof metadata.aiConsultantId === "string" ? metadata.aiConsultantId : null;
+  if (!aiConsultantId && metadata.type !== "ai" && isHumanChatMaintenanceEnabled()) return <HumanChatMaintenance />;
 
   let partnerId = "";
   let partnerName = "Chat";

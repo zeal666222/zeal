@@ -138,6 +138,7 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
   const auth = async () => { calls.push("auth"); return { userId, accessToken }; };
   const deps = {
     "next/server": { NextResponse },
+    "server-only": {},
     "@zeal/database/server": {
       createAdminClient: () => ({}),
       createServerClientFromCookies: async () => ({ rpc: async (name) => {
@@ -159,6 +160,7 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
   // Compile the loader once so handler timings isolate transport fixture work.
   deps["@/lib/chat/conversation-id"] = load("lib/chat/conversation-id.ts", deps);
   deps["@/lib/chat/fetch-conversations"] = load(inboxPath, deps);
+  deps["@/lib/chat/maintenance"] = load("lib/chat/maintenance.ts", deps);
   const { GET } = load(file, deps, { URL });
   return { get: () => GET(new Request(`${origin}/api/chat/conversations`)), calls };
 }

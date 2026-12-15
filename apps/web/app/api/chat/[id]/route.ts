@@ -5,6 +5,7 @@ import {withErrorHandler, AppError, ErrorCode} from "@/lib/errors";
 import {isAiConversationId} from "@/lib/chat/conversation-id";
 import {resolveWorkerAuth} from "@/lib/auth/access-token";
 import { fetchChatWorker } from "@/lib/chat/worker";
+import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
 import { isChatRoomUuid, type ChatInboxRoom } from "@/lib/chat/read-rpc";
 
@@ -93,6 +94,14 @@ export const DELETE = withErrorHandler(
 
     if (!participant) {
       throw new AppError("Conversation not found", 404, ErrorCode.NOT_FOUND);
+    }
+
+    const maintenance = humanChatMaintenanceResponse();
+    if (maintenance) {
+      // UUIDs can also name older AI rooms. Classify by stored metadata,
+      // using only the existing schema after the participant check.
+      const { data: room } = await supabase.from("Conversation").select("metadata").eq("id", id).maybeSingle();
+      if (!room?.metadata?.aiConsultantId && room?.metadata?.type !== "ai") return maintenance;
     }
 
     // Delete messages

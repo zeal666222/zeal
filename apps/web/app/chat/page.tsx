@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Send, Sparkles } from "lucide-react";
 import { readHumanConversationId } from "@/lib/chat/conversation-id";
+import { HumanChatMaintenance } from "@/components/chat/HumanChatMaintenance";
+import { isHumanChatMaintenanceEnabled } from "@/lib/chat/maintenance";
 import {
   createServerClientFromCookies,
   createAdminClient,
@@ -69,6 +71,7 @@ export default async function ChatIndexPage({ searchParams }: ChatIndexProps) {
         }
       } else {
         // Human consultant
+        if (isHumanChatMaintenanceEnabled()) return <HumanChatMaintenance />;
         const { data: cRow } = await admin
           .from("Consultant")
           .select("userId")
@@ -94,7 +97,13 @@ export default async function ChatIndexPage({ searchParams }: ChatIndexProps) {
   const { data: { user } } = await supabase.auth.getUser();
   if (user) {
     const { InstagramInboxList } = await import("@/components/chat/InstagramInboxList");
-    return <InstagramInboxList currentUserId={user.id} initialConversations={[]} />;
+    const inbox = <InstagramInboxList currentUserId={user.id} initialConversations={[]} />;
+    return isHumanChatMaintenanceEnabled()
+      ? <div className="flex h-full min-h-0 flex-col">
+          <HumanChatMaintenance />
+          <div className="min-h-0 flex-1">{inbox}</div>
+        </div>
+      : inbox;
   }
 
   return (

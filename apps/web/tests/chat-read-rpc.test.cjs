@@ -107,6 +107,8 @@ function fixture({ user = "member", role = "CLIENT_ADMIN", fail = false, rooms =
     new Function("require", "module", "exports", outputText)((key) => {
       if (key === "node:crypto") return require(key);
       if (key === "@/lib/chat/read-rpc") return load("lib/chat/read-rpc.ts");
+      if (key === "@/lib/chat/maintenance") return load("lib/chat/maintenance.ts");
+      if (key === "server-only") return {};
       if (key === "./attachment-types") return load("lib/chat/attachment-types.ts");
       if (key === "@/lib/chat/attachment-storage") return load("lib/chat/attachment-storage.ts");
       if (key === "./attachment-content") return load("lib/chat/attachment-content.ts");

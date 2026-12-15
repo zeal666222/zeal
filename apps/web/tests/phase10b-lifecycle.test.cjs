@@ -165,6 +165,7 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "../errors": "lib/errors.ts",
       "@/lib/infra/guards": "lib/infra/guards.ts",
       "@/lib/chat/read-rpc": "lib/chat/read-rpc.ts",
+      "@/lib/chat/maintenance": "lib/chat/maintenance.ts",
       "@/lib/chat/attachment-storage": "lib/chat/attachment-storage.ts",
       "./attachment-types": "lib/chat/attachment-types.ts",
       "./attachment-content": "lib/chat/attachment-content.ts",
