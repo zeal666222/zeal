@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@zeal/database/server";
+import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
 
 export async function decideBooking(
   admin: ReturnType<typeof createAdminClient>,
   args: { id: string; actorId: string; action: "CONFIRM" | "CANCEL";
     payment?: { id: string; orderId: string; amount: number } },
 ) {
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
   const { data, error } = await admin.rpc("booking_decision", {
     p_booking_id: args.id, p_actor_id: args.actorId, p_action: args.action,
     p_payment_id: args.payment?.id ?? null,

@@ -30,7 +30,7 @@ export interface SessionStartResult {
   initialMinutes?: number;
   initialCharge?: number;
   error?: string;
-  code?: "LOW_BALANCE" | "NOT_CONSULTANT" | "CONFLICT" | "INTERNAL";
+  code?: "LOW_BALANCE" | "NOT_CONSULTANT" | "CONFLICT" | "PAYMENT_MAINTENANCE" | "INTERNAL";
 }
 
 export interface HeartbeatResult {

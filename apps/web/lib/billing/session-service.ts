@@ -2,6 +2,7 @@
 // Server-authoritative per-minute billing. Escrow released on end.
 import "server-only";
 import { createAdminClient } from "@zeal/database/server";
+import { isPaymentMaintenance, PAYMENT_MAINTENANCE_MESSAGE } from "@/lib/config/payment-maintenance";
 import {
   MIN_START_MINUTES,
   LOW_BALANCE_THRESHOLD_MINUTES,
@@ -120,6 +121,10 @@ export async function startSession(params: {
       initialMinutes: 0,
       initialCharge: 0,
     };
+  }
+
+  if (isPaymentMaintenance()) {
+    return { success: false, error: PAYMENT_MAINTENANCE_MESSAGE, code: "PAYMENT_MAINTENANCE" };
   }
 
   const wallet = await lookupWallet(admin, userId);

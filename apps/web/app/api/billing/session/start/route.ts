@@ -59,6 +59,7 @@ export async function POST(req: Request) {
     result.code === "LOW_BALANCE" ? 402 :
     result.code === "NOT_CONSULTANT" ? 404 :
     result.code === "CONFLICT" ? 409 :
+    result.code === "PAYMENT_MAINTENANCE" ? 503 :
     500;
 
   return NextResponse.json(result, { status, headers: rl.headers });
