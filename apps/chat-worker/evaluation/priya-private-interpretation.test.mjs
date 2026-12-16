@@ -310,9 +310,13 @@ test("the planet-pronoun exception covers transliterations and Hindi but stays c
     assert.deepEqual(result.interpretation.planets, [planet]);
     assert.equal(classify(message, true)?.kind, "other");
   }
-  for (const message of [
-    "Meri kundali mein Riya kis house mein hai aur uska kya matlab hai?",
-    "Meri kundali mein Mars kis house mein hai aur uska kya matlab hai? Mere dost ki kundali bhi dekho.",
-    "मेरी कुंडली में शनि किस भाव में है और उसका क्या अर्थ है? उसकी जन्म तिथि बताइए।",
-  ]) assert.equal(classify(message)?.kind, "other", message);
+  for (const [message, kind] of [
+    ["Meri kundali mein Riya kis house mein hai aur uska kya matlab hai?", "other"],
+    ["Meri kundali mein Mars kis house mein hai aur uska kya matlab hai? Mere dost ki kundali bhi dekho.", "third-party"],
+    ["मेरी कुंडली में शनि किस भाव में है और उसका क्या अर्थ है? उसकी जन्म तिथि बताइए।", "third-party"],
+  ]) {
+    const result = classify(message);
+    assert.equal(result?.kind, kind, message);
+    assert.equal(result.sensitive, true, message);
+  }
 });

@@ -2,7 +2,8 @@ import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
-import { chartHeader, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
+import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
+import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 
 const names: Record<PrivateAstrologyTool, string> = {
   d1: "D1 · Rashi", d2: "D2 · Hora", d3: "D3 · Drekkana", d7: "D7 · Saptamsha", d9: "D9 · Navamsha",
@@ -162,9 +163,9 @@ function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["c
     const planet = chart.planets.find(({ planet }) => planet === scoped.planets[0]);
     const approach = planet && approaches[signApproaches[planet.sign as keyof typeof signApproaches]]?.[i];
     if (planet && approach) return "\n\n" + [
-      `House ${planet.house} gives the area of life to look at. For ${planet.planet} in ${planet.sign}, try the style of ${approach} there. Think of a recent situation where that helped and one where a different approach would have worked better.`,
-      `भाव ${planet.house} बताता है कि जीवन के किस हिस्से पर ध्यान दें। ${planet.sign} में ${planet.planet} की स्थिति से वहाँ ${approach} के तरीके पर सोचें। हाल की किसी स्थिति में देखें कि इससे कहाँ मदद मिली और कहाँ दूसरा तरीका बेहतर होता।`,
-      `Bhav ${planet.house} se pata chalta hai kis life area par sochna hai. ${planet.sign} mein ${planet.planet} ki placement se wahan ${approach} ke tareeke par sochiye. Koi recent example dekhein jahan yeh kaam aaya aur jahan doosra tareeka behtar hota.`,
+      `House ${planet.house} gives the area of life to look at. For ${planetLabel(planet.planet)} in ${planet.sign}, try the style of ${approach} there. Think of a recent situation where that helped and one where a different approach would have worked better.`,
+      `भाव ${planet.house} बताता है कि जीवन के किस हिस्से पर ध्यान दें। ${planet.sign} में ${planetLabel(planet.planet)} की स्थिति से वहाँ ${approach} के तरीके पर सोचें। हाल की किसी स्थिति में देखें कि इससे कहाँ मदद मिली और कहाँ दूसरा तरीका बेहतर होता।`,
+      `Bhav ${planet.house} se pata chalta hai kis life area par sochna hai. ${planet.sign} mein ${planetLabel(planet.planet)} ki placement se wahan ${approach} ke tareeke par sochiye. Koi recent example dekhein jahan yeh kaam aaya aur jahan doosra tareeka behtar hota.`,
     ][i];
   }
   if (tool === "d9" && scoped.topic === "relationships" && !scoped.planets.length) {
@@ -180,8 +181,10 @@ function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["c
   if (tool === "d10" && !scoped.planets.length) {
     const tenth = focus.find(({ house }) => house === 10);
     const strength = tenth?.lord && workThemes[tenth.lord]?.[i];
-    if (!strength) return "";
-    return [
+    const context = tenth?.lord ? tenthHouseContext(chart, tenth.lord, i) : "";
+    if (scoped.field && context) return "\n\n" + context;
+    if (!strength) return context ? "\n\n" + context : "";
+    return (context ? "\n\n" + context : "") + [
       `
 
 With ${tenth.lord} ruling the D10 10th house, consider ${strength}. Test the fit with one small project. Track which tasks hold your interest and ask someone familiar with the work for feedback.`,
@@ -263,7 +266,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
       const vargaTopic = VARGA_TOPIC[tool];
       const scoped: InterpretationIntent = vargaTopic && (asked.has(vargaTopic) || tool === "d10" && !intent.planets.length)
         ? { ...intent, topic: vargaTopic, topics: undefined }
-        : tool === "western" && intent.topic === "overview" && !intent.planets.length && !intent.includeAscendant
+        : tool === "western" && (intent.topic === "overview" || intent.contrast) && !intent.planets.length && !intent.includeAscendant
           ? { ...intent, planets: ["Sun", "Moon"], includeAscendant: true } : intent;
       if (chart && intent.traitsFocus && (tool === "d1" || tool === "d9" || tool === "western")) {
         const focused = traitReading(tool, chart, intent.traitsFocus, i, western);
@@ -310,79 +313,20 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   let chartComparison = "";
   if (!western && tools.length === 2
       && tools.includes("d1") && tools.includes("d9")
-      && intent.topic === "overview" && !intent.planets.length
+      && (intent.topic === "overview" || intent.contrast) && !intent.planets.length
       && !intent.traitsFocus && !worldLang) {
     const d1 = snapshot.chart;
     const d9 = snapshot.divisionalCharts.find(c => c.division === 9);
-    const m1 = d1.planets.find(p => p.planet === "Moon");
-    const m9 = d9?.planets.find(p => p.planet === "Moon");
-
-    if (d9 && m1 && m9) {
-      chartComparison = [
-        `**D1 vs D9 — Your chart comparison**
-
-D1 is your primary birth chart. D9 is traditionally used to examine planetary strength, maturity, relationships and commitments.
-
-- D1 Ascendant: ${d1.ascendantSign}
-- D9 Ascendant: ${d9.ascendantSign}
-- D1 Moon: ${m1.sign}, house ${m1.house}
-- D9 Moon: ${m9.sign}, house ${m9.house}
-
-${d1.ascendantSign === d9.ascendantSign
-  ? "Your ascendant sign remains the same in both charts."
-  : "Your ascendant sign differs between the two charts."}
-${m1.sign === m9.sign && m1.house === m9.house
-  ? "Your Moon retains the same sign and house."
-  : "Your Moon placement differs between D1 and D9."}
-
-These are complementary traditional readings, not contradictory predictions.`,
-
-        `**D1 और D9 — आपकी कुंडली की तुलना**
-
-D1 आपकी मुख्य जन्म कुंडली है। D9 का उपयोग पारंपरिक रूप से ग्रहों की शक्ति, परिपक्वता और रिश्तों के अध्ययन में किया जाता है।
-
-- D1 लग्न: ${d1.ascendantSign}
-- D9 लग्न: ${d9.ascendantSign}
-- D1 चंद्रमा: ${m1.sign}, भाव ${m1.house}
-- D9 चंद्रमा: ${m9.sign}, भाव ${m9.house}
-
-${d1.ascendantSign === d9.ascendantSign
-  ? "दोनों कुंडलियों में आपका लग्न समान है।"
-  : "दोनों कुंडलियों में आपका लग्न अलग है।"}
-${m1.sign === m9.sign && m1.house === m9.house
-  ? "चंद्रमा की राशि और भाव समान हैं।"
-  : "चंद्रमा की स्थिति दोनों कुंडलियों में अलग है।"}
-
-दोनों कुंडलियाँ एक-दूसरे की पूरक हैं, निश्चित भविष्यवाणी नहीं।`,
-
-        `**D1 vs D9 — Aapki Kundali ka comparison**
-
-D1 aapki main birth chart hai. D9 traditionally planetary strength, maturity, relationships aur commitments samajhne ke liye use hoti hai.
-
-- D1 Lagna: ${d1.ascendantSign}
-- D9 Lagna: ${d9.ascendantSign}
-- D1 Moon: ${m1.sign}, house ${m1.house}
-- D9 Moon: ${m9.sign}, house ${m9.house}
-
-${d1.ascendantSign === d9.ascendantSign
-  ? "Dono charts mein aapka lagna same hai."
-  : "Dono charts mein aapka lagna different hai."}
-${m1.sign === m9.sign && m1.house === m9.house
-  ? "Moon ki sign aur house placement same hai."
-  : "Moon ki placement D1 aur D9 mein different hai."}
-
-Dono charts ek doosre ko complement karte hain. Yeh fixed predictions nahi hain.`,
-      ][i]!;
-    }
+    if (d9) chartComparison = compareD1D9(d1, d9, i);
   }
 
   let comparisonNote = "";
   const careerTool = tools.find((tool) => (tool === "d10" || tool === "d1" || tool === "western") && chartFor(tool));
   const careerChart = careerTool && chartFor(careerTool);
-  if (intent.comparison && careerChart) {
+  if (intent.comparison && careerChart && !chartComparison) {
     const house = ["house", "भाव", "bhav"][i];
-    const p10 = careerChart.planets.filter((p) => p.house === 10).map((p) => `${p.planet} (${p.sign})`);
-    const p7_11 = careerChart.planets.filter((p) => p.house === 7 || p.house === 11).map((p) => `${p.planet} (${house} ${p.house}, ${p.sign})`);
+    const p10 = careerChart.planets.filter((p) => p.house === 10).map((p) => `${planetLabel(p.planet)} (${p.sign})`);
+    const p7_11 = careerChart.planets.filter((p) => p.house === 7 || p.house === 11).map((p) => `${planetLabel(p.planet)} (${house} ${p.house}, ${p.sign})`);
     const saturn = careerChart.planets.find((p) => p.planet === "Saturn");
     const mercury = careerChart.planets.find((p) => p.planet === "Mercury");
     const chartName = names[careerTool];
@@ -400,6 +344,16 @@ Dono charts ek doosre ko complement karte hain. Yeh fixed predictions nahi hain.
     comparisonNote = comparisonNote.replace(/\*\*\n/u, ` — ${chartName}**\n`) + "\n\n";
   }
 
+  // A named field ("software engineering") is the question: answer it first, from D10 when shown, else D1.
+  const fieldTool = !western && !worldLang && intent.field && intent.comparison !== "job-vs-business"
+    ? (["d10", "d1"] as const).find((tool) => tools.includes(tool) && chartFor(tool)) : undefined;
+  const fieldNote = fieldTool && intent.field ? careerFieldReading(chartFor(fieldTool)!, intent.field, names[fieldTool], i) : "";
+
   const disclaimer = worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
-  return chartHeader(language, worldLang) + "\n" + (chartComparison ? chartComparison + "\n\n" : "") + comparisonNote + sections.join("\n\n") + "\n\n" + disclaimer;
+  const supportingSections = sections.filter((_, index) =>
+    fieldTool !== "d10" || tools[index] !== "d1" || intent.explicitTools?.includes("d1") || (intent.topics?.length ?? 0) > 1);
+  const body = (chartComparison ? chartComparison + "\n\n" : "") + (fieldNote ? fieldNote + "\n\n" : "") + comparisonNote
+    // "What is the difference between my D1 and D9?" is answered by the comparison; the two charts are already in the panel.
+    + (chartComparison && intent.contrast && !fieldNote && intent.topic === "overview" ? "" : supportingSections.join("\n\n"));
+  return chartHeader(language, worldLang) + "\n" + body.trimEnd() + "\n\n" + disclaimer;
 }

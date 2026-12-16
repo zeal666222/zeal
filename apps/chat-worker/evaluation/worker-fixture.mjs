@@ -135,6 +135,7 @@ export async function fixture(worker, entries, options = {}) {
   const consultants = new Map(entries.map((entry) => [entry.id, rowFor(entry, options.row)]));
   const history = [...(options.history ?? [])];
   const published = [];
+  const previews = [];
   const intakeStorage = new Map();
   const roomObjects = new Map();
   const calls = [];
@@ -240,8 +241,9 @@ export async function fixture(worker, entries, options = {}) {
           return { bind: (...args) => ({
             async first() { return statement.get(...args) ?? null; },
             async run() {
-              if (query.includes("AND EXISTS (SELECT 1 FROM seeker_profile")) {
+              if (/AND (?:NOT )?EXISTS \(SELECT 1 FROM seeker_profile/.test(query)) {
                 options.beforeChartCommit?.(options);
+                if (!options.profile) turnDb.prepare("DELETE FROM seeker_profile WHERE user_id = ?").run(owner);
                 if (options.profile) turnDb.prepare(`INSERT INTO seeker_profile(user_id, revision) VALUES (?, ?)
                   ON CONFLICT(user_id) DO UPDATE SET revision = excluded.revision`).run(owner, options.profile.revision ?? 0);
               }
@@ -354,6 +356,7 @@ export async function fixture(worker, entries, options = {}) {
               return { meta: { changes: Number(rooms.delete(args[0])) } };
             } else {
               assert.match(query, /UPDATE conversation/);
+              previews.push(args[0]);
             }
           },
         }) };
@@ -379,7 +382,9 @@ export async function fixture(worker, entries, options = {}) {
   return {
     calls, history, published, operations, roomFor, env,
     profile: () => options.profile,
+    previews,
     getBirthProfile: (who = "owner") => request("/api/profile/birth", undefined, who),
+    getMessages: (id, who = "owner") => request("/api/conversations/" + roomFor(id) + "/messages", undefined, who),
     retryMirror: () => worker.scheduled({}, env, context),
     refreshAuth: async () => { auth.owner = await fixedSigner(owner); },
     setTrainingBundle(json, pin) {
@@ -409,8 +414,21 @@ export async function fixture(worker, entries, options = {}) {
       assert.equal(done.fullText, delta);
       assert.equal(done.message.content, delta);
       const committed = history.find(({ id }) => id === done.message.id);
-      assert.equal(committed?.content.replace(/^<!--tarot:.*?-->\n/, ""), delta);
-      assert.equal(published.find(({ event }) => event.message?.id === done.message.id)?.event.message.content, delta);
+      if (committed?.type === "private_profile_reply") {
+        const transcript = await this.getMessages(id);
+        assert.equal(transcript.status, 200);
+        const stored = (await transcript.json()).messages.find(({ id }) => id === done.message.id);
+        assert.equal(stored?.content.replace(/^<!--tarot:.*?-->\n/, ""), delta);
+        const { recall } = JSON.parse(committed.content);
+        if (recall && recall.revision !== (this.profile()?.revision ?? -1)) {
+          assert.notEqual(published.find(({ event }) => event.message?.id === done.message.id)?.event.message.content, delta);
+        } else {
+          assert.equal(published.find(({ event }) => event.message?.id === done.message.id)?.event.message.content, delta);
+        }
+      } else {
+        assert.equal(committed?.content.replace(/^<!--tarot:.*?-->\n/, ""), delta);
+        assert.equal(published.find(({ event }) => event.message?.id === done.message.id)?.event.message.content, delta);
+      }
       return { status: 200, text: delta, source: done.provider, suggestions: done.suggestions ?? [], events };
     },
     deleteRoom: (id, who = "owner") => request("/api/conversations/" + roomFor(id), undefined, who, "DELETE"),

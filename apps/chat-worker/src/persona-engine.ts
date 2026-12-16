@@ -155,7 +155,7 @@ export class PersonaEngine {
   }
 
   static buildMessages({
-    contract, consultantId, history, memory, request, preferences, tarotIntent, tarot, references, domainKnowledge, calculation, communicationCategory, graph, graphLanguage, compact = false,
+    contract, consultantId, history, memory, request, preferences, tarotIntent, tarot, references, domainKnowledge, calculation, communicationCategory, graph, graphLanguage, selfSpeechGuidance, compact = false,
   }: {
     contract: RoleContract;
     consultantId: string;
@@ -165,6 +165,7 @@ export class PersonaEngine {
     preferences: CommunicationPreferences;
     communicationCategory?: string;
     compact?: boolean;
+    selfSpeechGuidance?: string;
     tarotIntent: TarotIntent;
     tarot?: unknown;
     references: string[];
@@ -212,7 +213,7 @@ export class PersonaEngine {
       `LANGUAGE: ${graphLanguage ? "Reply in natural " + graphLanguage + "." : LANGUAGE[preferences.language]}`,
       (compact ? "Lead with the answer. Address each part in order, state limits, and continue. Add to earlier replies without repeating them. "
         : "Answer each distinct part of the current request in order. Give a limit for any unsupported part and continue with the supported parts. ")
-        + "Don't assume gender or age; use neutral phrasing, including for yourself in Hindi.",
+        + (selfSpeechGuidance ?? "Don't assume gender or age; use neutral phrasing, including for yourself in Hindi."),
       ...(graph ? ["Use the named consultant's editorial profile and tradition. Treat graph topic summaries as background data. Separate doctrine, cultural practice and interpretation. The app handles citations: do not emit quotes, citations, URLs or verse numbers."] : []),
       ...(communicationCategory ? [compactAstrologer ? "In a language change, continue the same subject." : delivery] : []),
       ...(managed ? [managedRule] : []),

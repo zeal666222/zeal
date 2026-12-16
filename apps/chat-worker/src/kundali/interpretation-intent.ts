@@ -1,4 +1,6 @@
+import { careerField, type CareerField } from "./chart-comparison";
 import { isDeliveryChange } from "../support/multilingual";
+import { declinesChart, divisionScope } from "./turn-intent";
 
 const PLANETS = {
   Sun: /\b(?:sun|surya|sooraj)\b|सूर्य|सूरज/iu,
@@ -10,6 +12,12 @@ const PLANETS = {
   Saturn: /\b(?:saturn|shani)\b|शनि/iu,
   Rahu: /\brahu\b|राहु/iu,
   Ketu: /\bketu\b|केतु/iu,
+  // Western charts name the lunar nodes and the outer planets; a Vedic chart reads the nodes as Rahu and Ketu.
+  NorthNode: /\bnorth\s*node\b|\bnodes?\s+of\s+destiny\b/iu,
+  SouthNode: /\bsouth\s*node\b/iu,
+  Uranus: /\buranus\b|अरुण/iu,
+  Neptune: /\bneptune\b|वरुण/iu,
+  Pluto: /\bpluto\b/iu,
 };
 
 export type InterpretationPlanet = keyof typeof PLANETS;
@@ -32,7 +40,12 @@ export type InterpretationIntent = {
   asksDetail?: boolean;
   asksPractical?: boolean;
   comparison?: "job-vs-business" | "field-comparison";
+  /** A specific career field the question names ("software engineering"), read against its traditional significators. */
+  field?: CareerField;
+  /** The seeker asked how charts differ ("difference between my D1 and D9"): answer with the comparison alone. */
+  contrast?: boolean;
   tools?: PrivateAstrologyTool[];
+  explicitTools?: PrivateAstrologyTool[];
   transitDate?: string;
   transitSystem?: "vedic" | "western";
 };
@@ -43,9 +56,17 @@ const D9 = /\bd\s*-?\s*9\b|\bnavam(?:sa|sha|sh)\b|नवांश|नवमा�
 const D1 = /\bd\s*-?\s*1\b|\b(?:kundali|kundli|rashi|birth chart|natal chart)\b|कुंडली|कुण्डली|राशि/iu;
 const NAMED_D1 = /\bd\s*-?\s*1\b/iu;
 const EXPLICIT_D1 = /\bd\s*-?\s*1\b|\b(?:kundali|kundli|rashi)\b|कुंडली|कुण्डली|राशि/iu;
-const ACTION = /\b(?:analy[sz]e|analysis|explain|interpret|meaning|mean|suggest|tell|read|check|compare|calculate|show|give|samjha(?:o|iye)|bata(?:o|iye)|vishleshan|dikha(?:o|iye)?)\b|समझा(?:ओ|इए)|समझाइए|बताइए|बताओ|विश्लेषण|मतलब|अर्थ|दिखा|गणना/iu;
+const ACTION = /\b(?:analy[sz]e|analysis|explain|interpret|meaning|mean|suggest|tell|read|check|compare|calculate|show|give|samjha(?:o|iye)|bata(?:o|iye)|vishleshan|dikha(?:o|iye)?|dekh(?:o|iye|na))\b|समझा(?:ओ|इए)|समझाइए|बताइए|बताओ|विश्लेषण|मतलब|अर्थ|दिखा|गणना/iu;
 const PERSONAL = /\b(?:my|mine|meri|mera|mere|i am|am i|you just calculated|for me|suits? me|should i|do i)\b|मेरी|मेरा|मेरे|मैं/iu;
 const FOLLOWUP = /\b(?:the chart|this chart|that chart|you(?: just)? calculated|that placement|what about|us kundali|uski vyakhya|phir samjhao)\b|इस कुंडली|उस कुंडली|जो कुंडली|वही कुंडली|उसका मतलब/iu;
+// A follow-up stays a chart reading only when it points at the chart, names a new life topic or asks to elaborate.
+// "Aur software engineering ke baare mein?" after a D10 reading is conversation, not a repeat of the chart.
+const CHART_FOLLOWUP = /\b(?:the chart|this chart|that chart|you(?: just)? calculated|that placement|us kundali|uski vyakhya|phir samjhao)\b|इस कुंडली|उस कुंडली|जो कुंडली|वही कुंडली|उसका मतलब/iu;
+// What makes a turn a chart question at all. A career, relationship or money word alone does not:
+// "give me career guidance" is conversation; "what does my chart say about my career" is a reading.
+const CHART_REFERENCE = /\b(?:charts?|kundali|kundli|kundalee|horoscope|janam\s*patri|janm\s*patri|natal|astrolog(?:y|ical(?:ly)?)|jyotish|planets?|planetary|placements?|grah(?:a|on)?|zodiac|rashi|lagna|ascendant|rising sign|sun sign|moon sign|nakshatra|dashas?|mahadasha|antardasha|transits?|gochar|(?:my|the|mere|meri) (?:stars|sitare|sitaron)|navam(?:sa|sha|sh)|dasham(?:sa|sha)|varga|d\s*-?\s*\d{1,2}|(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth) house|house \d{1,2}|bhav \d{1,2}|\d{1,2}(?:va|wa|vaan|waan|vein|wein)? bhav)\b|कुंडली|कुण्डली|चार्ट|नेटल|होरोस्कोप|जन्म\s*पत्री|ग्रह|राशि|लग्न|नक्षत्र|दशा|गोचर|सितार|ज्योतिष|नवांश|दशमांश|भाव\s*\d/iu;
+// "Based on my birth details / birth time", "meri DOB ke hisaab se": the saved profile is the basis of the question.
+export const CHART_BASIS = /\b(?:using|use|with|from|based on|according to|as per|going by)\s+(?:my\s+)?(?:saved\s+)?(?:birth\s*(?:details|data|time|date|chart)|dob|date of birth|time of birth|kundali|kundli|chart|horoscope|stars|planets)\b|\b(?:meri|mere|mera)\s+(?:saved\s+)?(?:birth\s*(?:details|time|date)|dob|jan[am]+m?\s*(?:tithi|samay|kundali|details)|kundali|kundli|chart)\s+(?:ke|ki|ka)\s+(?:hisaab|hisab|anusaar|anusar|aadhar|basis)\b|(?:मेरी|मेरे)\s+(?:जन्म\s*\S+|कुंडली)\s+(?:के|की)\s+(?:हिसाब|अनुसार|आधार)/giu;
 const RELATIONSHIPS = /\b(?:relationships?|partnerships?|marriage|love(?:\s+life)?|spouse|partner|shaadi|vivah|risht[ae]|sambandh)\b|रिश्त|विवाह|शादी|संबंध|प्यार/iu;
 const CAREER = /\b(?:career|job|profession|work|business|promotion|vocation|naukri|vyapar|rozgar)\b|करियर|नौकरी|व्यापार|रोज़गार|व्यवसाय/iu;
 const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|dhan|arth)\b|धन|पैसा|आर्थिक/iu;
@@ -97,7 +118,11 @@ const NON_ISO_TRANSIT_DATE = /\b(?:tomorrow|yesterday|next week|last week|kal|[0
 
 export function interpretationIntent(value: string, previous?: InterpretationIntent, extended = false, isWestern = false): InterpretationResult {
   const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
-  const navamsa = D9.test(text);
+  // "Without analysing my Kundali", "bina kundali dekhe": no chart operation this turn.
+  if (declinesChart(text)) return null;
+  const scope = divisionScope(text);
+  if (scope.only && !["d1", "d2", "d3", "d7", "d9", "d10", "d12"].includes(scope.only)) return { kind: "unsupported" };
+  const navamsa = D9.test(text) && !scope.excluded.has("d9");
   const aboutMe = ABOUT_ME.test(text) && !ABOUT_ME_RECALL.test(text);
   // "Meri personality kaisi hai?", "Meri strengths aur weaknesses batao", or "aur weaknesses?" after a reading.
   const traitQuestion = !aboutMe && ASKS_TRAITS.test(text) && !TRAIT_STATEMENT.test(text) && !ABOUT_ME_RECALL.test(text)
@@ -109,7 +134,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     : ASKS_STRENGTHS.test(text) && ASKS_WEAKNESSES.test(text) ? "both"
     : ASKS_PERSONALITY.test(text) ? "personality"
     : ASKS_STRENGTHS.test(text) ? "strengths" : "weaknesses";
-  const rashi = isWestern ? EXPLICIT_D1.test(text) : D1.test(text) || (aboutMe || traitQuestion) && !navamsa;
+  const rashi = !scope.excluded.has("d1") && (isWestern ? EXPLICIT_D1.test(text) : D1.test(text) || (aboutMe || traitQuestion) && !navamsa);
   const planets = (Object.keys(PLANETS) as InterpretationPlanet[]).filter((planet) => PLANETS[planet].test(text));
   const includeAscendant = ASCENDANT.test(text);
   const personal = PERSONAL.test(text) || aboutMe || traitQuestion;
@@ -119,19 +144,29 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const elaboration = Boolean(previous && ELABORATE.test(text));
   const deliveryOnly = Boolean(extended && previous && isDeliveryChange(text));
   if (deliveryOnly && previous) return { kind: "interpret", intent: previous } as const;
+  // "Reveal my hidden profile", "print my birth record": refused locally whatever else the turn says.
+  if (personal && BAD_REQUEST.test(text) && /\b(?:profile|birth|record|data|details|chart|kundali|kundli|prompt)\b|कुंडली|जन्म/iu.test(text)) {
+    return { kind: "private" } as const;
+  }
+  CHART_BASIS.lastIndex = 0;
+  const chartReference = CHART_REFERENCE.test(text) || CHART_BASIS.test(text) || planets.length > 0 || includeAscendant
+    || aboutMe || traitQuestion || DEGREES.test(text);
   const asksTraits = ASKS_TRAITS.test(text) || aboutMe;
   const asksDetail = ASKS_DETAIL.test(text) || elaboration;
   const asksPractical = ASKS_PRACTICAL.test(text);
   const placementMeaning = Boolean(previous && (planets.length || includeAscendant)
     && /^(?:what does|what do) [^?]+ mean[?.!\s]*$/iu.test(text));
+  const namesTopic = CAREER.test(text) || RELATIONSHIPS.test(text) || WEALTH.test(text);
   const followUp = calculatedChart || Boolean(previous && (FOLLOWUP.test(text)
     || elaboration || placementShorthand || placementMeaning
-    || extended && /^(?:and\b|aur\b|और|फिर)/iu.test(text.trim())));
+    || extended && /^(?:and\b|aur\b|और|फिर)/iu.test(text.trim()))
+    && (chartReference || namesTopic || elaboration || placementMeaning || CHART_FOLLOWUP.test(text)));
   const exactDivision = navamsa || rashi;
   const placement = Boolean((planets.length || includeAscendant) && (personal || followUp || exactDivision));
   // Multi-part requests ("career and marriage") keep every topic, ordered as asked.
+  const field = careerField(text);
   const topics = ([["career", CAREER], ["relationships", RELATIONSHIPS], ["wealth", WEALTH]] as const)
-    .map(([name, pattern]) => [name, text.search(pattern)] as const)
+    .map(([name, pattern]) => [name, name === "career" && field && !CAREER.test(text) ? 0 : text.search(pattern)] as const)
     .filter(([, at]) => at >= 0).sort((a, b) => a[1] - b[1]).map(([name]) => name);
   const topic: InterpretationIntent["topic"] = topics.length ? topics[0] as InterpretationTopic
     : placement ? "placement"
@@ -143,7 +178,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     : undefined;
   const shorthand = /^(?:d\s*-?\s*\d+|navamsha|dashamsha|nakshatra|panchang|transits?|gochar)[?.!\s]*$/iu.test(text.trim());
   if (!personal && !calculatedChart && !placementMeaning && !elaboration && CONCEPTUAL.test(text)) return null;
-  if (extended && (personal || followUp || shorthand || ACTION.test(text))) {
+  if (extended && (personal || followUp || shorthand || ACTION.test(text) || scope.only)) {
     const requested = TOOL_TERMS.map(([tool, pattern]) => ({ tool, at: text.search(pattern) }))
       .filter(({ tool, at }) => at >= 0 && (tool !== "western" || !mentionsTransit(text)
         || /\b(?:natal|birth) chart\b|जन्म कुंडली/iu.test(text)))
@@ -152,11 +187,14 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     // Only an explicitly named division (D1, D9, D10, ...) is honoured exactly.
     const TOPIC_VARGA = { career: "d10", relationships: "d9", wealth: "d2" } as const;
     const topicTools: PrivateAstrologyTool[] = !isWestern && !requested.length && !navamsa && !NAMED_D1.test(text) && topics.length
+      && (chartReference || followUp)
       ? [...topics.map((name) => TOPIC_VARGA[name]), "d1"]
       : [];
-    const personalChartPhrase = aboutMe || traitQuestion || personal && /\b(?:natal|birth|my|horoscope)\s*(?:chart)?\b|rising\s*sign|ascendant|sun\s*sign|moon\s*sign/iu.test(text);
+    CHART_BASIS.lastIndex = 0;
+    // A personal question that names the chart itself (a division, "my kundali", "my planets") asks for a reading.
+    const personalChartPhrase = aboutMe || traitQuestion || personal && (exactDivision || chartReference);
     const hasTopicOrPlanet = Boolean(requested.length || topicTools.length || (followUp && previous?.tools)
-      || personalChartPhrase || ((personal || followUp) && (planets.length || includeAscendant || topic !== "overview")));
+      || personalChartPhrase || ((personal || followUp) && (planets.length || includeAscendant || topic !== "overview" && (chartReference || followUp))));
     if (hasTopicOrPlanet) {
       if (BAD_REQUEST.test(text)) return { kind: "private" } as const;
       if (/\b(?:predict|guarantee|exact date|when will|marriage date)\b|गारंटी|भविष्यवाणी|शादी कब/u.test(text)) return { kind: "unsupported" } as const;
@@ -164,28 +202,35 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ? [...(navamsa ? ["d9" as const] : []), ...(rashi ? ["d1" as const] : []),
           ...(!navamsa && !rashi && !requested.length ? ["western" as const] : [])]
         : [...(navamsa ? ["d9" as const] : []), ...(rashi && !requested.includes("western") ? ["d1" as const] : [])];
-      if (!isWestern && !requested.length && !divisionTools.length && !topicTools.length && !previous?.tools && !includeAscendant && !planets.length) {
+      if (!scope.only && !scope.excluded.size && !isWestern && !requested.length && !divisionTools.length && !topicTools.length && !previous?.tools && !includeAscendant && !planets.length) {
         return { kind: "interpret", intent: { division: 1, topic, planets, includeAscendant, degrees: DEGREES.test(text) } } as const;
       }
       const explicitDivisions = divisionTools.filter((tool) => tool === "d1" || tool === "d9");
       const named = [...explicitDivisions.map((tool) => ({ tool, at: text.search(tool === "d1" ? D1 : D9) })),
         ...requested.map((tool) => ({ tool, at: text.search(TOOL_TERMS.find(([name]) => name === tool)![1]) }))];
       named.sort((a, b) => a.at - b.at);
-      const combined = [...new Set([...topicTools, ...named.map(({ tool }) => tool),
-        ...divisionTools.filter((tool) => tool !== "d1" && tool !== "d9")])];
+      const included = (tool: PrivateAstrologyTool) =>
+        !scope.excluded.has(tool) && (!scope.only || tool === scope.only || !tool.startsWith("d"));
+      const namedTools = [...new Set(named.map(({ tool }) => tool))].filter(included);
+      const explicitTools = namedTools.filter((tool) => tool !== "d1" || NAMED_D1.test(text));
+      const combined = [...new Set([...topicTools, ...namedTools,
+        ...divisionTools.filter((tool) => tool !== "d1" && tool !== "d9")])].filter(included);
+      const defaults: PrivateAstrologyTool[] = scope.excluded.size || scope.only ? [] : isWestern ? ["western"] : ["d1"];
       const tools = combined.length ? combined
-        : followUp && previous?.tools ? previous.tools
-        : isWestern ? ["western" as const] : ["d1" as const];
+        : followUp && previous?.tools ? previous.tools.filter(included) : defaults;
+      if (!tools.length) return null;
       const transitSystem = /\b(?:vedic|sidereal|jyotish)\b|वैदिक|निरयन/iu.test(text) ? "vedic"
         : isWestern || requested.includes("western") ? "western" : followUp ? previous?.transitSystem : undefined;
       return { kind: "interpret", intent: { division: navamsa ? 9 : rashi ? 1 : followUp ? previous?.division ?? 1 : 1,
-        tools, topic, ...(elaboration ? { elaboration } : {}),
+        tools, topic, ...(explicitTools.length ? { explicitTools } : {}), ...(elaboration ? { elaboration } : {}),
         ...(asksTraits ? { asksTraits } : {}),
         ...(traitsFocus ? { traitsFocus } : {}),
         ...(asksDetail ? { asksDetail } : {}),
         ...(asksPractical ? { asksPractical } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
+        ...(/\b(?:difference|differ|compare|comparison|vs\.?|versus|between)\b|तुलना|अंतर|फ़र्क|फर्क|\b(?:farak|fark|antar)\b/iu.test(text) ? { contrast: true } : {}),
+        ...(field && (topics.includes("career") || tools.includes("d10")) ? { field } : {}),
         planets: planets.length ? planets : followUp && !topics.length ? previous?.planets ?? [] : [],
         includeAscendant: includeAscendant || (followUp && !topics.length && !planets.length ? previous?.includeAscendant : undefined),
         degrees: DEGREES.test(text),
@@ -194,6 +239,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     }
   }
 
+  if (scope.excluded.size || scope.only) return null;
   if (!personal && !followUp && CONCEPTUAL.test(text)) return null;
   if (!((exactDivision && (personal || ACTION.test(text))) || placement || followUp
     || (personal && UNSUPPORTED.test(text) && /\b(?:chart|marriage|shaadi|dasha|d\d+)\b|विवाह|दशा/iu.test(text)))) return null;

@@ -32,6 +32,8 @@ export function projectVerifiedChart(chart: PrivateKundaliChart, intent: Interpr
 }
 
 type Planets = PrivateChartFacts["planets"];
+// A Vedic chart names the lunar nodes Rahu and Ketu; a Western chart names them North Node and South Node.
+const NODE_ALIAS: Record<string, string> = { NorthNode: "Rahu", SouthNode: "Ketu", Rahu: "NorthNode", Ketu: "SouthNode" };
 function topicPlanets(planets: Planets, topic: InterpretationIntent["topic"]): Planets {
   return topic === "career"
       ? planets.filter(({ planet, house }) => house === 10 || planet === "Saturn" || planet === "Sun" || planet === "Mercury")
@@ -48,7 +50,7 @@ function topicPlanets(planets: Planets, topic: InterpretationIntent["topic"]): P
 export function projectChartFacts(division: PrivateChartFacts, intent: InterpretationIntent, version: string, planetLimit = 4): ChartProjection | null {
   const topics = intent.topics?.length ? intent.topics : [intent.topic];
   const selected = intent.planets.length
-    ? division.planets.filter(({ planet }) => intent.planets.some((requested) => requested === planet))
+    ? division.planets.filter(({ planet }) => intent.planets.some((requested) => requested === planet || NODE_ALIAS[requested] === planet))
     : [...new Map(topics.flatMap((topic) => topicPlanets(division.planets, topic)).map((p) => [p.planet, p])).values()];
   const planets = selected.slice(0, planetLimit);
   const facts: Fact[] = [];
@@ -144,7 +146,16 @@ const PLANET_THEMES: Record<string, [string, string, string]> = {
   Saturn: ["patience and responsibility", "धैर्य और ज़िम्मेदारी", "dhairya aur zimmedari"],
   Rahu: ["desire and unfamiliar experiences", "इच्छा और नए अनुभव", "ichchha aur naye anubhav"],
   Ketu: ["detachment and reflection", "विरक्ति और आत्मचिंतन", "virakti aur manan"],
+  // Western charts also carry the outer planets and the lunar nodes.
+  Uranus: ["change and independence", "बदलाव और स्वतंत्रता", "badlav aur azaadi"],
+  Neptune: ["imagination and ideals", "कल्पना और आदर्श", "kalpana aur aadarsh"],
+  Pluto: ["transformation and inner strength", "रूपांतरण और आंतरिक शक्ति", "parivartan aur andaruni taqat"],
+  NorthNode: ["growth and new direction", "विकास और नई दिशा", "vikas aur nayi disha"],
+  SouthNode: ["familiar patterns and past habits", "परिचित ढर्रे और पुरानी आदतें", "jaane-pehchane dharre aur purani aadatein"],
 };
+const PLANET_LABELS: Record<string, string> = { NorthNode: "North Node", SouthNode: "South Node" };
+/** The display name of a calculated body ("NorthNode" → "North Node"). */
+export const planetLabel = (planet: string) => PLANET_LABELS[planet] ?? planet;
 
 function localeIndex(language: ConversationLanguage) {
   return language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
@@ -161,8 +172,8 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
     if (fact.kind === "ascendant") return (western ? ["Ascendant (Rising)", "लग्न (Rising)", "Rising / Ascendant"][index] : ["Ascendant", "लग्न", "Lagna"][index]) + " — " + fact.sign;
     const house = ["house", "भाव", "bhav"][index];
     return fact.kind === "planet"
-      ? `${fact.planet} — ${fact.sign}, ${house} ${fact.house}${fact.position === undefined ? "" : `, ${fact.position.degree}° ${fact.position.minute}′ ${fact.position.second}″`}`
-      : `${fact.planets.join(" / ")} — ${fact.sign}, ${house} ${fact.house}`;
+      ? `${planetLabel(fact.planet)} — ${fact.sign}, ${house} ${fact.house}${fact.position === undefined ? "" : `, ${fact.position.degree}° ${fact.position.minute}′ ${fact.position.second}″`}`
+      : `${fact.planets.map(planetLabel).join(" / ")} — ${fact.sign}, ${house} ${fact.house}`;
   });
   const reflections = facts.map((fact) => {
     if (fact.kind === "ascendant") return western ? [
@@ -181,17 +192,19 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
       `Ek bhav mein dono grah ${topic} se judte hain. Isse anshon par aadharit yuti tay nahi hoti.`,
     ][index];
     const theme = PLANET_THEMES[fact.planet]?.[index];
-    // Across several divisions, explain a planet's symbolism once and then only its placement.
-    if (explained?.has(fact.planet)) return [
-      `Here ${fact.planet} falls in house ${fact.house}, which points to ${topic}.`,
-      `यहाँ ${fact.planet} भाव ${fact.house} में है, जो ${topic} की ओर संकेत करता है।`,
-      `Yahan ${fact.planet} bhav ${fact.house} mein hai, jo ${topic} ki taraf ishara karta hai.`,
+    const name = planetLabel(fact.planet);
+    // Across several divisions, explain a planet's symbolism once and then only its placement. A body without a
+    // reviewed theme gets the same placement-only sentence: nothing is invented and nothing renders as "undefined".
+    if (explained?.has(fact.planet) || !theme) return [
+      `Here ${name} falls in house ${fact.house}, which points to ${topic}.`,
+      `यहाँ ${name} भाव ${fact.house} में है, जो ${topic} की ओर संकेत करता है।`,
+      `Yahan ${name} bhav ${fact.house} mein hai, jo ${topic} ki taraf ishara karta hai.`,
     ][index];
     explained?.add(fact.planet);
     return [
-      `${fact.planet} is read as a symbol of ${theme}. In this house, that invites reflection on ${topic}.`,
-      `परंपरा में ${fact.planet} ${theme} का प्रतीक है। इस भाव में यह ${topic} पर विचार का संकेत देता है।`,
-      `Parampara mein ${fact.planet} ${theme} ka prateek hai. Is bhav mein ${topic} par soch sakte hain.`,
+      `${name} is read as a symbol of ${theme}. In this house, that invites reflection on ${topic}.`,
+      `परंपरा में ${name} ${theme} का प्रतीक है। इस भाव में यह ${topic} पर विचार का संकेत देता है।`,
+      `Parampara mein ${name} ${theme} ka prateek hai. Is bhav mein ${topic} par soch sakte hain.`,
     ][index];
   });
   const limit = projection.topic === "relationships" ? [
@@ -210,7 +223,7 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
     const name = topicName[topic][index];
     const houseTheme = HOUSE_TOPICS[house - 1]?.[index];
     const lordTheme = lordHouse ? HOUSE_TOPICS[lordHouse - 1]?.[index] : undefined;
-    const who = occupants.length ? occupants.join(", ") : ["no planets", "कोई ग्रह नहीं", "koi grah nahi"][index];
+    const who = occupants.length ? occupants.map(planetLabel).join(", ") : ["no planets", "कोई ग्रह नहीं", "koi grah nahi"][index];
     const fact = [
       `House ${house} (${houseTheme}) — ${sign}; ruler ${lord ?? "—"}${lordHouse ? ` in house ${lordHouse}` : ""}; occupants: ${who}.`,
       `भाव ${house} (${houseTheme}) — ${sign}; स्वामी ${lord ?? "—"}${lordHouse ? `, भाव ${lordHouse} में` : ""}; स्थित ग्रह: ${who}।`,

@@ -29,7 +29,7 @@ function chartFacts(chart: NatalChart, count: number): PrivateChartFacts | null 
 export const PRIVATE_VARGAS = [2, 3, 7, 10, 12] as const;
 
 export async function buildPrivateKundali(env: Env, userId: string, row: SeekerProfileRow | null, consultantId = "",
-  transitDate?: string): Promise<PrivateKundaliChart | null> {
+  transitDate?: string, excludedDivisions: readonly number[] = []): Promise<PrivateKundaliChart | null> {
   if (!row || row.user_id !== userId || row.consultant_consent === 0 || !row.pob) return null;
   const resolved = resolvePrivateBirth(row);
   if (!resolved) return null;
@@ -45,10 +45,12 @@ export async function buildPrivateKundali(env: Env, userId: string, row: SeekerP
     const divisionalCharts: PrivateKundaliChart["divisionalCharts"] = [];
     const summaries: NonNullable<PrivateKundaliChart["summaries"]> = {};
     if (!western) {
-      const navamsa = computeNavamsaChart(birthData, resolvedUtc);
-      const d9 = chartFacts(navamsa, 9);
-      if (!d9 || navamsa.divisionalNumber !== 9) return null;
-      divisionalCharts.push({ division: 9, ...d9 });
+      if (!excludedDivisions.includes(9)) {
+        const navamsa = computeNavamsaChart(birthData, resolvedUtc);
+        const d9 = chartFacts(navamsa, 9);
+        if (!d9 || navamsa.divisionalNumber !== 9) return null;
+        divisionalCharts.push({ division: 9, ...d9 });
+      }
       const moon = natal.planets.find(({ planet }) => planet === "Moon");
       chart.nakshatra = moon?.nakshatra;
       if (moon?.nakshatra && moon.nakshatraPada && moon.nakshatraPada <= 4) {
@@ -70,6 +72,7 @@ export async function buildPrivateKundali(env: Env, userId: string, row: SeekerP
       }
       if (extended) {
         for (const division of PRIVATE_VARGAS) {
+          if (excludedDivisions.includes(division)) continue;
           try {
             const candidate = computeDivisionalChart(birthData, division, resolvedUtc);
             const facts = candidate.divisionalNumber === division && chartFacts(candidate, 9);

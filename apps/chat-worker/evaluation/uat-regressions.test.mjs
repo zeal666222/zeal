@@ -33,8 +33,12 @@ const tools = (text, previous) => interpretationIntent(text, previous, true, fal
 test("UAT: career questions select D10 and D1 even when they name the kundali, rashi or birth chart", () => {
   for (const text of ["Analyse my kundali for career", "Career according to my birth chart", "मेरी कुंडली में करियर कैसा है?",
     "meri kundali se career batao", "I want to know about my career from my rashi", "What does my chart say about my career?",
-    "Which profession suits me?", "Is business good for me?"]) {
+    "Which profession suits me astrologically?", "According to my planets, is business good for me?"]) {
     assert.deepEqual(tools(text), ["d10", "d1"], text);
+  }
+  // Phase 1 intent routing: a career word alone is a conversation, not a calculator request.
+  for (const text of ["Which profession suits me?", "Is business good for me?", "Give me some career guidance"]) {
+    assert.equal(tools(text), undefined, text);
   }
   // An explicitly named division is still honoured exactly.
   assert.deepEqual(tools("Explain my D1 for career"), ["d1"]);
@@ -46,7 +50,8 @@ test("UAT: multi-part requests keep every topic in the order asked", () => {
   assert.deepEqual(result.intent.tools, ["d10", "d9", "d1"]);
   assert.deepEqual(result.intent.topics, ["career", "relationships"]);
   assert.equal(result.intent.topic, "career");
-  assert.deepEqual(tools("How is my love life, and what about money?"), ["d9", "d2", "d1"]);
+  assert.deepEqual(tools("How is my love life in my kundali, and what about money?"), ["d9", "d2", "d1"]);
+  assert.equal(tools("How is my love life, and what about money?"), undefined, "no chart named: conversation");
 });
 
 test("UAT: a kundali career question answers D10 and D1 with question-specific verified house facts", async () => {

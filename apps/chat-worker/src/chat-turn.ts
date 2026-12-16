@@ -1,3 +1,4 @@
+import { PROFILE_REPLY, profileReply, renderProfileReply, PROFILE_REPLY_UNAVAILABLE, isLegacyProfileReply } from "./kundali/profile-reply";
 import type { Env } from "./env";
 import { isoOf, type MessageRow } from "./conversation-store";
 import { buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
@@ -27,6 +28,7 @@ interface Completion {
   interpretationRevision?: string;
   interpretationLanguage?: ConversationLanguage;
   suggestions?: Suggestion[];
+  excludedDivisions?: number[];
 }
 
 const LEASE_MS = 120_000; // Longer than the Worker generation deadline.
@@ -72,8 +74,10 @@ export async function completeChatTurn(
   env: Env, turn: ChatTurn, room: string, sender: string, content: string, type: string, stamp: string, completion: Completion,
   chartGuard?: { userId: string; revision: number },
 ) {
-  const guard = chartGuard ? " AND EXISTS (SELECT 1 FROM seeker_profile WHERE user_id = ? AND revision = ?)" : "";
-  const args = chartGuard ? [chartGuard.userId, chartGuard.revision] : [];
+  const guard = chartGuard ? chartGuard.revision === -1
+    ? " AND NOT EXISTS (SELECT 1 FROM seeker_profile WHERE user_id = ?)"
+    : " AND EXISTS (SELECT 1 FROM seeker_profile WHERE user_id = ? AND revision = ?)" : "";
+  const args = chartGuard ? chartGuard.revision === -1 ? [chartGuard.userId] : [chartGuard.userId, chartGuard.revision] : [];
   const [inserted, updated] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO message (id, conversation_id, sender_id, content, type, created_at)
@@ -94,7 +98,9 @@ export async function replayChatTurn(env: Env, owner: string, room: string, turn
     "SELECT id, conversation_id, sender_id, content, type, created_at FROM message WHERE id = ? AND conversation_id = ?",
   ).bind(turn.assistantMessageId, room).first<MessageRow>();
   if (!row) throw new Error("Completed chat message missing");
-  const tarot = row.type === "tarot_spread" ? restoreTarot(row.content) : undefined;
+  const separated = row.type === PROFILE_REPLY ? profileReply(row.content) : undefined;
+  const tarot = separated?.tarot ? restoreTarot(separated.tarot + "\n")
+    : row.type === "tarot_spread" ? restoreTarot(row.content) : undefined;
   const interpretedProfile = completion.interpretationRevision ? await readSeekerProfile(env, owner) : null;
   const staleRevision = completion.interpretationRevision && (!interpretedProfile
     || await privateChartRevision(interpretedProfile, turn.id) !== completion.interpretationRevision);
@@ -102,15 +108,18 @@ export async function replayChatTurn(env: Env, owner: string, room: string, turn
     ? interpretedProfile ?? await readSeekerProfile(env, owner) : null;
   const chart = completion.hasChart && !staleRevision ? completion.privateKundali
     ? canUsePrivateChart(env, row.sender_id, "ASTROLOGER", chartProfile)
-      ? await buildPrivateKundali(env, owner, chartProfile, row.sender_id) : null
+      ? await buildPrivateKundali(env, owner, chartProfile, row.sender_id, undefined, completion.excludedDivisions) : null
     : hasVedicCalculator(row.sender_id) ? await buildOpenerChartEvent(env, owner) : null : null;
   const stalePersonal = completion.personalProfileRevision !== undefined
     && profileRevision(await readSeekerProfile(env, owner)) !== completion.personalProfileRevision;
-  const stale = staleRevision || (completion.interpretationRevision && !chart) || stalePersonal;
+  const stale = staleRevision || (completion.interpretationRevision && completion.hasChart && !chart) || stalePersonal;
+  const profile = completion.hasProfileUpdate ? await readSeekerProfile(env, owner) : null;
+  const recallProfile = separated && (separated.recall || separated.chartFirst) ? await readSeekerProfile(env, owner) : null;
   const content = stalePersonal ? "Your saved profile changed. Please authorize a new calculation."
     : stale ? chartInterpretationUnavailable(completion.interpretationLanguage ?? "en")
+    : row.type === PROFILE_REPLY ? separated ? renderProfileReply(separated, recallProfile) : PROFILE_REPLY_UNAVAILABLE
+    : isLegacyProfileReply(row.content) ? PROFILE_REPLY_UNAVAILABLE
     : tarot ? row.content.replace(/^<!--tarot:[^\n]*?-->\n/u, "") : row.content;
-  const profile = completion.hasProfileUpdate ? await readSeekerProfile(env, owner) : null;
   const message = { id: row.id, senderId: row.sender_id, content, createdAt: isoOf(row.created_at) };
   const events = [
     ...(opener ? [] : [{ userMessageId: turn.userMessageId, ...(completion.displayUserContent !== undefined

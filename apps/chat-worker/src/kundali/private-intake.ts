@@ -5,7 +5,9 @@ import type { SeekerPatch, SeekerProfileRow } from "../seeker-profile";
 import { extractBirthClockAndDate, extractBirthFields, extractBirthName, extractPlacePhrase } from "../support/birth-data-detector";
 import { birthIntakeReply, offersBirthDetails } from "../support/astrology-intake";
 import { ianaZoneFor } from "./geo-timezone";
-import { interpretationIntent, isPlanetName, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
+import { CHART_BASIS, interpretationIntent, isPlanetName, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
+import { declinesChart, declinesDetails, divisionScope, thirdPartyBirthSubject, thirdPartyDetailsRequest, valueFreeReference } from "./turn-intent";
+import { redactBirthData } from "../chat-privacy";
 import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 
@@ -94,7 +96,11 @@ const CHART = /\b(?:d\s*-?\s*[19]|navam(?:sha|sa|sh)|kundal[iy]|kundli|(?:birth|
 const PERSONAL = /\b(?:my|mine|meri|mera|mere)\b|मेरी|मेरा|मेरे/iu;
 const ACTION = /\b(?:calculate|analyse|analyze|analysis|show|read|dekho|dekhiye|batao|bataiye)\b|देखिए|दिखाइए|बताइए|विश्लेषण/iu;
 const CHART_KIND = /\b(?:d\s*-?\s*[19]|navam(?:sha|sa|sh))\b|नवांश|नवमांश/iu;
-const THIRD_PARTY = /\b(?:his|her|their|someone else|another person|third.party|uski|uska|unki|unka)\b|(?:\b(?:sister|brother|mother|father|friend|child|daughter|son|wife|husband|partner|cousin|client|behen|bahen|bhai|dost|bet[ai]|pati|patni|mummy|papa)\b)|(?:उसकी|उसका|उनकी|उनका|बहन|भाई|दोस्त|बेट[ाी]|पिता|माता|पत्नी|पति)/iu;
+// A pronoun alone ("uska kya significance hai?") can point back at the seeker's own planet; relations and names cannot.
+const THIRD_PARTY_PRONOUN = /\b(?:his|her|their|uski|uska|unki|unka)\b|उसकी|उसका|उनकी|उनका/iu;
+const PRONOUN_REFERS_BACK = /\b(?:his|her|their|its|uski|uska|unki|unka|iski|iska)\s+(?:(?:kya|what)\s+)?(?:significance|meaning|matlab|mahatva|mahattva|asar|effect|prabhav|result|phal|fal|role|impact|placement|position|sthiti)\b|(?:उसका|उसकी|इसका|इसकी)\s+(?:क्या\s+)?(?:मतलब|अर्थ|महत्व|महत्त्व|असर|प्रभाव|फल)/giu;
+const OWN_CHART = /\b(?:my|meri|mera|mere)\s+(?:\S+\s+){0,2}(?:kundali|kundli|chart|horoscope|janam\s*patri)\b|(?:मेरी|मेरे|मेरा)\s+(?:\S+\s+){0,2}(?:कुंडली|कुण्डली|चार्ट)/iu;
+const THIRD_PARTY = /\b(?:someone else|another person|third.party)\b|(?:\b(?:sister|brother|mother|father|friend|child|daughter|son|wife|husband|partner|cousin|client|behen|bahen|bhai|dost|bet[ai]|pati|patni|mummy|papa)\b)|(?:उसकी|उसका|उनकी|उनका|बहन|भाई|दोस्त|बेट[ाी]|पिता|माता|पत्नी|पति)/iu;
 const OTHER_SUBJECT = /(?:^|[.!?]\s+)(?!i\b|main\b|mai\b)(?:[\p{L}\p{M}]+\s+){1,4}(?:was born|ka janam|ki kundali)\b|\b[\p{L}\p{M}]+(?:'s|’s)\s+(?:dob|birth|d9|kundali)\b/iu;
 const FIELD_LABEL = /\b(?:d\.?o\.?b|tob|pob|time of birth|date of birth|place of birth|birth\s*(?:date|time|place|details)|jan[am]+m?\s+(?:ka\s+samay|ki\s+(?:jagah|tarikh|tareekh|tithi))|(?:i was )?born)\b|जन्म\s*(?:तिथि|तारीख|दिनांक|समय|स्थान|स्थल|विवरण)|पैदा/iu;
 const LABELS = new RegExp(FIELD_LABEL.source, "giu");
@@ -134,6 +140,40 @@ export function recallField(text: string): RecallField | undefined {
 export function savedDetailsQuestion(text: string): RecallField | undefined {
   const intake = classifyPrivateIntake(text, null, false);
   return intake?.kind === "recall" ? intake.field : undefined;
+}
+// "What is my DOB and birthplace? Also, would software engineering suit me?" — a saved-detail question combined with
+// another request. The detail part is answered locally; only the rest goes on through the normal routing.
+const SENTENCES = /(?<=[?!.।])\s+|\n+/u;
+const CLAUSES = /\s*,?\s+(?:and also|and then|and|also|plus|aur|aur phir|saath hi|sath hi|और|साथ ही)\s+(?=\S)/iu;
+const recallOf = (part: string) => {
+  const intake = classifyPrivateIntake(part, null, false);
+  return intake?.kind === "recall" ? intake.field : undefined;
+};
+export function splitSavedDetails(text: string): { field: RecallField; rest: string } | undefined {
+  if (declinesDetails(text) || thirdPartyDetailsRequest(text)) return;
+  const fields = new Set<RecallField>();
+  const rest: string[] = [];
+  for (const sentence of text.normalize("NFKC").split(SENTENCES).map((part) => part.trim()).filter(Boolean)) {
+    // "Meri DOB kya hai aur aaj ka din kaisa rahega?": a detail question joined to a substantive second request.
+    const [first, ...others] = sentence.split(CLAUSES);
+    const tail = others.length ? sentence.slice(sentence.indexOf(others[0]!)) : "";
+    const lead = tail.split(/\s+/u).length >= 3 && !recallOf(tail) ? recallOf(first!) : undefined;
+    if (lead) { fields.add(lead); rest.push(tail); continue; }
+    const whole = recallOf(sentence);
+    if (whole) fields.add(whole);
+    else rest.push(sentence);
+  }
+  // "Meri DOB kya hai? Aur birth time?" — a short follow-on that only names another field is part of the same question.
+  const short = rest.length === 1 && rest[0]!.split(/\s+/u).length <= 4 ? rest[0]! : "";
+  const extra: RecallField | undefined = !short ? undefined
+    : RECALL_FIELDS.find(([, pattern]) => pattern.test(short))?.[0]
+      ?? (/\b(?:birth\s*time|time|samay)\b|समय/iu.test(short) ? "time" : /\b(?:birth\s*place|place|jagah|sthan)\b|स्थान/iu.test(short) ? "place"
+        : /\b(?:birth\s*date|dob|date|tithi|tarikh)\b|तिथि|तारीख/iu.test(short) ? "date" : undefined);
+  if (extra) { fields.add(extra); rest.length = 0; }
+  if (!fields.size || !rest.length) return undefined;
+  const remainder = rest.join(" ").trim();
+  if (!/[\p{L}\p{N}]{2,}[\s\S]*[\p{L}\p{N}]{2,}/u.test(remainder)) return undefined;
+  return { field: fields.size === 1 ? [...fields][0]! : "all", rest: remainder };
 }
 const PLACE_CHOICE = /^\s*(?:#|no\.?\s*|option\s*)?([1-4])\s*[.)]?\s*$/iu;
 const PLACE_REJECT = /\b(?:or|ya|maybe|possibly|either|tell|explain|show|career|want|need|please)\b|(?<![\p{L}\p{M}])(?:या|शायद)(?![\p{L}\p{M}])/iu;
@@ -305,6 +345,7 @@ const fieldValue = (field: string, text: string) => correctionValue(field, text
 /** Rewrites a conversational correction of one birth field as the canonical correction the intake parses. */
 export function correctionRequest(text: string) {
   const normalized = text.normalize("NFKC").replace(/\p{Cf}/gu, "").trim();
+  if (thirdPartyBirthSubject(normalized) || OTHER_SUBJECT.test(normalized)) return;
   // [text naming the field, replaced value (if stated), new value]
   const forms: [string, string | undefined, string][] = [];
   const notBut = EN_NOT_BUT.exec(normalized);
@@ -328,20 +369,38 @@ export function correctionRequest(text: string) {
   return undefined;
 }
 
-export function classifyPrivateIntake(text: string, state: IntakeState | null, disclosed: boolean, extended = false, isWestern = false) {
+export function classifyPrivateIntake(text: string, state: IntakeState | null, redactedDisclosure: boolean, extended = false, isWestern = false) {
   const base = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  // The redactor keeps any birth-detail phrase away from the provider. For routing, a phrase that names the saved
+  // details without a value ("based on my birth details", "my birth details are saved") is not a disclosure.
+  CHART_BASIS.lastIndex = 0;
+  const disclosed = redactedDisclosure && redactBirthData(valueFreeReference(base.replace(CHART_BASIS, " "))).disclosed;
+  const originalTokens = extractBirthClockAndDate(base);
+  if ((thirdPartyBirthSubject(base) || OTHER_SUBJECT.test(base)) && (CORRECTION.test(base) || originalTokens.dates.length
+    || originalTokens.clocks.length)) return { kind: "other", sensitive: true } as const;
+  if (thirdPartyDetailsRequest(base)) return { kind: "third-party", sensitive: true } as const;
   const normalized = correctionRequest(base) ?? base;
   const tokens = extractBirthClockAndDate(normalized);
-  const chart = CHART.test(normalized) && (PERSONAL.test(normalized)
+  const chart = !declinesChart(normalized) && CHART.test(normalized) && (PERSONAL.test(normalized)
     || (ACTION.test(normalized) && CHART_KIND.test(normalized) && !/\b(?:what is|meaning|how does)\b/iu.test(normalized)));
   const offer = offersBirthDetails(normalized);
   // Only waive the pronoun check for a complete self-chart question with a single named planet.
   const ownPlanet = /^(?:meri|mere|mera|मेरी|मेरे|मेरा)\s+(?:kundali|kundli|birth chart|कुंडली|कुण्डली)\s+(?:mein|me|main|में)\s+([\p{L}\p{M}]+)\s+(?:kis|किस)\s+(?:house|bhav|bhaav|rashi|sign|भाव|राशि)\s+(?:mein|me|main|में)\s+(?:hai|है)[\s,?.।]*(?:(?:aur|और)\s+)?(?:uska|उसका)\s+(?:(?:kya|क्या)\s+(?:significance|meaning|matlab|mahatva|मतलब|अर्थ|महत्त्व|महत्व)|(?:matlab|मतलब|अर्थ)\s+(?:kya|क्या))(?:\s+(?:hai|है))?[?.!।\s]*$/iu.exec(normalized.trim())?.[1];
   const ownPlanetQuestion = ownPlanet !== undefined && isPlanetName(ownPlanet)
-    && !disclosed && tokens.dates.length === 0 && tokens.clocks.length === 0;
-  const thirdParty = (!ownPlanetQuestion && THIRD_PARTY.test(normalized)) || OTHER_SUBJECT.test(normalized);
+    && !redactedDisclosure && tokens.dates.length === 0 && tokens.clocks.length === 0;
+  // "Mere chart mein Guru kahan hai aur uska matlab kya hai?": the pronoun points back at a planet in the seeker's own
+  // chart. A name that is not a planet ("Riya"), a relation, or a pronoun used any other way stays third-party.
+  const namedPlanet = /\b(?:sun|surya|moon|chandra|mars|mangal|mercury|budh|jupiter|guru|brihaspati|venus|shukra|saturn|shani|rahu|ketu|north node|south node|uranus|neptune|pluto)\b|सूर्य|चंद्र|मंगल|बुध|गुरु|बृहस्पति|शुक्र|शनि|राहु|केतु/iu.test(normalized);
+  const ownPronoun = !redactedDisclosure && namedPlanet && OWN_CHART.test(normalized)
+    && !/\b(?:kis|kaun)\s+(?!house|bhav|bhaav|rashi|sign|ghar)\p{L}+\s+(?:mein|me)\b/iu.test(normalized)
+    && !THIRD_PARTY_PRONOUN.test(normalized.replace(PRONOUN_REFERS_BACK, " "));
+  const thirdParty = (!ownPlanetQuestion && (THIRD_PARTY.test(normalized) || !ownPronoun && THIRD_PARTY_PRONOUN.test(normalized)))
+    || OTHER_SUBJECT.test(normalized);
+  // "Without analysing my Kundali", "bina kundali dekhe": this turn has no chart operation. Consent and saved details
+  // are unchanged; birth details typed in the same message are still handled as field input below.
+  const declined = declinesChart(normalized);
   const pending = state?.mode === "pending";
-  const recall = !tokens.dates.length && !tokens.clocks.length && !thirdParty
+  const recall = !declinesDetails(base) && !tokens.dates.length && !tokens.clocks.length && !thirdParty
     ? (RECALL.test(normalized) ? recallField(normalized) ?? "all" : recallField(normalized)) : undefined;
   if (recall) return { kind: "recall", sensitive: true, field: recall } as const;
   const choice = pending && state?.placeOptions?.length ? PLACE_CHOICE.exec(normalized) : null;
@@ -350,7 +409,7 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   if (chosen) return { kind: "fields", sensitive: true, patch: { ...chosen } as SeekerPatch, invalid: undefined, allowCorrection: true } as const;
   // A request that uses the saved profile is not field input; a correction of it still goes to the private form.
   const usesSavedDetails = !/\b(?:wrong|incorrect|update|change|correct|edit|galat)\b|गलत|बदल/iu.test(normalized);
-  const labeled = FIELD_LABEL.test(usesSavedDetails ? normalized.replace(SAVED_DETAILS, " ") : normalized);
+  const labeled = FIELD_LABEL.test(usesSavedDetails ? normalized.replace(SAVED_DETAILS, " ").replace(CHART_BASIS, " ") : normalized);
   const remainder = tokens.remainder.replace(LABELS, " ").replace(GLUE, " ").replace(SPACE, "").trim();
   const hasDateOrTime = tokens.dates.length > 0 || tokens.clocks.length > 0;
   const barePlace = PLACE_SHAPE.test(remainder) && remainder.trim().split(/\s+/u).length <= 7;
@@ -365,7 +424,7 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   if ((state && CANCEL.test(normalized)) || unknown) return { kind: "cancel", sensitive: details } as const;
   if (thirdParty && (chart || details || pending)) return { kind: "other", sensitive: true } as const;
   const asOfOnly = extended && mentionsTransit(normalized) && tokens.dates.length === 1 && tokens.clocks.length === 0 && !labeled;
-  const interpretation = ((!hasDateOrTime && !disclosed) || asOfOnly || chart) && !labeled
+  const interpretation = ((!hasDateOrTime && !disclosed) || asOfOnly || chart) && !labeled && !declined
     ? interpretationIntent(normalized, state?.interpretation, extended, isWestern) : null;
   if (interpretation?.kind === "private" || interpretation?.kind === "unsupported") {
     return { kind: interpretation.kind, sensitive: false } as const;
@@ -386,7 +445,8 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   // local-v1 reads a topic into it. Only an explicit chart request ("analyse my kundali") restarts the intake prompt.
   if (pending && !chart && !offer && !hasDateOrTime && !labeled && !disclosed && !resolvedDetectedPlace && !remainderPlace
     && !FOLLOW_UP.test(normalized) && CONVERSATIONAL.test(normalized)) return null;
-  if (!combinedChartAndFields && (chart || offer || interpretation?.kind === "interpret")) return {
+  const chartRequested = chart && (!divisionScope(normalized).excluded.size || interpretation?.kind === "interpret");
+  if (!combinedChartAndFields && (chartRequested || offer || interpretation?.kind === "interpret")) return {
     kind: "start", sensitive: (hasDateOrTime || labeled || disclosed) && !offer, explicitChart: chart || offer,
     interpretation: interpretation?.kind === "interpret" ? interpretation.intent : undefined,
   } as const;
@@ -397,6 +457,11 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   if (concern) return { kind: "form", sensitive: true } as const;
   if (state && FOLLOW_UP.test(normalized)) return { kind: "continue", sensitive: false } as const;
   if (!details && !extractedName && !placeCandidate) return null;
+  // Naming a field without a value ("without repeating my birth details", "my birth details are saved") is not field
+  // input. Only a stated wish to change details goes to the private form; anything else is ordinary conversation.
+  if (!hasExtractedFields && !disclosed && !pending) {
+    return allowCorrection || /\b(?:wrong|incorrect|galat)\b|गलत/iu.test(normalized) ? { kind: "form", sensitive: false } as const : null;
+  }
   const completeDetails = tokens.dates.length > 0 && tokens.clocks.length > 0 && hasPlaceInput;
   // "My birth time is 8:30 AM." — one explicitly labelled date or time, nothing else. It only fills a missing
   // field (missingBirthFields); a different saved value is still a conflict for the private form.
@@ -427,6 +492,7 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
     placeCandidate: place ? undefined : placeCandidate ?? undefined,
     invalid,
     allowCorrection,
+    ...(declined ? { noChart: true as const } : {}),
     interpretation: interpretation?.kind === "interpret" ? interpretation.intent
       : combinedChartAndFields ? ({ division: 1, topic: "overview", planets: [], degrees: false } satisfies InterpretationIntent) : undefined,
   } as const;
@@ -503,7 +569,16 @@ export function privateIntakeReply(profile: SeekerProfileRow | null | undefined,
     return worldLang ? worldDeterministicText("intake_other", worldLang, "This private profile is for your own birth details. Please leave the other person's details out of this room.") : base;
   }
   if (reason === "cancel") return birthIntakeReply(profile, language, "unknown", western, worldLang);
-  if (reason === "form" || reason === "conflict" || reason === "failed") {
+  if (reason === "form") {
+    // How to give or change details. Not an error: nothing failed to verify.
+    const base = [
+      "To save your birth details, send the date, time and place of birth together here, or use the private birth details form. To change one detail, say for example \"update my birth time to 11:30 AM\".",
+      "जन्म विवरण सहेजने के लिए जन्म तिथि, समय और स्थान एक साथ यहीं भेजिए, या निजी जन्म विवरण फ़ॉर्म इस्तेमाल कीजिए। कोई एक जानकारी बदलनी हो तो लिखिए, जैसे \"मेरा जन्म समय 11:30 AM कर दो\"।",
+      "Birth details save karne ke liye janm tithi, samay aur jagah ek saath yahin bhejiye, ya private birth details form use kijiye. Koi ek detail badalni ho to likhiye, jaise \"Birth time 11:30 AM kar do\".",
+    ];
+    return worldLang ? base[0]! : base[index]!;
+  }
+  if (reason === "conflict" || reason === "failed") {
     const arr = western ? [
       "I couldn't verify the natal chart input. Please check or update your own details in the private birth details form.",
       "जन्म चार्ट के लिए जानकारी की पुष्टि नहीं हुई। निजी जन्म विवरण फ़ॉर्म में अपनी जानकारी जाँचें या बदलें।",

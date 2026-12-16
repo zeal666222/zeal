@@ -206,7 +206,7 @@ test("chart replies read naturally: no technical label, footers once per convers
     assert.doesNotMatch(first.text, /Private astrology/u);
     assert.equal(first.text.match(/Inse events predict nahi hote/gu)?.length, 1);
     assert.equal(first.text.match(/Method: yeh verified Vedic engine/gu)?.length, 1);
-    for (const message of ["Aur weaknesses?", "Meri career kaisi rahegi?"]) {
+    for (const message of ["Aur weaknesses?", "Meri kundali se career kaisi rahegi?"]) {
       const reply = await f.chat(ARJUN, message);
       assert.ok(hasChart(reply), message);
       assert.doesNotMatch(reply.text, /Inse events predict nahi hote|Method: yeh verified Vedic engine/u, message);

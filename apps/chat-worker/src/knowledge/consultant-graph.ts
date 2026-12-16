@@ -6,6 +6,24 @@ type Node = { id: string; kind: string; title: string; body: string; origin: str
 const tokens = (text = "") => (text.normalize("NFKD").replace(/(?<=\p{Script=Latin})\p{M}+/gu, "")
   .toLowerCase().match(/[\p{L}\p{M}\p{N}]{2,32}/gu) ?? []);
 const encoder = new TextEncoder();
+// Graph node terms are mostly English. Common Hindi and Roman-Hindi topic words are mapped onto terms that exist in
+// the graph vocabulary, so "naukri", "shaadi" or "चिंता" retrieve the same topic as "career", "marriage" or
+// "anxiety". The expansion only adds request terms; graph data is unchanged.
+const CROSS_LANGUAGE: Readonly<Record<string, readonly string[]>> = {
+  naukri: ["career", "work"], kaam: ["work", "career"], rozgar: ["career"], karobar: ["career", "work"],
+  vyapar: ["career", "work"], promotion: ["promotion"], नौकरी: ["career", "work"], करियर: ["career"], काम: ["work"],
+  shaadi: ["marriage", "relationship"], vivah: ["marriage"], rishta: ["relationship", "partner"],
+  rishte: ["relationship"], pyaar: ["relationship"], pyar: ["relationship"], शादी: ["marriage", "relationship"],
+  विवाह: ["marriage"], रिश्ता: ["relationship", "partner"], रिश्ते: ["relationship"],
+  chinta: ["anxiety", "worry"], tension: ["stress", "worry"], ghabrahat: ["anxiety"], dar: ["fear"], डर: ["fear"],
+  तनाव: ["stress"], sehat: ["health"], swasthya: ["health"], स्वास्थ्य: ["health"], सेहत: ["health"],
+  dhyan: ["meditation", "mindfulness"], ध्यान: ["meditation", "mindfulness"], saans: ["breath", "breathing"],
+  सांस: ["breath", "breathing"], rekha: ["line"], रेखा: ["line"], hath: ["palm", "hands"], हाथ: ["palm", "hands"],
+  naam: ["name"], नाम: ["name"], janamdin: ["birthday"], darwaza: ["entrance"], दरवाज़ा: ["entrance"],
+  दरवाजा: ["entrance"], kundali: ["houses", "sign"], कुंडली: ["houses", "sign"],
+};
+const crossLanguage = new Map(Object.entries(CROSS_LANGUAGE).map(([term, mapped]) => [term.normalize("NFKD"), mapped]));
+const requestTerms = (text?: string) => tokens(text).flatMap((term) => [term, ...(crossLanguage.get(term) ?? [])]);
 
 interface GraphStore {
   DB: { prepare(query: string): { bind(...values: string[]): { all<T>(): Promise<{ results: T[] }> } } };
@@ -13,8 +31,8 @@ interface GraphStore {
 
 export async function retrieveConsultantGraph(env: GraphStore, consultantId: string, request: string, followUp?: string) {
   if (!/^ai-[a-z0-9-]{1,60}$/u.test(consultantId)) return;
-  const terms = JSON.stringify([...new Set(tokens(request.slice(0, 2000)))].slice(0, 40));
-  const context = JSON.stringify([...new Set(tokens(followUp?.slice(0, 1000)))].slice(0, 20));
+  const terms = JSON.stringify([...new Set(requestTerms(request.slice(0, 2000)))].slice(0, 40));
+  const context = JSON.stringify([...new Set(requestTerms(followUp?.slice(0, 1000)))].slice(0, 20));
   try {
     const { results } = await env.DB.prepare(`
       WITH active AS (SELECT consultant_id, version FROM consultant_graph_active WHERE consultant_id = ?1),

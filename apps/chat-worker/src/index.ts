@@ -1,5 +1,6 @@
+import { ownerProfileMessage, PROFILE_REPLY } from "./kundali/profile-reply";
 import { calendarDate } from "./domain/result";
-import { canUsePrivateChart, privateKundaliEnabled, resolveIntakePlace, savedDetailsQuestion, sharedAstrologyProfile } from "./kundali/private-intake";
+import { isSavedProfileReply, canUsePrivateChart, privateKundaliEnabled, resolveIntakePlace, sharedAstrologyProfile } from "./kundali/private-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
 import type { Env } from "./env";
 import { validateJWT, extractBearer, authSnapshot, mintRoomTicket } from "./auth";
@@ -287,18 +288,7 @@ async function handleChatRequest(
       turn = claim.turn;
     }
 
-    const needsProfile = privateKundaliEnabled(env, persona.id) || sharedAstrologyProfile(env, persona.category)
-      || Boolean(content && savedDetailsQuestion(content));
-    let seeker = await readSeekerProfile(env, userId);
-    let profileUnavailable = false;
-    if (needsProfile && (!seeker || (seeker.mirror_reconciled !== 1
-      && (env.ENVIRONMENT === "production" || env.SUPABASE_SERVICE_ROLE_KEY)))) {
-      try { seeker = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)); }
-      catch { profileUnavailable = true; }
-    }
-    if (needsProfile && !profileUnavailable && needsPlaceRepair(seeker)) {
-      seeker = await repairProfilePlace(env, seeker, (job) => ctx.waitUntil(job));
-    }
+    const seeker = await readSeekerProfile(env, userId);
     const privateValues = [
       userId, conversationId, seeker?.name, seeker?.dob, seeker?.tob, seeker?.pob,
       seeker?.concern, seeker?.chart_summary, seeker?.latitude?.toString(), seeker?.longitude?.toString(), seeker?.timezone,
@@ -311,8 +301,10 @@ async function handleChatRequest(
       persona,
       callAI: (options) => callAI(env, options),
       privateValues,
-      privateProfile: profileUnavailable ? undefined : seeker,
-      profileUnavailable,
+      privateProfile: seeker,
+      repairChartProfile: (profile) => needsPlaceRepair(profile)
+        && canUsePrivateChart(env, persona.id, persona.category, profile)
+        ? repairProfilePlace(env, profile, (job) => ctx.waitUntil(job)) : Promise.resolve(profile),
       loadProfile: () => loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job)),
       waitUntil: (job) => ctx.waitUntil(job),
       opener: opener === true,
@@ -692,7 +684,8 @@ async function handleListConversations(
         consultantId: r.ai_consultant_id,
         createdAt: r.created_at ? isoOf(r.created_at) : null,
         lastMessageAt: r.last_message_at ? isoOf(r.last_message_at) : null,
-        lastMessageText: r.last_message_text,
+        lastMessageText: r.last_message_text && isSavedProfileReply(r.last_message_text)
+          ? "Saved details shared privately" : r.last_message_text,
         consultantName: r.consultant_name,
         consultantAvatar: r.consultant_avatar,
         consultantCategory: r.consultant_category,
@@ -790,6 +783,7 @@ async function handleGetMessages(
   const raw = Number(new URL(req.url).searchParams.get("limit") ?? "50");
   const limit = Math.min(Math.max(Number.isFinite(raw) ? raw : 50, 1), 200);
   const rows = await readMessages(env, conversationId, limit);
+  const profile = rows.some(({ type }) => type === PROFILE_REPLY) ? await readSeekerProfile(env, userId) : null;
 
   return Response.json(
     {
@@ -797,8 +791,7 @@ async function handleGetMessages(
         id: m.id,
         conversationId: m.conversation_id,
         senderId: m.sender_id,
-        content: m.content,
-        type: m.type,
+        ...ownerProfileMessage(m.type, m.content, profile),
         createdAt: isoOf(m.created_at),
       })),
     },
