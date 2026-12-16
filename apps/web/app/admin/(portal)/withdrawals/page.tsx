@@ -17,7 +17,7 @@ interface Withdrawal {
   amount: number;
   description: string;
   createdAt: string;
-  metadata?: { upiId?: string; bankAccount?: string; reference?: string } | null;
+  metadata?: { status?: string; upiId?: string; bankAccount?: string; reference?: string } | null;
   wallet: {
     user: {
       id: string;
@@ -87,7 +87,7 @@ export default function AdminWithdrawalsPage() {
         <EmptyState
           icon={CreditCard}
           title="No pending withdrawals"
-          description="All payouts are up to date."
+          description="No withdrawals are awaiting a decision."
         />
       ) : (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
@@ -123,7 +123,9 @@ export default function AdminWithdrawalsPage() {
                 Requested {new Date(w.createdAt).toLocaleString()}
               </p>
 
-              <div className="flex gap-2">
+              {w.metadata?.status === "APPROVED_FOR_PAYOUT" ? (
+                <p className="text-sm">Approved for payout ? funds held</p>
+              ) : <div className="flex gap-2">
                 <button
                   onClick={() => setPendingAction({
                     id: w.id,
@@ -151,7 +153,7 @@ export default function AdminWithdrawalsPage() {
                 >
                   <X className="w-4 h-4" /> Reject
                 </button>
-              </div>
+              </div>}
             </motion.div>
           ))}
         </motion.div>
@@ -164,7 +166,7 @@ export default function AdminWithdrawalsPage() {
           ? `Approve withdrawal for ${pendingAction?.email}?`
           : `Reject withdrawal for ${pendingAction?.email}?`}
         description={pendingAction?.action === "APPROVE"
-          ? "Funds will be marked as paid out. Ensure the transfer is complete before approving."
+          ? "Approval keeps the funds on hold for a separately verified payout."
           : "Funds will be returned to the consultant's available balance."}
         confirmLabel={pendingAction?.action === "APPROVE" ? "Approve payout" : "Reject payout"}
         destructive={pendingAction?.action === "REJECT"}

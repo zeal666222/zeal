@@ -95,6 +95,7 @@ export default async function WhiteLabelLayout({ children, params }: Props) {
         "contactPhone", "seoTitle", "seoDescription", "themeConfig"
       )
     `)
+    .eq("page.isPublished", true)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
     .maybeSingle();
@@ -253,6 +254,7 @@ export async function generateMetadata({ params }: Props) {
       page:ConsultantPage("seoTitle", "seoDescription", "seoKeywords"),
       user:User!userId(name, username, avatar)
     `)
+    .eq("page.isPublished", true)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
     .maybeSingle();

@@ -1,3 +1,4 @@
+import { serverPublish } from "@/lib/realtime/server";
 import { NextResponse } from "next/server";
 import { requireUserAPI } from "@/lib/admin/auth/api-guard";
 
@@ -59,6 +60,9 @@ export async function POST(req: Request) {
   try { body = await req.json(); } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
+  if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.reason !== "string") {
+    return NextResponse.json({ error: "Invalid pricing request" }, { status: 422 });
+  }
 
   const { data: consultant } = await admin
     .from("Consultant").select("id").eq("userId", userId).maybeSingle();
@@ -73,15 +77,17 @@ export async function POST(req: Request) {
     p_actor_id: userId,
   });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: "Pricing request unavailable" }, { status: 503 });
   const result = data as { success?: boolean; error?: string } | null;
-  if (result && result.success === false) {
-    const code = result.error ?? "";
+  if (result?.success !== true) {
+    const code = result?.error ?? "";
     const message = RPC_ERRORS[code]
       ?? (code.startsWith("invalid_rate_")
         ? `Rates must be a number between ₹10 and ₹5000 (${code.replace("invalid_rate_", "")}).`
         : "Could not file the request. Check the rates and reason, then try again.");
     return NextResponse.json({ error: message, code }, { status: code === "already_pending" ? 409 : 400 });
   }
+  void serverPublish("admin:pricing", "INSERT", { record: { changed: true } });
+  if (userId) void serverPublish("user:" + userId + ":pricing", "INSERT", { record: { changed: true } });
   return NextResponse.json(result);
 }

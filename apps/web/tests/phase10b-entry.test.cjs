@@ -11,6 +11,32 @@ const userId = "00000000-0000-0000-0000-000000000001";
 const partnerId = "00000000-0000-0000-0000-000000000002";
 const roomId = "00000000-0000-0000-0000-000000000003";
 
+test("Studio bank and landing saves reject transport and logical failures", async () => {
+  for (const route of ["bank", "landing-page"]) {
+    const bodies = [];
+    let result = { data: { success: false } };
+    const query = { select() { return this; }, eq() { return this; },
+      async maybeSingle() { return { data: { id: partnerId } }; } };
+    const { PUT } = load("app/api/consultant-portal/" + route + "/route.ts", {
+      "@zeal/database/server": {
+        createServerClientFromCookies: async () => ({ auth: { getUser: async () => ({ data: { user: { id: userId } } }) } }),
+        createAdminClient: () => ({ from: () => query, async rpc(_name, args) { bodies.push(args); return result; } }),
+      },
+    });
+    const req = () => new Request("http://fixture.invalid", { method: "PUT", body: JSON.stringify(
+      route === "bank" ? { accountNumber: "123456789", ifsc: "ABCD0123456", accountHolder: "Fixture" }
+        : { contactEmail: null, isPublished: false },
+    ) });
+    assert.equal((await PUT(req())).ok, false);
+    result = { error: { code: "fixture" } };
+    assert.equal((await PUT(req())).ok, false);
+    result = { data: { success: true } };
+    assert.equal((await PUT(req())).ok, true);
+    assert.equal(bodies[0].p_actor, userId);
+    if (route === "landing-page") assert.deepEqual(bodies[0].p_patch, { contactEmail: null, isPublished: false });
+  }
+});
+
 function load(file, stubs = {}, env = {}, fetch = assert.fail) {
   const loaded = { exports: {} };
   const { outputText } = transpileModule(readFileSync(resolve(source, file), "utf8"), {

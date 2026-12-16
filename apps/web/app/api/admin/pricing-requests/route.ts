@@ -1,3 +1,4 @@
+import { serverPublish } from "@/lib/realtime/server";
 import { NextResponse } from "next/server";
 import { requireAdminAPI, logAdminAction } from "@/lib/admin/auth/api-guard";
 import { sendAdminBus } from "@/lib/realtime/admin-bus";
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
     .order("createdAt", { ascending: false })
     .limit(100);
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: "Pricing request unavailable" }, { status: 503 });
   return NextResponse.json({ requests: data ?? [] });
 }
 
@@ -49,7 +50,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { requestId, action, reason } = body;
+  const { requestId, action, reason } = body ?? {};
+  if (reason !== undefined && typeof reason !== "string") {
+    return NextResponse.json({ error: "Invalid reason" }, { status: 422 });
+  }
   if (!requestId || (action !== "APPROVE" && action !== "REJECT")) {
     return NextResponse.json({ error: "Invalid requestId or action" }, { status: 400 });
   }
@@ -65,11 +69,11 @@ export async function POST(req: Request) {
     : { p_request_id: requestId, p_reason: reason ?? "", p_actor_id: adminId };
 
   const { data, error } = await admin.rpc(rpc, args);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return NextResponse.json({ error: "Pricing request unavailable" }, { status: 503 });
 
   const result = data as { success?: boolean; error?: string } | null;
-  if (result && result.success === false) {
-    const code = result.error ?? "";
+  if (result?.success !== true) {
+    const code = result?.error ?? "";
     const message = RPC_ERRORS[code] ?? "The decision could not be recorded. Reload the queue and try again.";
     return NextResponse.json({ error: message, code }, { status: code === "forbidden" ? 403 : 400 });
   }
@@ -89,5 +93,7 @@ export async function POST(req: Request) {
     meta: { requestId, reason: reason ?? null },
   });
 
+  void serverPublish("admin:pricing", "UPDATE", { record: { changed: true } });
+  if (data.userId) void serverPublish("user:" + data.userId + ":pricing", "UPDATE", { record: { changed: true } });
   return NextResponse.json(data);
 }

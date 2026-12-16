@@ -3,7 +3,7 @@
 // Consultant Earnings — realtime balance, ledger, withdrawal modal
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, Check, IndianRupee, Loader2, TrendingUp, Wallet, X } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
@@ -31,6 +31,7 @@ export default function ConsultantEarningsPage() {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [amount, setAmount] = useState(100);
   const [minWithdraw, setMinWithdraw] = useState(100);
+  const withdrawalReference = useRef<{ input: string; id: string } | null>(null);
   const [upiId, setUpiId] = useState("");
   const [withdrawErr, setWithdrawErr] = useState<string | null>(null);
   const [withdrawOk, setWithdrawOk] = useState(false);
@@ -100,10 +101,12 @@ export default function ConsultantEarningsPage() {
     if (amount < minWithdraw) { setWithdrawErr(`Minimum ₹${minWithdraw}`); throw new Error("min"); }
     if (amount > balance) { setWithdrawErr("Insufficient balance"); throw new Error("bal"); }
     if (!upiId || upiId.length < 3) { setWithdrawErr("Valid UPI ID required"); throw new Error("upi"); }
+    const input = JSON.stringify({ amount, upiId });
+    if (withdrawalReference.current?.input !== input) withdrawalReference.current = { input, id: crypto.randomUUID() };
     const res = await fetch("/api/consultant-portal/withdraw", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amount, upiId }),
+      body: JSON.stringify({ amount, upiId, referenceId: withdrawalReference.current.id }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -111,6 +114,7 @@ export default function ConsultantEarningsPage() {
       setWithdrawErr(msg);
       throw new Error(msg);
     }
+    withdrawalReference.current = null;
     setWithdrawOk(true);
     await load();
   };

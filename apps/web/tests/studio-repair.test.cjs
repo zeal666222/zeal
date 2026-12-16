@@ -1,0 +1,62 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const { test } = require("node:test");
+const { startBatchBPostgres, seedFinancialRepair } = require("./fixtures/batch-b-postgres.cjs");
+const directory = process.env.ZEAL_BATCH_B_EMBEDDED_POSTGRES;
+const user = (n) => '00000000-0000-0000-0000-00000000000' + n;
+const guide = '10000000-0000-4000-8000-000000000002';
+const quote = (v) => "'" + String(v).replaceAll("'", "''") + "'";
+test("Studio repair on disposable UUID PostgreSQL", { skip: !directory }, async () => {
+  const db = await startBatchBPostgres(directory, seedFinancialRepair);
+  try {
+    const patch = readFileSync(resolve(__dirname, "../../../supabase/release/consultant-studio-repair.sql"), "utf8");
+    assert.match(patch, /ROLLBACK;\s*$/);
+    await db.sql(patch);
+    assert.equal(await db.sql("SELECT to_regprocedure('public.get_consultant_bank(uuid)') IS NULL"), "t");
+    await db.sql(patch.replace(/ROLLBACK;\s*$/, "COMMIT;"));
+    const rpc = async (name, ...args) => JSON.parse(await db.sql(
+      "SET ROLE service_role; SELECT public." + name + "(" + args.map(quote).join(",") + ")"));
+    const reason = "A sufficiently detailed reason to change my rate.";
+    const request = (actor, rates = '{"chatRate":75}') => rpc("request_pricing_change", guide, rates, reason, actor);
+    assert.equal((await request(user(1))).error, "forbidden");
+    assert.equal((await request(user(2), '{"chatRate":null}')).error, "invalid_rates_or_reason");
+    const requests = await Promise.all([request(user(2)), request(user(2))]);
+    const id = requests.find((x) => x.success).requestId;
+    assert.equal(requests.filter((x) => x.error === "already_pending").length, 1);
+    assert.equal((await rpc("approve_pricing_change", id, "Test", user(5))).error, "forbidden");
+    assert.equal((await rpc("approve_pricing_change", id, "Test", user(4))).success, true);
+    assert.equal((await rpc("reject_pricing_change", (await request(user(2))).requestId, reason, user(4))).success, true);
+    assert.equal((await rpc("update_consultant_bank", user(1), "123456789", "ABCD0123456", "Fixture")).error, "forbidden");
+    assert.equal((await rpc("update_consultant_bank", user(2), "123456789", "ABCD0123456", "Fixture")).success, true);
+    assert.equal((await rpc("get_consultant_bank", user(2))).accountNumber, "XXXX6789");
+    await assert.rejects(db.sql('SET ROLE authenticated; SELECT "bankAccountNumber" FROM public."Consultant"'), /permission denied/);
+    assert.equal((await rpc("upsert_consultant_page", user(1), guide, '{"heroTitle":"Draft"}')).error, "forbidden");
+    assert.equal((await rpc("upsert_consultant_page", user(2), guide, '{"heroTitle":"Draft","contactEmail":"fixture@example.test"}')).success, true);
+    assert.equal((await rpc("get_consultant_page", guide, user(1))).error, "forbidden");
+    await db.sql(`GRANT SELECT ON public."ConsultantPage" TO anon;
+      CREATE POLICY fixture_public_page_read ON public."ConsultantPage" FOR SELECT TO anon USING (true)`);
+    assert.equal(await db.sql('SET ROLE anon; SELECT count(*) FROM public."ConsultantPage"'), "0");
+    await rpc("upsert_consultant_page", user(2), guide, '{"contactEmail":null,"isPublished":true}');
+    const page = (await rpc("get_consultant_page", guide, user(2))).page;
+    assert.equal(page.heroTitle, "Draft");
+    assert.equal(page.contactEmail, null);
+    assert.equal(page.isPublished, true);
+    assert.equal(await db.sql('SET ROLE anon; SELECT count(*) FROM public."ConsultantPage"'), "1");
+    await db.sql('UPDATE public."Wallet" SET balance=500 WHERE "userId"=' + quote(user(2)));
+    const withdraw = (key, amount = 100) => rpc("request_withdrawal", user(2), amount, "fixture@bank", key);
+    const out = await Promise.all([withdraw(user(6)), withdraw(user(6)), withdraw(user(7))]);
+    assert.equal(out[0].transactionId, out[1].transactionId);
+    assert.equal((await withdraw(user(6), 101)).error, "reference_conflict");
+    const decide = (transactionId, action, actor = user(4)) => rpc("process_withdrawal", transactionId, action, actor, reason);
+    assert.equal((await decide(out[0].transactionId, "APPROVE", user(2))).error, "forbidden");
+    assert.equal((await decide(out[0].transactionId, "APPROVE")).status, "APPROVED_FOR_PAYOUT");
+    assert.equal((await decide(out[0].transactionId, "REJECT")).error, "not_pending");
+    assert.equal((await decide(out[2].transactionId, "REJECT")).success, true);
+    assert.equal((await decide(out[2].transactionId, "REJECT")).idempotent, true);
+    assert.equal(await db.sql('SELECT balance,"pendingOut" FROM public."Wallet" WHERE "userId"=' + quote(user(2))), "400|100");
+    await assert.rejects(db.sql("SET ROLE authenticated; SELECT public.get_consultant_bank(" + quote(user(2)) + ")"), /permission denied/);
+  } finally {
+    await db.stop();
+  }
+});

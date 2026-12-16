@@ -100,6 +100,7 @@ export default async function WhiteLabelHomePage({ params }: Props) {
         "contactWhatsapp", "contactEmail", "contactPhone", "themeConfig"
       )
     `)
+    .eq("page.isPublished", true)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
     .maybeSingle();
