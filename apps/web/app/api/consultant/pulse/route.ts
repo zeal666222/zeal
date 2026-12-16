@@ -3,14 +3,16 @@ import { requireUserAPI } from "@/lib/auth/api-guard";
 import { withErrorHandler } from "@/lib/errors";
 import { safeQuery, safeQueryOne } from "@/lib/infra/guards";
 import { evaluateConsultantProfile } from "@zeal/database/server";
+import { consultantPresenceCutoff } from "@/lib/services/consultant-presence";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export const GET = withErrorHandler(async () => {
+export const GET = withErrorHandler(async (request: Request) => {
   const guard = await requireUserAPI();
   if (!guard.ok) return guard.response;
-  const { userId, admin } = guard;
+  const { userId, admin, role } = guard;
+  if (role !== "CLIENT_ADMIN") return NextResponse.json({ error: "Consultant access required" }, { status: 403 });
 
   const consultant = await safeQueryOne<{
     id: string; bio: string | null; perMinuteRate: number; specialties: string[] | null;
@@ -20,7 +22,7 @@ export const GET = withErrorHandler(async () => {
     admin.from("Consultant")
       .select(`id, bio, "perMinuteRate", specialties, languages, availability,
                category, status, "isActive", rating, "totalConsultations",
-               "sparkScore", subdomain`)
+               "sparkScore", subdomain, "chatRate", "audioRate", "videoRate"`)
       .eq("userId", userId)
       .maybeSingle(),
     "consultant.pulse",
@@ -29,13 +31,16 @@ export const GET = withErrorHandler(async () => {
   if (!consultant) {
     return NextResponse.json({ error: "NO_CONSULTANT_PROFILE" }, { status: 404 });
   }
+  if (new URL(request.url).searchParams.get("view") === "profile") {
+    return NextResponse.json({ consultant }, { headers: { "Cache-Control": "private, no-store" } });
+  }
 
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
 
   const [userRow, wallet, todaysBookings, pending, live] = await Promise.all([
-    safeQueryOne<{ id: string; name: string | null; is_online: boolean; avatar_url: string | null }>(
-      admin.from("User").select("id, name, is_online, avatar_url").eq("id", userId).maybeSingle(),
+    safeQueryOne<{ id: string; name: string | null; is_online: boolean; avatar_url: string | null; lastSeenAt: string | null }>(
+      admin.from("User").select("id, name, is_online, avatar_url, lastSeenAt").eq("id", userId).maybeSingle(),
       "pulse.user",
     ),
     safeQueryOne<{ balance: number; escrow: number; pendingIn: number; pendingOut: number; blocked: number }>(
@@ -62,6 +67,8 @@ export const GET = withErrorHandler(async () => {
     consultant: {
       ...(consultant as Record<string, unknown>),
       ...((userRow ?? {}) as Record<string, unknown>),
+      is_online: userRow?.is_online === true &&
+        Date.parse(userRow.lastSeenAt ?? "") >= Date.parse(consultantPresenceCutoff()),
       wallet: wallet ?? { balance: 0, escrow: 0, pendingIn: 0, pendingOut: 0, blocked: 0 },
       completeness: evaluateConsultantProfile(consultant),
     },

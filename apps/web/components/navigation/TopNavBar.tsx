@@ -150,10 +150,10 @@ export function TopNavBar({ userId, initialBalance }: Props) {
                   <DropdownMenuLabel>{user?.name || "Your account"}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {adminRole && (
-                    <DropdownMenuItem onSelect={() => router.push(
-                      adminRole === "CLIENT_ADMIN" ? "/admin/consultant/dashboard" : "/admin/dashboard"
-                    )}>
-                      <Shield size={14} /> {adminRole === "SUPER_ADMIN" ? "Super Admin Panel" : "Admin Panel"}
+                    <DropdownMenuItem asChild>
+                      <Link href={adminRole === "CLIENT_ADMIN" ? "/admin/consultant/dashboard" : "/admin/dashboard"} prefetch={false}>
+                        <Shield size={14} /> {adminRole === "CLIENT_ADMIN" ? "Consultant Studio" : adminRole === "SUPER_ADMIN" ? "Super Admin Panel" : "Admin Panel"}
+                      </Link>
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onSelect={() => router.push("/profile/edit")}>

@@ -16,13 +16,14 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: walletRaw } = await supabase
-    .from("Wallet").select("id, balance, escrow, pendingOut").eq("userId", user.id).maybeSingle();
-
   // The payout form enforces this floor, so it has to come from the same place
   // the API checks it — a client-side constant drifts the moment an operator
   // raises the minimum in Admin Settings.
-  const settings = await getPlatformSettings(createAdminClient());
+  const [{ data: walletRaw, error: walletError }, settings] = await Promise.all([
+    supabase.from("Wallet").select("id, balance, escrow, pendingOut").eq("userId", user.id).maybeSingle(),
+    getPlatformSettings(createAdminClient()),
+  ]);
+  if (walletError) return NextResponse.json({ error: "Could not load earnings" }, { status: 503 });
 
   const wallet = walletRaw as WalletRow | null;
   if (!wallet) {
@@ -36,12 +37,13 @@ export async function GET() {
     });
   }
 
-  const { data: txRaw } = await supabase
+  const { data: txRaw, error: transactionError } = await supabase
     .from("Transaction")
     .select("id, type, amount, balance, description, createdAt")
     .eq("walletId", wallet.id)
     .order("createdAt", { ascending: false })
     .limit(50);
+  if (transactionError) return NextResponse.json({ error: "Could not load transactions" }, { status: 503 });
 
   return NextResponse.json({
     balance: wallet.balance,

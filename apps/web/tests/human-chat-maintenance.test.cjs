@@ -55,6 +55,7 @@ function fixture({ flag = "true", user = customer, role = user === consultant ? 
   const deps = {
     "server-only": {},
     "@zeal/database/server": { createServerClientFromCookies: async () => db, createAdminClient: () => db, readVerifiedProfileRole: async () => role },
+    "@zeal/database/session": { getSession: async () => ({ user: user ? { id: user } : null, role, supabase: db }) },
     "@/lib/auth": { getUserId: async () => user },
     "@/lib/auth/access-token": { resolveWorkerAuth: async () => ({ userId: user, accessToken: "fixture" }) },
     "@/lib/chat/fetch-conversations": {},

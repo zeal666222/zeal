@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Send, Sparkles } from "lucide-react";
-import { readHumanConversationId } from "@/lib/chat/conversation-id";
+import { openHumanConversation, readHumanConversationId } from "@/lib/chat/conversation-id";
 import { HumanChatMaintenance } from "@/components/chat/HumanChatMaintenance";
 import { isHumanChatMaintenanceEnabled } from "@/lib/chat/maintenance";
 import {
@@ -80,10 +80,7 @@ export default async function ChatIndexPage({ searchParams }: ChatIndexProps) {
         const partnerUserId = (cRow as { userId: string } | null)?.userId ?? null;
         
         if (partnerUserId && partnerUserId !== user.id) {
-          const { data, error } = await supabase.rpc(
-            "get_or_create_conversation",
-            { p_user_a: user.id, p_user_b: partnerUserId },
-          );
+          const { data, error } = await openHumanConversation(supabase, user.id, partnerUserId);
           conversationId = error ? null : readHumanConversationId(data);
         }
       }

@@ -69,23 +69,11 @@ export default async function ConsultantPortalLayout({
 
   const profile = profileRes.data as ProfileRow | null;
   if (consultantRes.error) return renderUnavailable(consultantRes.error.code);
-  let consultant = consultantRes.data as ConsultantRow | null;
-
-  if (!consultant) {
-    await supabase.rpc("self_heal_user");
-    const retry = await supabase
-      .from("Consultant")
-      .select(
-        "id, status, subdomain, isActive, bio, perMinuteRate, specialties, languages, availability, category",
-      )
-      .eq("userId", user.id)
-      .maybeSingle();
-    if (retry.error) return renderUnavailable(retry.error.code);
-    consultant = retry.data as ConsultantRow | null;
-  }
-
+  const consultant = consultantRes.data as ConsultantRow | null;
   if (!consultant) redirect("/consultant/onboarding");
   if (consultant.status === "SUSPENDED") redirect("/consultant/suspended");
+  if (consultant.status === "PENDING") redirect("/consultant/pending");
+  if (consultant.status !== "VERIFIED" || !consultant.isActive) redirect("/contact");
 
   const pending = await supabase
     .from("Booking")

@@ -5,39 +5,19 @@ import { z } from "zod";
 export const dynamic = "force-dynamic";
 
 const BankSchema = z.object({
-  accountNumber: z.string().trim().min(9).max(30),
+  accountNumber: z.string().trim().regex(/^[0-9]{9,30}$/),
   ifsc: z.string().trim().min(8).max(20).regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Invalid IFSC format"),
   accountHolder: z.string().trim().min(2).max(100),
 });
-
-function maskAccountNumber(accountNumber: string | null): string | null {
-  if (!accountNumber) return null;
-  if (accountNumber.length <= 4) return "****";
-  return "XXXX" + accountNumber.slice(-4);
-}
 
 export async function GET() {
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const admin = createAdminClient();
-  const { data: consultant, error } = await admin
-    .from("Consultant")
-    .select("bankAccountNumber, bankIfsc, bankAccountHolder")
-    .eq("userId", user.id)
-    .maybeSingle();
-
-  if (error || !consultant) {
-    return NextResponse.json({ error: "No consultant profile" }, { status: 404 });
-  }
-
-  return NextResponse.json({
-    success: true,
-    accountNumber: maskAccountNumber(consultant.bankAccountNumber),
-    ifsc: consultant.bankIfsc,
-    accountHolder: consultant.bankAccountHolder,
-  });
+  const { data, error } = await createAdminClient().rpc("get_consultant_bank", { p_actor: user.id });
+  if (error || data?.success !== true) return NextResponse.json({ error: "Bank details unavailable" }, { status: error || !data ? 503 : 403 });
+  return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function PUT(req: Request) {
@@ -59,13 +39,14 @@ export async function PUT(req: Request) {
   }
 
   const admin = createAdminClient();
-  const { error } = await admin.rpc("update_consultant_bank", {
+  const { data, error } = await admin.rpc("update_consultant_bank", {
+    p_actor: user.id,
     p_account_number: parsed.data.accountNumber,
     p_ifsc: parsed.data.ifsc,
     p_account_holder: parsed.data.accountHolder,
   });
 
-  if (error) {
+  if (error || data?.success !== true) {
     return NextResponse.json({ error: "Failed to save bank details" }, { status: 500 });
   }
 

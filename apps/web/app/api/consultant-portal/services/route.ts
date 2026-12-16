@@ -35,7 +35,8 @@ const PutSchema = z.object({
 export const GET = withErrorHandler(async () => {
   const guard = await requireUserAPI();
   if (!guard.ok) return guard.response;
-  const { userId } = guard;
+  const { userId, role } = guard;
+  if (role !== "CLIENT_ADMIN") throw new AppError("Consultant access required.", 403, ErrorCode.AUTH_FORBIDDEN);
 
   const admin = createAdminClient();
 
@@ -74,7 +75,8 @@ export const GET = withErrorHandler(async () => {
 export const PUT = withErrorHandler(async (req: Request) => {
   const guard = await requireUserAPI();
   if (!guard.ok) return guard.response;
-  const { userId } = guard;
+  const { userId, role } = guard;
+  if (role !== "CLIENT_ADMIN") throw new AppError("Consultant access required.", 403, ErrorCode.AUTH_FORBIDDEN);
 
   let raw: unknown;
   try { raw = await req.json(); } catch {
@@ -173,13 +175,6 @@ export const PUT = withErrorHandler(async (req: Request) => {
     if (deleteErr) {
       throw new AppError("Some selections could not be removed. Retry to finish saving.", 503, ErrorCode.INTERNAL_DATABASE);
     }
-  }
-
-  // Immediate MV refresh so the change lands on the next read
-  try {
-    await admin.rpc("refresh_consultant_directory");
-  } catch (e) {
-    console.warn("[services] MV refresh failed (best-effort):", e);
   }
 
   return NextResponse.json({ success: true, count: idSet.size });

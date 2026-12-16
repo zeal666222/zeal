@@ -11,14 +11,22 @@ interface Client {
 export default function ConsultantClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [q, setQ] = useState("");
 
   useEffect(() => {
-    fetch("/api/consultant-portal/clients")
-      .then((r) => (r.ok ? r.json() : { clients: [] }))
-      .then((d) => setClients(d.clients ?? []))
-      .finally(() => setLoading(false));
-  }, []);
+    const controller = new AbortController();
+    void fetch("/api/consultant-portal/clients", { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error("Client list unavailable");
+        return r.json();
+      })
+      .then((d) => { if (!controller.signal.aborted) setClients(d.clients ?? []); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [attempt]);
 
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
@@ -31,6 +39,16 @@ export default function ConsultantClientsPage() {
 
   if (loading) {
     return <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-purple-500" /></div>;
+  }
+  if (failed) {
+    return <div role="alert" className="space-y-3">
+      <p>Your client list could not be loaded.</p>
+      <button type="button" className="underline" onClick={() => {
+        setFailed(false);
+        setLoading(true);
+        setAttempt((value) => value + 1);
+      }}>Retry clients</button>
+    </div>;
   }
 
   return (

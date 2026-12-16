@@ -50,6 +50,8 @@ export default async function WhiteLabelServicesPage({ params }: Props) {
     `)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
+    .eq("status", "VERIFIED")
+    .eq("isActive", true)
     .maybeSingle();
 
   if (error || !data) notFound();

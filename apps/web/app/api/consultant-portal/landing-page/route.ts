@@ -43,17 +43,9 @@ export async function GET() {
     return NextResponse.json({ error: "No consultant profile" }, { status: 404 });
   }
 
-  const { data: page, error } = await admin
-    .from("ConsultantPage")
-    .select("*")
-    .eq("consultantId", consultant.id)
-    .maybeSingle();
-
-  if (error) {
-    return NextResponse.json({ error: "Failed to fetch landing page" }, { status: 500 });
-  }
-
-  return NextResponse.json({ success: true, page });
+  const { data, error } = await admin.rpc("get_consultant_page", { p_consultant_id: consultant.id, p_actor: user.id });
+  if (error || data?.success !== true) return NextResponse.json({ error: "Landing page unavailable" }, { status: error || !data ? 503 : 403 });
+  return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function PUT(req: Request) {
@@ -85,32 +77,11 @@ export async function PUT(req: Request) {
     );
   }
 
-  const d = parsed.data;
-  const { error } = await admin.rpc("upsert_consultant_page", {
-    p_consultant_id: consultant.id,
-    p_hero_title: d.heroTitle ?? null,
-    p_hero_subtitle: d.heroSubtitle ?? null,
-    p_hero_image_url: d.heroImageUrl ?? null,
-    p_cover_image_url: d.coverImageUrl ?? null,
-    p_about_heading: d.aboutHeading ?? null,
-    p_about_body: d.aboutBody ?? null,
-    p_show_services: d.showServices ?? null,
-    p_services_heading: d.servicesHeading ?? null,
-    p_show_testimonials: d.showTestimonials ?? null,
-    p_testimonials_heading: d.testimonialsHeading ?? null,
-    p_show_contact: d.showContact ?? null,
-    p_contact_whatsapp: d.contactWhatsapp ?? null,
-    p_contact_email: d.contactEmail ?? null,
-    p_contact_phone: d.contactPhone ?? null,
-    p_seo_title: d.seoTitle ?? null,
-    p_seo_description: d.seoDescription ?? null,
-    p_seo_keywords: d.seoKeywords ?? null,
-    p_theme_config: d.themeConfig ?? null,
-    p_custom_sections: d.customSections ?? null,
-    p_is_published: d.isPublished ?? null,
+  const { data, error } = await admin.rpc("upsert_consultant_page", {
+    p_actor: user.id, p_consultant_id: consultant.id, p_patch: parsed.data,
   });
 
-  if (error) {
+  if (error || data?.success !== true) {
     return NextResponse.json({ error: "Failed to save landing page" }, { status: 500 });
   }
 

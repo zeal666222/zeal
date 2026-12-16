@@ -26,3 +26,15 @@ export function readHumanConversationId(value: unknown): string | null {
   if ("success" in value && value.success !== true) return null;
   return isHumanConversationId(value.conversationId) ? value.conversationId : null;
 }
+
+type RoomRpc = PromiseLike<{ data: unknown; error: { code?: string } | null }>;
+
+export async function openHumanConversation(
+  client: { rpc: (name: string, args: Record<string, string>) => RoomRpc },
+  actorId: string,
+  partnerId: string,
+) {
+  const result = await client.rpc("get_or_create_conversation", { p_user_a: actorId, p_user_b: partnerId });
+  if (result.error?.code !== "PGRST202") return result;
+  return client.rpc("open_human_conversation", { actor: actorId, partner: partnerId });
+}

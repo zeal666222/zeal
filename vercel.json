@@ -8,7 +8,8 @@
       "fix/consultant-navigation": false,
       "fix/chat-expert-picker": false,
       "fix/yash/admin-consultant-management": false,
-      "fix/yash/consultant-visibility-presence": false
+      "fix/yash/consultant-visibility-presence": false,
+      "fix/yash/consultant-studio-workflow": false
     }
   },
   "github": {

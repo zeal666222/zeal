@@ -6,6 +6,20 @@ const { runInNewContext } = require("node:vm");
 const { NextResponse } = require("next/server");
 const { transpileModule, ModuleKind, ScriptTarget } = require("typescript");
 
+test("public Consultant routes and white-label metadata require approved active profiles", () => {
+  const routes = ["consultant/[id]/page.tsx", ...["layout.tsx", "page.tsx", "book/page.tsx", "services/page.tsx"]
+    .map((file) => "white-label/[subdomain]/" + file)];
+  for (const file of routes) {
+    const source = readFileSync(resolve(__dirname, "../app", file), "utf8");
+    const queries = [...source.matchAll(/\.from\("Consultant"\)[\s\S]*?\.maybeSingle\(\)/g)];
+    assert.equal(queries.length, file.endsWith("/layout.tsx") ? 2 : 1, file);
+    for (const [query] of queries) {
+      assert.match(query, /\.eq\("status", "VERIFIED"\)/, file);
+      assert.match(query, /\.eq\("isActive", true\)/, file);
+    }
+  }
+});
+
 const consultantApplication = {};
 runInNewContext(transpileModule(readFileSync(resolve(__dirname, "../lib/auth/consultant-application.ts"), "utf8"), {
   compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
@@ -313,7 +327,13 @@ test("account export follows every cursor and fails the download on a query erro
         from(table) {
           let after;
           const query = {
-            select: () => query,
+            select(columns) {
+              if (table === "Consultant") {
+                assert.match(columns, /userId.*category/);
+                assert.doesNotMatch(columns, /\*|bankAccount|bankIfsc/i);
+              }
+              return query;
+            },
             eq(field, id) { calls.push({ table, field, id }); return query; },
             order(field) { assert.equal(field, "id"); return query; },
             limit: () => query,

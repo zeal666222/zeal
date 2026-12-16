@@ -84,8 +84,16 @@ const bundle = (await build({
       import {ChatInterface} from "./apps/web/components/session/ChatInterface";
       import {ChatRoom} from "./apps/web/components/admin/chat/ChatRoom";
       import {InstagramInboxList} from "./apps/web/components/chat/InstagramInboxList";
+      import Studio from "./apps/web/app/admin/(consultant-portal)/consultant/dashboard/page";
+      import Services from "./apps/web/app/admin/(consultant-portal)/consultant/services/page";
+      import Schedule from "./apps/web/app/admin/(consultant-portal)/consultant/availability/page";
+      import Settings from "./apps/web/app/admin/(consultant-portal)/consultant/settings/page";
       const common = { conversationId: "${room}" };
-      const view = location.pathname === "/chat"
+      const view = location.pathname === "/admin/consultant/dashboard" ? <Studio />
+        : location.pathname === "/admin/consultant/services" ? <Services />
+        : location.pathname === "/admin/consultant/availability" ? <Schedule />
+        : location.pathname === "/admin/consultant/settings" ? <Settings />
+        : location.pathname === "/chat"
         ? <InstagramInboxList currentUserId="${customer}" initialConversations={[]} />
         : location.pathname === "/consultant"
         ? <ChatRoom {...common} currentUserId="${consultant}" partnerId="${customer}" partnerName="Customer" />
@@ -124,6 +132,10 @@ const clients = [];
 const preview = await sharp({create: { width: 4, height: 4, channels: 3, background: "orange" }}).png().toBuffer();
 let loseNextSend = false;
 let missed = 0;
+let studioOnline = false;
+let savedServices = [];
+let savedSchedule = {};
+let studioProfile = { bio: "A consultant profile for the Studio browser fixture.", perMinuteRate: 0, category: "tarot" };
 const customerSendIds = [];
 const conversationRequests = [];
 
@@ -164,11 +176,47 @@ async function actor(initial, path, viewport) {
     const json = (value, status = 200) => route.fulfill({ json: value, status, headers: { "cache-control": "private, no-store" } });
     if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: bundle });
     if (url.pathname === "/app.css") return route.fulfill({ contentType: "text/css", body: css });
-    if (["/customer", "/consultant", "/chat", "/chat/" + room].includes(url.pathname)) return route.fulfill({
+    if (["/customer", "/consultant", "/chat", "/chat/" + room, "/admin/consultant/dashboard",
+      "/admin/consultant/services", "/admin/consultant/availability", "/admin/consultant/settings"].includes(url.pathname)) return route.fulfill({
       contentType: "text/html",
       body: '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><main id="app" class="h-screen"></main><script src="/app.js"></script>',
     });
     if (!participant) return json({ error: "Conversation unavailable" }, user ? 404 : 401);
+    if (url.pathname === "/api/consultants/service-catalog") {
+      return json({ groups: [{ categoryId: "tarot", categoryName: "Tarot", services: [
+        { id: id(15), name: "Oracle Cards", slug: "oracle-cards", parent_category: "tarot" },
+      ] }] });
+    }
+    if (url.pathname.startsWith("/api/consultant-portal/") &&
+        !url.pathname.startsWith("/api/consultant-portal/chat/")) {
+      if (user !== consultant) return json({}, 403);
+      if (url.pathname.endsWith("/pulse")) {
+        return json({ consultant: { ...studioProfile, id: consultant, name: "Available expert", is_online: studioOnline } });
+      }
+      if (url.pathname.endsWith("/bookings")) return json({ bookings: [] });
+      if (url.pathname.endsWith("/online")) {
+        studioOnline = request.postDataJSON().is_online;
+        return json({ success: true, is_online: studioOnline });
+      }
+      if (url.pathname.endsWith("/services")) {
+        if (method === "PUT") {
+          savedServices = request.postDataJSON().services;
+          return json({ success: true });
+        }
+        return json({ services: savedServices.map(({ slug }) => ({ Service: { slug } })) });
+      }
+      if (url.pathname.endsWith("/availability")) {
+        if (method === "PUT") savedSchedule = request.postDataJSON().availability;
+        return json({ availability: savedSchedule, bufferMinutes: 10 });
+      }
+      if (url.pathname.endsWith("/profile") && method === "PATCH") {
+        const profile = request.postDataJSON();
+        assert.ok(!Object.hasOwn(profile, "perMinuteRate"));
+        assert.ok(!Object.hasOwn(profile, "services"));
+        studioProfile = { ...studioProfile, ...profile };
+        return json({ success: true });
+      }
+    }
     if (url.pathname === "/api/chat/conversations") {
       if (method === "GET") return json({ items: [] });
       conversationRequests.push({ user, body: request.postDataJSON() });
@@ -180,7 +228,7 @@ async function actor(initial, path, viewport) {
       return json({ consultants: [
       { id: id(6), name: "AI fixture", is_online: true, isAI: true },
       { id: id(7), name: "Offline fixture", is_online: false, isAI: false },
-      { id: consultantId, userId: consultant, name: "Available expert", is_online: true, isAI: false },
+      ...(studioOnline ? [{ id: consultantId, userId: consultant, name: "Available expert", is_online: true, isAI: false }] : []),
       ], total: 3 });
     }
     if (url.pathname === "/api/users/me/profile") return json({ user: { id: user } });
@@ -256,6 +304,29 @@ async function actor(initial, path, viewport) {
 }
 
 try {
+  const studio = await actor(consultant, "/admin/consultant/dashboard", { width: 1200, height: 900 });
+  await studio.page.getByRole("link", { name: "Manage services" }).click();
+  await studio.page.getByRole("button", { name: "Oracle Cards" }).click();
+  await studio.page.getByRole("button", { name: "Save (1 selected)" }).click();
+  await studio.page.getByRole("button", { name: "Saved" }).waitFor();
+  await studio.page.reload();
+  assert.equal(await studio.page.getByRole("button", { name: "Oracle Cards" }).getAttribute("aria-pressed"), "true");
+  assert.deepEqual(savedServices, [{ slug: "oracle-cards" }]);
+  await studio.page.goto(origin + "/admin/consultant/availability");
+  await studio.page.getByRole("button", { name: "Add", exact: true }).first().click();
+  await studio.page.getByRole("button", { name: "Save changes" }).click();
+  await studio.page.getByRole("button", { name: "Saved" }).waitFor();
+  assert.deepEqual(savedSchedule.monday, [{ start: "09:00", end: "12:00" }]);
+  await studio.page.reload();
+  assert.equal(await studio.page.locator('input[type="time"]').first().inputValue(), "09:00");
+  await studio.page.goto(origin + "/admin/consultant/settings");
+  await studio.page.getByRole("heading", { name: "Settings" }).waitFor();
+  await studio.page.locator("textarea").first().fill("An updated biography for the consultant.");
+  await studio.page.getByRole("button", { name: /Save.*(Profile|Changes)/i }).click();
+  await studio.page.getByRole("button", { name: /Saved/i }).waitFor();
+  assert.equal(studioProfile.bio, "An updated biography for the consultant.");
+  assert.deepEqual(savedServices, [{ slug: "oracle-cards" }]);
+  await studio.page.goto(origin + "/admin/consultant/dashboard");
   const inbox = await actor(customer, "/chat", { width: 1200, height: 900 });
   await inbox.page.getByRole("button", { name: "Experts", exact: true }).click();
   await inbox.page.getByText("Browse Consultants", { exact: true }).click();
@@ -266,6 +337,10 @@ try {
   assert.equal(inbox.page.url(), origin + "/chat", "Browsing experts must keep the customer in Chat");
   await inbox.page.getByRole("button", { name: "Back to conversations" }).click();
   await inbox.page.getByRole("button", { name: "Browse Experts" }).click();
+  await inbox.page.getByText("No human consultants are online right now.", { exact: false }).waitFor();
+  await studio.page.getByRole("button", { name: /Currently Offline/ }).click();
+  await studio.page.getByRole("button", { name: /Accepting Sessions/ }).waitFor();
+  await inbox.page.getByRole("button", { name: "Refresh", exact: true }).click();
   await inbox.page.getByRole("button", { name: "Chat with Available expert" }).waitFor();
   assert.equal(await inbox.page.getByText("AI fixture", { exact: true }).count(), 0);
   assert.equal(await inbox.page.getByText("Offline fixture", { exact: true }).count(), 0);
@@ -274,7 +349,7 @@ try {
   await inbox.page.getByRole("textbox", { name: "Message Consultant" }).waitFor();
   assert.deepEqual(conversationRequests, [{ user: customer, body: { partnerId: consultant, isAI: false } }]);
   assert.deepEqual(errors, []);
-  console.log("PASS signed-in customer browses available human experts and opens a conversation from Chat");
+  console.log("PASS consultant saves services, schedule and profile, goes online, and a signed-in customer opens a conversation");
   clients.splice(clients.findIndex(({ context }) => context === inbox.context), 1);
   await inbox.context.close();
 

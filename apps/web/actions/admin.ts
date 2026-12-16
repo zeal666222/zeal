@@ -12,7 +12,7 @@ export async function getAdminMetrics() {
 
     const [usersRes, pendingRes, appsRes, auditRes] = await Promise.all([
       supabase.from("User").select("*", {count: "exact", head: true}),
-      supabase.from("Consultant").select("*", {count: "exact", head: true}).eq("status", "PENDING"),
+      supabase.from("Consultant").select("id", {count: "exact", head: true}).eq("status", "PENDING"),
       supabase.from("Consultant")
         .select(`id, category, status, bio, "createdAt", user:User!userId(id, name, email, avatar)`)
         .order("createdAt", {ascending: false}).limit(100),

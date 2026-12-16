@@ -11,32 +11,11 @@ import { ArrowLeft } from "lucide-react";
 import {CATEGORY_ID_TO_NAME} from "@/lib/services/slug";
 import {getService} from "@/lib/services/registry";
 import {ConsultantCard} from "@/components/shared/ConsultantCard";
+import {loadLiveHumanDirectory} from "@/lib/services/live-human-directory";
 
 export const dynamic = "force-dynamic";
 
 // ─── Explicit row types ─────────────────────────────────────────────────────
-interface HumanConsultantRow {
-  id: string;
-  category: string;
-  specialties: string[] | null;
-  languages: string[] | null;
-  bio: string | null;
-  perMinuteRate: number | null;
-  rating: number | null;
-  totalConsultations: number | null;
-  sparkScore: number | null;
-  isActive: boolean | null;
-  isVerified: boolean | null;
-  subdomain: string | null;
-  user: {
-    id: string;
-    name: string | null;
-    username: string;
-    avatar: string | null;
-    is_online: boolean | null;
-  };
-}
-
 interface AIConsultantRow {
   id: string;
   name: string;
@@ -74,33 +53,25 @@ export default async function ServicePage({ params }: PageProps) {
 
   const admin = createAdminClient();
 
-  // Fetch human consultants
-  const { data: humansRaw } = await admin
-    .from("Consultant")
-    .select(`
-      id, category, specialties, languages, bio, "perMinuteRate", rating,
-      "totalConsultations", "sparkScore", "isActive", "isVerified", subdomain,
-      user:User!userId(id, name, username, avatar, is_online)
-    `)
-    .eq("category", def.category)
-    .eq("status", "VERIFIED")
-    .eq("isActive", true)
-    .order("sparkScore", { ascending: false })
-    .limit(40);
-
-  const humans = (humansRaw ?? []) as HumanConsultantRow[];
+  const tagged = loadLiveHumanDirectory({ limit: 40, offset: 0, online: false, service: serviceSlug })
+    .catch(() => null);
+  // The static registry also has service pages without a database tag.
+  const legacy = loadLiveHumanDirectory({ limit: 40, offset: 0, online: false, category: def.category })
+    .catch(() => null);
 
   // Fetch AI consultants matching this category
-  const { data: aiRaw } = await admin
+  const ai = admin
     .from("AIConsultant")
     .select('id, name, username, avatar, category, bio, rating, "isPaid", "perMinuteRate", specialties, languages')
     .eq("isActive", true)
     .ilike("category", `%${def.category}%`)
     .limit(10);
 
+  const [taggedDirectory, legacyDirectory, { data: aiRaw }] = await Promise.all([tagged, legacy, ai]);
+  const humans = legacyDirectory?.consultants ?? [];
   const aiConsultants = (aiRaw ?? []) as AIConsultantRow[];
 
-  const humanMatches = humans.filter((c: HumanConsultantRow) =>
+  const humanMatches = humans.filter((c) =>
     (c.specialties ?? []).some((s: string) =>
       def.specialties.some(
         (sp: string) =>
@@ -109,7 +80,9 @@ export default async function ServicePage({ params }: PageProps) {
       )
     )
   );
-  const humanList = humanMatches.length > 0 ? humanMatches : humans;
+  const humanList = taggedDirectory?.consultants.length
+    ? taggedDirectory.consultants
+    : humanMatches.length > 0 ? humanMatches : humans;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -160,19 +133,19 @@ export default async function ServicePage({ params }: PageProps) {
             Verified Human Guides
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {humanList.map((c: HumanConsultantRow) => (
+            {humanList.map((c) => (
               <ConsultantCard
                 key={c.id}
                 consultant={{
                   id: c.id,
-                  userId: c.user.id,
-                  name: c.user.name ?? c.user.username,
-                  username: c.user.username,
+                  userId: c.userId,
+                  name: c.name ?? c.username ?? "Consultant",
+                  username: c.username ?? "",
                   bio: c.bio ?? "",
-                  avatar: c.user.avatar ?? "",
+                  avatar: c.avatar_url ?? "",
                   category: c.category as never,
                   isVerified: c.isVerified ?? false,
-                  isOnline: c.user.is_online ?? false,
+                  isOnline: c.is_online ?? false,
                   perMinuteRate: c.perMinuteRate ?? 0,
                   experience: 0,
                   rating: c.rating ?? 0,

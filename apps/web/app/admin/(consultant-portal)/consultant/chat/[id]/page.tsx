@@ -1,4 +1,4 @@
-import {createServerClientFromCookies} from "@zeal/database/server";
+import {getSession} from "@zeal/database/session";
 import {redirect, notFound} from "next/navigation";
 import {ChatRoom} from "@/components/admin/chat/ChatRoom";
 
@@ -8,9 +8,9 @@ interface URow { name: string | null; username: string; avatar: string | null; i
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const sb = await createServerClientFromCookies();
-  const { data: { user } } = await sb.auth.getUser();
+  const { user, role, supabase: sb } = await getSession();
   if (!user) redirect(`/admin/login?redirectedFrom=/admin/consultant/chat/${id}`);
+  if (role !== "CLIENT_ADMIN") redirect("/admin/login?error=wrong_portal");
 
   const { data: part } = await sb.from("ConversationParticipant").select("userId").eq("conversationId", id).eq("userId", user.id).maybeSingle();
   if (!part) notFound();

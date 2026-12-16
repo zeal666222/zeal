@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 import {createServerClient} from "@supabase/ssr";
 import {cookies} from "next/headers";
-import {readHumanConversationId} from "@/lib/chat/conversation-id";
+import {openHumanConversation, readHumanConversationId} from "@/lib/chat/conversation-id";
 
 async function getSupabase() {
   const cookieStore = await cookies();
@@ -30,9 +30,9 @@ export async function initiateSessionAction(consultantId: string) {
     return {success: false, error: "Consultant is currently offline."};
   }
 
-  const {data, error} = await supabase.rpc("get_or_create_conversation", {
-    p_user_a: user.id, p_user_b: consultantId,
-  });
+  const {data, error} = partner.is_ai
+    ? await supabase.rpc("get_or_create_conversation", { p_user_a: user.id, p_user_b: consultantId })
+    : await openHumanConversation(supabase, user.id, consultantId);
   const conversationId = readHumanConversationId(data);
   if (error || !conversationId) return {success: false, error: "Failed to signal consultant."};
 
