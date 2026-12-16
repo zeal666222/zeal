@@ -104,6 +104,7 @@ const THIRD_PARTY = /\b(?:someone else|another person|third.party)\b|(?:\b(?:sis
 const OTHER_SUBJECT = /(?:^|[.!?]\s+)(?!i\b|main\b|mai\b)(?:[\p{L}\p{M}]+\s+){1,4}(?:was born|ka janam|ki kundali)\b|\b[\p{L}\p{M}]+(?:'s|’s)\s+(?:dob|birth|d9|kundali)\b/iu;
 const FIELD_LABEL = /\b(?:d\.?o\.?b|tob|pob|time of birth|date of birth|place of birth|birth\s*(?:date|time|place|details)|jan[am]+m?\s+(?:ka\s+samay|ki\s+(?:jagah|tarikh|tareekh|tithi))|(?:i was )?born)\b|जन्म\s*(?:तिथि|तारीख|दिनांक|समय|स्थान|स्थल|विवरण)|पैदा/iu;
 const LABELS = new RegExp(FIELD_LABEL.source, "giu");
+const NAME_LABEL = /\b(?:my\s+name\s+is|mera\s+naam|name\s*[:=-])|मेरा\s+नाम/iu;
 // "Using my saved birth details, explain…" points at the saved profile; it carries no field value.
 const SAVED_DETAILS = /\b(?:(?:using|use|with|from|based on|according to)\s+)?(?:my\s+)?(?:saved|stored|existing|profile)\s+(?:birth\s*)?(?:details|profile|data)\b|(?:मेरे\s+)?सहेजे\s+(?:गए|हुए)\s+(?:जन्म\s+)?विवरण/giu;
 const UNKNOWN = /\b(?:don't know|do not know|not sure|unknown|pata nahi|nahi pata)\b|पता नहीं|नहीं पता/iu;
@@ -409,7 +410,8 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, r
   if (chosen) return { kind: "fields", sensitive: true, patch: { ...chosen } as SeekerPatch, invalid: undefined, allowCorrection: true } as const;
   // A request that uses the saved profile is not field input; a correction of it still goes to the private form.
   const usesSavedDetails = !/\b(?:wrong|incorrect|update|change|correct|edit|galat)\b|गलत|बदल/iu.test(normalized);
-  const labeled = FIELD_LABEL.test(usesSavedDetails ? normalized.replace(SAVED_DETAILS, " ").replace(CHART_BASIS, " ") : normalized);
+  // "Without repeating my birth details" names a field only to decline it; like "my saved birth details", it is not a label.
+  const labeled = FIELD_LABEL.test(usesSavedDetails ? valueFreeReference(normalized.replace(SAVED_DETAILS, " ").replace(CHART_BASIS, " ")) : normalized);
   const remainder = tokens.remainder.replace(LABELS, " ").replace(GLUE, " ").replace(SPACE, "").trim();
   const hasDateOrTime = tokens.dates.length > 0 || tokens.clocks.length > 0;
   const barePlace = PLACE_SHAPE.test(remainder) && remainder.trim().split(/\s+/u).length <= 7;
@@ -430,7 +432,11 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, r
     return { kind: interpretation.kind, sensitive: false } as const;
   }
 
-  const extractedName = extractBirthName(normalized);
+  // "I am interested in AI" and "main pareshan hoon" are not introductions. Outside intake, a name counts as field input only
+  // when it is labelled ("my name is"), comes with a birth date or time, or reads as a proper name ("I am Asha").
+  const nameCandidate = extractBirthName(normalized);
+  const extractedName = nameCandidate && (pending || hasDateOrTime || NAME_LABEL.test(normalized)
+    || /^\p{Lu}[\p{L}\p{M}'.-]*(?:\s+\p{Lu}[\p{L}\p{M}'.-]*)*$/u.test(nameCandidate)) ? nameCandidate : null;
   const allowBarePlace = (pending || tokens.dates.length > 0 && tokens.clocks.length > 0)
     && !state?.placeLookup && !birthplaceLookupDecision(normalized, true)
     && !chart && !ACTION.test(normalized) && !PLACE_REJECT.test(remainder);

@@ -16,7 +16,10 @@ export const isPersonalChartRequest = (result: ReturnType<typeof modelCalculatio
   result?.status === "unsupported" && result.reason === "personal-chart-evidence-is-private";
 const HOUSE_CLAIM = /\byour\s+(?:\d{1,2}(?:st|nd|rd|th)\s+house|chart)\s+(?:contains|shows|places|confirms|has)\b/iu;
 const DRAW_CLAIM = /\b(?:i (?:just |have |have just )?(?:drew|drawn|pulled)|the cards i (?:drew|pulled))\b|मैंने.{0,24}कार्ड (?:निकाला|खींचा)/iu;
-export const isUnverifiedPersonalClaim = (text: string) => PERSONAL_CLAIM.test(text) || HOUSE_CLAIM.test(text);
+// "Aapki kundali mein Guru 10th house mein hai": the seeker's chart, a planet (English, Roman Hindi or Devanagari) and a
+// house or sign in one sentence. Requiring all three keeps "guru" as a mentor and general tradition talk out of it.
+const CHART_PLACEMENT_CLAIM = /\b(?:your|aapk[aie]|tumhar[aie])\b[^.!?।\n]{0,40}\b(?:kundali|kundli|chart|janam ?patri|horoscope)\b[^.!?।\n]{0,40}\b(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu|surya|chandra(?:ma)?|mangal|budh|guru|brihaspati|shukra|shani)\b[^.!?।\n]{0,30}(?:\b(?:house|bhav|bhaav|ghar|rashi|aries|taurus|gemini|cancer|leo|virgo|libra|scorpio|sagittarius|capricorn|aquarius|pisces)\b|\d)|(?:आपकी|आपका|तुम्हारी)\s*(?:कुंडली|कुण्डली|चार्ट)[^.!?।\n]{0,40}(?:सूर्य|चंद्र|चन्द्र|मंगल|बुध|गुरु|बृहस्पति|शुक्र|शनि|राहु|केतु)[^.!?।\n]{0,30}(?:भाव|घर|राशि|\p{Nd})/iu;
+export const isUnverifiedPersonalClaim = (text: string) => PERSONAL_CLAIM.test(text) || HOUSE_CLAIM.test(text) || CHART_PLACEMENT_CLAIM.test(text);
 // The provider never receives the seeker's chart, so any placement it states about the seeker is invented, whatever
 // was asked ("Meri details batao" produced "aapka lagna Taurus hai"). Only an explicit hypothetical stays allowed.
 const HYPOTHETICAL = /\b(?:if|suppose|say|for example|e\.g\.|agar|maan\s+lijiye|jaise\s+ki)\b[^.!?\n]{0,24}\b(?:your|aapka|aapki|aapke)\b|(?:अगर|यदि|मान लीजिए)[^.!?।\n]{0,24}आपक[ाीे]/iu;

@@ -9,8 +9,10 @@ export function personaBoundaryReply(boundary: Parameters<typeof boundaryReply>[
   world: WorldLanguage | undefined, gender: PersonaGender) {
   const text = boundaryReply(boundary, language, world);
   if (gender !== "female") return text;
-  return text.replace(/\b(de|kar) sakta hoon\b/gu, "$1 sakti hoon")
-    .replace(/(दे|कर) सकता हूँ/gu, "$1 सकती हूँ");
+  // Every first-person "sakta hoon" in a template ("samjha sakta hoon", "de sakta hoon"); the impersonal "kiya ja sakta"
+  // has no "hoon" and stays as written. "Main … nahi de sakta." is first person by its subject.
+  return text.replace(/\bsakta hoon\b/gu, "sakti hoon").replace(/सकता हूँ/gu, "सकती हूँ")
+    .replace(/(\bMain\b[^.!?\n]*?)\bsakta([.!?])/gu, "$1sakti$2").replace(/(मैं[^।!?\n]*?)सकता([।!?])/gu, "$1सकती$2");
 }
 
 export function personaLanguageGuidance(language: ConversationLanguage, gender: PersonaGender) {
