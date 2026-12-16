@@ -3,6 +3,7 @@ import { isDeliveryChange, type ConversationLanguage } from "../support/multilin
 import { canonicalLegacyBirthDate } from "../support/legacy-birth";
 import { detectExplicitWorldLanguage, type WorldLanguage } from "../support/world-languages";
 import { calculateNumerology } from "./numerology";
+import { declinesChart } from "../kundali/turn-intent";
 
 type LocalLanguage = readonly [string, string, string];
 const choose = (language: ConversationLanguage, text: LocalLanguage) => text[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2];
@@ -97,7 +98,8 @@ export function localConsultantRequest(category: string, text: string, previous?
   if (reflection.test(text) && (requested || /^\s*(?:grounding|meditation|ध्यान|breathing exercise)[?.!\s]*$/iu.test(text))) {
     return { kind: category === "PSYCHOLOGIST" || category === "HEALER" ? "wellbeing" : "out-of-scope", text };
   }
-  if (chart.test(text) && requested && category !== "ASTROLOGER") return { kind: "out-of-scope", text: "" };
+  // "Don't use my birth chart" declines the chart; it is not a request for a tool this room lacks.
+  if (chart.test(text) && requested && category !== "ASTROLOGER" && !declinesChart(text)) return { kind: "out-of-scope", text: "" };
   if (/^(?:next step|continue exercise|agla step|अगला कदम)[?.!\s]*$/iu.test(text) && previousReply?.startsWith(SECTION)
     && (category === "PSYCHOLOGIST" || category === "HEALER")) return { kind: "wellbeing", text: "follow-up" };
 }

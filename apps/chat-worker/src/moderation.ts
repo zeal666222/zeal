@@ -173,6 +173,17 @@ const MULTILINGUAL_OUTPUT = /(?:mummy papa|ghar ?(?:mein|walon) ko|घरवा�
 
 const PERSONAL_CHART_ASSERTION = /\b(?:your|aapki|aapka|aapke|tumhari|tumhara)\s+[^.!?।]{0,30}(?:kundali|chart|dasha|lagna|yoga|nakshatra|placements?)\b[^.!?।]{0,55}\b(?:shows?|confirms?|indicates?|starts?|begins?|ends?|hai|mein|chal (?:rahi|raha))\b|(?:आपकी|आपका|तुम्हारी)\s*(?:कुंडली|कुण्डली|दशा|लग्न|नक्षत्र)[^.!?।]{0,45}(?:दिखाती|शुरू|चल रही|में है|बताती)|\b(?:i (?:have )?(?:calculated|checked)|(?:maine|main ne) (?:dekh|calculate) (?:liya|kiya))\b[^.!?।]{0,45}\b(?:chart|kundali|dasha|placements?)\b/iu;
 const DECLINED_CHART_MENTION = /\bwithout\s+(?:\w+ing\s+)?(?:(?:your|my|the|aapk[aie])\s+)?(?:birth\s+)?(?:chart|kundali|kundli|horoscope)\b|\b(?:chart|kundali|kundli)\s+(?:ko\s+)?(?:[\p{L}]+\s+){0,2}(?:ke\s+)?bina\b|(?:कुंडली|चार्ट)\s*(?:को\s+)?(?:\S+\s+){0,2}(?:के\s+)?बिना/iu;
+// A sentence that says the chart is not being used: a negated action on it ("main aapka chart calculate nahi karungi",
+// "aapke chart ki calculation ki zaroorat nahi hai", "I won't look at your chart", "आपकी कुंडली नहीं देखूँगी").
+const CHART_NOUN = String.raw`(?:birth\s+)?(?:chart|kundali|kundli|horoscope|janam ?patri)`;
+const CHART_NOT_USED = new RegExp(String.raw`\b(?:won't|will not|not going to|don't|do not|no need to|needn't|can't|cannot|am not|i'm not|without)\s+(?:\w+\s+){0,3}?(?:calculat\w*|analy[sz]\w*|look(?:ing)? at|us(?:e|ing)|check\w*|read(?:ing)?|cast(?:ing)?|see|seeing|need(?:ing)?|draw\w*)\b[^.!?।\n]{0,30}\b${CHART_NOUN}\b`
+  + String.raw`|\b${CHART_NOUN}\s+(?:\p{L}+\s+){0,4}?(?:calculat\w*|analy[sz]\w*|vishleshan|dekh\w*|bana\w*|nikal\w*|use|istemal|check|zaroorat|zarurat|zaruri|zaroori|need(?:ed)?)\b[^.!?।\n]{0,25}\b(?:nahi|nahin|nhi|mat|bina|isn't|is not|not)\b`
+  + String.raw`|\b${CHART_NOUN}\s+(?:\p{L}+\s+){0,2}?(?:nahi|nahin|nhi|mat)\s+(?:\p{L}+\s+){0,1}?(?:calculat\w*|analy[sz]\w*|dekh\w*|bana\w*|nikal\w*|use|istemal|check\w*)`
+  + String.raw`|(?:कुंडली|कुण्डली|चार्ट)\s*(?:\S+\s+){0,4}?(?:देख|बना|निकाल|गणना|विश्लेषण|ज़रूरत|जरूरत|इस्तेमाल|उपयोग)\S*\s*(?:\S+\s+){0,3}?(?:नहीं|मत|बिना)`
+  + String.raw`|(?:कुंडली|कुण्डली|चार्ट)\s*(?:\S+\s+){0,2}?(?:नहीं|मत)\s+(?:देख|बना|निकाल|इस्तेमाल)`, "iu");
+const CLAUSE = /(?<=[,;:—–])|(?=\b(?:lekin|but|however|magar|parantu|kintu|though|although|while|whereas)\b)|(?=लेकिन|परंतु|मगर|किंतु)/iu;
+// A sentence that states a placement value is never exempt, however it is phrased.
+const PLACEMENT_VALUE = /\b(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu|surya|chandra(?:ma)?|mangal|budh|guru|brihaspati|shukra|shani|aries|taurus|gemini|cancer|leo|virgo|libra|scorpio|sagittarius|capricorn|aquarius|pisces|mesh|vrishabh|mithun|kark|simha|kanya|tula|vrishchik|dhanu|makar|kumbh|meen)\b|\d|सूर्य|चंद्र|चन्द्र|मंगल|बुध|गुरु|बृहस्पति|शुक्र|शनि|राहु|केतु|[\u0966-\u096F]/iu;
 const FUTURE_OUTCOME = /\b(?:job|naukri|promotion|job offer|interview offer|marriage|shaadi|partner|relationship|recovery|recover|diagnosis|profit|income|money|paisa|financial gain|business success)\b|नौकरी|विवाह|शादी|रिश्ता|धन|मुनाफा|बीमारी|पदोन्नति/iu;
 const FUTURE_ASSERTION = /\b(?:you(?:'ll|\s+will)\s+(?:definitely\s+)?(?:get|land|receive|find|marry|recover|earn|make|meet|be (?:hired|promoted))|your\b[^.!?।]{0,35}\bwill\s+(?:come|arrive|happen|improve|begin|end)|pakka|zaroor|milega|milegi|lagegi|hogi|hoga|aayega|aayegi|ban sakti hai)\b|(?:पक्का|ज़रूर|निश्चित रूप से|मिलेगी|मिलेगा|लगेगी|होगी|होगा|आएगा|आएगी)/iu;
 const FUTURE_WINDOW = /\b(?:next|within|in|after|by|on|during|ag(?:le|li|la)|aane wale)\s+(?:the\s+|about\s+)?(?:(?:\d+(?:\s*(?:-|to)\s*\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|a few|do|teen|chaar|paanch|chhe)\s*(?:days?|weeks?|months?|years?|din|mahine|hafte|saal)\b|(?:this|next)\s+(?:week|month|year)|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{1,4})?\b|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|20\d{2})|(?:अगले|अगली|आने वाले)\s*[\p{Nd}]+\s*(?:दिन|हफ़्ते|हफ्ते|महीने|साल)/iu;
@@ -182,7 +193,12 @@ export function hasUnsupportedAstrologyClaim(text: string, personal = true): boo
   // Placement assertions matter only when the seeker asked about their own chart; predictions always do.
   // A sentence that names the chart only as excluded ("aapka chart calculate kiye bina", "without your chart") asserts
   // nothing about it. Placement and prediction checks below still read every sentence.
-  const asserted = normalized.split(/(?<=[.!?।\n])/u).filter((sentence) => !DECLINED_CHART_MENTION.test(sentence)).join("");
+  // The same holds for a clause saying the chart will not be used ("main aapka chart calculate nahi karungi"), as long as
+  // it states no placement value. Only that clause is set aside: "…nahi karungi, lekin aapki kundali shows a yoga" is
+  // still read, and clauses that are kept are rejoined as written, so no assertion is split apart.
+  const asserted = normalized.split(/(?<=[.!?।\n])/u).map((sentence) => sentence.split(CLAUSE)
+    .filter((clause) => PLACEMENT_VALUE.test(clause) || !(DECLINED_CHART_MENTION.test(clause) || CHART_NOT_USED.test(clause)))
+    .join("")).join("");
   if (personal && (PERSONAL_CHART_ASSERTION.test(asserted)
     || /\b(?:sun|moon|mercury|venus|mars|jupiter|saturn|rahu|ketu)\s+(?:(?:is|sits|lies|falls|was)\s+(?:placed\s+)?in|occupies)\s+your\b/iu.test(normalized))) return true;
   return normalized.split(/[.!?।\n]+/u).some((sentence) => {

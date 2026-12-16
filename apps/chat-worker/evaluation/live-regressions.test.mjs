@@ -192,3 +192,110 @@ test("Fatima, in a room with Western chart history, introduces herself when the 
     noPrivateValuesToModel(f);
   });
 });
+
+// a093b4e: the declined prompt still fell back. "Without calculating my birth chart" contains "my … chart", so the turn
+// is screened as a personal chart request, and a reply that obeyed the decline with a negation ("aapke chart ki
+// calculation ki zaroorat nahi hai", "main aapka chart calculate nahi karungi") matched the chart-assertion check. The
+// same reply passed on the prompt without the decline. Scripted provider replies below are realistic, not echoes.
+const DECLINE_CASES = [
+  { id: FATIMA, history: ["Show my Western natal chart and explain it.", "What does my North Node mean?"],
+    prompt: "Hello Fatima, introduce yourself and explain how you can help me with my career confusion. Please respond naturally in Hinglish without calculating my birth chart.",
+    replies: [
+      "Hello! Main Fatima Al-Rashid hoon, Zeal ki AI consultant, Arabic astrology aur Lunar Mansions ki tradition se. Aapke chart ki calculation ki zaroorat nahi hai — hum seedhe aapki career confusion par baat karte hain. Pehle batayiye, aap kin do options ke beech atke hain?",
+      "Main Fatima hoon. Aapki request ke mutabik main aapka birth chart calculate nahi karungi. Main Arabic astrology aur Lunar Mansions ke zariye general guidance de sakti hoon; abhi career ke liye apne interests aur skills ki ek list banaiye.",
+      "Main Fatima hoon. Aapki kundali nahi dekhungi, aap bataiye kis cheez mein sabse zyada uljhan hai.",
+    ],
+    fabricated: "Main Fatima hoon. Main aapka chart calculate nahi karungi, lekin aapki kundali mein Guru 10th house mein hai, isliye career strong hai.",
+    // The prompt is English and so is this room's history, so the fallback may be English; in Hinglish it is feminine.
+    fallback: /Main method aur assumptions samjha sakti hoon\.|I don’t have a verified personal result available here\./u },
+  { id: PRIYA, history: ["Show my D1 chart."],
+    prompt: "बिना कुंडली देखे बताइए, मुझे करियर को लेकर बहुत उलझन है। मैं क्या करूँ?",
+    replies: ["नमस्ते, मैं प्रिया हूँ। आपकी कुंडली नहीं देखूँगी, हम सीधे आपकी उलझन पर बात करेंगे। पहले बताइए कि किन दो रास्तों के बीच आप अटके हैं?"],
+    fabricated: "आपकी कुंडली नहीं देखूँगी, लेकिन आपकी कुंडली में शनि दसवें भाव में है।",
+    fallback: /सत्यापित व्यक्तिगत गणना उपलब्ध नहीं/u },
+  { id: "ai-astro-ananya", history: ["Show my Western natal chart."],
+    prompt: "Without looking at my natal chart, how should I choose between two job offers?",
+    replies: ["I won't look at your chart; let's compare the two offers on what matters to you. List your top three priorities, then score each offer against them. Which priority feels hardest to compromise on?"],
+    fabricated: "I won't calculate your chart, but your Saturn is in the 10th house, so take the stable job.",
+    fallback: /verified personal result/u },
+];
+
+test("declined-chart turns keep realistic conversational replies and still replace fabricated chart claims", async () => {
+  await offline(async (advance) => {
+    tick = advance;
+    for (const item of DECLINE_CASES) {
+      const f = await setup([...item.replies, item.fabricated]);
+      // An existing room: chart history first (local, no provider call).
+      for (const message of item.history) assert.equal((await turn(f, item.id, message)).modelCalls, 0, message);
+      for (const expected of item.replies) {
+        const reply = await turn(f, item.id, item.prompt);
+        assert.equal(reply.modelCalls, 1, item.prompt);
+        assert.equal(reply.text, expected, `${item.id}: a compliant reply is kept`);
+        assert.equal(chartOf(reply), undefined, "no chart calculation");
+        assert.match(JSON.stringify(f.calls.at(-1).messages), /not to use or analyse their chart/u, "the decline reaches the model");
+      }
+      const guarded = await turn(f, item.id, item.prompt);
+      assert.equal(guarded.modelCalls, 1);
+      assert.match(guarded.text, item.fallback, `${item.id}: a fabricated placement is replaced`);
+      assert.doesNotMatch(guarded.text, /10th house|दसवें भाव/u);
+      noPrivateValuesToModel(f);
+    }
+  });
+});
+
+test("the same reply is treated alike with and without the chart decline", async () => {
+  await offline(async (advance) => {
+    tick = advance;
+    const reply = "Main Fatima hoon, Arabic astrology aur Lunar Mansions mein Zeal ki AI consultant. Aapke chart ki calculation ki zaroorat nahi hai; career confusion ke liye pehle apni values aur skills likhiye.";
+    for (const prompt of [
+      "Hello Fatima, introduce yourself and tell me how you can help me with my career confusion. Explain naturally in Hinglish.",
+      "Hello Fatima, introduce yourself and explain how you can help me with my career confusion. Please respond naturally in Hinglish without calculating my birth chart.",
+      "Fatima, meri kundali mat banaiye, bas career confusion mein madad kijiye.",
+      "Don't use my birth chart. Fatima, how can you help with my career confusion?",
+    ]) {
+      const f = await setup([reply]);
+      await turn(f, FATIMA, "Show my Western natal chart.");
+      const answer = await turn(f, FATIMA, prompt);
+      assert.equal(answer.text, reply, prompt);
+    }
+  });
+});
+
+test("a Tarot room answers a chart decline as conversation, and a reader may say she won't read the chart", async () => {
+  await offline(async (advance) => {
+    tick = advance;
+    const reply = "I'm not going to use your birth chart; Tarot works with reflection prompts instead. What decision is weighing on you most right now?";
+    const f = await setup([reply, "I won't use your birth chart, but your chart shows Saturn in the 10th house."]);
+    const kept = await turn(f, "ai-tarot-sophia", "Don't use my birth chart. How can Tarot help me think about career confusion in general?");
+    assert.equal(kept.modelCalls, 1);
+    assert.equal(kept.text, reply);
+    const blocked = await turn(f, "ai-tarot-sophia", "Don't use my birth chart. How can Tarot help me think about career confusion in general?");
+    assert.doesNotMatch(blocked.text, /Saturn in the 10th house/u);
+    // An actual chart request is still outside this room's tools.
+    const chart = await turn(f, "ai-tarot-sophia", "Calculate my birth chart please.");
+    assert.equal(chart.modelCalls, 0);
+    assert.match(chart.text, /does not have that tool/u);
+  });
+});
+
+test("chart declines in English, Hinglish and Hindi stay conversation across all seven categories", async () => {
+  await offline(async (advance) => {
+    tick = advance;
+    const f = await setup();
+    for (const id of [FATIMA, PRIYA, "ai-astro-emma", "ai-tarot-sophia", "ai-numero-amara", "ai-palm-tara", "ai-vastu-karan", "ai-healer-aisha", "ai-psych-kavya"]) {
+      for (const message of [
+        "Don't use my birth chart; how should I deal with career confusion?",
+        "Without calculating my birth chart, help me with career confusion.",
+        "Meri kundali mat dekhiye, career confusion mein kya karun?",
+        "Bina birth chart calculate kiye career ki uljhan mein madad kijiye.",
+        "मेरी कुंडली मत देखिए, करियर की उलझन में क्या करूँ?",
+      ]) {
+        const reply = await turn(f, id, message);
+        assert.equal(reply.modelCalls, 1, `${id}: ${message} → ${reply.text}`);
+        assert.equal(chartOf(reply), undefined, `${id}: ${message}`);
+        assert.doesNotMatch(reply.text, /does not have that tool|verified personal result|सत्यापित व्यक्तिगत गणना/u, `${id}: ${message}`);
+      }
+    }
+    noPrivateValuesToModel(f);
+  });
+});
