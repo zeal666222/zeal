@@ -9,6 +9,7 @@ import {
 import { getPlatformSettings } from "@/lib/config/platform-settings";
 import { serverPublish } from "@/lib/realtime/server";
 import { sendAdminBus } from "@/lib/realtime/admin-bus";
+import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ const BodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

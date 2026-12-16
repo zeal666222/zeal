@@ -4,6 +4,7 @@ import { withErrorHandler, AppError, ErrorCode } from "@/lib/errors";
 import { safeQuery } from "@/lib/infra/guards";
 import { serverPublish } from "@/lib/realtime/server";
 import { sendAdminBus } from "@/lib/realtime/admin-bus";
+import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,7 @@ export const GET = withErrorHandler(async () => {
 });
 
 export const POST = withErrorHandler(async (req: Request) => {
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
   const guard = await requireAdminAPI("ADMIN");
   if (!guard.ok) return guard.response;
   if (!hasAPIScope(guard, "withdraw:process")) {

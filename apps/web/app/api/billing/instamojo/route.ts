@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
 import { createRazorpayOrder, getPublicKeyId, hasRazorpayCredentials } from "@/lib/wallet/instamojo";
 import { feeRate, getPlatformSettings } from "@/lib/config/platform-settings";
+import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ const BodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -5,6 +5,7 @@ import {
 import { isHumanConversationId } from "@/lib/chat/conversation-id";
 import { decideBooking } from "@/lib/booking/decision";
 import { fetchPayment } from "@/lib/wallet/instamojo";
+import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,6 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const admin = createAdminClient();
   const decision = { id, actorId: user.id, action: "CONFIRM" as const };
   if (!paymentId) return decideBooking(admin, decision);
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
 
   // Only the buyer or staff can perform checkout verification. The database
   // validates the current booking, actor and saved order under its row lock.

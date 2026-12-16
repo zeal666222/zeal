@@ -2,6 +2,7 @@ import {NextResponse} from "next/server";
 import {requireAdminAPI, logAdminAction, hasAPIScope, type GuardSuccess} from "@/lib/auth/api-guard";
 import {publishWalletBalance} from "@/lib/realtime/wallet";
 import {sendAdminBus} from "@/lib/realtime/admin-bus";
+import {isPaymentMaintenance, paymentMaintenanceResponse} from "@/lib/config/payment-maintenance";
 import {z} from "zod";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ function requestMeta(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
   const guard = await requireAdminAPI("ADMIN");
   if (!guard.ok) return guard.response;
   const g = guard;

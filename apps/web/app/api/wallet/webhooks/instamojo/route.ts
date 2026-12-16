@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@zeal/database/server";
 import { verifyWebhookSignature } from "@/lib/wallet/instamojo";
 import { publishWalletBalance } from "@/lib/realtime/wallet";
+import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,8 @@ export async function POST(req: Request) {
     id: eventId.data, event, payload, processed: false,
   }, { onConflict: "id", ignoreDuplicates: true });
   if (inboxError) return NextResponse.json({ error: "Webhook receipt could not be recorded" }, { status: 503 });
+
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
 
   const { data, error } = await admin.rpc("apply_razorpay_event", {
     p_event_id: eventId.data, p_event: event, p_payload: payload,
