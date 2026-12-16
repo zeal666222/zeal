@@ -80,9 +80,9 @@ export function AppShell({
   const handleLogout = () => signOutAndRedirect("/admin/login");
 
   const sidebarContent = (onNav?: () => void) => (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-h-0">
       {/* Profile */}
-      <div className="flex items-center gap-3 p-5 border-b border-border">
+      <div className="flex items-center gap-3 p-5 pr-14 lg:pr-5 border-b border-border shrink-0">
         <div className="relative shrink-0">
           <div className="w-12 h-12 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold overflow-hidden">
             {user.avatar
@@ -105,7 +105,7 @@ export function AppShell({
       {subdomain && (
         <button
           onClick={copySubdomain}
-          className="mx-3 mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 transition-colors text-left"
+          className="mx-3 mt-3 shrink-0 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 transition-colors text-left"
         >
           <div className="min-w-0">
             <p className="text-[9px] uppercase tracking-widest text-purple-600 dark:text-purple-400 font-bold">Your Site</p>
@@ -118,7 +118,7 @@ export function AppShell({
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+      <nav className="flex-1 min-h-0 overflow-y-auto py-4 px-3 space-y-1">
         {NAV.map((item) => {
           const Icon = item.icon;
           const on = isActive(item.href);
@@ -150,7 +150,7 @@ export function AppShell({
       </nav>
 
       {/* Footer */}
-      <div className="p-3 border-t border-border space-y-2">
+      <div className="shrink-0 p-3 border-t border-border space-y-2">
         <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-raised">
           <Zap className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <span className="text-xs text-muted-foreground">
@@ -169,20 +169,20 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-[100dvh] bg-background text-foreground">
+    <div className="consultant-studio-shell min-h-[100dvh] bg-background text-foreground overflow-x-hidden">
       {/* Ambient backdrop */}
-      <div className="fixed inset-0 pointer-events-none">
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-40 left-1/4 w-[600px] h-[600px] bg-indigo-600/10 blur-[180px] rounded-full" />
         <div className="absolute -bottom-40 right-1/4 w-[500px] h-[500px] bg-purple-600/8 blur-[160px] rounded-full" />
       </div>
 
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:flex-col fixed top-0 left-0 w-72 h-[100dvh] bg-background/80 backdrop-blur-2xl border-r border-border z-30">
+      <aside className="hidden lg:flex lg:flex-col fixed top-0 left-0 w-72 h-[100dvh] bg-background/80 backdrop-blur-2xl border-r border-border z-30 overflow-hidden">
         {sidebarContent()}
       </aside>
 
       {/* Mobile top bar */}
-      <header className="lg:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-background/95 backdrop-blur-2xl border-b border-border flex items-center justify-between px-3 sm:px-4 pt-[max(0px,env(safe-area-inset-top))]">
+      <header className="lg:hidden fixed top-0 left-0 right-0 z-40 min-h-[3.5rem] bg-background/95 backdrop-blur-2xl border-b border-border flex items-center justify-between px-3 sm:px-4 pt-[max(0px,env(safe-area-inset-top))]">
         <button
           onClick={() => setDrawerOpen(true)}
           className="p-2.5 -ml-1.5 rounded-xl hover:bg-surface-raised min-w-[44px] min-h-[44px] flex items-center justify-center"
@@ -211,7 +211,7 @@ export function AppShell({
             <motion.aside
               initial={{ x: -300 }} animate={{ x: 0 }} exit={{ x: -300 }}
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="lg:hidden fixed top-0 left-0 z-50 w-[280px] sm:w-72 h-[100dvh] bg-background border-r border-border"
+              className="lg:hidden fixed top-0 left-0 z-50 w-[280px] sm:w-72 h-[100dvh] bg-background border-r border-border overflow-hidden"
             >
               <button
                 onClick={() => setDrawerOpen(false)}
@@ -236,7 +236,7 @@ export function AppShell({
               key={item.href}
               href={item.href}
               prefetch={false}
-              className="relative flex flex-col items-center gap-0.5 min-w-[56px] py-2 min-h-[52px] justify-center"
+              className="relative flex flex-col items-center gap-0.5 flex-1 min-w-0 py-2 min-h-[52px] justify-center"
             >
               <span className={`absolute top-0 w-8 h-0.5 rounded-full transition-all ${
                 on ? "bg-purple-500" : "opacity-0"
@@ -256,8 +256,8 @@ export function AppShell({
       </nav>
 
       {/* Main content */}
-      <main className="lg:ml-72 relative z-10">
-        <div className="pt-14 lg:pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 min-h-[100dvh]">
+      <main className="lg:ml-72 relative z-10 min-w-0">
+        <div className="pt-14 lg:pt-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-24 min-h-[100dvh]">
           <div className="max-w-6xl mx-auto px-4 sm:px-5 lg:px-8 py-5 sm:py-6 lg:py-8">
             {children}
           </div>

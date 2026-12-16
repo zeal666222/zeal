@@ -519,3 +519,17 @@ body {
   [data-ambient] .ambient-animation { animation: none; }
   .dock-edge-sweep { display: none; }
 }
+
+/* Consultant Studio shell: keep global TopNavBar, BottomNavBar, and SiteFooter clear of the fixed 18rem sidebar */
+@media (min-width: 1024px) {
+  body:has(.consultant-studio-shell) > div > header:first-child {
+    left: 18rem;
+    width: calc(100% - 18rem);
+  }
+  body:has(.consultant-studio-shell) > div > footer {
+    padding-left: 18rem;
+  }
+  body:has(.consultant-studio-shell) > div > div.fixed.inset-x-0.bottom-0 {
+    left: 18rem;
+  }
+}
