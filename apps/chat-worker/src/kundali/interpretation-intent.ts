@@ -1,3 +1,5 @@
+import { isDeliveryChange } from "../support/multilingual";
+
 const PLANETS = {
   Sun: /\b(?:sun|surya|sooraj)\b|सूर्य|सूरज/iu,
   Moon: /\b(?:moon|chandra|chaand)\b|चंद्र|चन्द्र|चाँद/iu,
@@ -11,6 +13,7 @@ const PLANETS = {
 };
 
 export type InterpretationPlanet = keyof typeof PLANETS;
+export const isPlanetName = (name: string) => Object.values(PLANETS).some((pattern) => pattern.exec(name)?.[0] === name);
 export type PrivateAstrologyTool = "d1" | "d2" | "d3" | "d7" | "d9" | "d10" | "d12"
   | "nakshatra" | "periods" | "panchang" | "transit" | "western" | "unsupported";
 export type InterpretationTopic = "overview" | "placement" | "relationships" | "career" | "wealth";
@@ -48,7 +51,8 @@ const CAREER = /\b(?:career|job|profession|work|business|promotion|vocation|nauk
 const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|dhan|arth)\b|धन|पैसा|आर्थिक/iu;
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const PLACEMENT_WORD = /\b(?:the|and|sun|moon|rising|ascendant|lagna|mars|mercury|jupiter|venus|saturn|rahu|ketu|signs?)\b/giu;
-const ELABORATE = /^(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|go deeper|tell me more|aur detail mein batao)[?.!।\s]*$/iu;
+const ELABORATE = /^(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|what does (?:it|that) mean|go deeper|tell me more|aur detail mein batao|iska kya matlab(?: hai)?|इसे विस्तार से समझाइए|इसका क्या मतलब है)[?.!।\s]*$/iu;
+export const isChartContinuation = (text: string) => ELABORATE.test(text) || isDeliveryChange(text);
 // Spelling variants seen in live chats: "personaliti", "strenghts", "weeknesses", "kamjoriyan", "swabhaav".
 const ASKS_STRENGTHS = /\b(?:stren(?:gth|ght|th)s?|khoo?bi(?:yan|yaan|ya)?|khubi(?:yan|yaan|ya)?|achhai(?:yan|yaan)?|good (?:qualities|points))\b|खूबी|खूबियाँ|खूबियां|ख़ूबियाँ|ताकत|ताक़त|अच्छाइयाँ/iu;
 const ASKS_WEAKNESSES = /\b(?:w(?:ea|ee|e)kn?es+(?:es)?|areas? (?:of|for|to) (?:improvement|growth|work)|growth areas?|kam[zj]or(?:i|iyan|iyaan|iya)|kamiy[aā]n|khamiy[aā]n|flaws?)\b|कमज़ोरी|कमज़ोरियाँ|कमजोरी|कमजोरियाँ|कमजोरियां|कमियाँ|सुधार के क्षेत्र/iu;
@@ -113,6 +117,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const placementShorthand = (planets.length > 0 || includeAscendant)
     && /^[\s, &/?.!]*$/u.test(text.replace(PLACEMENT_WORD, ""));
   const elaboration = Boolean(previous && ELABORATE.test(text));
+  const deliveryOnly = Boolean(extended && previous && isDeliveryChange(text));
+  if (deliveryOnly && previous) return { kind: "interpret", intent: previous } as const;
   const asksTraits = ASKS_TRAITS.test(text) || aboutMe;
   const asksDetail = ASKS_DETAIL.test(text) || elaboration;
   const asksPractical = ASKS_PRACTICAL.test(text);
@@ -136,7 +142,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       : /\b(?:vs\.?|versus|compare|better|between)\b|तुलना/iu.test(text) ? "field-comparison" : undefined)
     : undefined;
   const shorthand = /^(?:d\s*-?\s*\d+|navamsha|dashamsha|nakshatra|panchang|transits?|gochar)[?.!\s]*$/iu.test(text.trim());
-  if (!personal && !calculatedChart && !placementMeaning && CONCEPTUAL.test(text)) return null;
+  if (!personal && !calculatedChart && !placementMeaning && !elaboration && CONCEPTUAL.test(text)) return null;
   if (extended && (personal || followUp || shorthand || ACTION.test(text))) {
     const requested = TOOL_TERMS.map(([tool, pattern]) => ({ tool, at: text.search(pattern) }))
       .filter(({ tool, at }) => at >= 0 && (tool !== "western" || !mentionsTransit(text)
@@ -168,11 +174,11 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       const combined = [...new Set([...topicTools, ...named.map(({ tool }) => tool),
         ...divisionTools.filter((tool) => tool !== "d1" && tool !== "d9")])];
       const tools = combined.length ? combined
-        : isWestern ? ["western" as const]
-        : previous?.tools ?? ["d1" as const];
+        : followUp && previous?.tools ? previous.tools
+        : isWestern ? ["western" as const] : ["d1" as const];
       const transitSystem = /\b(?:vedic|sidereal|jyotish)\b|वैदिक|निरयन/iu.test(text) ? "vedic"
         : isWestern || requested.includes("western") ? "western" : followUp ? previous?.transitSystem : undefined;
-      return { kind: "interpret", intent: { division: navamsa ? 9 : rashi ? 1 : previous?.division ?? 1,
+      return { kind: "interpret", intent: { division: navamsa ? 9 : rashi ? 1 : followUp ? previous?.division ?? 1 : 1,
         tools, topic, ...(elaboration ? { elaboration } : {}),
         ...(asksTraits ? { asksTraits } : {}),
         ...(traitsFocus ? { traitsFocus } : {}),
@@ -180,8 +186,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ...(asksPractical ? { asksPractical } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
-        planets: planets.length ? planets : followUp ? previous?.planets ?? [] : [],
-        includeAscendant: includeAscendant || (followUp && !planets.length ? previous?.includeAscendant : undefined),
+        planets: planets.length ? planets : followUp && !topics.length ? previous?.planets ?? [] : [],
+        includeAscendant: includeAscendant || (followUp && !topics.length && !planets.length ? previous?.includeAscendant : undefined),
         degrees: DEGREES.test(text),
         transitDate: privateTransitDate(text) ?? (requested.includes("transit") && NON_ISO_TRANSIT_DATE.test(text)
           ? "" : followUp ? previous?.transitDate : undefined), transitSystem } satisfies InterpretationIntent } as const;

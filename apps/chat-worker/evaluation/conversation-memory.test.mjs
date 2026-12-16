@@ -110,6 +110,20 @@ test("selection is deterministic, bounded, summarizes a displaced goal and retai
   assert.equal(latest.history.at(-1).content, "Could you clarify which label?");
 });
 
+test("referential follow-ups retain the preceding explanation across languages", () => {
+  const history = [
+    { role: "user", content: "Explain mutual reception." },
+    { role: "assistant", content: "Each planet occupies the other's sign." },
+    { role: "user", content: "What can that tell us?" },
+    { role: "assistant", content: "It is used as a way to read a link between two planets." },
+  ];
+  for (const request of ["How would that apply in practice?", "Can you give an example of that?", "इसका एक उदाहरण दीजिए।"]) {
+    const result = runtime.buildConversationMemory(history, request);
+    assert.equal(result.summary.followUp, true);
+    assert.deepEqual(result.history, history);
+  }
+});
+
 test("authorized concurrent snapshots stay isolated; history failures stop before storage or generation", async () => {
   await offline(async (advance) => {
     advance();

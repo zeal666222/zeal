@@ -460,7 +460,7 @@ export function ChatInterface(props: Props) {
   const { user, isLoading } = useAuth();
   if (!props.isAI && isLoading) return <BrandLoader variant="chat-bubble" label="Loading conversation…" />;
   if (!props.isAI && user?.id !== props.currentUserId) return <p role="status">This conversation is unavailable for the current account.</p>;
-  return <ChatInterfaceContent {...props} key={props.isAI ? undefined : props.currentUserId + ":" + props.conversationId} />;
+  return <ChatInterfaceContent {...props} key={props.isAI ? "ai:" + props.currentUserId : props.currentUserId + ":" + props.conversationId} />;
 }
 
 function ChatInterfaceContent({
@@ -501,6 +501,7 @@ function ChatInterfaceContent({
   });
   const connection = useConnection();
   const intake = useRoomIntake(showKundali, authoritativePanel ? conversationId : undefined);
+  const { refreshPrefill } = intake;
   const { typingUsers, onlineUsers, setTyping } = useTyping(conversationId, currentUserId, !isAI);
   const [atLatest, setAtLatest] = useState(true);
 
@@ -564,6 +565,7 @@ function ChatInterfaceContent({
 
   const refreshPrivateKundali = useCallback(async (revision?: number) => {
     if (!authoritativePanel) return;
+    if (revision !== undefined && Number.isSafeInteger(revision)) void refreshPrefill(revision);
     if (revision !== undefined && revision <= observedRevision.current) return;
     if (revision !== undefined) invalidatePrivateKundali(revision);
     if (editingBirthProfile.current) return;
@@ -577,18 +579,22 @@ function ChatInterfaceContent({
       if (!res.ok) throw new Error("Private Kundali unavailable");
       const data = await res.json() as { chart: PrivateKundaliChart | null; revision: number };
       if (!request.signal.aborted && Number.isSafeInteger(data.revision) && data.revision >= observedRevision.current) {
+        if (data.revision > observedRevision.current) void refreshPrefill(data.revision);
         observedRevision.current = data.revision;
         setPrivateSnapshot({ room: conversationId, revision: data.revision, chart: data.chart });
       }
     } catch {
       if (!request.signal.aborted) setPrivateSnapshot(null);
     }
-  }, [authoritativePanel, conversationId, invalidatePrivateKundali]);
+  }, [authoritativePanel, conversationId, invalidatePrivateKundali, refreshPrefill]);
 
   useEffect(() => {
     if (!authoritativePanel) return;
     void refreshPrivateKundali();
-    const refresh = () => { void refreshPrivateKundali(); };
+    const refresh = () => {
+      void refreshPrefill();
+      void refreshPrivateKundali();
+    };
     const receive = (event: MessageEvent) => {
       if (typeof event.data === "number") void refreshPrivateKundali(event.data);
     };
@@ -605,7 +611,7 @@ function ChatInterfaceContent({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [currentUserId, authoritativePanel, refreshPrivateKundali]);
+  }, [currentUserId, authoritativePanel, refreshPrefill, refreshPrivateKundali]);
 
   useEffect(() => {
     if (profileEvent?.room === conversationId) void refreshPrivateKundali(profileEvent.revision);
@@ -1431,8 +1437,8 @@ function ChatInterfaceContent({
           && typeof intake.prefill.revision === "number" && intake.prefill.revision >= 0 && (
           <ProfileAuthorizationCard
             revision={intake.prefill.revision}
+            refreshProfile={refreshPrefill}
             onRecorded={(revision) => {
-              void intake.refreshPrefill();
               profileChannel.current?.postMessage(revision);
               void refreshPrivateKundali(revision);
             }}

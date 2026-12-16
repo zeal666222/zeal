@@ -158,7 +158,26 @@ function chartTraitsAndGuidance(tool: PrivateAstrologyTool, chart: PrivateKundal
 
 function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["chart"],
   scoped: InterpretationIntent, focus: ReturnType<typeof topicFocus>, i: number) {
-  if (tool === "d10") {
+  if (scoped.planets.length === 1 && scoped.elaboration) {
+    const planet = chart.planets.find(({ planet }) => planet === scoped.planets[0]);
+    const approach = planet && approaches[signApproaches[planet.sign as keyof typeof signApproaches]]?.[i];
+    if (planet && approach) return "\n\n" + [
+      `House ${planet.house} gives the area of life to look at. For ${planet.planet} in ${planet.sign}, try the style of ${approach} there. Think of a recent situation where that helped and one where a different approach would have worked better.`,
+      `भाव ${planet.house} बताता है कि जीवन के किस हिस्से पर ध्यान दें। ${planet.sign} में ${planet.planet} की स्थिति से वहाँ ${approach} के तरीके पर सोचें। हाल की किसी स्थिति में देखें कि इससे कहाँ मदद मिली और कहाँ दूसरा तरीका बेहतर होता।`,
+      `Bhav ${planet.house} se pata chalta hai kis life area par sochna hai. ${planet.sign} mein ${planet.planet} ki placement se wahan ${approach} ke tareeke par sochiye. Koi recent example dekhein jahan yeh kaam aaya aur jahan doosra tareeka behtar hota.`,
+    ][i];
+  }
+  if (tool === "d9" && scoped.topic === "relationships" && !scoped.planets.length) {
+    const seventh = focus.find(({ house }) => house === 7);
+    const venus = chart.planets.find(({ planet }) => planet === "Venus");
+    const approach = venus && approaches[signApproaches[venus.sign as keyof typeof signApproaches]]?.[i];
+    if (seventh?.lord && seventh.lordHouse && venus && approach) return "\n\n" + [
+      `For an ongoing commitment, use the D9 seventh-house ruler ${seventh.lord} in house ${seventh.lordHouse} as a prompt to notice where you share effort. Venus in ${venus.sign} adds a different angle on connection through ${approach}. Think of a commitment you share and name one expectation worth discussing together.`,
+      `किसी साझी प्रतिबद्धता पर सोचें। D9 में सप्तम भाव के स्वामी ${seventh.lord} का भाव ${seventh.lordHouse} में होना साझा प्रयास पर ध्यान देने का संकेत है। ${venus.sign} में शुक्र ${approach} के ज़रिए जुड़ाव की ओर ध्यान दिलाता है। एक ऐसी अपेक्षा चुनें जिस पर साथ बात करना उपयोगी होगा।`,
+      `Ek shared commitment par sochiye. D9 mein saatve bhav ke swami ${seventh.lord} bhav ${seventh.lordHouse} mein hain. Isse dekhein ki effort kahan share hota hai. ${venus.sign} mein Venus ${approach} ke zariye connection par sochne ka ek angle hai. Ek expectation chunein jis par saath baat karna useful ho.`,
+    ][i];
+  }
+  if (tool === "d10" && !scoped.planets.length) {
     const tenth = focus.find(({ house }) => house === 10);
     const strength = tenth?.lord && workThemes[tenth.lord]?.[i];
     if (!strength) return "";
@@ -225,8 +244,7 @@ ${asc} D1 lagna aur ${moon.sign} Moon se roz ke decisions par sochiye. Ek recent
 }
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
-  language: ConversationLanguage, knowledge?: string | { title: string; summary?: string }, worldLang?: WorldLanguage) {
-  const knowledgeTitle = typeof knowledge === "string" ? knowledge : knowledge?.title;
+  language: ConversationLanguage, worldLang?: WorldLanguage) {
   const explained = new Set<string>();
   const asked = new Set(intent.topics?.length ? intent.topics : [intent.topic]);
   const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
@@ -236,14 +254,14 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const unavailableBase = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",
     "Is consultant ke verified tools mein available nahi hai."][i]!;
   const unavailable = worldDeterministicText("tool_unavailable", worldLang, unavailableBase);
+  const chartFor = (tool: PrivateAstrologyTool) => western ? tool === "western" ? snapshot.chart : undefined
+    : tool === "d1" ? snapshot.chart : snapshot.divisionalCharts.find(({ division }) => division === Number(tool.slice(1)));
   const sections = tools.map(tool => {
     if (tool === "western" || tool.startsWith("d")) {
-      const division = Number(tool.slice(1));
-      const chart = western ? tool === "western" ? snapshot.chart : null
-        : tool === "d1" ? snapshot.chart : snapshot.divisionalCharts.find(c => c.division === division);
+      const chart = chartFor(tool);
       // A topic varga answers its own topic; D1 answers every topic asked.
       const vargaTopic = VARGA_TOPIC[tool];
-      const scoped: InterpretationIntent = vargaTopic && (asked.has(vargaTopic) || tool === "d10")
+      const scoped: InterpretationIntent = vargaTopic && (asked.has(vargaTopic) || tool === "d10" && !intent.planets.length)
         ? { ...intent, topic: vargaTopic, topics: undefined }
         : tool === "western" && intent.topic === "overview" && !intent.planets.length && !intent.includeAscendant
           ? { ...intent, planets: ["Sun", "Moon"], includeAscendant: true } : intent;
@@ -288,15 +306,89 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     return "**" + names[tool] + "**\n" + (value ?? unavailable);
   });
 
+  // Compare verified D1 and D9 placements without inventing facts.
+  let chartComparison = "";
+  if (!western && tools.length === 2
+      && tools.includes("d1") && tools.includes("d9")
+      && intent.topic === "overview" && !intent.planets.length
+      && !intent.traitsFocus && !worldLang) {
+    const d1 = snapshot.chart;
+    const d9 = snapshot.divisionalCharts.find(c => c.division === 9);
+    const m1 = d1.planets.find(p => p.planet === "Moon");
+    const m9 = d9?.planets.find(p => p.planet === "Moon");
+
+    if (d9 && m1 && m9) {
+      chartComparison = [
+        `**D1 vs D9 — Your chart comparison**
+
+D1 is your primary birth chart. D9 is traditionally used to examine planetary strength, maturity, relationships and commitments.
+
+- D1 Ascendant: ${d1.ascendantSign}
+- D9 Ascendant: ${d9.ascendantSign}
+- D1 Moon: ${m1.sign}, house ${m1.house}
+- D9 Moon: ${m9.sign}, house ${m9.house}
+
+${d1.ascendantSign === d9.ascendantSign
+  ? "Your ascendant sign remains the same in both charts."
+  : "Your ascendant sign differs between the two charts."}
+${m1.sign === m9.sign && m1.house === m9.house
+  ? "Your Moon retains the same sign and house."
+  : "Your Moon placement differs between D1 and D9."}
+
+These are complementary traditional readings, not contradictory predictions.`,
+
+        `**D1 और D9 — आपकी कुंडली की तुलना**
+
+D1 आपकी मुख्य जन्म कुंडली है। D9 का उपयोग पारंपरिक रूप से ग्रहों की शक्ति, परिपक्वता और रिश्तों के अध्ययन में किया जाता है।
+
+- D1 लग्न: ${d1.ascendantSign}
+- D9 लग्न: ${d9.ascendantSign}
+- D1 चंद्रमा: ${m1.sign}, भाव ${m1.house}
+- D9 चंद्रमा: ${m9.sign}, भाव ${m9.house}
+
+${d1.ascendantSign === d9.ascendantSign
+  ? "दोनों कुंडलियों में आपका लग्न समान है।"
+  : "दोनों कुंडलियों में आपका लग्न अलग है।"}
+${m1.sign === m9.sign && m1.house === m9.house
+  ? "चंद्रमा की राशि और भाव समान हैं।"
+  : "चंद्रमा की स्थिति दोनों कुंडलियों में अलग है।"}
+
+दोनों कुंडलियाँ एक-दूसरे की पूरक हैं, निश्चित भविष्यवाणी नहीं।`,
+
+        `**D1 vs D9 — Aapki Kundali ka comparison**
+
+D1 aapki main birth chart hai. D9 traditionally planetary strength, maturity, relationships aur commitments samajhne ke liye use hoti hai.
+
+- D1 Lagna: ${d1.ascendantSign}
+- D9 Lagna: ${d9.ascendantSign}
+- D1 Moon: ${m1.sign}, house ${m1.house}
+- D9 Moon: ${m9.sign}, house ${m9.house}
+
+${d1.ascendantSign === d9.ascendantSign
+  ? "Dono charts mein aapka lagna same hai."
+  : "Dono charts mein aapka lagna different hai."}
+${m1.sign === m9.sign && m1.house === m9.house
+  ? "Moon ki sign aur house placement same hai."
+  : "Moon ki placement D1 aur D9 mein different hai."}
+
+Dono charts ek doosre ko complement karte hain. Yeh fixed predictions nahi hain.`,
+      ][i]!;
+    }
+  }
+
   let comparisonNote = "";
-  if (intent.comparison && snapshot.chart?.planets?.length) {
-    const p10 = snapshot.chart.planets.filter((p) => p.house === 10).map((p) => `${p.planet} (${p.sign})`);
-    const p7_11 = snapshot.chart.planets.filter((p) => p.house === 7 || p.house === 11).map((p) => `${p.planet} (house ${p.house}, ${p.sign})`);
-    const saturn = snapshot.chart.planets.find((p) => p.planet === "Saturn");
-    const mercury = snapshot.chart.planets.find((p) => p.planet === "Mercury");
-    const h10Text = p10.length ? p10.join(", ") : saturn ? `Saturn in house ${saturn.house} (${saturn.sign})` : "10th house";
-    const h711Text = p7_11.length ? p7_11.join(", ") : mercury ? `Mercury in house ${mercury.house} (${mercury.sign})` : "7th/11th houses";
-    comparisonNote = "\n\n" + (intent.comparison === "job-vs-business" ? [
+  const careerTool = tools.find((tool) => (tool === "d10" || tool === "d1" || tool === "western") && chartFor(tool));
+  const careerChart = careerTool && chartFor(careerTool);
+  if (intent.comparison && careerChart) {
+    const house = ["house", "भाव", "bhav"][i];
+    const p10 = careerChart.planets.filter((p) => p.house === 10).map((p) => `${p.planet} (${p.sign})`);
+    const p7_11 = careerChart.planets.filter((p) => p.house === 7 || p.house === 11).map((p) => `${p.planet} (${house} ${p.house}, ${p.sign})`);
+    const saturn = careerChart.planets.find((p) => p.planet === "Saturn");
+    const mercury = careerChart.planets.find((p) => p.planet === "Mercury");
+    const chartName = names[careerTool];
+    const h10Text = p10.length ? p10.join(", ") : saturn ? `Saturn (${house} ${saturn.house}, ${saturn.sign})` : "—";
+    const h711Text = p7_11.length ? p7_11.join(", ") : mercury ? `Mercury (${house} ${mercury.house}, ${mercury.sign})` : "—";
+    comparisonNote = (intent.comparison === "job-vs-business" ? [
       `**Career comparison (structured roles vs. independent business)**\n- Structured service & public responsibility (10th house / Saturn): ${h10Text}\n- Independent trade, partnerships & gains (7th/11th houses / Mercury): ${h711Text}\nBoth paths remain open choices; weigh your practical skills and risk tolerance alongside these symbolic themes.`,
       `**करियर तुलना (नौकरी बनाम व्यवसाय)**\n- संरचित सेवा और कर्म (दशम भाव / शनि): ${h10Text}\n- स्वतंत्र व्यापार, साझेदारी और लाभ (सप्तम/एकादश भाव / बुध): ${h711Text}\nये केवल पारंपरिक संकेत हैं; व्यावहारिक कौशल और परिस्थिति के अनुसार निर्णय लें।`,
       `**Career comparison (job vs. business)**\n- Structured role & 10th house / Saturn: ${h10Text}\n- Independent business & 7th/11th houses / Mercury: ${h711Text}\nYeh symbolic themes hain — practical skills aur stability ke hisaab se decision lein.`,
@@ -305,11 +397,9 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
       `**करियर तुलना**\n- दशम भाव / शनि: ${h10Text}\n- बुध / सप्तम-एकादश भाव: ${h711Text}\nइन सत्यापित स्थितियों का उपयोग कार्यशैली की तुलना के लिए करें।`,
       `**Career comparison**\n- 10th house / Saturn: ${h10Text}\n- Mercury / 7th–11th: ${h711Text}\nIn verified placements se apni working style compare kar sakte hain.`,
     ][i]);
+    comparisonNote = comparisonNote.replace(/\*\*\n/u, ` — ${chartName}**\n`) + "\n\n";
   }
 
   const disclaimer = worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
-  return chartHeader(language, worldLang) + "\n" + sections.join("\n\n") + comparisonNote + "\n\n" + disclaimer
-    // Only the reviewed node title is customer-facing. Node bodies are guidance written for the model
-    // ("Describe Vimshottari as…") and must never be shown verbatim.
-    + (knowledgeTitle ? "\n" + ["Tradition reference", "परंपरा का संदर्भ", "Parampara sandarbh"][i] + " — " + knowledgeTitle : "");
+  return chartHeader(language, worldLang) + "\n" + (chartComparison ? chartComparison + "\n\n" : "") + comparisonNote + sections.join("\n\n") + "\n\n" + disclaimer;
 }

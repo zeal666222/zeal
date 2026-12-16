@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { loadCatalog } from "./catalog.mjs";
 import { bundleWorker, fixture, mockWire, offline } from "./worker-fixture.mjs";
 
-const { worker, ChatRoom, computeNavamsaLongitude } = await bundleWorker({ interceptMock: true });
+const { worker, ChatRoom, computeNavamsaLongitude, classifyPrivateIntake } = await bundleWorker({ interceptMock: true });
 const catalogue = loadCatalog().manifest.consultants;
 const priya = catalogue.find(({ id }) => id === "ai-astro-priya");
 const fatima = catalogue.find(({ id }) => id === "ai-astro-fatima");
@@ -260,4 +260,59 @@ test("D9 mapping changes at the first division boundary and wraps the final side
   assert.equal(sign(10 / 3 + 1e-6), 1);
   assert.equal(sign(360 - 1e-6), 11);
   assert.equal(sign(0), 0);
+});
+
+
+test("own planet significance is allowed without weakening third-party privacy", async (t) => {
+  await offline(async () => {
+    const prompts = observeMock(t);
+    const f = await setup();
+
+    await f.chat(priya.id, "Show my D1 chart");
+
+    for (const planet of ["Jupiter", "Saturn", "Mars"]) {
+      const reply = await f.chat(
+        priya.id,
+        `Meri Kundali mein ${planet} kis house mein hai aur uska kya significance hai?`
+      );
+
+      assert.ok(chartOf(reply), reply.text);
+      assert.match(reply.text, new RegExp(planet, "i"));
+      assert.ok(projectionOf(prompts).facts.some(
+        fact => fact.planet === planet
+      ));
+    }
+
+    const revision = f.profile().revision;
+    const promptCount = prompts.length;
+
+    const blocked = await f.chat(
+      priya.id,
+      "Mere dost ki kundali mein Jupiter kis house mein hai aur uska kya significance hai?"
+    );
+
+    assert.equal(chartOf(blocked), undefined);
+    assert.equal(f.profile().revision, revision);
+    assert.equal(prompts.length, promptCount);
+    assert.doesNotMatch(JSON.stringify(prompts), privateInputs);
+    assert.equal(f.calls.length, 0);
+  });
+});
+
+test("the planet-pronoun exception covers transliterations and Hindi but stays confined to a single self-question", () => {
+  const classify = (text, disclosed = false) => classifyPrivateIntake(text, null, disclosed, true);
+  for (const [message, planet] of [
+    ["Meri kundli mein Brihaspati kis rashi mein hai? Uska matlab kya hai?", "Jupiter"],
+    ["मेरी कुंडली में शनि किस भाव में है और उसका क्या अर्थ है?", "Saturn"],
+  ]) {
+    const result = classify(message);
+    assert.equal(result?.kind, "start", message);
+    assert.deepEqual(result.interpretation.planets, [planet]);
+    assert.equal(classify(message, true)?.kind, "other");
+  }
+  for (const message of [
+    "Meri kundali mein Riya kis house mein hai aur uska kya matlab hai?",
+    "Meri kundali mein Mars kis house mein hai aur uska kya matlab hai? Mere dost ki kundali bhi dekho.",
+    "मेरी कुंडली में शनि किस भाव में है और उसका क्या अर्थ है? उसकी जन्म तिथि बताइए।",
+  ]) assert.equal(classify(message)?.kind, "other", message);
 });

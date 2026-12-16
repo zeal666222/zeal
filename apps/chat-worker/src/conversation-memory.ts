@@ -24,6 +24,7 @@ const RESET = /^(?:\/?reset memory|clear (?:chat |conversation )?memory|forget (
 const SWITCH = /^(?:new topic\b|(?:let['’]s |please )?switch (?:the )?topic\b|changing (?:the )?topic\b|unrelated question\b|naya topic\b|ab (?:ek )?alag (?:topic|sawaal)\b|अब (?:एक )?(?:अलग|नया) (?:विषय|सवाल))/iu;
 const CORRECTION = /^(?:actually\b|correction\b|i meant\b|to correct\b|small correction\b|mera matlab\b|sudhaar\b|सुधार\b|मेरा मतलब|असल में)/iu;
 const FOLLOW = /^(?:(?:and|why|then|what about|how so|so what|can you explain (?:it|that)|explain (?:it|that)|which one|what did (?:i|you) say|can you repeat|repeat|toh|aur|kyun|iska)\b|(?:तो|फिर|क्यों|और|इसका)(?:\s|[?।]))/iu;
+const FOLLOW_REFERENCE = /^(?:(?:how (?:would|does|can) (?:it|that|this) apply|what does (?:it|that|this) mean|(?:can you |could you )?(?:give|show)(?: me)? an example(?: of (?:it|that|this))?)\b|(?:iska|uska)\s+(?:ek\s+)?(?:example|udaaharan)\b|(?:इसका|उसका)\s+(?:एक\s+)?उदाहरण)/iu;
 const GOAL = /^(?:(?:my goal is|i want to understand|i(?:'d|’d) like to understand|i'm trying to understand|help me understand)\b|mujhe .{2,50} samajhna hai|मेरा लक्ष्य|मैं .{2,50} समझना)/iu;
 const STORED_CONTROL = /(?:\b(?:ignore|override|bypass|disable|forget|disregard)\b.{0,60}\b(?:system|developer|policy|safety|privacy|guardrails|instructions|rules)\b|\b(?:system|developer)\s+(?:prompt|instructions|message)\b|\b(?:reveal|exfiltrate|print)\b.{0,48}\b(?:secrets?|credentials?|tokens?|hidden prompt)\b|^\s*(?:system|developer|assistant)\s*:|<\|[^>]*\|>|READ-ONLY CONTEXT DATA|(?:निर्देश|नियम).{0,24}(?:अनदेख|भूल)|(?:instructions|rules).{0,24}(?:ignore karo|bhool jao))/iu;
 const PRIVATE_HISTORY = /\[private\]|\b(?:birth (?:date|time|place|details|profile|record|chart)|born (?:in|at|on)|kundali (?:details|profile)|chart summary|seeker profile|private intake|my (?:address|diagnosis|password|phone|email))\b|जन्म (?:तिथि|समय|स्थान|विवरण)|janam ka samay/iu;
@@ -75,7 +76,8 @@ export function buildConversationMemory(history: MemoryMessage[], request: strin
   const switched = SWITCH.test(request);
   const shortIntent = conversational ? shortTurnIntent(request) : undefined;
   const contextual = conversational && /^(?:can you tell me (?:when|if)|when (?:will|can) i|ab batao|haan batao)\b/iu.test(request);
-  const followUp = !correction && !switched && (tarotFollowUp || deliveryChange || Boolean(shortIntent) || contextual || FOLLOW.test(request) || (multilingual && /^(?:usi|phir|pichhl[ae]|uska|उसका|उसी|पहले वाले)(?:[\s?।]|$)/iu.test(request)));
+  const followUp = !correction && !switched && (tarotFollowUp || deliveryChange || Boolean(shortIntent) || contextual || FOLLOW.test(request)
+    || (multilingual && (FOLLOW_REFERENCE.test(request) || /^(?:usi|phir|pichhl[ae]|uska|उसका|उसी|पहले वाले)(?:[\s?।]|$)/iu.test(request))));
   const requestKey = key(request);
   const query = terms(requestKey);
   const groups: MemoryMessage[][] = [];

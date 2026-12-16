@@ -5,7 +5,7 @@ import type { SeekerPatch, SeekerProfileRow } from "../seeker-profile";
 import { extractBirthClockAndDate, extractBirthFields, extractBirthName, extractPlacePhrase } from "../support/birth-data-detector";
 import { birthIntakeReply, offersBirthDetails } from "../support/astrology-intake";
 import { ianaZoneFor } from "./geo-timezone";
-import { interpretationIntent, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
+import { interpretationIntent, isPlanetName, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
 import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 
@@ -335,7 +335,11 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, d
   const chart = CHART.test(normalized) && (PERSONAL.test(normalized)
     || (ACTION.test(normalized) && CHART_KIND.test(normalized) && !/\b(?:what is|meaning|how does)\b/iu.test(normalized)));
   const offer = offersBirthDetails(normalized);
-  const thirdParty = THIRD_PARTY.test(normalized) || OTHER_SUBJECT.test(normalized);
+  // Only waive the pronoun check for a complete self-chart question with a single named planet.
+  const ownPlanet = /^(?:meri|mere|mera|मेरी|मेरे|मेरा)\s+(?:kundali|kundli|birth chart|कुंडली|कुण्डली)\s+(?:mein|me|main|में)\s+([\p{L}\p{M}]+)\s+(?:kis|किस)\s+(?:house|bhav|bhaav|rashi|sign|भाव|राशि)\s+(?:mein|me|main|में)\s+(?:hai|है)[\s,?.।]*(?:(?:aur|और)\s+)?(?:uska|उसका)\s+(?:(?:kya|क्या)\s+(?:significance|meaning|matlab|mahatva|मतलब|अर्थ|महत्त्व|महत्व)|(?:matlab|मतलब|अर्थ)\s+(?:kya|क्या))(?:\s+(?:hai|है))?[?.!।\s]*$/iu.exec(normalized.trim())?.[1];
+  const ownPlanetQuestion = ownPlanet !== undefined && isPlanetName(ownPlanet)
+    && !disclosed && tokens.dates.length === 0 && tokens.clocks.length === 0;
+  const thirdParty = (!ownPlanetQuestion && THIRD_PARTY.test(normalized)) || OTHER_SUBJECT.test(normalized);
   const pending = state?.mode === "pending";
   const recall = !tokens.dates.length && !tokens.clocks.length && !thirdParty
     ? (RECALL.test(normalized) ? recallField(normalized) ?? "all" : recallField(normalized)) : undefined;
@@ -558,24 +562,24 @@ export function intakeNudgeReply(language: ConversationLanguage, profile?: Seeke
 
 const METHOD_NOTES: Record<string, [string, string, string]> = {
   "ai-astro-arjun": [
-    "Method: these are Parashari (Lahiri sidereal) D1 and D9 charts from the verified Vedic engine. KP cusps, sub-lords and Nadi readings are separate systems this chat cannot calculate.",
-    "पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी (लाहिरी निरयन) D1 और D9 कुंडलियाँ हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग पद्धतियाँ हैं, जिनकी गणना यह चैट नहीं कर सकती।",
-    "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) D1 aur D9 kundali hain. KP cusps, sub-lords aur Nadi alag systems hain, jinki calculation yeh chat nahi kar sakti.",
+    "Method: the verified Vedic engine uses Parashari astrology with the Lahiri sidereal zodiac. It supports Parashari (Lahiri sidereal) D1 and D9 readings. KP cusps, sub-lords and Nadi readings are separate systems this chat cannot calculate.",
+    "पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी (लाहिरी निरयन) गणनाएँ हैं। D1 और D9 भी इसी पद्धति से पढ़े जाते हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग पद्धतियाँ हैं, जिनकी गणना यह चैट नहीं कर सकती।",
+    "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) ganana hai. D1 aur D9 isi paddhati se padhe ja sakte hain. KP cusps, sub-lords aur Nadi alag systems hain, jinki calculation yeh chat nahi kar sakti.",
   ],
   "ai-astro-hans": [
-    "Method: this is a Western tropical whole-sign natal chart. Midpoints and 90-degree dial results are not calculated here.",
-    "पद्धति: यह पाश्चात्य ट्रॉपिकल होल-साइन जन्म चार्ट है। मिडपॉइंट और 90-डिग्री डायल की गणना यहाँ नहीं होती।",
-    "Method: yeh Western tropical whole-sign natal chart hai. Midpoints aur 90-degree dial ki calculation yahan nahi hoti.",
+    "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Midpoints and 90-degree dial results are not calculated here.",
+    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। मिडपॉइंट और 90-डिग्री डायल की गणना यहाँ नहीं होती।",
+    "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Midpoints aur 90-degree dial ki calculation yahan nahi hoti.",
   ],
   "ai-astro-fatima": [
-    "Method: this is a Western tropical whole-sign natal chart. Arabic lots and lunar-mansion assignments are not calculated here.",
-    "पद्धति: यह पाश्चात्य ट्रॉपिकल होल-साइन जन्म चार्ट है। अरबी लॉट्स और चंद्र-मंज़िल की गणना यहाँ नहीं होती।",
-    "Method: yeh Western tropical whole-sign natal chart hai. Arabic lots aur lunar mansions ki calculation yahan nahi hoti.",
+    "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Arabic lots and lunar-mansion assignments are not calculated here.",
+    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। अरबी लॉट्स और चंद्र-मंज़िल की गणना यहाँ नहीं होती।",
+    "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Arabic lots aur lunar mansions ki calculation yahan nahi hoti.",
   ],
   "ai-astro-carlos": [
-    "Method: this is a Western tropical whole-sign natal chart. Eclipse dates and personal forecasts are not calculated here.",
-    "पद्धति: यह पाश्चात्य ट्रॉपिकल होल-साइन जन्म चार्ट है। ग्रहण की तारीखें और व्यक्तिगत भविष्यवाणी यहाँ नहीं निकाली जातीं।",
-    "Method: yeh Western tropical whole-sign natal chart hai. Eclipse dates aur personal forecast yahan calculate nahi hote.",
+    "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Eclipse dates and personal forecasts are not calculated here.",
+    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। ग्रहण की तारीखें और व्यक्तिगत भविष्यवाणी यहाँ नहीं निकाली जातीं।",
+    "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Eclipse dates aur personal forecast yahan calculate nahi hote.",
   ],
 };
 

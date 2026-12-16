@@ -121,3 +121,101 @@ test("Alexander keeps the ACT method and offers a concrete step for a stated sit
     assert.equal(f.calls.length, 0);
   });
 });
+
+
+test("personal D1 and D9 comparison uses verified placements", async () => {
+  await offline(async () => {
+    const id = "ai-astro-priya";
+    const f = await setup(id);
+
+    const reply = await f.chat(
+      id,
+      "What is the difference between my D1 and D9 charts? Reply in English."
+    );
+
+    assert.match(reply.text, /D1 vs D9/);
+    assert.match(reply.text, /D1 Ascendant:/);
+    assert.match(reply.text, /D9 Ascendant:/);
+    assert.match(reply.text, /D1 Moon:/);
+    assert.match(reply.text, /D9 Moon:/);
+
+    const snapshot = reply.events.find(e => e.type === "kundali_chart");
+    assert.ok(snapshot);
+
+    const d9 = snapshot.divisionalCharts.find(c => c.division === 9);
+    assert.ok(d9);
+
+    assert.ok(reply.text.includes(
+      `D1 Ascendant: ${snapshot.chart.ascendantSign}`
+    ));
+
+    assert.ok(reply.text.includes(
+      `D9 Ascendant: ${d9.ascendantSign}`
+    ));
+    for (const [name, chart] of [["D1", snapshot.chart], ["D9", d9]]) {
+      const moon = chart.planets.find(({ planet }) => planet === "Moon");
+      assert.ok(moon);
+      assert.ok(reply.text.includes(`${name} Moon: ${moon.sign}, house ${moon.house}`));
+    }
+
+    assert.equal(f.calls.length, 0);
+  });
+});
+
+test("planetary follow-ups keep the verified division and switch language without replaying private facts", async () => {
+  await offline(async () => {
+    const id = "ai-astro-priya";
+    const f = await setup(id);
+    const initial = await f.chat(id, "Show my Mars in D9. Reply in English.");
+    const d9 = initial.events.find(({ type }) => type === "kundali_chart").divisionalCharts.find(({ division }) => division === 9);
+    const mars = d9.planets.find(({ planet }) => planet === "Mars");
+    const hindi = await f.chat(id, "हिंदी में जवाब दीजिए।");
+    assert.match(hindi.text, /^\*\*आपका चार्ट\*\*/u);
+    assert.ok(hindi.text.includes(`Mars — ${mars.sign}, भाव ${mars.house}`));
+    const more = await f.chat(id, "इसका क्या मतलब है?");
+    assert.ok(more.text.includes(`भाव ${mars.house} बताता है`));
+    assert.doesNotMatch(more.text, /D1 · Rashi/u);
+
+    const fresh = await f.chat(id, "Where is my Jupiter? Reply in English.");
+    const jupiter = fresh.events.find(({ type }) => type === "kundali_chart").chart.planets.find(({ planet }) => planet === "Jupiter");
+    assert.ok(fresh.text.includes(`Jupiter — ${jupiter.sign}, house ${jupiter.house}`));
+    assert.doesNotMatch(fresh.text, /D9 · Navamsha/u);
+    assert.equal(f.calls.length, 0);
+
+    await f.chat(id, "What is the meaning of a zodiac sign in general?");
+    await f.chat(id, "Reply in Hindi.");
+    assert.equal(f.calls.length, 2);
+    assert.doesNotMatch(JSON.stringify(f.calls), /Navamsha lagna|Mars —|Jupiter —|Prayagraj/u);
+  });
+});
+
+test("relationship and career guidance use the actual requested divisions", async () => {
+  await offline(async () => {
+    const id = "ai-astro-priya";
+    const f = await setup(id);
+    const relationship = await f.chat(id, "Explain my D9 relationships in English.");
+    const chart = relationship.events.find(({ type }) => type === "kundali_chart");
+    const d9 = chart.divisionalCharts.find(({ division }) => division === 9);
+    const venus = d9.planets.find(({ planet }) => planet === "Venus");
+    assert.ok(relationship.text.includes(`Venus in ${venus.sign} adds a different angle`));
+    assert.match(relationship.text, /D9 seventh-house ruler/);
+    assert.doesNotMatch(relationship.text, /D1 · Rashi|Vimshottari/u);
+    const career = await f.chat(id, "Compare job and business using my D10 in English.");
+    const d10 = chart.divisionalCharts.find(({ division }) => division === 10);
+    const occupants = d10.planets.filter(({ house }) => house === 10);
+    const saturn = d10.planets.find(({ planet }) => planet === "Saturn");
+    assert.match(career.text, /Career comparison .*D10 · Dashamsha/u);
+    for (const planet of occupants) assert.ok(career.text.includes(`${planet.planet} (${planet.sign})`));
+    if (!occupants.length) assert.ok(career.text.includes(`Saturn (house ${saturn.house}, ${saturn.sign})`));
+    assert.doesNotMatch(career.text, /D1 · Rashi|Vimshottari/u);
+    assert.equal(f.calls.length, 0);
+
+    const arjun = "ai-astro-arjun";
+    const specialist = await setup(arjun);
+    const planet = await specialist.chat(arjun, "Which house is my Saturn in D10? Reply in English.");
+    assert.ok(planet.text.includes(`Saturn — ${saturn.sign}, house ${saturn.house}`));
+    assert.match(planet.text, /verified Vedic engine uses Parashari astrology with the Lahiri sidereal zodiac/u);
+    assert.doesNotMatch(planet.text, /these are .* D1 and D9 charts|D1 · Rashi|D9 · Navamsha|For your question/u);
+    assert.equal(specialist.calls.length, 0);
+  });
+});

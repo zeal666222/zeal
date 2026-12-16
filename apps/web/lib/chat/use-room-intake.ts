@@ -9,9 +9,10 @@
 // when the worker reports a gap, and retires it once the gap is closed.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { IntakeData } from "@/components/chat/BirthIntakeModal";
 import type { ProfileUpdate } from "@/hooks/useChat";
+import { isCurrentBirthRevision } from "./seeker-sync";
 
 type MissingField = "name" | "dob" | "pob";
 
@@ -38,7 +39,7 @@ export interface RoomIntake {
   error: string | null;
   dismiss: () => void;
   submit: (data: IntakeData) => Promise<number | false>;
-  refreshPrefill: () => Promise<boolean>;
+  refreshPrefill: (minimumRevision?: number, signal?: AbortSignal) => Promise<boolean>;
   /** Fold in what a chat turn just taught the consultant. */
   applyProfileUpdate: (update: ProfileUpdate) => void;
   /** Clear the transitioning state once chat is active. */
@@ -53,6 +54,28 @@ export function useRoomIntake(enabled: boolean, privateRoom?: string): RoomIntak
   const [prefill, setPrefill] = useState<Partial<IntakeData> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const knownRevision = useRef(-1);
+  const acceptProfile = useCallback((data: IntakeResponse) => {
+    const revision = data.intake?.revision;
+    if (!isCurrentBirthRevision(revision, knownRevision.current)) return false;
+    knownRevision.current = revision;
+    setMissing(data.intake?.missing ?? []);
+    setPrefill({ ...data.existingProfile, revision });
+    return true;
+  }, []);
+  const refreshPrefill = useCallback(async (minimumRevision = -1, signal?: AbortSignal) => {
+    knownRevision.current = Math.max(knownRevision.current, minimumRevision);
+    try {
+      const res = await fetch("/api/chat/intake", { cache: "no-store", signal });
+      if (!res.ok) return false;
+      const data: IntakeResponse = await res.json();
+      if (signal?.aborted || !acceptProfile(data)) return false;
+      setError(null);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [acceptProfile]);
   const [previousEnabled, setPreviousEnabled] = useState(enabled);
   if (previousEnabled !== enabled) {
     setPreviousEnabled(enabled);
@@ -68,10 +91,8 @@ export function useRoomIntake(enabled: boolean, privateRoom?: string): RoomIntak
         const res = await fetch("/api/chat/intake", { cache: "no-store", signal: controller.signal });
         if (!res.ok) throw new Error(`intake HTTP ${res.status}`);
         const data = (await res.json()) as IntakeResponse;
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !acceptProfile(data)) return;
         const gaps = data.intake?.missing ?? [];
-        setMissing(gaps);
-        setPrefill({ ...data.existingProfile, revision: data.intake?.revision ?? -1 });
         // Reuse saved intake across every AI room. Only ask again when a required
         // field is genuinely missing; existing values remain available as prefill
         // for an explicit edit from the chart bar.
@@ -87,7 +108,7 @@ export function useRoomIntake(enabled: boolean, privateRoom?: string): RoomIntak
       }
     })();
     return () => controller.abort();
-  }, [enabled, privateRoom]);
+  }, [acceptProfile, enabled, privateRoom]);
 
   const dismiss = useCallback(() => {
     setOpen(false);
@@ -105,8 +126,7 @@ export function useRoomIntake(enabled: boolean, privateRoom?: string): RoomIntak
       });
       const payload = (await res.json().catch(() => (null))) as IntakeResponse | null;
       if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
-      setMissing(payload?.intake?.missing ?? []);
-      setPrefill({ ...(payload?.existingProfile ?? data), revision: payload?.intake?.revision ?? -1 });
+      if (payload) acceptProfile(payload);
       setOpen(false);
       setTransitioning(true);
       try { sessionStorage.removeItem(DISMISS_KEY); } catch { /* private mode */ }
@@ -123,20 +143,7 @@ export function useRoomIntake(enabled: boolean, privateRoom?: string): RoomIntak
     } finally {
       setSaving(false);
     }
-  }, [privateRoom]);
-
-  const refreshPrefill = useCallback(async () => {
-    try {
-      const res = await fetch("/api/chat/intake", { cache: "no-store" });
-      if (!res.ok) return false;
-      const data: IntakeResponse = await res.json();
-      setPrefill({ ...data.existingProfile, revision: data.intake?.revision ?? -1 });
-      setError(null);
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
+  }, [acceptProfile, privateRoom]);
 
   const applyProfileUpdate = useCallback((update: ProfileUpdate) => {
     setMissing(update.missing ?? []);

@@ -27,6 +27,7 @@ import { publishToRoom } from "./realtime";
 import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirthDetails, privateOnly, unknownBirthField } from "./support/astrology-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
 import { renderLocalTools, TRADITION_NOTES } from "./kundali/local-tool-reply";
+import { isChartContinuation } from "./kundali/interpretation-intent";
 import {
   chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
   prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, topicFocus, validateChartSelection,
@@ -256,7 +257,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
   // The room keeps what was asked (value-free intent) across a profile edit or correction; every reply rebuilds
   // the chart from the latest saved profile, so a follow-up ("aur weaknesses?") answers from the new chart.
-  const currentChartContext = intakeState;
+  const currentChartContext = intakeState?.mode === "ready" && isChartContinuation(trimmed)
+    && !isPrivateChartReply(previousAssistant?.content ?? "")
+    ? { ...intakeState, interpretation: undefined } : intakeState;
   const arjunRoom = persona.id === "ai-astro-arjun";
   // "Haan" to the KP/Nadi limit's offer accepts the offered Parashari D1 reading.
   const chartOfferAccepted = arjunRoom && privateKundali && !opener && acceptsKpChartOffer(trimmed, previousAssistant?.content);
@@ -644,10 +647,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 const western = chart.provenance.method === "western-tropical-whole-sign";
                 if (interpretation.tools || western) {
                   const tools = interpretation.tools ?? (interpretation.division === 9 ? ["d9"] : ["western"]);
-                  const graph = await retrieveConsultantGraph(env, persona.id, privateText);
-                  const note = graph?.evidence[0];
-                  const rendered = renderLocalTools(chart, { ...interpretation, tools }, language,
-                    note ? { title: note.title, summary: note.summary } : undefined, worldLang);
+                  const rendered = renderLocalTools(chart, { ...interpretation, tools }, language, worldLang);
                   if (screenReply(rendered, persona, multilingual)) interpreted = rendered;
                 } else {
                   const evidence = projectVerifiedChart(chart, interpretation);

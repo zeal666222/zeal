@@ -46,6 +46,34 @@ async function panel(f, id = ARJUN) {
   return JSON.stringify({ asc: chart.chart.ascendantSign, planets: chart.chart.planets.map(({ planet, sign, house, degree }) => [planet, sign, house, degree]) });
 }
 
+test("opening a legacy chart panel leaves the first consent revision writable", async () => {
+  await offline(async () => {
+    const f = await setup({ profile: { ...profile, consultant_consent: null, timezone: null } });
+    const before = await f.putBirthProfile({ expectedRevision: 2 });
+    assert.equal(before.status, 200);
+    const { revision } = await before.json();
+    const unopened = await f.privateChart(ARJUN);
+    assert.equal(unopened.status, 200);
+    assert.deepEqual(await unopened.json(), { chart: null, revision });
+    assert.equal(f.profile().timezone, null);
+    assert.equal(f.profile().consultant_consent, null);
+    assert.equal((await f.privateChart(ARJUN, "outsider")).status, 403);
+
+    const allow = await f.putBirthProfile({ expectedRevision: revision, shareWithConsultants: true });
+    assert.equal(allow.status, 200);
+    const recorded = await allow.json();
+    assert.equal(recorded.profile.shareWithConsultants, true);
+    const ready = await f.privateChart(ARJUN);
+    const updated = await ready.json();
+    assert.ok(updated.chart);
+    assert.ok(updated.revision > recorded.revision, "the authorized panel can now repair the time zone");
+    assert.equal((await f.putBirthProfile({ expectedRevision: recorded.revision, shareWithConsultants: false })).status, 409);
+    assert.equal(f.profile().consultant_consent, 1);
+    assert.deepEqual([f.profile().dob, f.profile().tob, f.profile().pob], [profile.dob, profile.tob, profile.pob]);
+    assert.equal(f.calls.length, 0);
+  });
+});
+
 test("saved-detail questions return the actual saved values, locally, in every consultant's room", async () => {
   await offline(async () => {
     const f = await setup();

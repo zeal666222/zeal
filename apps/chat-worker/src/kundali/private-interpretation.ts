@@ -224,9 +224,9 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
     return "- " + fact + (reading ? " " + reading : "");
   });
   const focusBlock = focusLines.length
-    ? `\n\n**${["For your question", "आपके प्रश्न के लिए", "Aapke sawal ke liye"][index]}**\n${focusLines.join("\n")}` : "";
+    ? `**${["For your question", "आपके प्रश्न के लिए", "Aapke sawal ke liye"][index]}**\n${focusLines.join("\n")}\n\n` : "";
   const closing = includeDisclaimer ? ` ${limit}` : "";
-  return `**${label}**\n${calculated}\n${placements.map((line) => "- " + line).join("\n")}${focusBlock}\n\n**${tradition}**\n${reflections.join(" ")}${closing}`;
+  return `**${label}**\n${focusBlock}${calculated}\n${placements.map((line) => "- " + line).join("\n")}\n\n**${tradition}**\n${reflections.join(" ")}${closing}`;
 }
 
 // The first line of every private chart reply. It reads naturally to the seeker and also marks the reply so it is

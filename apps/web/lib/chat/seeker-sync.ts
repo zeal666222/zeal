@@ -18,6 +18,10 @@ const PROFILE_KEYS = {
   shareWithConsultants: "shareWithConsultants",
 } as const;
 
+export function isCurrentBirthRevision(revision: unknown, minimum: number): revision is number {
+  return typeof revision === "number" && Number.isSafeInteger(revision) && revision >= Math.max(-1, minimum);
+}
+
 export function appBirthPatch(body: Record<string, unknown>): WorkerProfilePatch {
   return Object.fromEntries(Object.entries(PROFILE_KEYS)
     .filter(([key]) => Object.hasOwn(body, key))

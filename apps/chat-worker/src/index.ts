@@ -132,7 +132,10 @@ export default {
         if (req.method === "PUT") return handleBirthProfile(req, env, ctx, corsHeaders, userId);
         try {
           let profile = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job));
-          if (needsPlaceRepair(profile)) profile = await repairProfilePlace(env, profile, (job) => ctx.waitUntil(job));
+          // Opening the panel before a sharing choice must not advance the profile revision.
+          if (needsPlaceRepair(profile) && canUsePrivateChart(env, consultantId, persona?.category, profile)) {
+            profile = await repairProfilePlace(env, profile, (job) => ctx.waitUntil(job));
+          }
           for (let attempt = 0; attempt < 2; attempt++) {
             const revision = profileRevision(profile);
             const chart = canUsePrivateChart(env, consultantId, persona?.category, profile)
