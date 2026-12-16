@@ -88,6 +88,9 @@ export async function startSession(params: {
     return { success: false, error: "Consultant unavailable.", code: "NOT_CONSULTANT" };
   }
   const { rate, isAI } = rateInfo;
+  if (!isAI) {
+    return { success: false, error: "Paid Human Chat is unavailable.", code: "CONFLICT" };
+  }
 
   if (isAI && rate === 0) {
     const nowISO = new Date().toISOString();

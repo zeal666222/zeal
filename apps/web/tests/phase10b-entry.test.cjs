@@ -299,7 +299,7 @@ test("public profile JSON-LD encodes HTML-sensitive text and preserves metadata"
 });
 
 function walletFixture({ owner = userId, purpose = "wallet_topup", credit = { success: true },
-  verified = true, updateError = null, payment = {} } = {}) {
+  verified = true, rpcError = null, payment = {} } = {}) {
   const calls = [];
   const client = {
     from(table) {
@@ -312,15 +312,13 @@ function walletFixture({ owner = userId, purpose = "wallet_topup", credit = { su
           assert.equal(filters.orderId, "fixture-order");
           return { data: filters.purpose === purpose ? { orderId: "fixture-order", userId: owner, amount: 2000 } : null };
         },
-        update: () => { calls.push("update"); return query; },
-        then: (resolve) => resolve({ error: updateError }),
       };
       return query;
     },
     rpc: async (name, args) => {
-      assert.equal(name, "credit_funds_safe");
+      assert.equal(name, "apply_verified_wallet_capture");
       calls.push(args);
-      return { data: credit };
+      return { data: credit, error: rpcError };
     },
   };
   const route = load("app/api/wallet/topup/route.ts", {
@@ -365,19 +363,76 @@ test("payment verification never credits wrong-purpose, foreign, or unverified o
 
 test("wallet verification uses persisted amount and reference and reports incomplete effects", async () => {
   const failed = walletFixture({ credit: { success: false } });
-  assert.equal((await failed.verify()).status, 500);
+  assert.equal((await failed.verify()).status, 503);
   assert.equal(failed.calls.length, 1);
 
-  const pending = walletFixture({ updateError: { message: "fixture" } });
+  const pending = walletFixture({ rpcError: { code: "fixture" } });
   assert.equal((await pending.verify()).status, 503);
+  assert.equal((await walletFixture({ credit: { error: "order_mismatch" } }).verify()).status, 409);
   const retry = walletFixture({ credit: { success: true, idempotent: true } });
   assert.equal((await retry.verify()).status, 200);
   assert.deepEqual(retry.calls, [{
     p_user_id: userId,
-    p_amount: 20,
-    p_description: "Wallet top-up fixture-payment",
-    p_reference_id: "fixture-payment",
-  }, "publish", "update"]);
+    p_order_id: "fixture-order",
+    p_payment_id: "fixture-payment",
+    p_amount: 2000,
+    p_signature: "fixture",
+  }, "publish"]);
+});
+
+test("manual wallet credits require a retry reference and publish once", async () => {
+  const references = [];
+  let events = 0;
+  const query = { select() { return this; }, eq() { return this; },
+    async maybeSingle() { return { data: { id: partnerId, balance: 25 } }; } };
+  const admin = { from: () => query, async rpc(name, args) {
+    assert.equal(name, "credit_funds_safe");
+    references.push(args.p_reference_id);
+    return { data: { success: true, idempotent: references.length > 1, balance: 25 } };
+  } };
+  const { POST } = load("app/api/admin/wallet/topup/route.ts", {
+    "@/lib/auth/api-guard": {
+      requireAdminAPI: async () => ({ ok: true, userId, admin }),
+      hasAPIScope: () => true, logAdminAction: async () => {},
+    },
+    "@/lib/realtime/wallet": { publishWalletBalance: async () => {} },
+    "@/lib/realtime/admin-bus": { sendAdminBus: () => { events++; } },
+  });
+  const send = (referenceId) => POST(new Request("http://fixture.invalid", { method: "POST",
+    body: JSON.stringify({ userId: "00000000-0000-4000-8000-000000000002", amount: 25, reason: "Fixture credit", referenceId }),
+  }));
+  assert.equal((await send()).status, 422);
+  assert.equal((await send("admin-topup:fixture")).status, 200);
+  assert.equal((await send("admin-topup:fixture")).status, 200);
+  assert.deepEqual(references, ["admin-topup:fixture", "admin-topup:fixture"]);
+  assert.equal(events, 1);
+});
+
+test("restoring escrow does not reopen legacy paid Human Chat starts", async () => {
+  const seen = [];
+  const { startSession } = load("lib/billing/session-service.ts", {
+    "./types": load("lib/billing/types.ts"),
+    "./concurrency": {},
+    "@/lib/realtime/wallet": { publishWalletBalance: assert.fail },
+    "@zeal/database/server": { createAdminClient: () => ({
+      rpc: assert.fail,
+      from(table) {
+        seen.push(table);
+        return {
+          select() { return this; }, eq() { return this; },
+          maybeSingle() {
+            return { data: table === "AIConsultant" ? { perMinuteRate: 50, isPaid: false, isActive: true }
+              : { chatRate: 30, isActive: true } };
+          },
+          insert(row) { assert.equal(row.isAI, true); assert.equal(row.amount, 0); return this; },
+          single() { return { data: { id: roomId } }; },
+        };
+      },
+    }) },
+  });
+  assert.equal((await startSession({ userId, consultantId: partnerId, conversationId: roomId })).code, "CONFLICT");
+  assert.equal((await startSession({ userId, aiConsultantId: "fixture-ai" })).success, true);
+  assert.deepEqual(seen, ["Consultant", "AIConsultant", "CallSession"]);
 });
 
 test("top-up checkout hides unpersisted orders and serializes retries for the same key", async () => {

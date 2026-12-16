@@ -38,7 +38,7 @@ async function allocatePort() {
   return port;
 }
 
-async function seed(client) {
+async function seed(client, { financialRepair = false } = {}) {
   await client.query(`
     CREATE ROLE anon;
     CREATE ROLE authenticated;
@@ -67,13 +67,13 @@ async function seed(client) {
   }
   // Batch B represents the legacy ledger contract used by credit_funds_safe.
   // Stage 1's development replica instead declares UUID ledger IDs.
-  await client.query('ALTER TABLE public."Transaction" ALTER COLUMN id TYPE text USING id::text');
+  if (!financialRepair) await client.query('ALTER TABLE public."Transaction" ALTER COLUMN id TYPE text USING id::text');
 
   // Load only the legacy RPCs that the later migrations wrap. Stage 1 already
   // owns the table definitions, including the immutable search-vector helper.
   const legacy = await readFile(join(migrations, "0000_consolidated_idempotent.sql"), "utf8");
   for (const name of ["get_or_create_conversation", "auto_start_chat_billing",
-    "resume_session", "end_call_session", "credit_funds_safe"]) {
+    "resume_session", "end_call_session", ...(financialRepair ? [] : ["credit_funds_safe"])]) {
     const start = legacy.indexOf(`CREATE OR REPLACE FUNCTION public.${name}(`);
     const match = start === -1 ? null : legacy.slice(start).match(/\bAS\s+(\$\w*\$)/i);
     const end = match ? legacy.indexOf(`${match[1]};`, start + match.index + match[0].length) : -1;
@@ -104,10 +104,11 @@ async function seed(client) {
     "20261201000100_restrict_wallet_mutation_rpc.sql",
     "20261201000200_staff_authority.sql",
     "20261201000300_bind_human_conversation.sql",
-    "20261201000400_booking_decisions.sql",
+    ...(financialRepair ? [] : ["20261201000400_booking_decisions.sql"]),
     "20261201000500_realtime_publisher_authority.sql",
-    "20261201000600_recover_payment_webhook.sql",
-    "20261201000700_reserve_booking_checkout.sql",
+    ...(financialRepair ? ["20261202000100_reserve_wallet_checkout.sql"] : [
+      "20261201000600_recover_payment_webhook.sql", "20261201000700_reserve_booking_checkout.sql",
+    ]),
     "20261215000100_human_chat_phase2.sql",
     "20261215000200_human_chat_settlement.sql",
     "20261215000300_human_chat_attachments.sql",
@@ -198,4 +199,4 @@ async function startBatchBPostgres(dependencyDirectory, seedDatabase = seed) {
   return { sql, stop };
 }
 
-module.exports = { startBatchBPostgres, seedStorage };
+module.exports = { startBatchBPostgres, seedStorage, seedFinancialRepair: (client) => seed(client, { financialRepair: true }) };

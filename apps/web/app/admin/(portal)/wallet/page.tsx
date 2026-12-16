@@ -14,7 +14,7 @@
 // Both actions are confirmed, audited server-side, and surfaced live through
 // the admin realtime channels.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, ConfirmDialog } from '@zeal/ui';
@@ -105,6 +105,7 @@ function LedgerContent() {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [confirming, setConfirming] = useState<AdjustmentInput | null>(null);
+  const pendingCredit = useRef<{ key: string; referenceId: string } | null>(null);
 
   const usersQuery = useQuery<{
     users: LedgerUser[];
@@ -151,16 +152,26 @@ function LedgerContent() {
   const adjust = useMutation<{ newBalance?: number | null }, Error, AdjustmentInput>({
     mutationFn: async ({ kind, amount: value, reason: why }) => {
       const path = kind === 'credit' ? '/api/admin/wallet/topup' : '/api/admin/wallet/debit';
+      const payload = { userId: targetUserId, amount: value, reason: why.trim() };
+      let referenceId: string | undefined;
+      if (kind === 'credit') {
+        const key = JSON.stringify(payload);
+        if (pendingCredit.current?.key !== key) {
+          pendingCredit.current = { key, referenceId: `admin-topup:${crypto.randomUUID()}` };
+        }
+        referenceId = pendingCredit.current.referenceId;
+      }
       const res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: targetUserId, amount: value, reason: why.trim() }),
+        body: JSON.stringify({ ...payload, referenceId }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || `${kind === 'credit' ? 'Credit' : 'Debit'} failed`);
       return body;
     },
     onSuccess: (data, variables) => {
+      if (variables.kind === 'credit') pendingCredit.current = null;
       queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'transactions'] });
       setAmount('');

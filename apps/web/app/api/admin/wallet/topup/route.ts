@@ -14,7 +14,7 @@ const TopupSchema = z.object({
   userId: z.string().uuid("userId must be the target user's uuid"),
   amount: z.number().positive().max(100_000),
   reason: z.string().trim().min(3).max(240).optional(),
-  referenceId: z.string().trim().max(120).optional(),
+  referenceId: z.string().trim().min(1).max(120),
 });
 
 function requestMeta(req: Request) {
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Target user not found", code: "TARGET_NOT_FOUND" }, { status: 404 });
   }
 
-  const refId = referenceId ?? `admin-topup:${adminId}:${Date.now()}`;
+  const refId = referenceId;
   const description = reason
     ? `Admin credit: ${reason}`
     : `Manual wallet credit by ${adminId} (email ${admin.email ?? "?"})`;
@@ -86,31 +86,31 @@ export async function POST(req: Request) {
     return NextResponse.json({error: error.message}, {status: 500});
   }
 
-  const result = data as {success?: boolean; error?: string; balance?: number} | null;
-  if (result && result.success === false) {
+  const result = data as {success?: boolean; error?: string; balance?: number; idempotent?: boolean} | null;
+  if (result?.success !== true) {
     await logAdminAction(admin, {
       adminId, action: "WALLET_TOPUP_REJECTED", targetType: "user", targetId: userId,
-      metadata: { amount, error: result.error, ip: meta.ip, ua: meta.ua },
+      metadata: { amount, error: result?.error, ip: meta.ip, ua: meta.ua },
     });
-    return NextResponse.json({error: result.error || "Top-up failed"}, {status: 500});
+    return NextResponse.json({error: result?.error || "Top-up failed"}, {status: 500});
   }
 
   await logAdminAction(admin, {
     adminId, action: "WALLET_TOPUP", targetType: "user", targetId: userId,
     metadata: {
       amount, description, referenceId: refId, ip: meta.ip, ua: meta.ua,
-      newBalance: result?.balance ?? null,
+      newBalance: result.balance ?? null, idempotent: result.idempotent === true,
     },
   });
 
   const {data: wallet} = await admin.from("Wallet").select("*").eq("userId", userId).maybeSingle();
   void publishWalletBalance(userId);
-  void sendAdminBus({
+  if (!result.idempotent) void sendAdminBus({
     kind: "payment_topup",
     label: `Wallet credit ₹${amount}`,
     actor: adminId,
     amount,
     meta: { targetUserId: userId, referenceId: refId },
   });
-  return NextResponse.json({ ok: true, targetUserId: userId, wallet, newBalance: result?.balance ?? null });
+  return NextResponse.json({ ok: true, targetUserId: userId, wallet, newBalance: result.balance ?? null });
 }

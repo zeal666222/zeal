@@ -76,32 +76,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Payment capture is pending." }, { status: 409 });
     }
 
-    const { data: creditResult, error: creditErr } = await admin.rpc("credit_funds_safe", {
+    const { data: capture, error: captureError } = await admin.rpc("apply_verified_wallet_capture", {
       p_user_id: user.id,
-      p_amount: row.amount / 100,
-      p_description: `Wallet top-up ${parsed.data.razorpay_payment_id}`,
-      p_reference_id: parsed.data.razorpay_payment_id,
+      p_order_id: row.orderId,
+      p_payment_id: parsed.data.razorpay_payment_id,
+      p_amount: row.amount,
+      p_signature: parsed.data.razorpay_signature,
     });
-    const credit = creditResult as { success?: boolean } | null;
-    if (creditErr || credit?.success !== true) {
-      console.error("[wallet/topup] credit_funds_safe failed:", creditErr?.code);
-      return NextResponse.json({ error: "Payment verified but wallet credit failed — contact support" }, { status: 500 });
+    if (capture?.error === "order_mismatch") {
+      return NextResponse.json({ error: "Payment does not match the wallet order." }, { status: 409 });
+    }
+    if (captureError || capture?.success !== true) {
+      console.error("[wallet/topup] wallet capture failed:", captureError?.code);
+      return NextResponse.json({ error: "Wallet capture could not be confirmed. Please retry verification." }, { status: 503 });
     }
     void publishWalletBalance(user.id);
-    const { error: updateError } = await admin
-      .from("RazorpayPayment")
-      .update({
-        paymentId: parsed.data.razorpay_payment_id,
-        signature: parsed.data.razorpay_signature,
-        status: "captured",
-        updatedAt: new Date().toISOString(),
-      } as never)
-      .eq("orderId", parsed.data.razorpay_order_id)
-      .eq("userId", user.id)
-      .eq("purpose", "wallet_topup");
-    if (updateError) {
-      return NextResponse.json({ error: "Could not confirm the payment record. Please retry verification." }, { status: 503 });
-    }
 
     return NextResponse.json({ ok: true });
   }
