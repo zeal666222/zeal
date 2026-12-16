@@ -45,7 +45,8 @@ async function sql(statement, prefix = "") {
 }
 
 function fixture(actor, { provider = async () => assert.fail("unexpected provider lookup"), membershipFault = false, profileFault = false,
-  createOrder = async () => assert.fail("unexpected provider order"), conflict = false, storeFault = false } = {}) {
+  createOrder = async () => assert.fail("unexpected provider order"), conflict = false, storeFault = false,
+  availabilityFault = false, availabilityConsultant = null, availabilityBookings = [] } = {}) {
   const before = [];
   const broadcasts = [];
   const user = actor ? { id: actor, app_metadata: {} } : null;
@@ -66,6 +67,8 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       select(value) { columns = value; return query; },
       eq(key, val) { conditions.push(`${ident(key)} = ${quote(val)}`); return query; },
       in(key, vals) { conditions.push(`${ident(key)} IN (${vals.map(quote).join(",")})`); return query; },
+      gte(key, val) { conditions.push(`${ident(key)} >= ${quote(val)}`); return query; },
+      lt(key, val) { conditions.push(`${ident(key)} < ${quote(val)}`); return query; },
       order() { return query; },
       limit(size) { max = size; return query; },
       insert(value) { values = value; return query; },
@@ -99,7 +102,45 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
 
   const auth = { getUser: async () => ({ data: { user } }) };
   const admin = {
-    from: (name) => table(name, null),
+    from: (name) => {
+      if (name === "Consultant" && availabilityFault) {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          maybeSingle: async () => ({ data: null, error: { code: "42501", message: "permission denied" } }),
+        };
+        return query;
+      }
+      if (name === "Consultant" && availabilityConsultant) {
+        const conditions = [];
+        const query = {
+          select: () => query,
+          eq: (key, value) => { conditions.push([key, value]); return query; },
+          maybeSingle: async () => ({
+            data: conditions.every(([key, value]) => availabilityConsultant[key] === value)
+              ? availabilityConsultant
+              : null,
+            error: null,
+          }),
+        };
+        return query;
+      }
+      if (name === "Booking" && availabilityConsultant) {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          in: () => query,
+          gte: () => query,
+          lt: () => query,
+          then: (accept, reject) => Promise.resolve({
+            data: availabilityBookings,
+            error: null,
+          }).then(accept, reject),
+        };
+        return query;
+      }
+      return table(name, null);
+    },
     auth: { admin: { getUserById: async (id) => outcome(async () => ({
       user: await read(`SELECT jsonb_build_object('id', id) FROM auth.users WHERE id = ${quote(id)}`),
     })) } },
@@ -120,6 +161,21 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
   const session = {
     auth,
     from: (name) => {
+      if (availabilityConsultant && ["Consultant", "Booking"].includes(name)) {
+        const denied = {
+          select: () => denied,
+          eq: () => denied,
+          in: () => denied,
+          gte: () => denied,
+          lt: () => denied,
+          maybeSingle: async () => ({ data: null, error: { code: "42501", message: "permission denied" } }),
+          then: (accept, reject) => Promise.resolve({
+            data: null,
+            error: { code: "42501", message: "permission denied" },
+          }).then(accept, reject),
+        };
+        return denied;
+      }
       if (name === "Consultant" && profileFault) {
         return { select() { return this; }, eq() { return this; },
           maybeSingle: async () => ({ data: null, error: { code: "42703" } }) };
@@ -175,11 +231,15 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       redirect: (href) => { throw new Error(href); },
     },
   };
+  const loadedModules = new Map();
   function load(file) {
+    if (loadedModules.has(file)) return loadedModules.get(file);
     const dependencies = {
       "@/lib/errors": "lib/errors.ts",
       "../errors": "lib/errors.ts",
       "@/lib/infra/guards": "lib/infra/guards.ts",
+      "@/lib/scheduling": "lib/scheduling/index.ts",
+      "./internal": "lib/scheduling/internal.ts",
       "@/lib/chat/read-rpc": "lib/chat/read-rpc.ts",
       "@/lib/chat/maintenance": "lib/chat/maintenance.ts",
       "@/lib/chat/maintenance-legacy-billing": "lib/chat/maintenance-legacy-billing.ts",
@@ -199,14 +259,16 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "../../consultant/online/route": route("consultant/online"),
       "../../consultant-portal/availability/route": route("consultant-portal/availability"),
     };
-    return sourceModule(resolve(web, file), (key) => {
+    const loaded = sourceModule(resolve(web, file), (key) => {
       if (Object.hasOwn(dependencies, key)) return load(dependencies[key]);
       return Object.hasOwn(stubs, key) ? stubs[key] : require(key);
     });
+    loadedModules.set(file, loaded);
+    return loaded;
   }
 
   async function request(path, method = "GET", id, body) {
-    const handler = load(route(path))[method];
+    const handler = load(route(path.split("?")[0]))[method];
     const req = new Request("http://fixture.invalid/api/" + path, {
       method, body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -390,8 +452,81 @@ test("booking and message lifecycle across user and astrologer routes", local, a
   assert.equal(await sql('SELECT count(*) FROM public."Notification" WHERE type=\'booking\' AND message LIKE \'%declined.%\''), "1");
 });
 
+test("availability rejects invalid IDs and preserves database failures as 500", async () => {
+  const client = fixture(null, { availabilityFault: true });
+  const invalid = await client.request("bookings/availability?consultantId=invalid&date=2031-01-01");
+  assert.equal(invalid.status, 400);
+  const failed = await client.request(`bookings/availability?consultantId=${guideId}&date=2031-01-01`);
+  assert.equal(failed.status, 500);
+  assert.equal(failed.body.error.code, "DATABASE_ERROR");
+});
+
+test("availability returns real schedule slots only for active verified consultants", async () => {
+  const consultant = {
+    id: guideId,
+    isActive: true,
+    status: "VERIFIED",
+    availability: { wednesday: [{ start: "10:00", end: "10:30" }] },
+    bufferMinutes: 0,
+  };
+  const url = `bookings/availability?consultantId=${guideId}&date=2031-01-01`;
+
+  const available = await fixture(null, { availabilityConsultant: consultant }).request(url);
+  assert.equal(available.status, 200);
+  assert.equal(available.body.slots.length, 1);
+  assert.equal(available.body.slots[0].available, true);
+
+  const empty = await fixture(null, { availabilityConsultant: consultant })
+    .request(url + "&durationMinutes=60");
+  assert.equal(empty.status, 200);
+  assert.deepEqual(empty.body.slots, []);
+  assert.equal(empty.body.hasAvailability, false);
+
+  const inactive = await fixture(null, {
+    availabilityConsultant: { ...consultant, isActive: false },
+  }).request(url);
+  assert.equal(inactive.status, 404);
+
+  const unverified = await fixture(null, {
+    availabilityConsultant: { ...consultant, status: "PENDING" },
+  }).request(url);
+  assert.equal(unverified.status, 404);
+});
+
+test("anonymous availability respects the consultant schedule and eligibility", local, async () => {
+  const client = fixture(null);
+  const url = `bookings/availability?consultantId=${guideId}&date=2031-01-01`;
+  const consultant = `public."Consultant" WHERE id = ${quote(guideId)}`;
+  const original = JSON.parse(await sql(`SELECT to_jsonb(c) FROM (SELECT * FROM ${consultant}) c`));
+  const update = (settings) => sql(`UPDATE public."Consultant" SET ${settings} WHERE id = ${quote(guideId)}`);
+  try {
+    await assert.rejects(sql(`SELECT availability FROM ${consultant}`, "SET ROLE anon;"));
+    await update(`availability = '{"wednesday":[{"start":"10:00","end":"10:30"}]}', "isActive" = true, status = 'VERIFIED'`);
+    const available = await client.request(url);
+    assert.equal(available.status, 200);
+    assert.equal(available.body.slots.length, 1);
+    assert.equal(available.body.slots[0].available, true);
+
+    const empty = await client.request(url + "&durationMinutes=60");
+    assert.equal(empty.status, 200);
+    assert.deepEqual(empty.body.slots, []);
+    assert.equal(empty.body.hasAvailability, false);
+
+    await update('"isActive" = false');
+    assert.equal((await client.request(url)).status, 404);
+    await update(`"isActive" = true, status = 'PENDING'`);
+    assert.equal((await client.request(url)).status, 404);
+  } finally {
+    await update(`availability = ${quote(original.availability)}, "isActive" = ${original.isActive}, status = ${quote(original.status)}`);
+  }
+});
+
 test("buyer checkout creates a stored pending request visible to both roles", local, async () => {
-  const requestBody = { consultantId: guideId, scheduledAt: "2031-01-01T10:00:00Z",
+  const slots = await fixture(null).request(`bookings/availability?consultantId=${guideId}&date=2031-01-01`);
+  assert.equal(slots.status, 200);
+  const selected = slots.body.slots.find((slot) => slot.available);
+  assert.ok(selected);
+  const requestBody = { consultantId: guideId, scheduledAt: selected.start,
     durationMinutes: 30, serviceType: "video" };
   const blocked = fixture(person(1), { conflict: true });
   assert.equal((await blocked.request("billing/instamojo", "POST", null, requestBody)).status, 409);
