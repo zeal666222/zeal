@@ -35,14 +35,17 @@ RETURN jsonb_build_object('success',true,'requestId',req);
 END $$;
 CREATE FUNCTION public.studio_price_decision(p uuid,n text,a uuid,approve boolean)
 RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $$
-DECLARE r public."PricingChangeRequest"%ROWTYPE; f text; old_rate numeric; new_rate numeric;
+DECLARE r public."PricingChangeRequest"%ROWTYPE; c uuid; f text; old_rate numeric; new_rate numeric;
 BEGIN
 IF NOT public.studio_staff(a,true) THEN RETURN '{"error":"forbidden"}'; END IF;
-SELECT * INTO r FROM public."PricingChangeRequest" WHERE id=p FOR UPDATE;
+-- Request creation and both decisions lock the consultant before the request.
+SELECT x.id INTO c FROM public."Consultant" x
+ WHERE x.id=(SELECT "consultantId" FROM public."PricingChangeRequest" WHERE id=p) FOR UPDATE;
+IF NOT FOUND THEN RETURN '{"error":"not_pending"}'; END IF;
+SELECT * INTO r FROM public."PricingChangeRequest" WHERE id=p AND "consultantId"=c FOR UPDATE;
 IF NOT FOUND OR r.status<>'PENDING' THEN RETURN '{"error":"not_pending"}'; END IF;
 IF length(coalesce(n,''))>1000 OR (NOT approve AND length(trim(coalesce(n,'')))<10) THEN RETURN '{"error":"invalid_reason"}'; END IF;
 IF approve THEN
-PERFORM 1 FROM public."Consultant" WHERE id=r."consultantId" FOR UPDATE;
 IF NOT public.studio_owner(r."consultantId",r."requestedBy") OR NOT public.studio_rates(r."requestedRates") THEN RETURN '{"error":"invalid_request"}'; END IF;
 FOR f IN SELECT jsonb_object_keys(r."requestedRates") LOOP
  new_rate := (r."requestedRates"->>f)::numeric;

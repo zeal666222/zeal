@@ -98,6 +98,8 @@ export default async function WhiteLabelLayout({ children, params }: Props) {
     .eq("page.isPublished", true)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
+    .eq("status", "VERIFIED")
+    .eq("isActive", true)
     .maybeSingle();
 
   if (error || !data) notFound();
@@ -257,6 +259,8 @@ export async function generateMetadata({ params }: Props) {
     .eq("page.isPublished", true)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
+    .eq("status", "VERIFIED")
+    .eq("isActive", true)
     .maybeSingle();
 
   if (!data) return { title: "Not Found" };

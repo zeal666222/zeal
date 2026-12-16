@@ -27,6 +27,7 @@ const getConsultant = cache(async (id: string) => {
     `)
     .eq("id", id)
     .eq("status", "VERIFIED")
+    .eq("isActive", true)
     .maybeSingle();
   return data;
 });

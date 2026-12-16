@@ -103,6 +103,8 @@ export default async function WhiteLabelHomePage({ params }: Props) {
     .eq("page.isPublished", true)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
+    .eq("status", "VERIFIED")
+    .eq("isActive", true)
     .maybeSingle();
 
   if (error || !data) notFound();

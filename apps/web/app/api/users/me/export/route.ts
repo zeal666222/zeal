@@ -49,7 +49,13 @@ export const GET = withErrorHandler(async () => {
     readRows("Booking", "userId", userId),
     readRows("Post", "authorId", userId),
     readRows("Notification", "userId", userId),
-    supabase.from("Consultant").select("*").eq("userId", userId).maybeSingle(),
+    supabase.from("Consultant")
+      .select(`id, userId, category, specialties, languages, bio, faith, status,
+        perMinuteRate, chatRate, audioRate, videoRate, physicalRate, rating,
+        isActive, isVerified, totalConsultations, earnings, availability, bufferMinutes,
+        verificationDocs, rejectionReason, approvedAt, subdomain, subdomainActive,
+        whiteLabelEnabled, theme, sparkScore, createdAt, updatedAt`)
+      .eq("userId", userId).maybeSingle(),
   ]);
 
   return NextResponse.json({

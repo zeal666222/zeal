@@ -51,6 +51,8 @@ export default async function WhiteLabelBookPage({ params }: Props) {
     `)
     .eq("subdomain", subdomain)
     .eq("subdomainActive", true)
+    .eq("status", "VERIFIED")
+    .eq("isActive", true)
     .maybeSingle();
 
   if (error || !data) notFound();
