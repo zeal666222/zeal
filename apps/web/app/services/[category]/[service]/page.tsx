@@ -16,28 +16,6 @@ import {loadLiveHumanDirectory} from "@/lib/services/live-human-directory";
 export const dynamic = "force-dynamic";
 
 // ─── Explicit row types ─────────────────────────────────────────────────────
-interface HumanConsultantRow {
-  id: string;
-  category: string;
-  specialties: string[] | null;
-  languages: string[] | null;
-  bio: string | null;
-  perMinuteRate: number | null;
-  rating: number | null;
-  totalConsultations: number | null;
-  sparkScore: number | null;
-  isActive: boolean | null;
-  isVerified: boolean | null;
-  subdomain: string | null;
-  user: {
-    id: string;
-    name: string | null;
-    username: string;
-    avatar: string | null;
-    is_online: boolean | null;
-  } | null;
-}
-
 interface AIConsultantRow {
   id: string;
   name: string;
@@ -78,18 +56,8 @@ export default async function ServicePage({ params }: PageProps) {
   const tagged = loadLiveHumanDirectory({ limit: 40, offset: 0, online: false, service: serviceSlug })
     .catch(() => null);
   // The static registry also has service pages without a database tag.
-  const legacy = admin
-    .from("Consultant")
-    .select(`
-      id, category, specialties, languages, bio, "perMinuteRate", rating,
-      "totalConsultations", "sparkScore", "isActive", "isVerified", subdomain,
-      user:User!userId!inner(id, name, username, avatar, is_online)
-    `)
-    .eq("category", def.category)
-    .eq("status", "VERIFIED")
-    .eq("isActive", true)
-    .order("sparkScore", { ascending: false })
-    .limit(40);
+  const legacy = loadLiveHumanDirectory({ limit: 40, offset: 0, online: false, category: def.category })
+    .catch(() => null);
 
   // Fetch AI consultants matching this category
   const ai = admin
@@ -99,11 +67,11 @@ export default async function ServicePage({ params }: PageProps) {
     .ilike("category", `%${def.category}%`)
     .limit(10);
 
-  const [taggedDirectory, { data: humansRaw }, { data: aiRaw }] = await Promise.all([tagged, legacy, ai]);
-  const humans = (humansRaw ?? []) as HumanConsultantRow[];
+  const [taggedDirectory, legacyDirectory, { data: aiRaw }] = await Promise.all([tagged, legacy, ai]);
+  const humans = legacyDirectory?.consultants ?? [];
   const aiConsultants = (aiRaw ?? []) as AIConsultantRow[];
 
-  const humanMatches = humans.filter((c: HumanConsultantRow) =>
+  const humanMatches = humans.filter((c) =>
     (c.specialties ?? []).some((s: string) =>
       def.specialties.some(
         (sp: string) =>
@@ -112,10 +80,9 @@ export default async function ServicePage({ params }: PageProps) {
       )
     )
   );
-  const legacyHumans = (humanMatches.length > 0 ? humanMatches : humans).flatMap(({ user, ...row }) =>
-    user ? [{ ...row, userId: user.id, name: user.name, username: user.username, avatar_url: user.avatar, is_online: user.is_online }] : [],
-  );
-  const humanList = taggedDirectory?.consultants.length ? taggedDirectory.consultants : legacyHumans;
+  const humanList = taggedDirectory?.consultants.length
+    ? taggedDirectory.consultants
+    : humanMatches.length > 0 ? humanMatches : humans;
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">

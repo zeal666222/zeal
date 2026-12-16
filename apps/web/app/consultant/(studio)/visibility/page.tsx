@@ -15,7 +15,7 @@ const labels: Record<string, string> = {
   consultant_verified: "Consultant status is VERIFIED",
   consultant_active: "Consultant is active",
   consultant_verified_flag: "Verified flag is set",
-  in_directory_mv: "Present in the directory index",
+  in_directory_mv: "Listed under Human consultants",
   has_services: "At least one service selected",
   has_bio: "Bio is 20+ characters",
   has_specialties: "Specialties configured",

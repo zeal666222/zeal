@@ -5,7 +5,7 @@ const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 const { transpileModule, ModuleKind, ScriptTarget } = require("typescript");
 
-function loadModule(file, createAdminClient) {
+function loadModule(file, createAdminClient, stubs = {}) {
   const exports = {};
   const source = readFileSync(resolve(__dirname, "..", file), "utf8");
   const { outputText } = transpileModule(source, {
@@ -15,12 +15,19 @@ function loadModule(file, createAdminClient) {
     exports,
     URL,
     require(name) {
+      if (Object.hasOwn(stubs, name)) return stubs[name];
       if (name === "next/server") return require("next/server");
       if (name === "@zeal/database/server") return { createAdminClient };
       if (name === "server-only") return {};
+      if (name.includes("human-directory-eligibility")) {
+        return loadModule("lib/services/human-directory-eligibility.ts", createAdminClient);
+      }
       if (name === "./consultant-presence") return loadModule("lib/services/consultant-presence.ts", createAdminClient);
       if (name === "@/lib/services/live-human-directory") {
         return loadModule("lib/services/live-human-directory.ts", createAdminClient);
+      }
+      if (name === "@/lib/services/consultant-visibility") {
+        return loadModule("lib/services/consultant-visibility.ts", createAdminClient, stubs);
       }
       throw new Error(`Unexpected dependency: ${name}`);
     },
@@ -28,6 +35,14 @@ function loadModule(file, createAdminClient) {
   });
   return exports;
 }
+
+const auth = (missing = []) => ({ admin: { async getUserById(id) {
+  return missing.includes(id) ? { error: { status: 404 } } : { data: { user: { id } } };
+} } });
+const candidate = (id, role = "CLIENT_ADMIN", age = 0) => ({
+  id, userId: id, status: "VERIFIED", isActive: true,
+  user: { id, name: id, role, is_online: true, lastSeenAt: new Date(Date.now() - age).toISOString() },
+});
 
 function loadExploreRoute(createAdminClient) {
   return loadModule("app/api/explore/consultants/route.ts", createAdminClient).GET;
@@ -42,20 +57,20 @@ test("live human browsing uses approved active rows and filters online before pa
     order() { return this; },
     range(first, last) {
       calls.push([first, last]);
-      return { data: [{ id: "human", userId: "user", user: {
-        name: "Human Guide", is_online: true, lastSeenAt: new Date().toISOString(), role: "CLIENT_ADMIN",
-      } }], count: 5, error: null };
+      return { data: [candidate("orphan"), candidate("wrong-role", "USER"), candidate("stale", "CLIENT_ADMIN", 121000),
+        candidate("first"), candidate("human")], count: 5, error: null };
     },
   };
   const get = loadExploreRoute(() => ({
-    from(table) { assert.equal(table, "Consultant"); return query; }, rpc: assert.fail,
+    from(table) { assert.equal(table, "Consultant"); return query; }, rpc: assert.fail, auth: auth(["orphan"]),
   }));
-  const response = await get(new Request("https://zeal.test/api/explore/consultants?human=true&online=true&limit=2&offset=2"));
+  const response = await get(new Request("https://zeal.test/api/explore/consultants?human=true&online=true&limit=1&offset=1"));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const data = await response.json();
-  assert.deepEqual(calls, [["status", "VERIFIED"], ["isActive", true], ["user.role", "CLIENT_ADMIN"], ["user.is_online", true], [2, 3]]);
-  assert.equal(data.total, 5);
+  assert.deepEqual(calls, [["status", "VERIFIED"], ["isActive", true], ["user.role", "CLIENT_ADMIN"], ["user.is_online", true], [0, 99]]);
+  assert.equal(data.total, 2);
+  assert.equal(data.consultants[0].id, "human");
   assert.equal(data.consultants[0].isAI, false);
   assert.equal(data.consultants[0].is_online, true);
 });
@@ -66,22 +81,68 @@ test("human service search joins saved service tags and keeps them out of the pu
     select(fields) { assert.match(fields, /tags:ConsultantService!inner\(service:Service!inner\(slug\)\)/); return this; },
     eq(key, value) { filters.push([key, value]); return this; },
     order() { return this; },
-    range() { return { data: [{ id: "guide", user: {}, tags: [{ service: { slug: "reiki" } }] }], error: null, count: 1 }; },
+    range() { return { data: [{ ...candidate("guide"), tags: [{ service: { slug: "reiki" } }] }], error: null, count: 1 }; },
   };
-  const get = loadExploreRoute(() => ({ from: () => query, rpc: assert.fail }));
+  const get = loadExploreRoute(() => ({ from: () => query, rpc: assert.fail, auth: auth() }));
   const body = await (await get(new Request("https://zeal.test/api/explore/consultants?human=true&service=reiki"))).json();
-  assert.deepEqual(filters, [["status", "VERIFIED"], ["isActive", true], ["user.role", "CLIENT_ADMIN"], ["tags.service.slug", "reiki"]]);
+  assert.deepEqual(filters, [["status", "VERIFIED"], ["isActive", true], ["user.role", "CLIENT_ADMIN"], ["tags.service.slug", "reiki"],
+    ["tags.isActive", true], ["tags.service.is_active", true]]);
   assert.equal(body.consultants[0].id, "guide");
   assert.ok(!Object.hasOwn(body.consultants[0], "tags"));
 });
 
-test("mixed materialized directory keeps its AI and human results", async () => {
-  const consultants = [{ id: "ai", isAI: true }, { id: "human", isAI: false }];
+test("mixed live directory keeps AI and eligible humans without trusting RPC presence", async () => {
+  const row = (id) => ({ id, userId: id, isAI: false, status: "VERIFIED", isActive: true, is_online: true });
+  const ai = { id: "ai", isAI: true };
+  const consultants = [ai, row("orphan"), row("human"), row("stale")];
   const get = loadExploreRoute(() => ({
-    rpc: async () => ({ data: { source: "mv", consultants, total: 2 }, error: null }), from: assert.fail,
+    rpc: async () => ({ data: { consultants, total: 4 }, error: null }),
+    auth: auth(["orphan"]),
+    from(table) {
+      assert.equal(table, "User");
+      return { select() { return this; }, in() { return this; }, eq() {
+        return { data: [candidate("orphan").user, candidate("human").user, candidate("stale", "CLIENT_ADMIN", 121000).user] };
+      } };
+    },
   }));
-  const response = await get(new Request("https://zeal.test/api/explore/consultants"));
-  assert.deepEqual((await response.json()).consultants, consultants);
+  const response = await get(new Request("https://zeal.test/api/explore/consultants?online=true"));
+  const body = await response.json();
+  assert.equal(body.total, 2);
+  assert.deepEqual(body.consultants, [ai, row("human")]);
+});
+
+test("both visibility routes retain their check key and report unknown service status explicitly", async () => {
+  for (const [route, check] of [["consultant", "in_directory_mv"], ["consultant-portal", "in_public_directory"]]) {
+    for (const count of [1, 0, null]) {
+      const filters = [];
+      const admin = {
+        from(table) {
+          assert.ok(["Consultant", "User", "ConsultantService"].includes(table));
+          return {
+            select(fields) {
+              if (table === "ConsultantService") assert.match(fields, /service:Service!inner/);
+              return this;
+            },
+            eq(field, value) { if (table === "ConsultantService") filters.push([field, value]); return this; },
+            maybeSingle() { return { data: table === "User" ? candidate("owner").user : candidate("guide") }; },
+            then(callback) { callback({ count, error: count === null ? { code: "08000" } : null }); },
+          };
+        },
+      };
+      const { GET } = loadModule(`app/api/${route}/visibility/route.ts`, () => admin, {
+        "@/lib/auth/api-guard": { requireUserAPI: async () => ({ ok: true, userId: "owner", role: "CLIENT_ADMIN", admin }) },
+        "@/lib/errors": { withErrorHandler: (handler) => handler },
+        "@/lib/infra/guards": { safeQueryOne: async (query) => (await query).data },
+      });
+      const body = await (await GET()).json();
+      assert.equal(body.checks[check], true);
+      assert.equal(body.can_accept_human_chat, true);
+      assert.equal(body.service_count, count);
+      assert.equal(body.checks.has_services, count === null ? undefined : count > 0);
+      assert.equal(body.service_error, count === null ? "service_status_unavailable" : undefined);
+      assert.deepEqual(filters, [["consultant_id", "guide"], ["isActive", true], ["service.is_active", true]]);
+    }
+  }
 });
 
 test("service catalog supports both checked-in Service schemas and surfaces database failures", async () => {
@@ -113,8 +174,8 @@ test("service catalog supports both checked-in Service schemas and surfaces data
 test("guide search falls back to useful words from a longer query", async () => {
   const calls = [];
   const guides = [
-    { id: "guide-1", name: "Tarot guide" },
-    { id: "guide-2", name: "Today's guide" },
+    { id: "guide-1", name: "Tarot guide", isAI: true },
+    { id: "guide-2", name: "Today's guide", isAI: true },
   ];
   const get = loadExploreRoute(() => ({
     async rpc(_name, { p_filters }) {
@@ -163,7 +224,7 @@ test("category aliases search directory slugs when text search has no match", as
       if (p_filters.q) return { data: { consultants: [], total: 0 }, error: null };
       if (p_filters.category === "astrology") {
         return {
-          data: { consultants: [{ id: "astrologer-1", category: "ASTROLOGER" }], total: 1 },
+          data: { consultants: [{ id: "astrologer-1", category: "ASTROLOGER", isAI: true }], total: 1 },
           error: null,
         };
       }
@@ -192,7 +253,7 @@ test("home search terms for kundali and horoscope find astrology guides", async 
       calls.push(p_filters);
       if (p_filters.q) return { data: { consultants: [], total: 0 }, error: null };
       return {
-        data: { consultants: [{ id: "astrologer-1" }], total: 1 },
+        data: { consultants: [{ id: "astrologer-1", isAI: true }], total: 1 },
         error: null,
       };
     },
@@ -220,7 +281,7 @@ test("palmistry category retries with the legacy consultant category value", asy
       calls.push(p_filters);
       if (p_filters.category === "PALMIST") {
         return {
-          data: { consultants: [{ id: "palmist-1" }], total: 1 },
+          data: { consultants: [{ id: "palmist-1", isAI: true }], total: 1 },
           error: null,
         };
       }

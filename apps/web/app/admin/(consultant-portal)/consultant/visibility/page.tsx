@@ -170,7 +170,7 @@ export default function ConsultantVisibilityPage() {
             <Stat label="Rate"          value={`₹${report.consultant.perMinuteRate}/min`} />
             <Stat label="Rating"        value={report.consultant.rating.toFixed(1)} />
             <Stat label="Sparks"        value={report.consultant.sparkScore.toLocaleString()} />
-            <Stat label="Services"      value={String(report.service_count ?? 0)} />
+            <Stat label="Services"      value={report.service_count === null ? "Unavailable" : String(report.service_count ?? 0)} />
             <Stat label="Bio length"    value={`${report.consultant.bio_length} chars`} />
             <Stat label="Specialties"   value={String(report.consultant.specialties_count)} />
             <Stat label="Languages"     value={String(report.consultant.languages_count)} />
@@ -199,7 +199,7 @@ export default function ConsultantVisibilityPage() {
             <Sparkles size={14} /> How to fix
           </p>
           <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
-            {!checks.has_services && <li>Tag services on <a href="/admin/consultant/services" className="text-purple-600 dark:text-purple-400 underline">/admin/consultant/services</a></li>}
+            {checks.has_services === false && <li>Tag services on <a href="/admin/consultant/services" className="text-purple-600 dark:text-purple-400 underline">/admin/consultant/services</a></li>}
             {!checks.has_bio && <li>Write a 20+ character bio in <a href="/admin/consultant/settings" className="text-purple-600 dark:text-purple-400 underline">/admin/consultant/settings</a></li>}
             {!checks.has_specialties && <li>Add at least one specialty in settings</li>}
             {!checks.in_public_directory && <li>Your profile must be approved and active to appear in Human Consultants.</li>}

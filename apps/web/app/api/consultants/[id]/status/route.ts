@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@zeal/database/server";
-import { consultantPresenceCutoff } from "@/lib/services/consultant-presence";
+import { hasConsultantAuthAccount, hasFreshConsultantPresence, isEligibleHumanConsultant } from "@/lib/services/human-directory-eligibility";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,15 +51,15 @@ export async function GET(
 
     const c = cRow as ConsultantRow | null;
 
-    if (c && c.status === "VERIFIED" && c.isActive === true) {
-      const u = Array.isArray(c.user) ? c.user[0] : c.user;
+    const u = Array.isArray(c?.user) ? c.user[0] : c?.user;
+    if (c && u && isEligibleHumanConsultant(c.status, c.isActive, u.role) &&
+        await hasConsultantAuthAccount(admin, c.userId)) {
       return NextResponse.json(
         {
           id: c.id,
           userId: c.userId,
           name: u?.name ?? u?.full_name ?? u?.username ?? "Guide",
-          is_online: u?.role === "CLIENT_ADMIN" && u.is_online === true &&
-            Date.parse(u.lastSeenAt ?? "") >= Date.parse(consultantPresenceCutoff()),
+          is_online: hasFreshConsultantPresence(u),
           lastSeenAt: u?.lastSeenAt ?? null,
           perMinuteRate: Number(c.chatRate ?? c.perMinuteRate ?? 50),
           isAI: false,

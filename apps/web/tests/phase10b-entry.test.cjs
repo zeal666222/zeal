@@ -161,13 +161,13 @@ test("Experts exposes in-chat controls while guest browsing can open the public 
     assert.equal(response.headers.get("x-middleware-next"), "1");
 
     const { default: ExplorePage } = load("app/explore/page.tsx", {
-      "@zeal/database/server": { createServerClientFromCookies: async () => ({
-        auth: { getUser: assert.fail },
-        rpc: async (name) => {
-          assert.equal(name, "search_consultants");
-          return { data: { consultants: [{ id: partnerId, name: "Fixture consultant" }], total: 1 } };
+      "@zeal/database/server": { createAdminClient: () => ({}) },
+      "@/lib/services/human-directory-eligibility": {
+        searchEligibleDirectory: async (_admin, filters, limit, offset) => {
+          assert.deepEqual([filters, limit, offset], [{ sort: "relevance" }, 24, 0]);
+          return { consultants: [{ id: partnerId, name: "Fixture consultant" }], total: 1 };
         },
-      }) },
+      },
       "./ConsultantDirectory": { ConsultantDirectory: ({ initialConsultants }) => initialConsultants[0].name },
       "@/lib/services/live-human-directory": { loadLiveHumanDirectory: assert.fail },
       "@/components/shared/FreeServicesGrid": { FreeServicesGrid: () => "Free services" },

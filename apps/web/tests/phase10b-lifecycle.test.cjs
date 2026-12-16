@@ -100,6 +100,9 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
   const auth = { getUser: async () => ({ data: { user } }) };
   const admin = {
     from: (name) => table(name, null),
+    auth: { admin: { getUserById: async (id) => outcome(async () => ({
+      user: await read(`SELECT jsonb_build_object('id', id) FROM auth.users WHERE id = ${quote(id)}`),
+    })) } },
     rpc(name, args) {
       before.push(name);
       if (name === "reserve_booking_checkout" && conflict) return { data: { error: "slot_conflict" } };
@@ -189,6 +192,8 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "@/lib/booking/decision": "lib/booking/decision.ts",
       "@/lib/billing/session-service": "lib/billing/session-service.ts",
       "@/lib/services/consultant-presence": "lib/services/consultant-presence.ts",
+      "./consultant-presence": "lib/services/consultant-presence.ts",
+      "@/lib/services/human-directory-eligibility": "lib/services/human-directory-eligibility.ts",
       "./types": "lib/billing/types.ts",
       "./cancel/route": route("bookings/[id]/cancel"),
       "../../consultant/online/route": route("consultant/online"),

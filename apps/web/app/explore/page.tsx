@@ -3,12 +3,13 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import type { Metadata } from "next";
-import { createServerClientFromCookies } from "@zeal/database/server";
+import { createAdminClient } from "@zeal/database/server";
 import { Compass, ShieldCheck, Sparkles } from "lucide-react";
 import { ConsultantDirectory } from "./ConsultantDirectory";
 import { FreeServicesGrid } from "@/components/shared/FreeServicesGrid";
 import { SEO } from "@/lib/seo/metadata";
 import { loadLiveHumanDirectory } from "@/lib/services/live-human-directory";
+import { searchEligibleDirectory } from "@/lib/services/human-directory-eligibility";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -26,23 +27,15 @@ interface MvRow {
   sparkScore: number | null; isVerified: boolean | null; isActive: boolean | null;
   specialties: string[] | null; languages: string[] | null; bio: string | null;
   totalConsultations: number | null; service_slugs: string[] | null;
-  isAI: boolean | null;
+  isAI: boolean | null; status?: string | null;
 }
 
 async function loadDirectory(): Promise<{ rows: MvRow[]; total: number; error: string | null }> {
   try {
-    const supabase = await createServerClientFromCookies();
-    const { data, error } = await supabase.rpc("search_consultants", {
-      p_filters: { limit: 24, sort: "relevance" },
-    });
-    if (error) {
-      console.error("[explore/page] search_consultants failed", { code: error.code });
-      const live = await loadLiveHumanDirectory({ limit: 24, offset: 0, online: false });
-      return { rows: live.consultants, total: live.total, error: null };
-    }
-    const payload = (data ?? {}) as { consultants?: MvRow[]; total?: number };
-    const rows = payload.consultants ?? [];
-    return { rows, total: payload.total ?? rows.length, error: null };
+    const admin = createAdminClient();
+    const { consultants, total } = await searchEligibleDirectory<MvRow>(admin, { sort: "relevance" }, 24, 0)
+      .catch(() => loadLiveHumanDirectory({ limit: 24, offset: 0, online: false }));
+    return { rows: consultants, total, error: null };
   } catch (e) {
     console.error("[explore/page] loadDirectory error:", e);
     return { rows: [], total: 0, error: e instanceof Error ? e.message : "Failed to load" };
