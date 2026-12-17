@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useState} from "react";
+import {useCallback, useEffect, useState} from "react";
 import { Check, Loader2, Plus, Save, Trash2 } from "lucide-react";
 
 const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"] as const;
@@ -21,25 +21,31 @@ export default function AvailabilityPage() {
   const [bufferMinutes, setBufferMinutes] = useState<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch("/api/consultant-portal/availability", { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.availability && typeof data.availability === "object") {
-            setAvailability({ ...EMPTY, ...data.availability });
-          }
-          if (typeof data.bufferMinutes === "number") setBufferMinutes(data.bufferMinutes);
-        } else {
-          setLoadFailed(true);
+  const loadSchedule = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
+    setError(null);
+    try {
+      const res = await fetch("/api/consultant-portal/availability", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.availability && typeof data.availability === "object") {
+          setAvailability({ ...EMPTY, ...data.availability });
         }
-      } catch {
+        if (typeof data.bufferMinutes === "number") setBufferMinutes(data.bufferMinutes);
+      } else {
         setLoadFailed(true);
       }
+    } catch {
+      setLoadFailed(true);
+    } finally {
       setLoading(false);
-    })();
+    }
   }, []);
+
+  useEffect(() => {
+    void loadSchedule();
+  }, [loadSchedule]);
 
   const add = (d: Day) => setAvailability({ ...availability, [d]: [...availability[d], { start: "09:00", end: "12:00" }] });
   const rm = (d: Day, i: number) => setAvailability({ ...availability, [d]: availability[d].filter((_, idx) => idx !== i) });
@@ -49,6 +55,7 @@ export default function AvailabilityPage() {
   };
 
   const save = async () => {
+    if (saving) return;
     setSaving(true);
     setSaved(false);
     setError(null);
@@ -63,6 +70,11 @@ export default function AvailabilityPage() {
         setError(data.error || "Save failed");
         return;
       }
+      const updated = await res.json().catch(() => null);
+      if (updated?.availability && typeof updated.availability === "object") {
+        setAvailability({ ...EMPTY, ...updated.availability });
+      }
+      if (typeof updated?.bufferMinutes === "number") setBufferMinutes(updated.bufferMinutes);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch {
@@ -77,7 +89,7 @@ export default function AvailabilityPage() {
     return (
       <div role="alert" className="space-y-2">
         <p>Your schedule could not be loaded.</p>
-        <button type="button" className="underline" onClick={() => window.location.reload()}>Reload schedule</button>
+        <button type="button" className="underline" onClick={() => void loadSchedule()}>Retry</button>
       </div>
     );
   }

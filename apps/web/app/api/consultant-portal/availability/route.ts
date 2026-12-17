@@ -1,6 +1,6 @@
 // apps/admin/app/api/consultant/availability/route.ts
 import {NextResponse} from "next/server";
-import {createServerClientFromCookies} from "@zeal/database/server";
+import {requireUserAPI} from "@/lib/auth/api-guard";
 import {z} from "zod";
 
 export const dynamic = "force-dynamic";
@@ -25,15 +25,18 @@ function missingBuffer(error: { code: string; message: string } | null) {
 }
 
 export async function GET() {
-  const supabase = await createServerClientFromCookies();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireUserAPI();
+  if (!guard.ok) return guard.response;
+  const { userId, admin, role, isImpersonatingAI } = guard;
+  if (role !== "CLIENT_ADMIN" || isImpersonatingAI) {
+    return NextResponse.json({ error: "NOT_CONSULTANT" }, { status: 403 });
+  }
 
-  const { data: c, error } = await supabase
-    .from("Consultant").select("availability, bufferMinutes").eq("userId", user.id).maybeSingle();
+  const { data: c, error } = await admin
+    .from("Consultant").select("availability, bufferMinutes").eq("userId", userId).maybeSingle();
   if (missingBuffer(error)) {
-    const schedule = await supabase.from("Consultant").select("availability")
-      .eq("userId", user.id).maybeSingle();
+    const schedule = await admin.from("Consultant").select("availability")
+      .eq("userId", userId).maybeSingle();
     if (schedule.error) return unavailable(schedule.error.code);
     if (!schedule.data) return NextResponse.json({ error: "NOT_CONSULTANT" }, { status: 403 });
     return NextResponse.json({ availability: schedule.data.availability ?? {}, bufferMinutes: null });
@@ -48,9 +51,12 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
-  const supabase = await createServerClientFromCookies();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireUserAPI();
+  if (!guard.ok) return guard.response;
+  const { userId, admin, role, isImpersonatingAI } = guard;
+  if (role !== "CLIENT_ADMIN" || isImpersonatingAI) {
+    return NextResponse.json({ error: "NOT_CONSULTANT" }, { status: 403 });
+  }
 
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid JSON" }, { status: 400 }); }
@@ -63,8 +69,8 @@ export async function PUT(req: Request) {
     }, { status: 400 });
   }
 
-  const { data: consultant, error: consultantError } = await supabase
-    .from("Consultant").select("id").eq("userId", user.id).maybeSingle();
+  const { data: consultant, error: consultantError } = await admin
+    .from("Consultant").select("id").eq("userId", userId).maybeSingle();
   if (consultantError) return unavailable(consultantError.code);
   if (!consultant) return NextResponse.json({ error: "NOT_CONSULTANT" }, { status: 403 });
 
@@ -72,8 +78,8 @@ export async function PUT(req: Request) {
   if (parsed.data.availability !== undefined) patch.availability = parsed.data.availability;
   if (parsed.data.bufferMinutes !== undefined) patch.bufferMinutes = parsed.data.bufferMinutes;
 
-  const { data: updated, error } = await supabase
-    .from("Consultant").update(patch).eq("id", consultant.id).eq("userId", user.id)
+  const { data: updated, error } = await admin
+    .from("Consultant").update(patch).eq("id", consultant.id).eq("userId", userId)
     .select(parsed.data.bufferMinutes === undefined ? "availability" : "availability, bufferMinutes").single();
 
   if (missingBuffer(error)) {
