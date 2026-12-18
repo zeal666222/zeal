@@ -20,7 +20,6 @@ export function TarotCardArt({
     <picture className="block h-full">
       <source type="image/webp" srcSet={srcSet} sizes={sizes} />
       {/* Legacy PNG for clients without WebP. The frame owns the displayed aspect ratio. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
         alt={alt}

@@ -10,26 +10,17 @@ import {
   computeAshtakavarga,
   computePanchanga,
 } from "@zeal/astrology";
-import type { BirthData, ApiResponse, NatalChart, DivisionalChart } from "@zeal/astrology";
+import type { BirthData, NatalChart, DivisionalChart } from "@zeal/astrology";
 
-interface VedicChartInput {
-  birthDate: string;
-  birthTime: string;
-  birthPlace: { lat: number; lng: number };
+interface VedicChartInput extends BirthData {
   chartType: string;
   divisionalNumber?: number;
 }
 
-export function handleVedicChart(input: VedicChartInput): Response {
-  const birthData: BirthData = {
-    birthDate: input.birthDate,
-    birthTime: input.birthTime,
-    birthPlace: input.birthPlace,
-  };
-
+export function handleVedicChart({ chartType, divisionalNumber, ...birthData }: VedicChartInput): Response {
   let chart: NatalChart | DivisionalChart;
 
-  switch (input.chartType) {
+  switch (chartType) {
     case "rashi":
       chart = computeRashiChart(birthData);
       break;
@@ -37,7 +28,7 @@ export function handleVedicChart(input: VedicChartInput): Response {
       chart = computeNavamsaChart(birthData);
       break;
     case "divisional": {
-      const divNum = input.divisionalNumber ?? 9;
+      const divNum = divisionalNumber ?? 9;
       chart = computeDivisionalChart(birthData, divNum);
       break;
     }
@@ -45,7 +36,7 @@ export function handleVedicChart(input: VedicChartInput): Response {
       return new Response(
         JSON.stringify({
           success: false,
-          error: `Unknown chartType: ${input.chartType}. Use 'rashi', 'navamsa', or 'divisional'.`,
+          error: `Unknown chartType: ${chartType}. Use 'rashi', 'navamsa', or 'divisional'.`,
         }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );

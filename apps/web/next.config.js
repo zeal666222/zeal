@@ -106,6 +106,10 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
+  ...(!IS_PROD && process.env.ZEAL_NEXT_DEV_DIST_DIR ? { distDir: process.env.ZEAL_NEXT_DEV_DIST_DIR } : {}),
+  experimental: {
+    optimizePackageImports: ["lucide-react", "framer-motion", "date-fns", "@tanstack/react-query"],
+  },
   reactStrictMode: true,
   reactCompiler,
   transpilePackages: ["@zeal/ui", "@zeal/types", "@zeal/database", "@zeal/utils", "@zeal/realtime"],

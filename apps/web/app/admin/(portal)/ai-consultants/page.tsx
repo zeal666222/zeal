@@ -3,6 +3,7 @@
 // Admin AI Consultants — list · create · edit · deactivate
 // ═══════════════════════════════════════════════════════════════════════════════
 import { toast } from "@/components/ui/toaster";
+import Image from "next/image";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/providers/SupabaseAuthProvider";
@@ -10,6 +11,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Check, Edit3, Loader2, Plus, Save, Search, Sparkles, Trash2, Wifi, X } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
 import { ConfirmDialog } from "@zeal/ui";
+import { getSeededAvatarThumbnail } from "@/lib/storage/seeded-avatar-thumbnails";
 
 interface AiConsultant {
   id: string;
@@ -178,7 +180,14 @@ export default function AdminAiConsultantsPage() {
             <motion.div key={c.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
               className="glass-card-3d p-4">
               <div className="flex items-center gap-3">
-                <img src={c.avatar} alt={c.name} className="w-12 h-12 rounded-full object-cover" />
+                <Image
+                  src={c.avatar ?? ""}
+                  alt={c.name}
+                  width={48}
+                  height={48}
+                  unoptimized={!getSeededAvatarThumbnail(c.avatar ?? "")}
+                  className="w-12 h-12 rounded-full object-cover"
+                />
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-foreground truncate">{c.name}</p>
                   <p className="text-xs text-muted-foreground capitalize">{c.category.toLowerCase()}</p>

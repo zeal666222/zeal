@@ -7,6 +7,7 @@
 // Every profile is fictional.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { bundleWorker, fixture, mockWire, offline } from "./worker-fixture.mjs";
 import { loadCatalog } from "./catalog.mjs";
@@ -24,7 +25,7 @@ const GUARANTEE = /\b(?:you will (?:succeed|become|get)|guaranteed?|definitely|c
 // Pure functions from the Worker source, bundled as the Worker bundles them.
 const units = await (async () => {
   const { outputFiles } = await build({
-    stdin: { resolveDir: new URL("..", import.meta.url).pathname, loader: "ts", contents: `
+    stdin: { resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "ts", contents: `
       export { personaBoundaryReply, personaLanguageGuidance } from "./src/support/persona-grammar";
       export { careerField, compareD1D9, careerFieldReading, dignity } from "./src/kundali/chart-comparison";` },
     bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent",

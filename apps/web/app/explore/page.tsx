@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { createAdminClient } from "@zeal/database/server";
 import { Compass, ShieldCheck, Sparkles } from "lucide-react";
 import { ConsultantDirectory } from "./ConsultantDirectory";
@@ -47,11 +48,8 @@ export default async function ExplorePage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
-  const [{ rows: consultants, total, error }, sp] = await Promise.all([
-    loadDirectory(),
-    searchParams,
-  ]);
-  const onlineCount = consultants.filter((c) => c.is_online).length;
+  const directory = loadDirectory();
+  const { q } = await searchParams;
 
   return (
     <div className="min-h-screen-app bg-background text-foreground pb-24">
@@ -70,15 +68,11 @@ export default async function ExplorePage({
             <span className="text-luxury-gradient">sanctuary.</span>
           </h1>
 
-          <p className="mt-6 text-base md:text-lg text-muted-foreground max-w-2xl leading-relaxed">
-            {total.toLocaleString("en-IN")} verified guides — har tradition, ek
-            jagah.{" "}
-            {onlineCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-emerald-400 font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                {onlineCount} abhi online
-              </span>
-            )}
+          {/* The streamed online badge can take a second line on narrow screens. */}
+          <p className="mt-6 min-h-8 max-[480px]:min-h-14 text-base md:text-lg text-muted-foreground max-w-2xl leading-relaxed">
+            <Suspense fallback="Verified guides — har tradition, ek jagah.">
+              <DirectorySummary directory={directory} />
+            </Suspense>
           </p>
 
           {/* trust footer */}
@@ -102,13 +96,27 @@ export default async function ExplorePage({
 
       {/* ─── Client directory ────────────────────────────────────────────── */}
       <div id="consultants" className="scroll-mt-16 max-w-6xl mx-auto px-6 md:px-10 lg:px-16 py-10">
-        <ConsultantDirectory
-          initialConsultants={consultants}
-          initialTotal={total}
-          initialQuery={sp.q ?? ""}
-          initialError={error}
-        />
+        <Suspense fallback={<p role="status" className="text-muted-foreground">Loading consultants…</p>}>
+          <LiveDirectory directory={directory} query={q ?? ""} />
+        </Suspense>
       </div>
     </div>
   );
+}
+
+async function DirectorySummary({ directory }: { directory: ReturnType<typeof loadDirectory> }) {
+  const { total, rows } = await directory;
+  const onlineCount = rows.filter((consultant) => consultant.is_online).length;
+  return <>
+    {total.toLocaleString("en-IN")} verified guides — har tradition, ek jagah.{" "}
+    {onlineCount > 0 && <span className="inline-flex items-center gap-1.5 text-emerald-400 font-bold">
+      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+      {onlineCount} abhi online
+    </span>}
+  </>;
+}
+
+async function LiveDirectory({ directory, query }: { directory: ReturnType<typeof loadDirectory>; query: string }) {
+  const { rows, total, error } = await directory;
+  return <ConsultantDirectory initialConsultants={rows} initialTotal={total} initialQuery={query} initialError={error} />;
 }

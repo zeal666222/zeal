@@ -99,8 +99,8 @@ export default function AdminDashboardPage() {
 
   const { data, isLoading } = useQuery<Stats>({
     queryKey: ["admin", "stats"],
-    queryFn: async () => {
-      const res = await fetch("/api/admin/stats", { cache: "no-store" });
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/admin/stats", { cache: "no-store", signal });
       if (!res.ok) throw new Error("Failed to load stats");
       return res.json();
     },
@@ -109,8 +109,8 @@ export default function AdminDashboardPage() {
 
   const { data: timeseriesData } = useQuery<{ series: Array<{ day: string; revenue: number; bookings: number }> }>({
     queryKey: ["admin", "stats", "timeseries"],
-    queryFn: async () => {
-      const res = await fetch("/api/admin/stats/timeseries?days=7", { cache: "no-store" });
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/admin/stats/timeseries?days=7", { cache: "no-store", signal });
       if (!res.ok) return { series: [] };
       return res.json();
     },
@@ -119,8 +119,8 @@ export default function AdminDashboardPage() {
 
   const { data: alertsData } = useQuery<{ items: AlertItem[] }>({
     queryKey: ["admin", "dashboard-alerts"],
-    queryFn: async () => {
-      const res = await fetch("/api/admin/audit?limit=8&errors=true", { cache: "no-store" });
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/admin/audit?limit=8&errors=true", { cache: "no-store", signal });
       if (!res.ok) return { items: [] };
       const json = await res.json();
       return {
@@ -137,10 +137,10 @@ export default function AdminDashboardPage() {
 
   const { data: activityData } = useQuery<{ events: ActivityEvent[] }>({
     queryKey: ["admin", "activity-feed"],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const [bookingsRes, sessionsRes] = await Promise.all([
-        fetch("/api/admin/bookings?limit=5&sort=recent", { cache: "no-store" }),
-        fetch("/api/admin/sessions/live", { cache: "no-store" }),
+        fetch("/api/admin/bookings?limit=5&sort=recent", { cache: "no-store", signal }),
+        fetch("/api/admin/sessions/live", { cache: "no-store", signal }),
       ]);
       // Shapes mirror the routes verbatim: /api/admin/bookings -> {items:[{id, scheduledAt,
       // amount, user:{name}, consultant:{user:{name}}}]} and /api/admin/sessions/live ->
@@ -185,8 +185,8 @@ export default function AdminDashboardPage() {
   const { data: probeData, dataUpdatedAt: probeUpdatedAt, isFetching: probesFetching } =
     useQuery<{ overall: ProbeService["status"]; services: ProbeService[]; portalMs: number; timestamp: string }>({
       queryKey: ["admin", "probes", "health"],
-      queryFn: async () => {
-        const res = await fetch("/api/admin/probes/health", { cache: "no-store" });
+      queryFn: async ({ signal }) => {
+        const res = await fetch("/api/admin/probes/health", { cache: "no-store", signal });
         if (!res.ok) throw new Error("Health probes failed");
         return res.json();
       },
@@ -202,7 +202,6 @@ export default function AdminDashboardPage() {
 
   const refresh = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ["admin", "stats"] });
-    void qc.invalidateQueries({ queryKey: ["admin", "stats", "timeseries"] });
     void qc.invalidateQueries({ queryKey: ["admin", "activity-feed"] });
   }, [qc]);
   useChannel<BroadcastChange>({

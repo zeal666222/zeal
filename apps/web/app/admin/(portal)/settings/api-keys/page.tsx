@@ -240,7 +240,7 @@ export default function APIKeysPage() {
                     <code className="flex-1 text-xs font-mono text-foreground break-all select-all">
                       {generatedKey}
                     </code>
-                    <button onClick={() => handleCopy(generatedKey)}
+                    <button onClick={() => handleCopy(generatedKey)} aria-label="Copy API key"
                       className="p-2 rounded-lg hover:bg-white/5 text-muted-foreground">
                       {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
                     </button>
@@ -255,7 +255,7 @@ export default function APIKeysPage() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-black text-foreground">Generate API Key</h3>
-                    <button onClick={resetCreate} className="p-1 rounded-lg hover:bg-white/5">
+                    <button onClick={resetCreate} aria-label="Close API key form" className="p-1 rounded-lg hover:bg-white/5">
                       <X size={16} className="text-muted-foreground" />
                     </button>
                   </div>

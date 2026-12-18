@@ -7,23 +7,14 @@ import {
 } from "@zeal/astrology";
 import type { BirthData, HouseSystem } from "@zeal/astrology";
 
-interface WesternChartInput {
-  birthDate: string;
-  birthTime: string;
-  birthPlace: { lat: number; lng: number };
+interface WesternChartInput extends BirthData {
   houseSystem: string;
 }
 
-export function handleWesternChart(input: WesternChartInput): Response {
-  const birthData: BirthData = {
-    birthDate: input.birthDate,
-    birthTime: input.birthTime,
-    birthPlace: input.birthPlace,
-  };
-
+export function handleWesternChart({ houseSystem: requested, ...birthData }: WesternChartInput): Response {
   const validSystems: HouseSystem[] = ["placidus", "whole-sign", "koch", "equal"];
-  const houseSystem: HouseSystem = validSystems.includes(input.houseSystem as HouseSystem)
-    ? (input.houseSystem as HouseSystem)
+  const houseSystem: HouseSystem = validSystems.includes(requested as HouseSystem)
+    ? (requested as HouseSystem)
     : "placidus";
 
   const chart = computeWesternNatalChart(birthData, houseSystem);

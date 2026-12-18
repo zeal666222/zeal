@@ -115,6 +115,7 @@ export async function registerAction(formData: FormData): Promise<RegisterResult
 }
 
 export async function loginAction(formData: FormData): Promise<LoginResult> {
+  const t0 = performance.now();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
@@ -123,7 +124,9 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
   }
 
   const ip = await getClientIp();
+  const tRl = performance.now();
   const rl = await checkRateLimit(authLimiter, `login:${ip}:${email}`);
+  const rateLimitMs = Math.round(performance.now() - tRl);
   if (!rl.ok) {
     return {
       ok: false,
@@ -133,16 +136,29 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
   }
 
   const supabase = await getSupabase();
+  const tAuth = performance.now();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const authMs = Math.round(performance.now() - tAuth);
 
   if (error || !data.user || !data.session) return passwordSignInFailure(error);
 
   // Read role from DB (single source of truth)
+  const tRole = performance.now();
   const { data: profile, error: profileError } = await supabase
     .from("User")
     .select("role")
     .eq("id", data.user.id)
     .maybeSingle();
+  const roleMs = Math.round(performance.now() - tRole);
+
+  if (process.env.NODE_ENV !== "production") {
+    console.info("[auth-diag] loginAction", {
+      rateLimitMs,
+      authMs,
+      roleMs,
+      totalMs: Math.round(performance.now() - t0),
+    });
+  }
 
   if (profileError) {
     await supabase.auth.signOut({ scope: "local" });
@@ -177,7 +193,7 @@ export async function loginAction(formData: FormData): Promise<LoginResult> {
     };
   }
 
-  return { ok: true, destination: "/explore" };
+  return { ok: true, destination: "/" };
 }
 
 export async function completeGoogleCustomerProfile(formData: FormData): Promise<LoginResult> {

@@ -1,5 +1,6 @@
 import {NextResponse} from "next/server";
 import {requireAdminAPI, logAdminAction} from "@/lib/auth/api-guard";
+import {postIdSchema} from "@/lib/posts/engagement";
 
 export const dynamic = "force-dynamic";
 
@@ -83,17 +84,13 @@ export async function POST(req: Request) {
     return NextResponse.json({error: "Invalid JSON"}, {status: 400});
   }
   const {postId, action} = body;
-  if (!postId || !action || !["dismiss", "archive", "restore"].includes(action)) {
+  if (!postIdSchema.safeParse(postId).success || !action || !["dismiss", "archive", "restore"].includes(action)) {
     return NextResponse.json({error: "Invalid postId or action"}, {status: 400});
   }
 
-  const updates = action === "dismiss"
-    ? {isFlagged: false}
-    : action === "archive"
-      ? {isArchived: true}
-      : {isArchived: false};
-
-  const {error} = await admin.from("Post").update(updates).eq("id", postId);
+  const {error} = await admin.rpc("moderate_reported_posts", {
+    p_post_ids: [postId], p_reviewer_id: adminId, p_action: action,
+  });
   if (error) return NextResponse.json({error: error.message}, {status: 500});
 
   await logAdminAction(admin, {
@@ -115,9 +112,11 @@ export async function DELETE(req: Request) {
     return NextResponse.json({error: "Invalid JSON"}, {status: 400});
   }
   const {postId} = body;
-  if (!postId) return NextResponse.json({error: "postId required"}, {status: 400});
+  if (!postIdSchema.safeParse(postId).success) return NextResponse.json({error: "Valid postId required"}, {status: 400});
 
-  const {error} = await admin.from("Post").delete().eq("id", postId);
+  const {error} = await admin.rpc("moderate_reported_posts", {
+    p_post_ids: [postId], p_reviewer_id: adminId, p_action: "delete",
+  });
   if (error) return NextResponse.json({error: error.message}, {status: 500});
 
   await logAdminAction(admin, {

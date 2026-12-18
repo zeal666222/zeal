@@ -91,7 +91,7 @@ export default function AdminUsersPage() {
     onMessage: refresh,
   });
 
-  const users = data?.users ?? [];
+  const users = useMemo(() => data?.users ?? [], [data?.users]);
   const total = data?.pagination?.total ?? 0;
   const totalPages = data?.pagination?.pages ?? 1;
 

@@ -6,6 +6,8 @@
 
 import { NextResponse } from "next/server";
 import { requireAdminAPI, logAdminAction } from "@/lib/auth/api-guard";
+import { readPendingPostReports } from "@/lib/posts/moderation";
+import { postIdSchema } from "@/lib/posts/engagement";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +27,15 @@ export async function GET(req: Request) {
 
   const severity = new URL(req.url).searchParams.get("severity") ?? "all";
 
+  const { reports, error: reportError } = await readPendingPostReports(admin);
+  if (reportError) return NextResponse.json({ error: "Could not load post reports" }, { status: 500 });
+  const reportedIds = [...reports.keys()].join(",");
+  const filters = ["isFlagged.eq.true", "isArchived.eq.true"];
+  if (reportedIds) filters.push(`id.in.(${reportedIds})`);
   const { data, error } = await admin
     .from("Post")
     .select('id, content, "mediaUrls", "isFlagged", "isArchived", createdAt, author:User!authorId(id, name, username, avatar)')
-    .or("isFlagged.eq.true,isArchived.eq.true")
+    .or(filters.join(","))
     .order("createdAt", { ascending: false })
     .limit(200);
 
@@ -36,6 +43,7 @@ export async function GET(req: Request) {
 
   const posts = (data ?? [])
     .map((p: Record<string, unknown>) => {
+      const report = reports.get(String(p.id));
       const sev = deriveSeverity({
         isFlagged: p.isFlagged as boolean | null,
         isArchived: p.isArchived as boolean | null,
@@ -48,10 +56,10 @@ export async function GET(req: Request) {
         isFlagged: Boolean(p.isFlagged),
         isArchived: Boolean(p.isArchived),
         severity: sev,
-        reason: p.isFlagged
+        reason: report?.reason ?? (p.isFlagged
           ? "Reported by users"
-          : "Archived — pending review",
-        reporter: author?.name || author?.username || "unknown",
+          : "Archived"),
+        reporter: report ? report.name || report.username || "unknown" : author?.name || author?.username || "unknown",
       };
     })
     .filter((p: { severity: Severity }) => severity === "all" || p.severity === severity);
@@ -75,26 +83,14 @@ export async function POST(req: Request) {
     ? body.ids.filter((x): x is string => typeof x === "string").slice(0, 100)
     : [];
 
-  if (!["approve", "reject", "delete"].includes(String(action)) || ids.length === 0) {
+  if (!["approve", "reject", "delete"].includes(String(action)) || ids.length === 0 ||
+    ids.some((id) => !postIdSchema.safeParse(id).success)) {
     return NextResponse.json({ error: "Invalid action or ids" }, { status: 400 });
   }
 
-  let error: { message: string } | null = null;
-  if (action === "delete") {
-    ({ error } = await admin.from("Post").delete().in("id", ids));
-  } else if (action === "approve") {
-    // Clear the flag and put the post back in feeds
-    ({ error } = await admin
-      .from("Post")
-      .update({ isFlagged: false, isArchived: false })
-      .in("id", ids));
-  } else {
-    // reject — keep it out of feeds but retain for audit
-    ({ error } = await admin
-      .from("Post")
-      .update({ isArchived: true })
-      .in("id", ids));
-  }
+  const { error } = await admin.rpc("moderate_reported_posts", {
+    p_post_ids: ids, p_reviewer_id: adminId, p_action: action,
+  });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

@@ -5,19 +5,7 @@
 import { computeVimshottariDasha } from "@zeal/astrology";
 import type { BirthData } from "@zeal/astrology";
 
-interface DashaInput {
-  birthDate: string;
-  birthTime: string;
-  birthPlace: { lat: number; lng: number };
-}
-
-export function handleDasha(input: DashaInput): Response {
-  const birthData: BirthData = {
-    birthDate: input.birthDate,
-    birthTime: input.birthTime,
-    birthPlace: input.birthPlace,
-  };
-
+export function handleDasha(birthData: BirthData): Response {
   const dasha = computeVimshottariDasha(birthData);
 
   const response = {

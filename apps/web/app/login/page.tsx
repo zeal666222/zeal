@@ -314,7 +314,7 @@ function LoginContent() {
             </div>
             <GoogleAuthButton
               label="Continue with Google"
-              redirectPath={resumeOnboarding ? CONSULTANT_ONBOARDING : "/explore"}
+              redirectPath={resumeOnboarding ? CONSULTANT_ONBOARDING : "/"}
               intent="user"
             />
           </div>

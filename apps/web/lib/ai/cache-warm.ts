@@ -1,18 +1,3 @@
-// ═══════════════════════════════════════════════════════════════════════════════
-// ZEAL — Cache Warmer
-// ─────────────────────────────────────────────────────────────────────────────
-// Primes hot, deterministic caches on boot so first requests served by a fresh
-// Vercel instance do not eat the producer latency. Never blocks; never makes
-// paid upstream calls. Warming rules:
-//   • /api/zeal/categories          → static list, already in-memory constant
-//   • /api/consultants/catalog      → Supabase read, ~50 rows, cheap once
-//   • /api/services/counts          → Supabase RPC `category_counts`, one call
-//   • /api/consultants/stats        → aggregate RPC
-// AI endpoints (horoscope, kundali) are intentionally NOT warmed here because
-// each unique parameter combo is a fresh upstream call — the single-flight in
-// withCache already handles the thundering-herd for those.
-// ═══════════════════════════════════════════════════════════════════════════════
-
 import { redis } from "@/lib/cache";
 
 interface WarmResult {
@@ -21,45 +6,53 @@ interface WarmResult {
   totalMs: number;
 }
 
-export async function warmHotCaches(): Promise<WarmResult> {
-  const t0 = Date.now();
-  const warmed: string[] = [];
-  const skipped: Array<{ key: string; reason: string }> = [];
+// The stats endpoint is no-store and has no cache to prime.
+const targets = [
+  { key: "zeal:categories", path: "api/zeal/categories" },
+  { key: "consultants:catalog", path: "api/consultants/catalog" },
+  { key: "services:counts", path: "api/services/counts" },
+];
 
-  const base = process.env.NEXT_PUBLIC_SITE_URL
-    ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null);
-  if (!base) {
-    return { warmed, skipped: [{ key: "*", reason: "no NEXT_PUBLIC_SITE_URL" }], totalMs: Date.now() - t0 };
+export async function warmHotCaches(): Promise<WarmResult> {
+  const start = Date.now();
+  const result: WarmResult = { warmed: [], skipped: [], totalMs: 0 };
+  const configured = process.env.ZEAL_CACHE_WARM_URL?.trim()
+    || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
+  if (!configured) {
+    result.skipped.push({ key: "*", reason: "no server warm-up URL configured" });
+    return result;
   }
 
-  const targets = [
-    { key: "zeal:categories", path: "/api/zeal/categories" },
-    { key: "consultants:catalog", path: "/api/consultants/catalog" },
-    { key: "services:counts", path: "/api/services/counts" },
-    { key: "consultants:stats", path: "/api/consultants/stats" },
-  ];
+  const base = URL.canParse(configured) ? new URL(configured) : null;
+  if (!base || !["http:", "https:"].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
+    result.skipped.push({ key: "*", reason: "invalid server warm-up URL" });
+    return result;
+  }
+  base.pathname = base.pathname.replace(/\/+$/, "") + "/";
 
-  await Promise.allSettled(
-    targets.map(async (t) => {
-      try {
-        const url = `${base}${t.path}`;
-        const res = await fetch(url, { headers: { "x-warm": "1" }, cache: "no-store" });
-        if (!res.ok) {
-          skipped.push({ key: t.key, reason: `HTTP ${res.status}` });
-          return;
-        }
-        // Routes that self-cache (e.g. /zeal/categories setex) already populate
-        // the redis store; the fetch alone is the warm.
-        await res.text().catch(() => "");
-        warmed.push(t.key);
-      } catch (e) {
-        skipped.push({ key: t.key, reason: e instanceof Error ? e.message : String(e) });
+  await Promise.all(targets.map(async ({ key, path }) => {
+    try {
+      const response = await fetch(new URL(path, base), {
+        headers: { "x-warm": "1" },
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!response.ok || /\bno-store\b/i.test(response.headers.get("cache-control") ?? "")) {
+        await response.body?.cancel();
+        result.skipped.push({ key, reason: response.ok ? "response is not cacheable" : `HTTP ${response.status}` });
+        return;
       }
-    }),
-  );
+      await response.arrayBuffer();
+      result.warmed.push(key);
+    } catch (error) {
+      result.skipped.push({ key, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }));
 
-  // Also mark the warm timestamp for observability.
-  await redis.setex("zeal:cache:warm:at", 24 * 3600, String(Date.now())).catch(() => null);
-
-  return { warmed, skipped, totalMs: Date.now() - t0 };
+  if (result.warmed.length === targets.length) {
+    await redis.setex("zeal:cache:warm:at", 24 * 3600, String(Date.now())).catch(() => null);
+  }
+  result.totalMs = Date.now() - start;
+  return result;
 }

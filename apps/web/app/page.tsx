@@ -43,7 +43,7 @@ async function fetchHomeData() {
     await Promise.all([
       admin
         .from("AIConsultant")
-        .select("*", { count: "exact" })
+        .select("id, name, username, avatar, category, bio, rating, isPaid, perMinuteRate, specialties, isFeatured", { count: "exact" })
         .eq("isActive", true)
         .order("isFeatured", { ascending: false })
         .order("rating", { ascending: false })
@@ -56,11 +56,13 @@ async function fetchHomeData() {
           author:User!authorId(id, name, username, avatar)
         `)
         .eq("isFlagged", false)
+        .eq("isArchived", false)
+        .is("deletedAt", null)
         .order("createdAt", { ascending: false })
         .limit(12),
       admin
         .from("Category")
-        .select("*", { count: "exact", head: true })
+        .select("id", { count: "exact", head: true })
         .eq("is_active", true),
     ]);
 

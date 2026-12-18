@@ -3,11 +3,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // GlobalLoader — the cinematic route-transition splash
 // ═══════════════════════════════════════════════════════════════════════════════
-// Fires on three signals: (1) app boot, (2) any same-origin <Link>/anchor click,
-// (3) browser back/forward via popstate. Hides once the pathname commits and the
-// minimum visible window has elapsed, so quick navigations still feel intentional
-// and slow ones never flash. Choreography is CSS + SMIL only (never framer) — the
-// brand clock in packages/ui/src/tokens.css is what defines motion here.
+// Shows during pending client navigation without covering the server-rendered page.
+// packages/ui/src/tokens.css defines the CSS and SVG animation timing.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useRef, useState } from "react";
@@ -15,8 +12,9 @@ import { usePathname } from "next/navigation";
 import { ZealLockup } from "@zeal/ui/brand";
 import { playLoaderTone } from "@/lib/sound";
 
-const MIN_VISIBLE_MS = 520;
-const EXIT_MS = 260;
+const EXIT_MS = 120;
+const SHOW_AFTER_MS = 150;
+const NAVIGATION_TIMEOUT_MS = 30_000;
 
 const TAGLINES = [
   "Aligning your chart…",
@@ -29,16 +27,21 @@ type Phase = "idle" | "showing" | "exiting";
 
 export function GlobalLoader() {
   const pathname = usePathname();
-  const [phase, setPhase] = useState<Phase>("showing");
+  const [phase, setPhase] = useState<Phase>("idle");
   const [taglineIdx, setTaglineIdx] = useState(0);
 
-  const shownAtRef = useRef<number | null>(null);
   const lastPathRef = useRef<string>(pathname);
+  const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deadlineRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unmountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const phaseRef = useRef<Phase>("showing");
+  const phaseRef = useRef<Phase>("idle");
 
   function clearTimers() {
+    if (showTimerRef.current !== null) clearTimeout(showTimerRef.current);
+    if (deadlineRef.current !== null) clearTimeout(deadlineRef.current);
+    showTimerRef.current = null;
+    deadlineRef.current = null;
     if (exitTimerRef.current) {
       clearTimeout(exitTimerRef.current);
       exitTimerRef.current = null;
@@ -56,16 +59,23 @@ export function GlobalLoader() {
 
   const beginShow = () => {
     clearTimers();
-    if (phaseRef.current === "showing") return;
-    shownAtRef.current = performance.now();
-    changePhase("showing");
-    playLoaderTone();
+    if (phaseRef.current !== "showing") {
+      changePhase("idle");
+      showTimerRef.current = setTimeout(() => {
+        showTimerRef.current = null;
+        changePhase("showing");
+        playLoaderTone();
+      }, SHOW_AFTER_MS);
+    }
+    deadlineRef.current = setTimeout(beginExit, NAVIGATION_TIMEOUT_MS);
   };
 
   const beginExit = () => {
+    if (showTimerRef.current !== null) clearTimeout(showTimerRef.current);
+    if (deadlineRef.current !== null) clearTimeout(deadlineRef.current);
+    showTimerRef.current = null;
+    deadlineRef.current = null;
     if (phaseRef.current !== "showing" || exitTimerRef.current !== null) return;
-    const elapsed = shownAtRef.current === null ? 0 : performance.now() - shownAtRef.current;
-    const holdFor = Math.max(0, MIN_VISIBLE_MS - elapsed);
     exitTimerRef.current = setTimeout(() => {
       exitTimerRef.current = null;
       changePhase("exiting");
@@ -73,16 +83,8 @@ export function GlobalLoader() {
         unmountTimerRef.current = null;
         changePhase("idle");
       }, EXIT_MS);
-    }, holdFor);
+    }, 0);
   };
-
-  // Give the boot splash the same minimum window as subsequent transitions.
-  useEffect(() => {
-    playLoaderTone();
-    beginExit();
-    return clearTimers;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (phase === "idle") return;
@@ -115,7 +117,9 @@ export function GlobalLoader() {
       }
       beginShow();
     };
-    const onPopState = () => beginShow();
+    const onPopState = () => {
+      if (window.location.pathname !== lastPathRef.current) beginShow();
+    };
     const onCustomStart = () => beginShow();
     const onCustomStop = () => beginExit();
 
@@ -124,6 +128,7 @@ export function GlobalLoader() {
     window.addEventListener("zeal:navigate-start", onCustomStart as EventListener);
     window.addEventListener("zeal:navigate-end", onCustomStop as EventListener);
     return () => {
+      clearTimers();
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("zeal:navigate-start", onCustomStart as EventListener);
@@ -136,7 +141,7 @@ export function GlobalLoader() {
   useEffect(() => {
     if (pathname === lastPathRef.current) return;
     lastPathRef.current = pathname;
-    if (phaseRef.current !== "idle") beginExit();
+    beginExit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 

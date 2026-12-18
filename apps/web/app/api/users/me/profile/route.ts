@@ -7,9 +7,14 @@ import { createServerClientFromCookies } from "@zeal/database/server";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  const t0 = performance.now();
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
+  const authMs = Math.round(performance.now() - t0);
   if (!user) {
+    if (process.env.NODE_ENV !== "production") {
+      console.info("[auth-diag] me/profile", { status: 401, authMs, totalMs: Math.round(performance.now() - t0) });
+    }
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

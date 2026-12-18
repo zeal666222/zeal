@@ -21,14 +21,12 @@ export default function AvailabilityPage() {
   const [bufferMinutes, setBufferMinutes] = useState<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  const loadSchedule = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    setError(null);
-    try {
-      const res = await fetch("/api/consultant-portal/availability", { cache: "no-store" });
+  const loadSchedule = useCallback((signal?: AbortSignal) =>
+    fetch("/api/consultant-portal/availability", { cache: "no-store", signal }).then(async (res) => {
+      if (signal?.aborted) return;
       if (res.ok) {
         const data = await res.json();
+        if (signal?.aborted) return;
         if (data.availability && typeof data.availability === "object") {
           setAvailability({ ...EMPTY, ...data.availability });
         }
@@ -36,15 +34,16 @@ export default function AvailabilityPage() {
       } else {
         setLoadFailed(true);
       }
-    } catch {
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    }).catch(() => {
+      if (!signal?.aborted) setLoadFailed(true);
+    }).finally(() => {
+      if (!signal?.aborted) setLoading(false);
+    }), []);
 
   useEffect(() => {
-    void loadSchedule();
+    const controller = new AbortController();
+    void loadSchedule(controller.signal);
+    return () => controller.abort();
   }, [loadSchedule]);
 
   const add = (d: Day) => setAvailability({ ...availability, [d]: [...availability[d], { start: "09:00", end: "12:00" }] });
@@ -89,7 +88,12 @@ export default function AvailabilityPage() {
     return (
       <div role="alert" className="space-y-2">
         <p>Your schedule could not be loaded.</p>
-        <button type="button" className="underline" onClick={() => void loadSchedule()}>Retry</button>
+        <button type="button" className="underline" onClick={() => {
+          setLoading(true);
+          setLoadFailed(false);
+          setError(null);
+          void loadSchedule();
+        }}>Retry</button>
       </div>
     );
   }

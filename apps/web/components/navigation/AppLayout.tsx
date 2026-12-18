@@ -3,7 +3,6 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { TopNavBar } from "./TopNavBar";
 import { BottomNavBar } from "./BottomNavBar";
-import { SiteFooter } from "./SiteFooter";
 
 export type Profile = {
   id: string;
@@ -15,16 +14,17 @@ export type Profile = {
 
 export function AppLayout({
   children,
-  user,
-  profile,
+  userId,
+  initialBalance,
+  footer,
 }: {
   children: React.ReactNode;
-  user: { id: string } | null;
-  profile: Profile;
+  userId: string | null;
+  initialBalance: number;
+  footer: React.ReactNode;
 }) {
   // Pages use native document scrolling. Chat and calls scroll inside the fixed shell.
   const pathname = usePathname();
-  const balance = profile?.wallet_balance || 0;
   const hideAppNav = pathname?.startsWith("/consultant") || pathname === "/profile/edit" || pathname === "/admin/register";
   const immersive =
     pathname?.startsWith("/chat") || pathname?.startsWith("/call");
@@ -32,7 +32,7 @@ export function AppLayout({
   if (immersive) {
     return (
       <div className="flex flex-col h-screen-app overflow-hidden bg-[var(--color-background)] w-full relative">
-        <TopNavBar userId={user?.id ?? null} initialBalance={balance} />
+        <TopNavBar userId={userId} initialBalance={initialBalance} />
         <main
           id="main-content"
           data-lenis-prevent
@@ -46,12 +46,12 @@ export function AppLayout({
 
   return (
     <div className="min-h-screen-app bg-[var(--color-background)] w-full relative flex flex-col justify-between">
-      <TopNavBar userId={user?.id ?? null} initialBalance={balance} />
+      <TopNavBar userId={userId} initialBalance={initialBalance} />
       <main id="main-content" className="w-full pb-32 flex-1">
         {children}
       </main>
-      <SiteFooter />
-      {!hideAppNav && <BottomNavBar userId={user?.id ?? null} />}
+      {footer}
+      {!hideAppNav && <BottomNavBar userId={userId} />}
     </div>
   );
 }

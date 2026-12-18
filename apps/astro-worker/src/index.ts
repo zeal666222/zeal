@@ -11,6 +11,7 @@ import { handleChineseChart } from "./routes/chinese-chart";
 import { handleDasha } from "./routes/dasha";
 import { handleTransit } from "./routes/transit";
 import { handleHealth } from "./routes/health";
+import { resolveLocalBirthTime, type BirthData } from "@zeal/astrology";
 
 export interface Env {
   ENVIRONMENT: string;
@@ -39,48 +40,39 @@ function errorResponse(message: string, status: number = 400): Response {
 }
 
 /** Validate birth data fields */
-function validateBirthData(body: Record<string, unknown>): {
-  valid: boolean;
-  error?: string;
-  birthDate?: string;
-  birthTime?: string;
-  birthPlace?: { lat: number; lng: number };
-} {
+function validateBirthData(body: Record<string, unknown>): { birthData: BirthData } | { error: string } {
   const birthDate = body.birthDate;
   const birthTime = body.birthTime;
+  const timezone = body.timezone;
   const birthPlace = body.birthPlace as { lat: number; lng: number } | undefined;
 
   if (!birthDate || typeof birthDate !== "string") {
-    return { valid: false, error: "birthDate is required (format: YYYY-MM-DD)" };
+    return { error: "birthDate is required (format: YYYY-MM-DD)" };
   }
   if (!birthTime || typeof birthTime !== "string") {
-    return { valid: false, error: "birthTime is required (format: HH:MM)" };
+    return { error: "birthTime is required (format: HH:MM)" };
   }
   if (!birthPlace || typeof birthPlace.lat !== "number" || typeof birthPlace.lng !== "number") {
-    return { valid: false, error: "birthPlace with lat and lng is required" };
+    return { error: "birthPlace with lat and lng is required" };
   }
   if (birthPlace.lat < -90 || birthPlace.lat > 90) {
-    return { valid: false, error: "Latitude must be between -90 and 90" };
+    return { error: "Latitude must be between -90 and 90" };
   }
   if (birthPlace.lng < -180 || birthPlace.lng > 180) {
-    return { valid: false, error: "Longitude must be between -180 and 180" };
+    return { error: "Longitude must be between -180 and 180" };
   }
 
-  // Validate date format
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
-    return { valid: false, error: "birthDate must be in YYYY-MM-DD format" };
+  if (typeof timezone !== "string" || !timezone.trim()) {
+    return { error: "timezone is required (IANA timezone, e.g. Asia/Kolkata)" };
   }
-  // Validate time format
-  if (!/^\d{2}:\d{2}$/.test(birthTime)) {
-    return { valid: false, error: "birthTime must be in HH:MM format" };
+  const zone = timezone.trim();
+  const instant = resolveLocalBirthTime({ date: birthDate, time: birthTime, zone });
+  if (instant.status === "failed") throw new Error("Birth timezone resolution unavailable");
+  if (instant.status !== "verified") {
+    return { error: `Birth instant unavailable: ${instant.reason}` };
   }
 
-  return {
-    valid: true,
-    birthDate,
-    birthTime,
-    birthPlace,
-  };
+  return { birthData: { birthDate, birthTime, birthPlace, timezone: zone } };
 }
 
 export default {
@@ -107,13 +99,11 @@ export default {
       if (path === "/api/chart/vedic" && method === "POST") {
         const body = await request.json() as Record<string, unknown>;
         const validation = validateBirthData(body);
-        if (!validation.valid) {
-          return errorResponse(validation.error!, 400);
+        if ("error" in validation) {
+          return errorResponse(validation.error, 400);
         }
         return handleVedicChart({
-          birthDate: validation.birthDate!,
-          birthTime: validation.birthTime!,
-          birthPlace: validation.birthPlace!,
+          ...validation.birthData,
           chartType: (body.chartType as string) || "rashi",
           divisionalNumber: body.divisionalNumber as number | undefined,
         });
@@ -123,13 +113,11 @@ export default {
       if (path === "/api/chart/western" && method === "POST") {
         const body = await request.json() as Record<string, unknown>;
         const validation = validateBirthData(body);
-        if (!validation.valid) {
-          return errorResponse(validation.error!, 400);
+        if ("error" in validation) {
+          return errorResponse(validation.error, 400);
         }
         return handleWesternChart({
-          birthDate: validation.birthDate!,
-          birthTime: validation.birthTime!,
-          birthPlace: validation.birthPlace!,
+          ...validation.birthData,
           houseSystem: (body.houseSystem as string) || "placidus",
         });
       }
@@ -150,30 +138,24 @@ export default {
       if (path === "/api/dasha" && method === "POST") {
         const body = await request.json() as Record<string, unknown>;
         const validation = validateBirthData(body);
-        if (!validation.valid) {
-          return errorResponse(validation.error!, 400);
+        if ("error" in validation) {
+          return errorResponse(validation.error, 400);
         }
-        return handleDasha({
-          birthDate: validation.birthDate!,
-          birthTime: validation.birthTime!,
-          birthPlace: validation.birthPlace!,
-        });
+        return handleDasha(validation.birthData);
       }
 
       // Transit
       if (path === "/api/transit" && method === "POST") {
         const body = await request.json() as Record<string, unknown>;
         const validation = validateBirthData(body);
-        if (!validation.valid) {
-          return errorResponse(validation.error!, 400);
+        if ("error" in validation) {
+          return errorResponse(validation.error, 400);
         }
         if (!body.transitDate || typeof body.transitDate !== "string") {
           return errorResponse("transitDate is required (format: YYYY-MM-DD)", 400);
         }
         return handleTransit({
-          birthDate: validation.birthDate!,
-          birthTime: validation.birthTime!,
-          birthPlace: validation.birthPlace!,
+          ...validation.birthData,
           transitDate: body.transitDate,
         });
       }

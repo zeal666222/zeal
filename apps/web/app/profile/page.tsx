@@ -5,6 +5,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { Suspense, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
@@ -13,13 +14,18 @@ import {
   MapPin, Plus, Shield, Sparkles, User, Wallet,
 } from "lucide-react";
 import { PostGrid } from "@/components/profile/PostGrid";
-import { ProfileImageViewer } from "@/components/shared/ProfileImageViewer";
 import { signOutAction } from "@/actions/auth";
-import { AccountDataSettings } from "@/components/profile/AccountDataSettings";
 import { cn } from "@zeal/ui";
 import { getImageUrl } from "@/lib/storage/r2";
 import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { useAppStore } from "@/lib/store/appStore";
+
+const ProfileImageViewer = dynamic(() =>
+  import("@/components/shared/ProfileImageViewer").then((m) => m.ProfileImageViewer),
+);
+const AccountDataSettings = dynamic(() =>
+  import("@/components/profile/AccountDataSettings").then((m) => m.AccountDataSettings),
+);
 
 interface SelfProfile {
   id: string;
@@ -101,13 +107,15 @@ function ProfileContent() {
         const { data } = result;
         setFetchedProfile(data.user);
         setCanPost(data.canPost);
+        setLoading(false);
 
         if (data.user?.id) {
-          const sRes = await fetch(`/api/users/${data.user.id}/profile`, { cache: "no-store", signal });
-          if (sRes.ok) {
-            const sd = (await sRes.json()) as { stats?: Stats };
-            if (!signal.aborted && sd.stats) setStats(sd.stats);
-          }
+          void fetch(`/api/users/${data.user.id}/profile`, { signal })
+            .then((sRes) => (sRes.ok ? sRes.json() : null))
+            .then((sd: { stats?: Stats } | null) => {
+              if (!signal.aborted && sd?.stats) setStats(sd.stats);
+            })
+            .catch(() => { /* keep profile visible if secondary stats fail */ });
         }
       } catch {
         if (!signal.aborted) setLoadError("Network error while loading your profile.");

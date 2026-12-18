@@ -3,23 +3,28 @@
 // Post Detail — real data with reactions
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useChannel, type BroadcastChange } from "@zeal/realtime";
 import Link from "next/link";
+import { ReportMenu } from "@/components/feed/ReportMenu";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import {
   ArrowLeft, Heart, Loader2, MessageCircle, Share2,
 } from "lucide-react";
 import { getImageUrl } from "@/lib/storage/r2";
-import { CommentThread } from "@/components/feed/CommentThread";
-import { useAuthGuard } from "@/hooks/useAuthGuard";
+import { CommentThread, usePostComments } from "@/components/feed/CommentThread";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
+import { usePostCheer } from "@/hooks/usePostCheer";
 
 interface PostData {
   id: string;
   content: string;
   mediaUrls: string[] | null;
   cheerCount: number;
+  cheered: boolean;
   commentCount: number;
   createdAt: string;
   author: {
@@ -31,48 +36,46 @@ interface PostData {
 }
 
 export default function PostDetailPage() {
-  const params = useParams<{ id: string }>();
+  const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  return <PostDetail key={`${id}:${user?.id ?? "guest"}`} id={id} viewerId={user?.id} />;
+}
+
+function PostDetail({ id, viewerId }: { id: string; viewerId?: string }) {
   const router = useRouter();
-  const { guard } = useAuthGuard();
-  const [post, setPost] = useState<PostData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [cheered, setCheered] = useState(false);
-  const [cheers, setCheers] = useState(0);
+  const queryClient = useQueryClient();
+  const key = ["post", id, viewerId] as const;
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async ({ signal }): Promise<{ post: PostData }> => {
+      const response = await fetch(`/api/posts/${id}`, { cache: "no-store", signal });
+      if (!response.ok) throw new Error(response.status === 404 ? "Post not found" : "Could not load post");
+      return response.json();
+    },
+    retry: false,
+    refetchOnReconnect: "always",
+  });
+  const thread = usePostComments(id);
+  const post = query.data?.post;
 
-  useEffect(() => {
-    if (!params.id) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`/api/posts/${params.id}`, { cache: "no-store" });
-        if (!res.ok) throw new Error("Not found");
-        const data = (await res.json()) as { post: PostData };
-        if (!cancelled) {
-          setPost(data.post);
-          setCheers(data.post.cheerCount);
-        }
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load");
-      } finally {
-        if (!cancelled) setLoading(false);
+  const cheer = usePostCheer(id, post ?? { cheered: false, cheerCount: 0 }, (state) => {
+    queryClient.setQueryData<{ post: PostData }>(key, (old) => old && ({ post: { ...old.post, ...state } }));
+  }, () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: key }),
+    queryClient.invalidateQueries({ queryKey: ["feed"] }),
+  ]));
+
+  useChannel<BroadcastChange<Partial<PostData>>>({
+    channel: "feed:posts",
+    event: "*",
+    onMessage: useCallback(({ record, old_record }) => {
+      if ((record?.id ?? old_record?.id) !== id) return;
+      void queryClient.invalidateQueries({ queryKey: ["post", id] });
+      if (record?.commentCount !== undefined || !record) {
+        void queryClient.invalidateQueries({ queryKey: ["comments", id] });
       }
-    })();
-    return () => { cancelled = true; };
-  }, [params.id]);
-
-  const handleCheer = () => {
-    if (!post) return;
-    guard(async () => {
-      setCheered((v) => !v);
-      setCheers((c) => (cheered ? c - 1 : c + 1));
-      try {
-        await fetch(`/api/posts/${post.id}/cheer`, {
-          method: "POST",
-        });
-      } catch { /* revert on next load */ }
-    });
-  };
+    }, [id, queryClient]),
+  });
 
   const handleShare = async () => {
     if (!post) return;
@@ -83,7 +86,7 @@ export default function PostDetailPage() {
     } catch { /* user cancelled */ }
   };
 
-  if (loading) {
+  if (query.isPending) {
     return (
       <div className="min-h-screen-app bg-background flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
@@ -91,11 +94,11 @@ export default function PostDetailPage() {
     );
   }
 
-  if (error || !post) {
+  if (query.isError || !post) {
     return (
       <div className="min-h-screen-app bg-background flex items-center justify-center p-6">
         <div className="text-center">
-          <p className="text-muted-foreground mb-4">{error ?? "Post not found"}</p>
+          <p className="text-muted-foreground mb-4">{query.error?.message ?? "Post not found"}</p>
           <button
             onClick={() => router.push("/")}
             className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white text-sm font-black"
@@ -165,13 +168,16 @@ export default function PostDetailPage() {
 
         <footer className="flex items-center gap-6 mt-6 pt-4 border-t border-border">
           <button
-            onClick={handleCheer}
+            onClick={cheer.toggle}
+            disabled={cheer.pending}
+            aria-pressed={cheer.cheered}
+            aria-label={cheer.cheered ? "Remove cheer" : "Cheer"}
             className={`flex items-center gap-1.5 text-sm font-bold transition-colors ${
-              cheered ? "text-rose-400" : "text-muted-foreground hover:text-rose-400"
+              cheer.cheered ? "text-rose-400" : "text-muted-foreground hover:text-rose-400"
             }`}
           >
-            <Heart size={16} className={cheered ? "fill-rose-400" : ""} />
-            {cheers}
+            <Heart size={16} className={cheer.cheered ? "fill-rose-400" : ""} />
+            {cheer.cheerCount}
           </button>
           <span className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground">
             <MessageCircle size={16} />
@@ -183,7 +189,9 @@ export default function PostDetailPage() {
           >
             <Share2 size={16} /> Share
           </button>
+          <ReportMenu postId={post.id} />
         </footer>
+        {cheer.failed && <p role="alert" className="mt-2 text-sm text-red-500">Could not update your cheer. Please try again.</p>}
 
         <p className="mt-6 text-[10px] uppercase tracking-widest text-muted-foreground font-black">
           {new Date(post.createdAt).toLocaleString("en-IN")}
@@ -193,7 +201,7 @@ export default function PostDetailPage() {
           <h2 className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-4">
             Comments
           </h2>
-          <CommentThread postId={post.id} />
+          <CommentThread postId={post.id} thread={thread} />
         </div>
       </motion.article>
     </div>

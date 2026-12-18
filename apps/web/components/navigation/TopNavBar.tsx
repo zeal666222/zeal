@@ -6,6 +6,7 @@
 import { signOutAndRedirect } from "@/lib/auth/browser-signout";
 import { useEffect, useRef } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -21,12 +22,15 @@ import {
   DropdownMenuLabel,
 } from "@zeal/ui/dropdown";
 import { useChannel, useConnection, channels, type BroadcastChange } from "@zeal/realtime";
-import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { WalletChip } from "./WalletChip";
 import { useAppStore } from "@/lib/store/appStore";
 import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { useAdminRole } from "@/hooks/useAdminRole";
 import { getImageUrl } from "@/lib/storage/r2";
+
+const NotificationBell = dynamic(() =>
+  import("@/components/notifications/NotificationBell").then((module) => module.NotificationBell),
+);
 
 interface NotifRow {
   id?: string;

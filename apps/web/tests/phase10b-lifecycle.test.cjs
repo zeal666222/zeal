@@ -191,6 +191,7 @@ function fixture(actor, { provider = async () => assert.fail("unexpected provide
       "@/lib/chat/conversation-id": "lib/chat/conversation-id.ts",
       "@/lib/booking/decision": "lib/booking/decision.ts",
       "@/lib/billing/session-service": "lib/billing/session-service.ts",
+      "@/lib/config/payment-maintenance": "lib/config/payment-maintenance.ts",
       "@/lib/services/consultant-presence": "lib/services/consultant-presence.ts",
       "./consultant-presence": "lib/services/consultant-presence.ts",
       "@/lib/services/human-directory-eligibility": "lib/services/human-directory-eligibility.ts",

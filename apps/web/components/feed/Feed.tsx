@@ -1,6 +1,8 @@
 "use client";
 import {useCallback, useEffect} from "react";
-import {useInfiniteQuery, useQueryClient} from "@tanstack/react-query";
+import {useInfiniteQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
+import {useChannel, type BroadcastChange} from "@zeal/realtime";
+import {useAuth} from "@/components/providers/SupabaseAuthProvider";
 import {useInView} from "react-intersection-observer";
 import { Loader2, Newspaper } from "lucide-react";
 import {PostCard, type PostCardData} from "./PostCard";
@@ -9,41 +11,62 @@ import {EmptyState} from "@/components/shared/EmptyState";
 interface FeedPage {
  posts: PostCardData[];
  nextCursor?: string;
+ nextCursorId?: string;
 }
 
 const PAGE_SIZE = 10;
+type FeedCursor = { createdAt: string; id: string } | undefined;
 
 export function Feed() {
+ const { user } = useAuth();
+ return <FeedForViewer key={user?.id ?? "guest"} viewerId={user?.id} />;
+}
+
+function FeedForViewer({ viewerId }: { viewerId?: string }) {
  const qc = useQueryClient();
+ const key = ["feed", viewerId] as const;
  const { ref: loadMoreRef, inView } = useInView({ rootMargin: "200px" });
 
  const query = useInfiniteQuery<
  FeedPage,
  Error,
- { pages: FeedPage[]; pageParams: Array<string | undefined> },
- readonly ["feed"],
- string | undefined
+ InfiniteData<FeedPage, FeedCursor>,
+ typeof key,
+ FeedCursor
  >({
- queryKey: ["feed"] as const,
+ queryKey: key,
  initialPageParam: undefined,
- queryFn: async ({ pageParam }) => {
- const url = pageParam
- ? "/api/posts/feed?cursor=" + encodeURIComponent(String(pageParam)) + "&limit=" + PAGE_SIZE
- : "/api/posts/feed?limit=" + PAGE_SIZE;
- const res = await fetch(url);
+ queryFn: async ({ pageParam, signal }) => {
+ const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+ if (pageParam) {
+ params.set("cursor", pageParam.createdAt);
+ params.set("cursorId", pageParam.id);
+ }
+ const res = await fetch(`/api/posts/feed?${params}`, { signal, cache: "no-store" });
  if (!res.ok) throw new Error("Failed to fetch feed");
  return res.json() as Promise<FeedPage>;
  },
- getNextPageParam: (last) => last.nextCursor,
+ getNextPageParam: (last) => last.nextCursor && last.nextCursorId
+   ? { createdAt: last.nextCursor, id: last.nextCursorId }
+   : undefined,
  staleTime: 30_000,
- refetchOnWindowFocus: false,
+ refetchOnWindowFocus: "always",
  });
 
+ useChannel<BroadcastChange<Partial<PostCardData>>>({
+ channel: "feed:posts",
+ event: "*",
+ onMessage: useCallback(() => {
+ void qc.invalidateQueries({ queryKey: ["feed", viewerId] });
+ }, [qc, viewerId]),
+ });
+
+ const { fetchNextPage, hasNextPage, isFetching } = query;
  useEffect(() => {
- if (inView && query.hasNextPage && !query.isFetchingNextPage) {
- void query.fetchNextPage();
+ if (inView && hasNextPage && !isFetching) {
+ void fetchNextPage();
  }
- }, [inView, query]);
+ }, [inView, hasNextPage, isFetching, fetchNextPage]);
 
  if (query.status === "pending") {
  return (
@@ -90,7 +113,19 @@ export function Feed() {
  return (
  <div className="space-y-4">
  {posts.map((post) => (
- <PostCard key={post.id} post={post} />
+ <PostCard
+ key={post.id}
+ post={post}
+ onCheer={(state) => {
+ qc.setQueryData<InfiniteData<FeedPage, FeedCursor>>(key, (old) => old && ({
+ ...old,
+ pages: old.pages.map((page) => ({
+ ...page,
+ posts: page.posts.map((item) => item.id === post.id ? { ...item, ...state } : item),
+ })),
+ }));
+ }}
+ />
  ))}
  <div ref={loadMoreRef} className="h-12 flex justify-center items-center">
  {query.isFetchingNextPage && (

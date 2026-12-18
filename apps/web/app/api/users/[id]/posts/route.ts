@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { withErrorHandler } from "@/lib/errors";
 import { normalizeMediaUrl } from "@/lib/storage";
+import { visiblePost } from "@/lib/posts/engagement";
+import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
@@ -28,21 +30,20 @@ export const GET = withErrorHandler(
     }
 
     const url = new URL(req.url);
-    const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "12", 10), 1), 60);
-    const offset = Math.max(parseInt(url.searchParams.get("offset") ?? "0", 10), 0);
+    const limit = Math.min(Math.max(z.coerce.number().int().parse(url.searchParams.get("limit") ?? 12), 1), 60);
+    const offset = Math.max(z.coerce.number().int().max(2_147_483_587).parse(url.searchParams.get("offset") ?? 0), 0);
 
     const supabase = await createServerClientFromCookies();
 
-    const { data, error, count } = await supabase
+    const { data, error, count } = await visiblePost(supabase
       .from("Post")
       .select(
         'id, content, "mediaUrls", "cheerCount", "commentCount", "createdAt", "mediaType"',
         { count: "exact" },
       )
-      .eq("authorId", userId)
-      .eq("isArchived", false)
-      .eq("isFlagged", false)
+      .eq("authorId", userId))
       .order("createdAt", { ascending: false })
+      .order("id", { ascending: false })
       .range(offset, offset + limit - 1);
 
     if (error) {
@@ -66,7 +67,7 @@ export const GET = withErrorHandler(
       limit,
       hasMore: (count ?? 0) > offset + limit,
     }, {
-      headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=300" },
+      headers: { "Cache-Control": "private, no-store" },
     });
   },
 );
