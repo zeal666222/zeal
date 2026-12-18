@@ -172,17 +172,17 @@ export function AppShell({
     <div className="consultant-studio-shell min-h-[100dvh] bg-background text-foreground overflow-x-hidden">
       {/* Ambient backdrop */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-40 left-1/4 w-[600px] h-[600px] bg-indigo-600/10 blur-[180px] rounded-full" />
-        <div className="absolute -bottom-40 right-1/4 w-[500px] h-[500px] bg-purple-600/8 blur-[160px] rounded-full" />
+        <div className="absolute -top-40 left-1/4 w-[600px] h-[600px] bg-indigo-600/10 blur-3xl rounded-full" />
+        <div className="absolute -bottom-40 right-1/4 w-[500px] h-[500px] bg-purple-600/8 blur-3xl rounded-full" />
       </div>
 
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:flex-col fixed top-0 left-0 w-72 h-[100dvh] bg-background/80 backdrop-blur-2xl border-r border-border z-30 overflow-hidden">
+      <aside className="hidden lg:flex lg:flex-col fixed top-0 left-0 w-72 h-[100dvh] bg-background/80 backdrop-blur-md border-r border-border z-30 overflow-hidden">
         {sidebarContent()}
       </aside>
 
       {/* Mobile top bar */}
-      <header className="lg:hidden fixed top-0 left-0 right-0 z-40 min-h-[3.5rem] bg-background/95 backdrop-blur-2xl border-b border-border flex items-center justify-between px-3 sm:px-4 pt-[max(0px,env(safe-area-inset-top))]">
+      <header className="lg:hidden fixed top-0 left-0 right-0 z-40 min-h-[3.5rem] bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between px-3 sm:px-4 pt-[max(0px,env(safe-area-inset-top))]">
         <button
           onClick={() => setDrawerOpen(true)}
           className="p-2.5 -ml-1.5 rounded-xl hover:bg-surface-raised min-w-[44px] min-h-[44px] flex items-center justify-center"
@@ -227,7 +227,7 @@ export function AppShell({
       </AnimatePresence>
 
       {/* Mobile bottom nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-2xl border-t border-border flex items-center justify-around pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur-md border-t border-border flex items-center justify-around pb-[max(0.25rem,env(safe-area-inset-bottom))]">
         {NAV.filter((i) => i.mobile).map((item) => {
           const Icon = item.icon;
           const on = isActive(item.href);

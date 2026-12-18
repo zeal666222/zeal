@@ -1,12 +1,14 @@
 /** @type {import("tailwindcss").Config} */
+const path = require("path");
 // __ZEAL_TOKENS__ — every semantic colour reads from @zeal/ui/tokens.css
 module.exports = {
   darkMode: ["class"],
   content: [
-    "./app/**/*.{js,ts,jsx,tsx,mdx}",
-    "./components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./features/**/*.{js,ts,jsx,tsx,mdx}",
-    "../../packages/ui/src/**/*.{js,ts,jsx,tsx}",
+    path.join(__dirname, "app/**/*.{js,ts,jsx,tsx,mdx}"),
+    path.join(__dirname, "components/**/*.{js,ts,jsx,tsx,mdx}"),
+    path.join(__dirname, "features/**/*.{js,ts,jsx,tsx,mdx}"),
+    path.join(__dirname, "lib/**/*.{js,ts,jsx,tsx,mdx}"),
+    path.join(__dirname, "../../packages/ui/src/**/*.{js,ts,jsx,tsx}"),
   ],
   theme: {
     extend: {

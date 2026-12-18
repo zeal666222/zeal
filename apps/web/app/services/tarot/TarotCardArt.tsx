@@ -25,8 +25,9 @@ export function TarotCardArt({
         alt={alt}
         width={width}
         height={height}
-        loading={lazy ? "lazy" : undefined}
-        decoding="async"
+        loading={lazy ? "lazy" : "eager"}
+        fetchPriority={lazy ? undefined : "high"}
+        decoding={lazy ? "async" : "sync"}
         className="w-full h-full object-cover"
         style={reversed ? { transform: "rotate(180deg)" } : undefined}
       />

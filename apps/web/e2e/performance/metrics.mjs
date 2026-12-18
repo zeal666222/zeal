@@ -11,6 +11,24 @@ export function summarize(values) {
   };
 }
 
+export async function installLongTaskObserver(page) {
+  await page.addInitScript(() => {
+    window.__zealLongTasks = { supported: false, count: 0, totalMs: 0 };
+    try {
+      const po = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          window.__zealLongTasks.count += 1;
+          window.__zealLongTasks.totalMs += entry.duration;
+        }
+      });
+      po.observe({ type: "longtask", buffered: true });
+      window.__zealLongTasks.supported = true;
+    } catch {
+      window.__zealLongTasks.supported = false;
+    }
+  });
+}
+
 export async function collectPageMetrics(page) {
   return page.evaluate(async () => {
     const nav = performance.getEntriesByType("navigation")[0];
@@ -21,9 +39,21 @@ export async function collectPageMetrics(page) {
     let lcp = null;
     let cls = 0;
     try {
-      const lcpEntries = performance.getEntriesByType("largest-contentful-paint");
+      const lcpEntries = await new Promise((resolve) => {
+        const list = [];
+        const po = new PerformanceObserver((entryList) => list.push(...entryList.getEntries()));
+        po.observe({ type: "largest-contentful-paint", buffered: true });
+        setTimeout(() => { po.disconnect(); resolve(list); }, 50);
+      });
       if (lcpEntries.length) lcp = lcpEntries[lcpEntries.length - 1].startTime;
     } catch { /* unavailable */ }
+    let longTaskCount = null;
+    let longTaskMs = null;
+    const lt = window.__zealLongTasks;
+    if (lt && lt.supported) {
+      longTaskCount = lt.count;
+      longTaskMs = Number(lt.totalMs.toFixed(2));
+    }
     try {
       const layoutShifts = performance.getEntriesByType("layout-shift");
       for (const e of layoutShifts) {
@@ -49,6 +79,8 @@ export async function collectPageMetrics(page) {
       lcp,
       cls: Number(cls.toFixed(6)),
       inp: null, // Only populate from genuine Event Timing interaction runs
+      longTaskCount,
+      longTaskMs: typeof longTaskMs === "number" ? Number(longTaskMs.toFixed(2)) : null,
       jsTransferBytes,
       totalTransferBytes,
     };
