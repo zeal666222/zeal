@@ -50,7 +50,7 @@
     "lenis": "1.1.20",
     "lucide-react": "1.28.0",
     "lz-string": "1.5.0",
-    "next": "16.4.6",
+    "next": "16.5.2",
     "next-themes": "^0.4.0",
     "razorpay": "2.9.4",
     "react": "19.1.0",
@@ -76,7 +76,7 @@
     "autoprefixer": "^10.4.0",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.2",
     "postcss": "^8.4.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.5.0"
