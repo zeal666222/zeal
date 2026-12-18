@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BASE_URL, VIEWPORTS, ROUTES, RUNS_PER_ROUTE } from "./routes.config.mjs";
-import { collectPageMetrics, summarize } from "./metrics.mjs";
+import { collectPageMetrics, installLongTaskObserver, summarize } from "./metrics.mjs";
 
 async function main() {
   let playwright;
@@ -35,6 +35,7 @@ async function main() {
         for (let i = 0; i < RUNS_PER_ROUTE; i++) {
           const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
           const page = await context.newPage();
+          await installLongTaskObserver(page);
           const consoleErrors = [];
           const pageErrors = [];
           page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
