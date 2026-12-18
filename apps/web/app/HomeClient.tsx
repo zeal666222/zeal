@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { getImageUrl } from "@/lib/storage/r2";
 import { useRouter } from "next/navigation";
@@ -59,9 +60,12 @@ import { LuxuryConsultantCard } from "@/components/shared/LuxuryConsultantCard";
 import { FreeServicesGrid } from "@/components/shared/FreeServicesGrid";
 import { startChatFlow, type LowBalanceInfo } from "@/lib/chat/start-chat-flow";
 import { toast as pushToast } from "@/components/ui/toaster";
-import { WalletGateDialog } from "@/components/billing/WalletGateDialog";
 import type { ConsultantProfile } from "@zeal/types";
 import { useAmbientAnimations } from "@/hooks/useAmbientAnimations";
+
+const WalletGateDialog = dynamic(() =>
+  import("@/components/billing/WalletGateDialog").then((module) => module.WalletGateDialog),
+);
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -432,7 +436,7 @@ function AICard({
     <motion.article
       initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
+      viewport={{ once: true, margin: "0px", amount: "some" }}
       transition={{ duration: 0.5, delay: Math.min(index * 0.06, 0.3) }}
       whileHover={{ y: -4 }}
       className="group relative flex h-full flex-col overflow-hidden rounded-3xl glass-luxury px-6 pb-6 pt-12 transition-all duration-500"
@@ -713,7 +717,7 @@ function PostCard({ post }: { post: Post }) {
     <motion.article
       initial={{ opacity: 0, y: 10 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
+      viewport={{ once: true, margin: "0px", amount: "some" }}
       transition={{ duration: 0.5 }}
       className="glass-luxury glass-luxury-hover rounded-2xl p-5"
     >
@@ -811,7 +815,7 @@ function HowItWorks() {
           key={n}
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-50px" }}
+          viewport={{ once: true, margin: "0px", amount: "some" }}
           transition={{ duration: 0.5, delay: i * 0.1 }}
           className="relative rounded-3xl glass-luxury p-7"
         >
@@ -978,6 +982,7 @@ export function HomeClient({
 
   const [experts, setExperts] = useState<Expert[]>(initialExperts);
   const [posts, setPosts] = useState<Post[]>(initialPosts);
+  const feedRevision = useRef(0);
   const [aiList, setAiList] = useState<AIConsultant[]>(aiConsultants);
   const [gateOpen, setGateOpen] = useState(false);
   const [gateInfo, setGateInfo] = useState<LowBalanceInfo | null>(null);
@@ -1069,6 +1074,7 @@ export function HomeClient({
     event: "*",
     onMessage: useCallback((p) => {
       const { type, record, old_record } = p ?? {};
+      feedRevision.current++;
       if (type === "INSERT" && record) {
         setPosts((prev) =>
           prev.some((x) => x.id === record.id)
@@ -1085,6 +1091,33 @@ export function HomeClient({
       }
     }, []),
   });
+
+  useEffect(() => {
+    let request: AbortController | undefined;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      const revision = feedRevision.current;
+      void fetch("/api/posts/feed?limit=12&viewer=false", { cache: "no-store", signal: controller.signal })
+        .then((response) => response.ok ? response.json() as Promise<{ posts: Post[] }> : null)
+        .then((result) => {
+          if (result && !controller.signal.aborted && revision === feedRevision.current) setPosts(result.posts);
+        })
+        .catch(() => {
+          // Keep the server-rendered feed available when a background refresh fails.
+        });
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+      request?.abort();
+    };
+  }, []);
 
   const onlineCount = useMemo(
     () => experts.filter((e) => e.user?.is_online).length,
@@ -1418,7 +1451,7 @@ export function HomeClient({
           <motion.div
             initial="hidden"
             whileInView="show"
-            viewport={{ once: true, margin: "-50px" }}
+            viewport={{ once: true, margin: "0px", amount: "some" }}
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
           >
             {experts.slice(0, 8).map((ex, i) => (
@@ -1426,7 +1459,7 @@ export function HomeClient({
                 key={ex.id}
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-50px" }}
+                viewport={{ once: true, margin: "0px", amount: "some" }}
                 transition={{
                   type: "spring",
                   stiffness: 200,
@@ -1557,11 +1590,7 @@ export function HomeClient({
 
       {footer}
 
-      <WalletGateDialog
-        open={gateOpen}
-        onOpenChange={setGateOpen}
-        info={gateInfo}
-      />
+      {gateInfo && <WalletGateDialog open={gateOpen} onOpenChange={setGateOpen} info={gateInfo} />}
     </div>
   );
 }

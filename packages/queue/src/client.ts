@@ -236,43 +236,22 @@ export class JobQueueClient {
    * Get queue stats for a given type.
    */
   async stats(type?: string): Promise<QueueStats> {
-    let query = this.admin.from("JobQueue").select("status", { count: "exact", head: true });
-
-    if (type) {
-      query = query.eq("type", type);
-    }
-
-    const { count, error } = await query;
-    if (error) {
-      throw new JobQueueError(`Failed to get queue stats: ${error.message}`);
-    }
-
-    // Get breakdown by status
-    const statusCounts: Record<JobStatus, number> = {
-      pending: 0,
-      processing: 0,
-      completed: 0,
-      failed: 0,
+    const countQuery = (status?: JobStatus) => {
+      let query = this.admin.from("JobQueue").select("id", { count: "exact", head: true });
+      if (type) query = query.eq("type", type);
+      if (status) query = query.eq("status", status);
+      return query;
     };
 
-    for (const status of Object.keys(statusCounts) as JobStatus[]) {
-      let sq = this.admin
-        .from("JobQueue")
-        .select("id", { count: "exact", head: true })
-        .eq("status", status);
-
-      if (type) {
-        sq = sq.eq("type", type);
-      }
-
-      const { count: sc, error: statusError } = await sq;
-      if (statusError) {
-        throw new JobQueueError(`Failed to get queue stats: ${statusError.message}`);
-      }
-      statusCounts[status] = sc ?? 0;
-    }
-
-    return { total: count ?? 0, ...statusCounts };
+    const results = await Promise.all([
+      countQuery(), countQuery("pending"), countQuery("processing"),
+      countQuery("completed"), countQuery("failed"),
+    ]);
+    const [total, pending, processing, completed, failed] = results.map(({ count, error }) => {
+      if (error) throw new JobQueueError(`Failed to get queue stats: ${error.message}`);
+      return count ?? 0;
+    });
+    return { total, pending, processing, completed, failed };
   }
 
   /**

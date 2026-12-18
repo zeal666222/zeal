@@ -1,9 +1,10 @@
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
+const { PassThrough } = require("node:stream");
 const { test } = require("node:test");
 const { createElement } = require("react");
-const { renderToStaticMarkup } = require("react-dom/server");
+const { renderToPipeableStream, renderToStaticMarkup } = require("react-dom/server");
 const { transpileModule, ModuleKind, ScriptTarget, JsxEmit } = require("typescript");
 
 const source = resolve(__dirname, "..");
@@ -187,12 +188,16 @@ test("Experts exposes in-chat controls while guest browsing can open the public 
     assert.equal(response.headers.get("location"), null);
     assert.equal(response.headers.get("x-middleware-next"), "1");
 
+    let finishDirectory;
+    let directoryReads = 0;
+    const directory = new Promise((resolve) => { finishDirectory = resolve; });
     const { default: ExplorePage } = load("app/explore/page.tsx", {
       "@zeal/database/server": { createAdminClient: () => ({}) },
       "@/lib/services/human-directory-eligibility": {
         searchEligibleDirectory: async (_admin, filters, limit, offset) => {
           assert.deepEqual([filters, limit, offset], [{ sort: "relevance" }, 24, 0]);
-          return { consultants: [{ id: partnerId, name: "Fixture consultant" }], total: 1 };
+          directoryReads += 1;
+          return directory;
         },
       },
       "./ConsultantDirectory": { ConsultantDirectory: ({ initialConsultants }) => initialConsultants[0].name },
@@ -200,8 +205,26 @@ test("Experts exposes in-chat controls while guest browsing can open the public 
       "@/components/shared/FreeServicesGrid": { FreeServicesGrid: () => "Free services" },
       "@/lib/seo/metadata": { SEO: { explore: {} } },
     });
-    const html = renderToStaticMarkup(await ExplorePage({ searchParams: Promise.resolve({}) }));
-    assert.match(html, /id="consultants"[^>]*>Fixture consultant<\/div>/);
+    const page = await ExplorePage({ searchParams: Promise.resolve({}) });
+    const html = await new Promise((resolve, reject) => {
+      const output = new PassThrough();
+      let markup = "";
+      output.setEncoding("utf8");
+      output.on("data", (chunk) => {
+        markup += chunk;
+        if (markup.includes("Loading consultants")) {
+          finishDirectory({ consultants: [{ id: partnerId, name: "Fixture consultant" }], total: 1 });
+        }
+      });
+      output.on("error", reject);
+      output.on("end", () => resolve(markup));
+      const stream = renderToPipeableStream(page, {
+        onShellReady: () => stream.pipe(output),
+        onError: reject,
+      });
+    });
+    assert.match(html, /id="consultants".*Loading consultants.*Fixture consultant/s);
+    assert.equal(directoryReads, 1);
   }
 });
 

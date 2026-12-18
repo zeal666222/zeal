@@ -55,9 +55,16 @@ export function SupabaseAuthProvider({
     let mounted = true;
     let receivedAuthEvent = false;
 
+    const tSession = performance.now();
     supabase.auth
       .getSession()
       .then(({ data }) => {
+        if (process.env.NODE_ENV !== "production") {
+          console.info("[auth-diag] getSession", {
+            ms: Math.round(performance.now() - tSession),
+            hasSession: Boolean(data?.session),
+          });
+        }
         if (!mounted || receivedAuthEvent) return;
         setSession(data.session);
         setUser(data.session?.user ?? null);

@@ -32,6 +32,7 @@ const mocks = {
   "@zeal/realtime": `
     const noop = () => {};
     export const useChannel = noop;
+    export const onConnectionStateChange = () => noop;
     export const useConnection = () => ({ status: "connected", connected: true });
     export const usePresence = () => ({ track: noop, untrack: noop });
     export const channels = { roomMessages: (id) => id, roomTyping: (id) => id, userWallet: (id) => id };
@@ -68,7 +69,8 @@ const client = (await build({
 
   ` },
   tsconfig: "apps/web/tsconfig.json", jsx: "automatic", platform: "browser",
-  define: { "process.env.NODE_ENV": '"production"' }, write: false, bundle: true,
+  define: { "process.env": '{"NODE_ENV":"production"}', "process.env.NODE_ENV": '"production"' },
+  write: false, bundle: true,
   plugins: [{
     name: "offline-browser-boundaries",
     setup(builder) {
@@ -430,6 +432,6 @@ await offline(async () => {
     browser.kill();
     await closed;
     await f.drain();
-    await rm(profile, { recursive: true, force: true });
+    await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
   }
 });

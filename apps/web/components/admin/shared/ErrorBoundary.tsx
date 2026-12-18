@@ -33,10 +33,10 @@ export class ErrorBoundary extends React.Component<Props, State> {
  method: 'POST',
  headers: { 'Content-Type': 'application/json' },
  body: JSON.stringify({
- message: error.message,
- stack: error.stack,
- componentStack: errorInfo.componentStack,
- url: window.location.href,
+ message: error.message.slice(0, 2048),
+ stack: error.stack?.slice(0, 8192),
+ componentStack: errorInfo.componentStack?.slice(0, 4096),
+ url: window.location.pathname.slice(0, 2048),
  timestamp: new Date().toISOString(),
  }),
  }).catch(() => {});

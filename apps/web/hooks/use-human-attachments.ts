@@ -16,6 +16,11 @@ export function useHumanAttachments(room: string | null, account: string) {
   const [notice, setNotice] = useState<{ scope: string; message: string }>();
   const [busyScope, setBusyScope] = useState<string | null>(null);
   const lifecycle = useRef<{ scope: string; controller: AbortController; uploading: boolean } | null>(null);
+  if (draft.scope !== scope) {
+    setDraft({ scope, files: [] });
+    setNotice(undefined);
+    setBusyScope(null);
+  }
   const files = draft.scope === scope ? draft.files : [];
   const update = (change: (old: DraftFile[]) => DraftFile[]) => {
     setDraft((current) => ({ scope, files: change(current.scope === scope ? current.files : []) }));
@@ -23,9 +28,6 @@ export function useHumanAttachments(room: string | null, account: string) {
   useEffect(() => {
     const controller = new AbortController();
     lifecycle.current = { scope, controller, uploading: false };
-    setDraft({ scope, files: [] });
-    setNotice(undefined);
-    setBusyScope(null);
     return () => controller.abort();
   }, [scope]);
 

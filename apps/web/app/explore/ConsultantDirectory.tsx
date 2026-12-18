@@ -338,9 +338,9 @@ export function ConsultantDirectory({
 
       {/* ─── Sort & view controls ─────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
           <ArrowUpDown size={13} className="text-muted-foreground shrink-0" />
-          <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar">
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto hide-scrollbar">
             {([
               ["relevance", "Relevance"],
               ["rating", "Top rated"],

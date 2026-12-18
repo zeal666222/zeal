@@ -143,6 +143,7 @@ async function startBatchBPostgres(dependencyDirectory, seedDatabase = seed) {
   const databaseDir = await mkdtemp(join(tempRoot, "zeal-batch-b-"));
   const cluster = new EmbeddedPostgres({
     databaseDir, user: "postgres", password: randomUUID(), port, persistent: true,
+    initdbFlags: ["--encoding=UTF8"],
     autoRehydrateSymlinks: true, postgresFlags: ["-h", "127.0.0.1"],
     onLog() {}, onError() {},
   });

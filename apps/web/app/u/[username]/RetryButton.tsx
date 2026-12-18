@@ -2,9 +2,21 @@
 // Retry button for soft load failures — re-runs the server render without a full reload.
 
 import { useRouter } from "next/navigation";
-import { RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 
-export function RetryButton() {
+export function ProfileUnavailable() {
+  return (
+    <EmptyState
+      icon={AlertTriangle}
+      title="Couldn't load this profile"
+      description="We hit a snag fetching the details. Please try again."
+      action={<RetryButton />}
+    />
+  );
+}
+
+function RetryButton() {
   const router = useRouter();
   return (
     <button

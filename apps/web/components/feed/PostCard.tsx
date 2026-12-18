@@ -1,12 +1,14 @@
 "use client";
-import {useState, useCallback} from "react";
+import {useCallback} from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Flag, Heart, MessageCircle, Share2 } from "lucide-react";
+import { Heart, MessageCircle, Share2 } from "lucide-react";
 import {formatDistanceToNow} from "date-fns";
 import {motion} from "framer-motion";
 import {Avatar, AvatarImage, AvatarFallback} from "@zeal/ui";
-import {useAuthGuard} from "@/hooks/useAuthGuard";
+import {usePostCheer} from "@/hooks/usePostCheer";
+import {useQueryClient} from "@tanstack/react-query";
+import {ReportMenu} from "./ReportMenu";
 
 export interface PostCardData {
  id: string;
@@ -14,69 +16,24 @@ export interface PostCardData {
  imageUrl?: string | null;
  author: { id?: string; username?: string; name?: string | null; avatar?: string | null } | null;
  cheerCount: number;
+ cheered: boolean;
  commentCount: number;
  shareCount: number;
  createdAt: string;
 }
 
-interface PostCardProps { post: PostCardData; }
-
-
-function ReportMenu({ postId }: { postId: string }) {
- const [open, setOpen] = useState(false);
- const [done, setDone] = useState(false);
- const submit = async (reason: string) => {
- try {
- await fetch("/api/posts/" + postId + "/report", {
- method: "POST",
- headers: { "Content-Type": "application/json" },
- body: JSON.stringify({ reason }),
- });
- setDone(true);
- setTimeout(() => setDone(false), 2000);
- } catch { /* ignore */ }
- setOpen(false);
- };
- return (
- <div className="relative">
- <button onClick={() => setOpen(!open)} className="flex items-center gap-1 text-sm text-[var(--color-subtle-foreground)] hover:text-[var(--color-primary)]" aria-label="More actions">
- <Flag className="w-5 h-5" />
- </button>
- {open && (
- <div className="absolute bottom-full right-0 mb-2 w-44 rounded-xl bg-surface border border-border shadow-xl overflow-hidden z-10">
- {["spam", "harassment", "inappropriate", "other"].map((r) => (
- <button key={r} onClick={() => submit(r)} className="block w-full text-left px-3 py-2 text-sm hover:bg-[var(--color-surface-sunken)] dark:hover:bg-gray-800 capitalize">{r}</button>
- ))}
- </div>
- )}
- {done && <span className="text-xs text-green-600 absolute -bottom-5 right-0">Reported</span>}
- </div>
- );
+interface PostCardProps {
+ post: PostCardData;
+ onCheer: (state: Pick<PostCardData, "cheered" | "cheerCount">) => void;
 }
-export function PostCard({ post }: PostCardProps) {
- const { guard } = useAuthGuard();
- const [cheered, setCheered] = useState(false);
- const [cheers, setCheers] = useState(post.cheerCount);
 
- const handleCheer = useCallback(() => {
- guard(async () => {
- const wasCheered = cheered;
- const next = wasCheered ? cheers - 1 : cheers + 1;
- setCheers(next);
- setCheered(!wasCheered);
- try {
- const res = await fetch("/api/posts/" + post.id + "/cheer", {
- method: "POST",
- });
- if (!res.ok) throw new Error("Failed");
- const data = await res.json();
- if (typeof data.cheers === "number") setCheers(data.cheers);
- } catch {
- setCheers(cheers);
- setCheered(wasCheered);
- }
- });
- }, [post.id, cheered, cheers, guard]);
+
+export function PostCard({ post, onCheer }: PostCardProps) {
+ const queryClient = useQueryClient();
+ const cheer = usePostCheer(post.id, post, onCheer, () => Promise.all([
+ queryClient.invalidateQueries({ queryKey: ["feed"] }),
+ queryClient.invalidateQueries({ queryKey: ["post", post.id] }),
+ ]));
 
  const handleShare = useCallback(async () => {
  const url = typeof window !== "undefined" ? window.location.origin + "/post/" + post.id : "";
@@ -111,9 +68,9 @@ export function PostCard({ post }: PostCardProps) {
  )}
  <p className="p-4 text-muted-foreground whitespace-pre-wrap break-words">{post.content}</p>
  <footer className="flex items-center justify-around p-3 border-t border-border">
- <button onClick={handleCheer} className={"flex items-center gap-1 text-sm transition-colors " + (cheered ? "text-red-500" : "text-[var(--color-subtle-foreground)] hover:text-[var(--color-primary)]")}>
- <Heart className={"w-5 h-5 " + (cheered ? "fill-red-500" : "")} />
- <span>{cheers}</span>
+ <button onClick={cheer.toggle} disabled={cheer.pending} aria-pressed={cheer.cheered} aria-label={cheer.cheered ? "Remove cheer" : "Cheer"} className={"flex items-center gap-1 text-sm transition-colors " + (cheer.cheered ? "text-red-500" : "text-[var(--color-subtle-foreground)] hover:text-[var(--color-primary)]")}>
+ <Heart className={"w-5 h-5 " + (cheer.cheered ? "fill-red-500" : "")} />
+ <span>{cheer.cheerCount}</span>
  </button>
  <Link href={"/post/" + post.id} className="flex items-center gap-1 text-sm text-[var(--color-subtle-foreground)] hover:text-[var(--color-primary)]">
  <MessageCircle className="w-5 h-5" />
@@ -125,6 +82,7 @@ export function PostCard({ post }: PostCardProps) {
  </button>
  <ReportMenu postId={post.id} />
  </footer>
+ {cheer.failed && <p role="alert" className="px-4 pb-3 text-sm text-red-500">Could not update your cheer. Please try again.</p>}
  </motion.article>
  );
 }

@@ -218,7 +218,7 @@ export default function ReconciliationPage() {
     },
   });
 
-  const checks = data?.checks ?? [];
+  const checks = useMemo(() => data?.checks ?? [], [data?.checks]);
   const summary = data?.summary;
   const expanded = useMemo(() => {
     const out: Record<string, boolean> = {};

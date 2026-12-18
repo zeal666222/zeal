@@ -54,13 +54,13 @@ export default function ConsultantDashboardPage() {
 
   // Live queue = real PENDING booking-requests. Populated on mount and refetched
   // whenever a booking event lands on consultant:<uid>:incoming / :bookings.
-  const loadQueue = useCallback(async () => {
-    try {
-      const res = await fetch("/api/consultant-portal/bookings", { cache: "no-store" });
+  const loadQueue = useCallback((signal?: AbortSignal) =>
+    fetch("/api/consultant-portal/bookings", { cache: "no-store", signal }).then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const d = (await res.json()) as {
         bookings?: Array<ScheduleItem & { modality?: string }>;
       };
+      if (signal?.aborted) return;
       const rows = d.bookings ?? [];
       const today = new Date().toDateString();
       setSchedule(rows.filter((b) => new Date(b.scheduledAt).toDateString() === today).slice(0, 6));
@@ -77,15 +77,14 @@ export default function ConsultantDashboardPage() {
           })),
       );
       setQueueError(null);
-    } catch {
-      setQueueError("Couldn't refresh your queue. Pull to retry.");
-    }
-  }, []);
+    }).catch(() => {
+      if (!signal?.aborted) setQueueError("Couldn't refresh your queue. Pull to retry.");
+    }), []);
 
   // ─── Initial fetch ──────────────────────────────────────────────────────
   useEffect(() => {
     const controller = new AbortController();
-    void loadQueue();
+    void loadQueue(controller.signal);
     (async () => {
       try {
         const response = await fetch("/api/consultant-portal/pulse", { cache: "no-store", signal: controller.signal });

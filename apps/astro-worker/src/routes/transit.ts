@@ -5,23 +5,14 @@
 import { computeTransit, computeWesternTransit } from "@zeal/astrology";
 import type { BirthData } from "@zeal/astrology";
 
-interface TransitInput {
-  birthDate: string;
-  birthTime: string;
-  birthPlace: { lat: number; lng: number };
+interface TransitInput extends BirthData {
   transitDate: string;
 }
 
-export function handleTransit(input: TransitInput): Response {
-  const birthData: BirthData = {
-    birthDate: input.birthDate,
-    birthTime: input.birthTime,
-    birthPlace: input.birthPlace,
-  };
-
+export function handleTransit({ transitDate, ...birthData }: TransitInput): Response {
   // Compute both Vedic and Western transits
-  const vedicTransit = computeTransit(birthData, input.transitDate);
-  const westernTransit = computeWesternTransit(birthData, input.transitDate);
+  const vedicTransit = computeTransit(birthData, transitDate);
+  const westernTransit = computeWesternTransit(birthData, transitDate);
 
   const response = {
     success: true,

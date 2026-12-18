@@ -503,7 +503,12 @@ function ChatInterfaceContent({
   const intake = useRoomIntake(showKundali, authoritativePanel ? conversationId : undefined);
   const { refreshPrefill } = intake;
   const { typingUsers, onlineUsers, setTyping } = useTyping(conversationId, currentUserId, !isAI);
+  const [scrollRoom, setScrollRoom] = useState(conversationId);
   const [atLatest, setAtLatest] = useState(true);
+  if (scrollRoom !== conversationId) {
+    setScrollRoom(conversationId);
+    setAtLatest(true);
+  }
 
   const [input, setInput] = useState("");
   const [streamingText, setStreamingText] = useState<string | null>(null);
@@ -590,7 +595,8 @@ function ChatInterfaceContent({
 
   useEffect(() => {
     if (!authoritativePanel) return;
-    void refreshPrivateKundali();
+    let active = true;
+    queueMicrotask(() => { if (active) void refreshPrivateKundali(); });
     const refresh = () => {
       void refreshPrefill();
       void refreshPrivateKundali();
@@ -605,6 +611,7 @@ function ChatInterfaceContent({
     profileChannel.current = channel;
     channel?.addEventListener("message", receive);
     return () => {
+      active = false;
       chartRequest.current?.abort();
       channel?.close();
       profileChannel.current = null;
@@ -614,18 +621,23 @@ function ChatInterfaceContent({
   }, [currentUserId, authoritativePanel, refreshPrefill, refreshPrivateKundali]);
 
   useEffect(() => {
-    if (profileEvent?.room === conversationId) void refreshPrivateKundali(profileEvent.revision);
+    if (profileEvent?.room !== conversationId) return;
+    let active = true;
+    queueMicrotask(() => { if (active) void refreshPrivateKundali(profileEvent.revision); });
+    return () => { active = false; };
   }, [profileEvent, conversationId, refreshPrivateKundali]);
 
   useEffect(() => {
-    if (roomLive) void refreshPrivateKundali();
+    if (!roomLive) return;
+    let active = true;
+    queueMicrotask(() => { if (active) void refreshPrivateKundali(); });
+    return () => { active = false; };
   }, [roomLive, refreshPrivateKundali]);
 
   useLayoutEffect(() => {
     nearBottomRef.current = true;
     scrollTopRef.current = 0;
     prependAnchor.current = null;
-    setAtLatest(true);
   }, [conversationId]);
 
   useLayoutEffect(() => {

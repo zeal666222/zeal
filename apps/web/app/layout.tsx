@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
+import dynamic from "next/dynamic";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "@zeal/ui/tokens.css";
 import { ThemeProvider } from "@zeal/ui/theme";
-import { GlobalCallListener } from "@/components/global/GlobalCallListener";
 import { GlobalLoader } from "@/components/global/GlobalLoader";
 import { VisitorPresence } from "@/components/global/VisitorPresence";
 import { AppLayout, type Profile } from "@/components/navigation/AppLayout";
+import { SiteFooter } from "@/components/navigation/SiteFooter";
 import { SupabaseAuthProvider } from "@/components/providers/SupabaseAuthProvider";
 import { RealtimeProvider } from "@/components/providers/RealtimeProvider";
 import { QueryProvider } from "@/lib/query/provider";
@@ -14,9 +15,15 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { ThemeScript } from "@zeal/ui/theme-script";
 import { Toaster } from "@/components/ui/toaster";
-import { PWAInstallBanner } from "@/components/global/PWAInstallBanner";
 import { OrganizationSchema, WebSiteSchema, SoftwareApplicationSchema } from "@/components/seo/StructuredData";
 import { ImpersonationProvider } from "@/components/providers/ImpersonationProvider";
+
+const GlobalCallListener = dynamic(() =>
+  import("@/components/global/GlobalCallListener").then((m) => m.GlobalCallListener),
+);
+const PWAInstallBanner = dynamic(() =>
+  import("@/components/global/PWAInstallBanner").then((m) => m.PWAInstallBanner),
+);
 
 const inter = Inter({
   subsets: ["latin"],
@@ -171,7 +178,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <RealtimeProvider>
                 {user && <GlobalCallListener userId={user.id} />}
                 <VisitorPresence profile={profile} />
-                <AppLayout user={user} profile={profile}>
+                <AppLayout userId={user?.id ?? null} initialBalance={profile?.wallet_balance || 0} footer={<SiteFooter />}>
                   {children}
                 </AppLayout>
               </RealtimeProvider>

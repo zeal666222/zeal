@@ -68,6 +68,7 @@ const server = await bundle(`
           },
         });
         export const createServerClientFromCookies = () => ({ auth: { getUser: session } });
+        export const readVerifiedProfileRole = async (user) => roles.get(user.id) ?? "USER";
       `,
     }[path] }));
   },
@@ -290,5 +291,5 @@ try {
 } finally {
   browser.kill();
   await closed;
-  await rm(profile, { recursive: true, force: true });
+  await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
 }

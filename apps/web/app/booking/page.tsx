@@ -28,6 +28,7 @@ const SlotPicker = dynamic(
   },
 );
 import { useWallet, loadRazorpayScript } from "@/hooks/useWallet";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { toast } from "@/components/ui/toaster";
 
 type ServiceType = "chat" | "audio" | "video" | "physical";
@@ -121,16 +122,10 @@ function BookingFlow({ consultantId }: { consultantId: string }) {
   const [error, setError] = useState<string | null>(() =>
     consultantId ? null : "Missing consultant. Please start again from Explore.",
   );
-  const [userId, setUserId] = useState<string | null>(null);
+  const { user } = useAuth();
 
   useEffect(() => {
     void loadRazorpayScript();
-    fetch("/api/users/me/profile", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { user?: { id: string } } | null) => {
-        if (d?.user?.id) setUserId(d.user.id);
-      })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -152,7 +147,7 @@ function BookingFlow({ consultantId }: { consultantId: string }) {
     return () => { cancelled = true; };
   }, [consultantId]);
 
-  const wallet = useWallet(userId);
+  const wallet = useWallet(user?.id ?? null);
 
   const rate = useMemo(() => {
     if (!consultant) return 0;

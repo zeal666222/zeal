@@ -5,13 +5,13 @@ import { redis } from "@/lib/cache";
 
 export const dynamic = "force-dynamic";
 
-const CACHE_KEY = "zeal:services:counts:v1";
+const CACHE_KEY = "zeal:services:counts:v2";
 const CACHE_TTL_S = 60;
 
 export async function GET() {
-  const cached = await redis.get<string>(CACHE_KEY).catch(() => null);
+  const cached = await redis.get<{ body: string }>(CACHE_KEY).catch(() => null);
   if (cached) {
-    return new Response(cached, {
+    return new Response(cached.body, {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
@@ -45,7 +45,7 @@ export async function GET() {
   }));
 
   const payload = JSON.stringify({ categories });
-  await redis.setex(CACHE_KEY, CACHE_TTL_S, payload).catch(() => null);
+  await redis.setex(CACHE_KEY, CACHE_TTL_S, { body: payload }).catch(() => null);
   return new Response(payload, {
     status: 200,
     headers: {

@@ -98,8 +98,6 @@ export default function ConsultantSettingsPage() {
     const bank = activeTab === "bank";
     const setTabError = bank ? setBankError : setPageError;
     const setTabLoading = bank ? setBankLoading : setPageLoading;
-    setTabLoading(true);
-    setTabError(null);
     void fetch(bank ? "/api/consultant-portal/bank" : "/api/consultant-portal/landing-page", {
       cache: "no-store", signal: controller.signal,
     }).then(async (response) => {
@@ -276,7 +274,17 @@ export default function ConsultantSettingsPage() {
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => {
+                if (tab.key === activeTab) return;
+                if (tab.key === "bank") {
+                  setBankLoading(true);
+                  setBankError(null);
+                } else if (tab.key === "landing") {
+                  setPageLoading(true);
+                  setPageError(null);
+                }
+                setActiveTab(tab.key);
+              }}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                 activeTab === tab.key
                   ? "bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg"

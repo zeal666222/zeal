@@ -6,11 +6,10 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { createAdminClient, getUserId } from "@zeal/database/server";
-import { AlertTriangle, Check, Flame, Heart, MapPin, Link as LinkIcon, Sparkles } from "lucide-react";
+import { Check, Flame, Heart, MapPin, Link as LinkIcon, Sparkles } from "lucide-react";
 import { PostGrid } from "@/components/profile/PostGrid";
-import { EmptyState } from "@/components/shared/EmptyState";
 import { PublicProfileActions } from "./PublicProfileActions";
-import { RetryButton } from "./RetryButton";
+import { ProfileUnavailable } from "./RetryButton";
 import { ProfileSparkCounter } from "@/components/profile/ProfileSparkCounter";
 import { getImageUrl } from "@/lib/storage/r2";
 import { PersonSchema } from "@/components/seo/StructuredData";
@@ -69,12 +68,7 @@ export default async function PublicProfilePage({
     return (
       <div className="min-h-screen-app bg-background flex items-center justify-center p-6">
         <div className="max-w-sm w-full">
-          <EmptyState
-            icon={AlertTriangle}
-            title="Couldn't load this profile"
-            description="We hit a snag fetching the details. Please try again."
-            action={<RetryButton />}
-          />
+          <ProfileUnavailable />
           <div className="text-center">
             <Link
               href="/explore"

@@ -27,6 +27,7 @@ Content-Type: application/json
 {
   "birthDate": "1869-10-02",
   "birthTime": "19:00",
+  "timezone": "Asia/Kolkata",
   "birthPlace": { "lat": 21.6417, "lng": 69.6033 },
   "chartType": "rashi" | "navamsa" | "divisional",
   "divisionalNumber": 9  // only for chartType: "divisional"
@@ -42,6 +43,7 @@ Content-Type: application/json
 {
   "birthDate": "1869-10-02",
   "birthTime": "19:00",
+  "timezone": "Asia/Kolkata",
   "birthPlace": { "lat": 21.6417, "lng": 69.6033 },
   "houseSystem": "placidus" | "whole-sign" | "koch" | "equal"
 }
@@ -68,6 +70,7 @@ Content-Type: application/json
 {
   "birthDate": "1869-10-02",
   "birthTime": "19:00",
+  "timezone": "Asia/Kolkata",
   "birthPlace": { "lat": 21.6417, "lng": 69.6033 }
 }
 ```
@@ -81,6 +84,7 @@ Content-Type: application/json
 {
   "birthDate": "1869-10-02",
   "birthTime": "19:00",
+  "timezone": "Asia/Kolkata",
   "birthPlace": { "lat": 21.6417, "lng": 69.6033 },
   "transitDate": "2024-01-01"
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { loadCatalog } from "./catalog.mjs";
 import { bundleWorker, fixture, offline } from "./worker-fixture.mjs";
@@ -209,7 +210,7 @@ test("the chat chart renderer receives separate D1 and D9 placements", async () 
   const { createRequire } = await import("node:module");
   const { outputFiles } = await build({
     stdin: {
-      resolveDir: new URL("../../web/", import.meta.url).pathname,
+      resolveDir: fileURLToPath(new URL("../../web/", import.meta.url)),
       contents: `
         import { createElement } from "react";
         import { renderToStaticMarkup } from "react-dom/server";

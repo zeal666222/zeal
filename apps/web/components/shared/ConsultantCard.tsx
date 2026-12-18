@@ -3,6 +3,7 @@
 // ZEAL_FIX_CARD_NORMALIZE
 
 import Link from "next/link";
+import Image from "next/image";
 import { useState, memo, useCallback } from "react";
 import { motion } from "framer-motion";
 import type { ConsultantProfile } from "@zeal/types";
@@ -11,6 +12,7 @@ import { useAppStoreShallow } from "@/lib/store/appStore";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Clock, Sparkles, Star, Zap } from "lucide-react";
 import { getImageUrl } from "@/lib/storage/r2";
+import { getSeededAvatarThumbnail } from "@/lib/storage/seeded-avatar-thumbnails";
 
 interface ConsultantCardProps {
   consultant: ConsultantProfile;
@@ -35,6 +37,7 @@ const ConsultantCard = memo(function ConsultantCard({
     avatar_url?: string | null;
   };
   const _avatar = _c.avatar ?? _c.avatar_url ?? "";
+  const avatarUrl = getImageUrl(_avatar, "avatar-sm");
 
   const router = useRouter();
   const { isAuthenticated } = useAppStoreShallow((state) => ({
@@ -44,6 +47,7 @@ const ConsultantCard = memo(function ConsultantCard({
 
   const isVertical = variant === "vertical";
   const isCompact = variant === "compact";
+  const avatarSize = isCompact ? 40 : 72;
   const isAI = consultant.isAI === true;
   const isOnline = consultant.isOnline === true;
 
@@ -154,10 +158,13 @@ const ConsultantCard = memo(function ConsultantCard({
             aria-hidden
             className="absolute inset-0 rounded-full bg-[var(--color-luxury-gold)]/20 blur-md"
           />
-          {_avatar ? (
-            <img
-              src={getImageUrl(_avatar, "avatar-sm")}
+          {avatarUrl ? (
+            <Image
+              src={avatarUrl}
               alt={consultant.name}
+              width={avatarSize}
+              height={avatarSize}
+              unoptimized={!getSeededAvatarThumbnail(avatarUrl)}
               className="relative w-full h-full rounded-full object-cover"
               loading={priority ? "eager" : "lazy"}
             />

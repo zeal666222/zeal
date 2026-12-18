@@ -69,14 +69,17 @@ export async function bundleWorker({ interceptMock = false } = {}) {
     plugins: interceptMock ? [{
       name: "offline-chart-mock-observer",
       setup(builder) {
-        builder.onLoad({ filter: /local-ai[\/]mock\.ts$/ }, ({ path }) => ({
-          loader: "ts",
-          contents: readFileSync(path, "utf8").replace("export function mockAI(", "function builtInMockAI(") + `
-            export function mockAI(options, scenario) {
-              return globalThis.zealOfflineChartMock?.(options, scenario) ?? builtInMockAI(options, scenario);
-            }
-          `,
-        }));
+        builder.onLoad({ filter: /mock\.ts$/ }, ({ path }) => {
+          if (!path.replaceAll("\\", "/").endsWith("/packages/local-ai/mock.ts")) return;
+          return {
+            loader: "ts",
+            contents: readFileSync(path, "utf8").replace("export function mockAI(", "function builtInMockAI(") + `
+              export function mockAI(options, scenario) {
+                return globalThis.zealOfflineChartMock?.(options, scenario) ?? builtInMockAI(options, scenario);
+              }
+            `,
+          };
+        });
       },
     }] : [],
   });

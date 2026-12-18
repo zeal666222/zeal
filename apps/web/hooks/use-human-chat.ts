@@ -21,9 +21,9 @@ async function fetchPage(endpoint: string, limit: number, signal: AbortSignal, b
   return page;
 }
 
-export function useHumanChat(conversationId: string | null, userId: string, pageSize: number, consultant = false) {
+export function useHumanChat(roomId: string | null, userId: string, pageSize: number, consultant = false) {
   const prefix = consultant ? "/api/consultant-portal/chat" : "/api/chat";
-  conversationId = conversationId?.toLowerCase() ?? null;
+  const conversationId = roomId?.toLowerCase() ?? null;
   const endpoint = conversationId ? `${prefix}/${conversationId}/messages` : null;
   const scope = `${endpoint}:${userId}:${pageSize}`;
   const [activeScope, setActiveScope] = useState(scope);
@@ -172,7 +172,7 @@ export function useHumanChat(conversationId: string | null, userId: string, page
         setLoadingOlder(false);
       }
     }
-  }, [endpoint, hasMore, messages, pageSize, scope]);
+  }, [endpoint, hasMore, messages, pageSize, scope, setHasMore, setHistoryError, setLoadingOlder, setMessages]);
 
   const send = useCallback(async (text: string, acceptedRatePaise?: number,
     attachments: HumanAttachment[] = []): Promise<{ billing?: BillingInfo } | undefined> => {
@@ -220,7 +220,7 @@ export function useHumanChat(conversationId: string | null, userId: string, page
         setIsSending(false);
       }
     }
-  }, [consultant, conversationId, endpoint, scope, userId]);
+  }, [consultant, conversationId, endpoint, scope, userId, setFailedText, setIsSending, setMessages]);
 
   const reload = useCallback(() => refresh.current(), []);
   return { messages, isLoading, isSending, hasMore, isLoadingOlder, historyError, failedText, send, loadOlder, reload };

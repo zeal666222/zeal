@@ -50,9 +50,15 @@ export function isKnownSettingKey(key: string): key is keyof PlatformSettings {
   return key === "platformFeePercent" || key === "minimumWithdrawalRupees";
 }
 
+let cachedSettings: { value: PlatformSettings; expiresAt: number } | null = null;
+const SETTINGS_TTL_MS = 30_000;
+
 export async function getPlatformSettings(
   admin: SupabaseClient,
 ): Promise<PlatformSettings> {
+  if (cachedSettings && Date.now() < cachedSettings.expiresAt) {
+    return cachedSettings.value;
+  }
   const { data, error } = await admin
     .from("AdminSetting")
     .select("key, value")
@@ -69,6 +75,7 @@ export async function getPlatformSettings(
     const num = Number(row.value);
     if (Number.isFinite(num)) out[field] = clampSetting(field, num);
   }
+  cachedSettings = { value: out, expiresAt: Date.now() + SETTINGS_TTL_MS };
   return out;
 }
 
@@ -82,6 +89,7 @@ export async function setPlatformSettings(
   actorId: string,
   writes: SettingWrite[],
 ): Promise<PlatformSettings> {
+  cachedSettings = null;
   if (writes.length === 0) return getPlatformSettings(admin);
 
   const rows = writes.map((w) => ({

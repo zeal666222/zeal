@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft, ChevronRight, Heart, ImageIcon, Loader2, MessageCircle, Trash2, X,
@@ -37,16 +37,18 @@ interface Props {
 const GRID_LIMIT = 30;
 
 export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
-  const [selected, setSelected] = useState<PostItem | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [slide, setSlide] = useState(0);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const queryClient = useQueryClient();
+  const key = ["profile", "posts", userId] as const;
   const { data, error: queryError, isLoading, isError, refetch } = useQuery<{ items: PostItem[] }>({
-    queryKey: ["profile", "posts", userId],
-    queryFn: async () => {
+    queryKey: key,
+    queryFn: async ({ signal }) => {
       const res = await fetch(`/api/users/${userId}/posts?limit=${GRID_LIMIT}`, {
-        cache: "no-store",
+        cache: "no-store", signal,
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { error?: unknown } | null;
@@ -56,16 +58,27 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
       return res.json();
     },
     enabled: Boolean(userId),
+    refetchOnReconnect: "always",
   });
+  const selected = data?.items.find((item) => item.id === selectedId);
 
-  // Realtime: prepend new posts
-  useChannel<BroadcastChange<{ authorId?: string; id?: string }>>({
+  useChannel<BroadcastChange<Partial<PostItem> & { authorId?: string }>>({
     channel: "feed:posts",
     event: "*",
     onMessage: (payload) => {
-      if (payload?.type !== "INSERT") return;
-      if (payload.record?.authorId !== userId) return;
-      void refetch();
+      const { type, record, old_record } = payload ?? {};
+      if ((record?.authorId ?? old_record?.authorId) !== userId) return;
+      if (type === "UPDATE" && record) {
+        queryClient.setQueryData<{ items: PostItem[] }>(key, (old) => old && ({
+          items: old.items.map((item) => item.id === record.id ? {
+            ...item,
+            cheerCount: record.cheerCount ?? item.cheerCount,
+            commentCount: record.commentCount ?? item.commentCount,
+          } : item),
+        }));
+      } else {
+        void refetch();
+      }
     },
   });
 
@@ -79,7 +92,7 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
       if (!result.ok) throw new Error(result.error || "Delete failed");
       toast({ title: "Post deleted", variant: "success" });
       setDeleteId(null);
-      setSelected(null);
+      setSelectedId(null);
       onDeleted?.();
       void refetch();
     } catch (e) {
@@ -97,7 +110,7 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
   // Escape-to-close for the detail modal.
   useEffect(() => {
     if (!selected) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSelected(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSelectedId(null); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected]);
@@ -159,7 +172,7 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
               transition={{ delay: Math.min(idx * 0.03, 0.3) }}
               onClick={() => {
                 setSlide(0);
-                setSelected(post);
+                setSelectedId(post.id);
               }}
               className="relative aspect-square rounded-lg md:rounded-xl overflow-hidden bg-surface-raised group"
             >
@@ -205,7 +218,7 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setSelected(null)}
+            onClick={() => setSelectedId(null)}
             className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
           >
             <motion.div
@@ -233,7 +246,7 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
                     </button>
                   )}
                   <button
-                    onClick={() => setSelected(null)}
+                    onClick={() => setSelectedId(null)}
                     className="p-1.5 rounded-lg hover:bg-surface-raised"
                     aria-label="Close"
                   >
@@ -291,9 +304,9 @@ export function PostGrid({ userId, isSelf = false, onDeleted }: Props) {
                     <span className="flex items-center gap-1">
                       <Heart size={12} /> {selected.cheerCount}
                     </span>
-                    <span className="flex items-center gap-1">
+                    <Link href={`/post/${selected.id}`} aria-label="Open post and comments" className="flex items-center gap-1">
                       <MessageCircle size={12} /> {selected.commentCount}
-                    </span>
+                    </Link>
                   </div>
                 </div>
               </div>
