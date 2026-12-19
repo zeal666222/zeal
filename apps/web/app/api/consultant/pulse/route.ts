@@ -14,7 +14,8 @@ export const GET = withErrorHandler(async (request: Request) => {
   const { userId, admin, role } = guard;
   if (role !== "CLIENT_ADMIN") return NextResponse.json({ error: "Consultant access required" }, { status: 403 });
 
-  const consultant = await safeQueryOne<{
+  const isProfileOnly = new URL(request.url).searchParams.get("view") === "profile";
+  const consultantPromise = safeQueryOne<{
     id: string; bio: string | null; perMinuteRate: number; specialties: string[] | null;
     languages: string[] | null; availability: unknown; category: string; status: string;
     isActive: boolean; rating: number; totalConsultations: number; sparkScore: number; subdomain: string | null;
@@ -28,17 +29,18 @@ export const GET = withErrorHandler(async (request: Request) => {
     "consultant.pulse",
   );
 
-  if (!consultant) {
-    return NextResponse.json({ error: "NO_CONSULTANT_PROFILE" }, { status: 404 });
-  }
-  if (new URL(request.url).searchParams.get("view") === "profile") {
+  if (isProfileOnly) {
+    const consultant = await consultantPromise;
+    if (!consultant) {
+      return NextResponse.json({ error: "NO_CONSULTANT_PROFILE" }, { status: 404 });
+    }
     return NextResponse.json({ consultant }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
-  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-  const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
-
-  const [userRow, wallet, todaysBookings, pending, live] = await Promise.all([
+  // Run userRow and wallet in parallel with the Consultant lookup since all three
+  // only depend on userId (eliminates a full sequential Supabase round-trip).
+  const [consultant, userRow, wallet] = await Promise.all([
+    consultantPromise,
     safeQueryOne<{ id: string; name: string | null; is_online: boolean; avatar_url: string | null; lastSeenAt: string | null }>(
       admin.from("User").select("id, name, is_online, avatar_url, lastSeenAt").eq("id", userId).maybeSingle(),
       "pulse.user",
@@ -47,6 +49,16 @@ export const GET = withErrorHandler(async (request: Request) => {
       admin.from("Wallet").select("balance, escrow, pendingIn, pendingOut, blocked").eq("userId", userId).maybeSingle(),
       "pulse.wallet",
     ),
+  ]);
+
+  if (!consultant) {
+    return NextResponse.json({ error: "NO_CONSULTANT_PROFILE" }, { status: 404 });
+  }
+
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
+
+  const [todaysBookings, pending, live] = await Promise.all([
     safeQuery<Array<{ id: string; scheduledAt: string; durationMinutes: number; status: string; amount: number; userId: string }>>(
       admin.from("Booking")
         .select("id, scheduledAt, durationMinutes, status, amount, userId")
@@ -57,9 +69,9 @@ export const GET = withErrorHandler(async (request: Request) => {
         .limit(20),
       "pulse.todaysBookings",
     ),
-    admin.from("Booking").select("*", { count: "exact", head: true })
+    admin.from("Booking").select("id", { count: "exact", head: true })
       .eq("consultantId", consultant.id).eq("status", "PENDING"),
-    admin.from("CallSession").select("*", { count: "exact", head: true })
+    admin.from("CallSession").select("id", { count: "exact", head: true })
       .eq("consultantId", consultant.id).eq("status", "INITIATED"),
   ]);
 

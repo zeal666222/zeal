@@ -41,12 +41,14 @@ export default function ConsultantEarningsPage() {
       const res = await fetch("/api/consultant-portal/earnings", { cache: "no-store" });
       if (!res.ok) return;
       const d = (await res.json()) as {
+        userId?: string;
         balance?: number;
         escrow?: number;
         pendingOut?: number;
         minimumWithdrawal?: number;
         transactions?: Tx[];
       };
+      if (d.userId) setUserId(d.userId);
       setBalance(d.balance ?? 0);
       setEscrow(d.escrow ?? 0);
       setPendingOut(d.pendingOut ?? 0);
@@ -65,10 +67,6 @@ export default function ConsultantEarningsPage() {
 
   useEffect(() => {
     void load();
-    fetch("/api/users/me/profile", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.user?.id) setUserId(d.user.id); })
-      .catch(() => {});
   }, [load]);
 
   // Realtime wallet

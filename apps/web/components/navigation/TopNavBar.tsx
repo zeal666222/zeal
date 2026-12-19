@@ -155,7 +155,7 @@ export function TopNavBar({ userId, initialBalance }: Props) {
                   <DropdownMenuSeparator />
                   {adminRole && (
                     <DropdownMenuItem asChild>
-                      <Link href={adminRole === "CLIENT_ADMIN" ? "/admin/consultant/dashboard" : "/admin/dashboard"} prefetch={false}>
+                      <Link href={adminRole === "CLIENT_ADMIN" ? "/admin/consultant/dashboard" : "/admin/dashboard"}>
                         <Shield size={14} /> {adminRole === "CLIENT_ADMIN" ? "Consultant Studio" : adminRole === "SUPER_ADMIN" ? "Super Admin Panel" : "Admin Panel"}
                       </Link>
                     </DropdownMenuItem>

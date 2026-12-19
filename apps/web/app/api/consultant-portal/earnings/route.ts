@@ -28,6 +28,7 @@ export async function GET() {
   const wallet = walletRaw as WalletRow | null;
   if (!wallet) {
     return NextResponse.json({
+      userId: user.id,
       balance: 0,
       escrow: 0,
       pendingOut: 0,
@@ -46,6 +47,7 @@ export async function GET() {
   if (transactionError) return NextResponse.json({ error: "Could not load transactions" }, { status: 503 });
 
   return NextResponse.json({
+    userId: user.id,
     balance: wallet.balance,
     escrow: wallet.escrow,
     pendingOut: wallet.pendingOut,

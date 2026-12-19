@@ -13,7 +13,7 @@ import { ZealLockup } from "@zeal/ui/brand";
 import { playLoaderTone } from "@/lib/sound";
 
 const EXIT_MS = 120;
-const SHOW_AFTER_MS = 150;
+const SHOW_AFTER_MS = 0;
 const NAVIGATION_TIMEOUT_MS = 30_000;
 
 const TAGLINES = [
@@ -60,11 +60,11 @@ export function GlobalLoader() {
   const beginShow = () => {
     clearTimers();
     if (phaseRef.current !== "showing") {
+      playLoaderTone();
       changePhase("idle");
       showTimerRef.current = setTimeout(() => {
         showTimerRef.current = null;
         changePhase("showing");
-        playLoaderTone();
       }, SHOW_AFTER_MS);
     }
     deadlineRef.current = setTimeout(beginExit, NAVIGATION_TIMEOUT_MS);

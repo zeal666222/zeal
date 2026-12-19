@@ -77,7 +77,7 @@ export default async function ConsultantPortalLayout({
 
   const pending = await supabase
     .from("Booking")
-    .select("*", { count: "exact", head: true })
+    .select("id", { count: "exact", head: true })
     .eq("consultantId", consultant.id)
     .eq("status", "PENDING");
 
