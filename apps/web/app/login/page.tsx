@@ -81,7 +81,7 @@ function LoginContent() {
       const destination = resumeOnboarding ? CONSULTANT_ONBOARDING
         : params.get("registered") === "1" ? "/register/photo"
         : res.destination;
-      window.setTimeout(() => { window.location.href = destination; }, 450);
+      window.location.href = destination;
     } catch (err) {
       setError(
         friendlyAuthError(err instanceof Error ? err.message : "Login failed"),
