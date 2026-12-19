@@ -12,6 +12,7 @@ import { ThemeToggle } from "@zeal/ui";
 import { loginAction } from "@/actions/auth";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 import { useCapsLock } from "@/hooks/useCapsLock";
+import { playLoaderTone } from "@/lib/sound";
 
 const ADMIN_REGISTER_URL = "/admin/register";
 const CONSULTANT_ONBOARDING = "/consultant/onboarding";
@@ -76,6 +77,7 @@ function LoginContent() {
       }
 
       setRedirecting(true);
+      playLoaderTone();
       const destination = resumeOnboarding ? CONSULTANT_ONBOARDING
         : params.get("registered") === "1" ? "/register/photo"
         : res.destination;

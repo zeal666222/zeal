@@ -82,9 +82,9 @@ export function AppShell({
   const sidebarContent = (onNav?: () => void) => (
     <div className="flex flex-col h-full min-h-0">
       {/* Profile */}
-      <div className="flex items-center gap-3 p-5 pr-14 lg:pr-5 border-b border-border shrink-0">
+      <div className="flex items-center gap-2.5 p-3 pr-14 lg:pr-3 border-b border-border shrink-0">
         <div className="relative shrink-0">
-          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold overflow-hidden">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white text-sm font-bold overflow-hidden">
             {user.avatar
               ? <img src={user.avatar} alt="" className="w-full h-full object-cover" />
               : initial}
@@ -118,7 +118,7 @@ export function AppShell({
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 min-h-0 overflow-y-auto py-4 px-3 space-y-1">
+      <nav className="flex-1 min-h-0 overflow-y-auto py-2 px-2 space-y-0.5">
         {NAV.map((item) => {
           const Icon = item.icon;
           const on = isActive(item.href);
@@ -126,9 +126,8 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
-              prefetch={false}
               onClick={onNav}
-              className={`flex items-center gap-3 px-3 py-3 rounded-xl transition-all relative ${
+              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl transition-all relative ${
                 on
                   ? "bg-gradient-to-r from-purple-500/20 to-indigo-500/10 text-purple-700 dark:text-purple-300"
                   : "text-muted-foreground hover:bg-surface-raised hover:text-foreground"
@@ -150,7 +149,7 @@ export function AppShell({
       </nav>
 
       {/* Footer */}
-      <div className="shrink-0 p-3 border-t border-border space-y-2">
+      <div className="shrink-0 p-2 border-t border-border space-y-1">
         <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-raised">
           <Zap className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <span className="text-xs text-muted-foreground">
@@ -177,7 +176,7 @@ export function AppShell({
       </div>
 
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:flex-col fixed top-0 left-0 w-72 h-[100dvh] bg-background/80 backdrop-blur-md border-r border-border z-30 overflow-hidden">
+      <aside className="hidden lg:flex lg:flex-col fixed top-0 left-0 w-[240px] h-[100dvh] bg-background/80 backdrop-blur-md border-r border-border z-30 overflow-hidden">
         {sidebarContent()}
       </aside>
 
@@ -235,7 +234,6 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href}
-              prefetch={false}
               className="relative flex flex-col items-center gap-0.5 flex-1 min-w-0 py-2 min-h-[52px] justify-center"
             >
               <span className={`absolute top-0 w-8 h-0.5 rounded-full transition-all ${
@@ -256,7 +254,7 @@ export function AppShell({
       </nav>
 
       {/* Main content */}
-      <main className="lg:ml-72 relative z-10 min-w-0">
+      <main className="lg:ml-[240px] relative z-10 min-w-0">
         <div className="pt-14 lg:pt-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-24 min-h-[100dvh]">
           <div className="max-w-6xl mx-auto px-4 sm:px-5 lg:px-8 py-5 sm:py-6 lg:py-8">
             {children}
