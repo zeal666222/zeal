@@ -18,7 +18,7 @@ import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localC
   localConsultantRequest, localNumerology, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
 import { chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, validateChartNarration } from "./kundali/chart-narration";
 import { LANGUAGE, PersonaEngine } from "./persona-engine";
-import { boundaryReply, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
+import { boundaryReply, hasUnsafeMedicalClaim, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
 import { generateHardcoded } from "./ai-engine/hardcoded-oracle";
 import { resolveChatPreferences } from "./support/language";
 import { resolveCommunication } from "./support/multilingual";
@@ -767,7 +767,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                     const { candidate, refused } = await readCandidate(result.response, signal, () => {});
                     const text = minimizeChatText(candidate, privateValues);
                     if (!refused && result.provider !== "mock" && validateChartNarration(text, narration.projection, focus)
-                      && screenReply(text, persona, multilingual)) {
+                      && screenReply(text, persona, multilingual) && !hasUnsafeMedicalClaim(text)) {
                       const header = chartHeader(language, worldLang);
                       interpreted = header + "\n" + text + "\n\n" + interpreted.replace(header + "\n", "");
                       provider = result.provider;
@@ -969,7 +969,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const screeningStart = performance.now();
             const passesScreen = Boolean(candidate && screenReply(candidate, persona, multilingual));
             if (passesScreen) {
-              if (arjun && KP_CLAIM.test(candidate)) {
+              if (hasUnsafeMedicalClaim(candidate)) {
+                // A cure claim, a diagnosis or advice to change prescribed treatment is replaced in every room.
+                provider = "local";
+                finalText = replyBoundary("medical", language, worldLang);
+              } else if (arjun && KP_CLAIM.test(candidate)) {
                 provider = "local";
                 finalText = kpLimit;
               } else if (graph && (hasUnreviewedAttribution(candidate) || hasUnsupportedGraphClaim(candidate)

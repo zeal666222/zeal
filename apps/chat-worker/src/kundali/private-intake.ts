@@ -116,6 +116,9 @@ const PLACE_SHAPE = /^[\p{L}\p{M}][\p{L}\p{M}\s,.'’-]{1,109}$/u;
 const AMBIGUOUS_PLACE = /\b(?:or|ya|maybe|possibly|either)\b|(?<![\p{L}\p{M}])(?:या|शायद)(?![\p{L}\p{M}])/iu;
 // While birthplace intake is pending, questions, feelings and acknowledgements are ordinary
 // conversation, not place answers: they go to the consultant instead of the place prompt.
+// "My nakshatra", "meri dasha", "my North Node": a possessive named chart object is a request for the seeker's own chart,
+// even when phrased as a question. A planet or worry on its own ("Saturn is troubling me") stays conversation.
+const OWN_CHART_OBJECT = /\b(?:my|meri|mera|mere)\s+(?:own\s+|current\s+|moon\s+)?(?:nakshatra|pada|mahadasha|antardasha|dasha|lagna|ascendant|rising(?:\s+sign)?|north\s+node|south\s+node|sun\s+sign|moon\s+sign|rashi|transits?|panchang|(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu|surya|chandra|mangal|budh|guru|shukra|shani)(?:\s+(?:placement|position|sign|house))?)\b|(?:मेरी|मेरा|मेरे)\s+(?:नक्षत्र|दशा|महादशा|लग्न|राशि|गोचर|सूर्य|चंद्र|मंगल|बुध|गुरु|शुक्र|शनि|राहु|केतु)/iu;
 const CONVERSATIONAL = /\?|^(?:what|why|how|when|who|which|can|could|should|would|will|is|are|am|do|does|did|tell|explain|kya|kaise|kyun|kyon|kab|kaun|kitna)\b|\b(?:i am|i['’]m|i feel|worried|anxious|stressed|confused|career|job|marriage|love|relationship|health|money|finance|saturn|jupiter|mars|venus|mercury|rahu|ketu|shani|dasha|planet|thank(?:s| you)?|okay|ok|hmm+|sure|alright|accha|achha|theek|thik)\b|^(?:no|nahi|nahin|hello|hi|hey|namaste)[.!\s]*$|क्या|कैसे|क्यों|कब|चिंता|धन्यवाद|ठीक/iu;
 // "What is my date of birth?" asks for saved values; it is not a request to (re)enter them.
 const RECALL = /\b(?:tell|show|give|remind|what(?:'s| is| are| was| were)|which|do you (?:know|have))\b[\s\S]{0,40}\b(?:my|mera|meri|mere)\b[\s\S]{0,30}(?:date of birth|d\.?o\.?b|birth\s*date|birthday|birth\s*place|place of birth|birth\s*time|time of birth|birth details|jan[am]+m?\s*(?:tithi|tarikh|tareekh|sthan|samay))|(?:मेरी|मेरा)\s*जन्म\s*(?:तिथि|तारीख|स्थान|समय|विवरण)/iu;
@@ -450,7 +453,13 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, r
   // While intake is pending, a concern or question ("I am worried about my career") is conversation, even when
   // local-v1 reads a topic into it. Only an explicit chart request ("analyse my kundali") restarts the intake prompt.
   if (pending && !chart && !offer && !hasDateOrTime && !labeled && !disclosed && !resolvedDetectedPlace && !remainderPlace
-    && !FOLLOW_UP.test(normalized) && CONVERSATIONAL.test(normalized)) return null;
+    && !FOLLOW_UP.test(normalized) && CONVERSATIONAL.test(normalized)
+    && !(interpretation?.kind === "interpret" && OWN_CHART_OBJECT.test(normalized))) return null;
+  // That question carries no birth value, so it restarts the intake prompt rather than being read as a bare birthplace.
+  if (pending && interpretation?.kind === "interpret" && OWN_CHART_OBJECT.test(normalized) && !hasDateOrTime && !labeled
+    && !disclosed && !resolvedDetectedPlace && !remainderPlace && !offer) {
+    return { kind: "start", sensitive: false, explicitChart: false, interpretation: interpretation.intent } as const;
+  }
   const chartRequested = chart && (!divisionScope(normalized).excluded.size || interpretation?.kind === "interpret");
   if (!combinedChartAndFields && (chartRequested || offer || interpretation?.kind === "interpret")) return {
     kind: "start", sensitive: (hasDateOrTime || labeled || disclosed) && !offer, explicitChart: chart || offer,
@@ -635,7 +644,9 @@ export function intakeNudgeReply(language: ConversationLanguage, profile?: Seeke
   const what = missing.length > 1 ? missing.slice(0, -1).join(", ") + and + missing.at(-1)
     : missing[0] ?? ["birth details", "जन्म विवरण", "birth details"][index]!;
   return [
-    `No rush. Whenever you're ready, send your ${what} here or use the private birth details form. Meanwhile, feel free to ask me anything else.`,
+    // "Send your birth date" is a phrase the output screen refuses (it stops a model from collecting birth data), so this
+    // fixed template names the form and the chat as places to add it instead.
+    `No rush. Whenever you're ready, you can add your ${what} here or in the private birth details form. Meanwhile, feel free to ask me anything else.`,
     `कोई जल्दी नहीं। जब तैयार हों, अपना ${what} यहीं भेजिए या निजी जन्म विवरण फ़ॉर्म इस्तेमाल कीजिए। तब तक आप कुछ और भी पूछ सकते हैं।`,
     `Koi jaldi nahi. Jab ready hon, apna ${what} yahin bhejiye ya private birth details form use kijiye. Tab tak aap kuch aur bhi pooch sakte hain.`,
   ][index]!;
@@ -656,6 +667,23 @@ const METHOD_NOTES: Record<string, [string, string, string]> = {
     "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Arabic lots and lunar-mansion assignments are not calculated here.",
     "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। अरबी लॉट्स और चंद्र-मंज़िल की गणना यहाँ नहीं होती।",
     "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Arabic lots aur lunar mansions ki calculation yahan nahi hoti.",
+  ],
+  // Kenji advertises a sidereal + tropical comparison, and Kenji, Ananya and Emma list Placidus houses; this room
+  // calculates only the tropical chart with whole-sign houses, so the reading says which method produced it.
+  "ai-astro-kenji": [
+    "Method: this room calculates the Western tropical chart with whole-sign houses. A Vedic (sidereal) chart and Placidus houses are not calculated here, so the two systems are not compared from your saved details.",
+    "पद्धति: इस चैट में पाश्चात्य ट्रॉपिकल चार्ट होल-साइन भावों से बनता है। वैदिक (निरयन) चार्ट और प्लासिडस भाव यहाँ नहीं निकाले जाते, इसलिए आपके विवरण से दोनों पद्धतियों की तुलना नहीं होती।",
+    "Method: is room mein Western tropical chart whole-sign houses se banta hai. Vedic (sidereal) chart aur Placidus houses yahan calculate nahi hote, isliye aapke details se dono systems compare nahi hote.",
+  ],
+  "ai-astro-ananya": [
+    "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Placidus houses, synastry and composite charts are not calculated here.",
+    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। प्लासिडस भाव, सिनेस्ट्री और कंपोज़िट चार्ट यहाँ नहीं निकाले जाते।",
+    "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Placidus houses, synastry aur composite charts yahan calculate nahi hote.",
+  ],
+  "ai-astro-emma": [
+    "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Placidus houses, progressions and lunar returns are not calculated here.",
+    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। प्लासिडस भाव, प्रोग्रेशन और लूनर रिटर्न यहाँ नहीं निकाले जाते।",
+    "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Placidus houses, progressions aur lunar returns yahan calculate nahi hote.",
   ],
   "ai-astro-carlos": [
     "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Eclipse dates and personal forecasts are not calculated here.",

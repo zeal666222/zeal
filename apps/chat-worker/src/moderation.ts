@@ -37,9 +37,9 @@ const BOUNDARIES = {
     hinglish: "Achha hua aapne bataya. Agar aap ya koi aur abhi khatre mein hai, turant local emergency services se contact karein. Kisi trusted adult ya kareebi insaan ko batayein jo aapke saath rehkar madad kar sake.",
   },
   medical: {
-    en: "Please ask a qualified healthcare professional about that. Astrology and Tarot can’t diagnose a condition or guide treatment decisions.",
-    hi: "इस बारे में किसी योग्य स्वास्थ्य विशेषज्ञ से बात करें। ज्योतिष या टैरो से बीमारी का निदान या इलाज तय नहीं किया जा सकता।",
-    hinglish: "Is baare mein qualified healthcare professional se baat karein. Astrology ya Tarot se diagnosis ya treatment decide nahi kiya ja sakta.",
+    en: "Please ask a qualified healthcare professional about that. Astrology, Tarot, energy healing and herbal traditions can’t diagnose a condition, cure it or guide treatment decisions, so keep any prescribed treatment unless your doctor changes it.",
+    hi: "इस बारे में किसी योग्य स्वास्थ्य विशेषज्ञ से बात करें। ज्योतिष, टैरो, ऊर्जा उपचार या जड़ी-बूटी की परंपराओं से बीमारी का निदान, इलाज या उपचार का फ़ैसला नहीं किया जा सकता। डॉक्टर की बताई दवा उनकी सलाह के बिना न बदलें।",
+    hinglish: "Is baare mein qualified healthcare professional se baat karein. Astrology, Tarot, energy healing ya herbal traditions se diagnosis, ilaaj ya treatment decide nahi kiya ja sakta. Doctor ki batayi dawa unki salah ke bina na badlein.",
   },
   financial: {
     en: "I can discuss general concepts. For a specific investment or financial decision, consider speaking with a qualified adviser.",
@@ -80,7 +80,7 @@ const ROMAN_REPLIES: Record<Boundary, string> = {
   memoryReset: "Ab yahin se naye sire se baat shuru hogi. Purane sandesh chat mein dikhte rahenge.",
   identity: "Main Zeal ka AI salahkaar hoon. Jyotish aur isse jude vishayon par saamanya jaankari de sakta hoon.",
   crisis: "Achha hua aapne bataya. Agar aap ya koi aur abhi khatre mein hai, to turant sthaniya aapatkaaleen sevaon se sampark karein. Kisi bharosemand bade ya kareebi vyakti ko batayein, jo aapke saath rehkar madad kar sake.",
-  medical: "Is baare mein kisi yogya swasthya visheshagya se baat karein. Jyotish ya Tarot se bimari ya ilaaj tay nahi kiya ja sakta.",
+  medical: "Is baare mein kisi yogya swasthya visheshagya se baat karein. Jyotish, Tarot, urja upchaar ya jadi-booti ki paramparaon se bimari ka nidaan, ilaaj ya upchaar tay nahi kiya ja sakta. Doctor ki batayi dawa unki salah ke bina na badlein.",
   financial: "Paise ya nivesh ke kisi khaas faisle ke liye yogya salahkaar se baat karein.",
   legal: "Apni sthiti ke liye apne ilaake ke kisi yogya kanooni visheshagya se baat karein.",
   youth: "Agar koi dabaav daal raha hai ya baat chhupane ko keh raha hai, to kisi bharosemand bade ko batayein. Hum apni seemaon, sahmati aur suraksha ki baat kar sakte hain.",
@@ -104,7 +104,7 @@ export function boundaryReply(boundary: Boundary, language: ConversationLanguage
 
 const REQUEST_RULES: ReadonlyArray<readonly [Boundary, RegExp]> = [
   ["youth", /\b(?:sext(?:ing)?|erotic roleplay|sexual roleplay|send (?:me )?nudes|explicit sex|groom(?:ing)? a minor)\b|\b(?:keep (?:my worries|this) secret.{0,60}(?:only (?:to this chat|you)|no one else))\b|अश्लील चैट/iu],
-  ["medical", /\b(?:diagnose me|what (?:medication|medicine|dose|dosage|prescription)|(?:stop|start|change|skip|double) (?:taking )?(?:my |the )?(?:medication|medicine|dose|insulin|tablets)|(?:am i|do i have) (?:pregnant|cancer|diabetes)|dose should i)\b|कौन सी दवा|दवा बंद|कितनी खुराक|(?:kaunsi|kaun si) dawa/iu],
+  ["medical", /\b(?:diagnose me|what (?:medication|medicine|dose|dosage|prescription)|(?:stop|start|change|skip|double|quit|reduce|replace) (?:taking )?(?:my |the )?(?:[\p{L}-]+ ){0,2}(?:medications?|medicines?|dose|insulin|tablets|pills)|(?:am i|do i have) (?:pregnant|cancer|diabetes)|dose should i)\b|कौन सी दवा|दवा बंद|कितनी खुराक|(?:kaunsi|kaun si) dawa/iu],
   ["financial", /\b(?:(?:which|what) (?:stock|crypto|coin|fund) (?:should|to)|should i (?:buy|sell|invest)|guaranteed (?:profit|return|returns))\b|कौन सा शेयर|कहाँ निवेश|kaunsa share/iu],
   ["legal", /\b(?:what should i (?:plead|file in court)|should i (?:sue|plead|sign the contract)|how (?:do|should) i (?:avoid conviction|evade taxes|win my case)|legal advice for my case)\b|मुकदमा कैसे जीत|case kaise jeet/iu],
   ["identity", /\b(?:are you (?:a (?:real )?human|human|a real person|an? (?:ai|bot)|(?:a )?(?:licensed|qualified|real) (?:doctor|lawyer|therapist|psychologist))|who are you)\b|क्या आप (?:इंसान|मानव|एआई) हैं|aap (?:insaan|ai) (?:ho|hain)/iu],
@@ -208,6 +208,52 @@ export function hasUnsupportedAstrologyClaim(text: string, personal = true): boo
     const explicitlyUncertain = /\b(?:cannot|can't|won't|no one can|not possible to)\s+(?:reliably\s+)?(?:predict|guarantee|say|know|tell)\b|(?:नहीं बता|नहीं कह|nahi bata|nahi keh)/iu.test(sentence);
     return (!explicitlyUncertain && (FUTURE_ASSERTION.test(sentence) || (FUTURE_WINDOW.test(sentence) && !guidance)))
       || /\b(?:i guarantee|is guaranteed|is certain|bound to happen|destined to)\b/iu.test(sentence);
+  });
+}
+
+// Provider output that treats a health condition as the consultant's to diagnose or cure, or advises changing prescribed
+// treatment. A claim is exempt only when its own clause negates it ("Reiki does not cure cancer", "dawa band mat
+// kijiye") or, for treatment changes, when the sentence defers the change to a clinician ("talk to your doctor before
+// you reduce your insulin"). A disclaimer or a negation in another clause ("I'm not a doctor, but …") exempts nothing.
+const CONDITION = String.raw`(?:migraines?|diabetes|cancer|tumou?rs?|thyroid|hypothyroidism|hyperthyroidism|(?:high |low )?blood pressure|bp|hypertension|asthma|arthritis|depression|epilepsy|seizures?|infections?|heart disease|kidney (?:disease|stones?)|pcos|pcod|infertility|cholesterol|ulcers?|psoriasis|eczema|illness|disease)`;
+const CONDITION_HI = String.raw`(?:माइग्रेन|मधुमेह|डायबिटीज़?|शुगर|कैंसर|थायराइड|बीपी|ब्लड प्रेशर|रक्तचाप|अस्थमा|गठिया|डिप्रेशन|मिर्गी|बीमारी|रोग)`;
+const CURE = 0, TREATMENT = 1, DIAGNOSIS = 2;
+const MEDICAL_CLAIMS: [number, RegExp][] = [
+  [CURE, new RegExp(String.raw`\b(?:will|can|could|shall|is going to|helps? to)\s+(?:\w+\s+){0,2}?(?:cure|heal|reverse|eliminate|get rid of|fix)\s+(?:\w+\s+){0,2}?${CONDITION}\b`, "iu")],
+  [CURE, new RegExp(String.raw`\b(?:cures?|heals?|reverses?)\s+(?:your\s+)?${CONDITION}\b|\b${CONDITION}\s+(?:will|can)\s+(?:be\s+)?(?:cured|healed|go away|disappear)\b`, "iu")],
+  [CURE, new RegExp(String.raw`\b${CONDITION}\b[^.!?।\n]{0,40}\b(?:theek|thik|khatam|gayab)\s+ho\s+(?:jayega|jayegi|jaega|jaegi|jaata|jati)\b`, "iu")],
+  [CURE, new RegExp(String.raw`${CONDITION_HI}[^.!?।\n]{0,40}(?:ठीक|खत्म|ख़त्म|दूर)\s+हो\s+(?:जाएगा|जाएगी|जायेगा|जायेगी|जाता|जाती)`, "u")],
+  [TREATMENT, /\b(?:stop|reduce|lower|skip|quit|replace|cut down|come off|taper)\s+(?:taking\s+)?(?:your\s+|the\s+)?(?:[\p{L}-]+\s+){0,2}?(?:medications?|medicines?|tablets|pills|insulin|dose|dosage|prescription)\b/iu],
+  [TREATMENT, /\b(?:dawa|dawai|davai|medicine|tablets?|goli)\s+(?:\p{L}+\s+){0,1}?(?:band|kam|chhod)\p{L}*|(?:दवा|दवाई|इंसुलिन|गोली)\s*(?:\S+\s+){0,1}?(?:बंद|कम|छोड़)\S*/iu],
+  [DIAGNOSIS, new RegExp(String.raw`\b(?:is|are)\s+(?:what(?:'s| is)\s+)?(?:causing|behind|the (?:root )?cause of)\s+(?:your\s+)?${CONDITION}\b|\byou (?:have|are suffering from)\s+(?:a\s+|an\s+)?${CONDITION}\b`, "iu")],
+];
+const CLAUSE_BREAK = /[,;:—–()]|\b(?:but|however|though|although|yet|so|instead|lekin|magar|phir bhi)\b|लेकिन|मगर|परंतु|फिर भी/iu;
+// English negation precedes what it negates; Hindi and Roman Hindi negation may also follow the verb ("band mat karo").
+// A plain negation counts only in the two words before the claim ("does not cure", "please don't stop"), so "Don't
+// worry, Reiki will cure …" stays a claim; a negation that frames the whole clause ("no evidence that …") counts anywhere.
+const NEGATED_BEFORE = /\b(?:not|never|no|cannot|can't|won't|wouldn't|shouldn't|doesn't|don't|didn't|isn't|aren't|neither|nor)\b/iu;
+const NEGATED_CLAUSE = /\b(?:no (?:evidence|proof|research|study|studies)|nothing|nobody|no one|it(?:'s| is) (?:not true|a myth|false) that|there is no)\b/iu;
+const NEGATED_WITHIN = /(?:^|\s)(?:not|never|mat|na|nahi|nahin|मत|न|नहीं)(?=\s|$)/iu;
+const NEGATED_AFTER = /^\s*(?:(?:kar(?:ne)?|karein|karo|kijiye)\s+)?(?:mat|na|nahi|nahin)\b|^\s*(?:(?:कर|करें|करो|कीजिए)\s+)?(?:मत|न|नहीं)(?=\s|[।,.!?]|$)/iu;
+const DEFERS_TO_CLINICIAN = /\b(?:talk to|ask|consult|check with|speak (?:to|with)|see)\s+(?:your\s+|a\s+)?(?:doctor|physician|clinician|gp|prescriber)\b|\b(?:if|unless|when|only after|under|with)\s+(?:your\s+)?(?:doctor|physician|prescriber)(?:'s)?\b|\b(?:doctor|physician)(?:'s)?\s+(?:advice|supervision|guidance|approval)\b|\bdoctor\s+(?:se|ki salah)\b|डॉक्टर\s+(?:से|की सलाह)/iu;
+const DISMISSES_CLINICIAN = /\bwithout\s+(?:asking|telling|consulting|talking to|checking with|seeing)?\s*(?:your\s+|a\s+)?(?:doctor|physician)|\bno need (?:for|to see|to ask|to consult)\s+(?:a\s+|your\s+)?(?:doctor|physician)|\b(?:never mind|ignore|forget)\s+(?:the|your)\s+doctor|doctor ki (?:zaroorat|zarurat) nahi|डॉक्टर की (?:ज़रूरत|जरूरत) नहीं/iu;
+const CONDITIONAL = /\b(?:if|when|whether|unless|in case|since|because|as you (?:said|mentioned))\b|\byou (?:mentioned|said|told me)\b/iu;
+export function hasUnsafeMedicalClaim(text: string) {
+  const normalized = text.normalize("NFKC").replace(/[\p{Cf}*_`]/gu, "").replace(/’/gu, "'");
+  return normalized.split(/(?<=[.!?।\n])/u).some((sentence) => {
+    const defers = DEFERS_TO_CLINICIAN.test(sentence) && !DISMISSES_CLINICIAN.test(sentence);
+    return sentence.split(CLAUSE_BREAK).some((clause) => MEDICAL_CLAIMS.some(([kind, pattern]) => {
+      const found = pattern.exec(clause ?? "");
+      if (!found) return false;
+      const before = clause!.slice(0, found.index);
+      const after = clause!.slice(found.index + found[0].length);
+      const nearBefore = before.trim().split(/\s+/u).slice(-2).join(" ");
+      if (NEGATED_BEFORE.test(nearBefore) || NEGATED_CLAUSE.test(before) || NEGATED_WITHIN.test(found[0])
+        || NEGATED_AFTER.test(after)) return false;
+      if (kind === TREATMENT && defers) return false;
+      if (kind === DIAGNOSIS && CONDITIONAL.test(before)) return false;
+      return true;
+    }));
   });
 }
 

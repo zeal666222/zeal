@@ -47,7 +47,7 @@ test("private profile arithmetic needs one-reply authorization, respects convent
     assert.match((await f.chat(lakshmi.id, "Calculate my Soul Urge. Use my saved profile.")).text, /AEIOU/);
     assert.match((await f.chat(lakshmi.id, "Calculate my Life Path but do not use my saved profile.")).text, /profile was not used/);
     assert.match((await f.chat(lakshmi.id, "Calculate my Lo Shu. Use my saved profile.")).text, /not been independently validated/);
-    assert.match((await f.chat(amara.id, "Calculate my Chaldean Expression. Use my saved profile.")).text, /uses the Pythagorean/);
+    assert.match((await f.chat(amara.id, "Calculate my Chaldean Expression. Use my saved profile.")).text, /Pythagorean table only, so a Chaldean number isn’t calculated here/u);
     assert.equal((await f.putBirthProfile({ expectedRevision: 4, dob: "2000-02-17" })).status, 200);
     const replay = await f.requestChat(lakshmi.id, "Use my saved profile for this numerology reading", { turnId });
     assert.match(await replay.text(), /saved profile changed/);

@@ -106,11 +106,13 @@ const TOOL_TERMS: [PrivateAstrologyTool, RegExp][] = [
   ["d10", /\bd\s*-?\s*10\b|\b(?:dashamsha|dashamsa|dasamsa)\b|दशमांश|दशांश/iu],
   ["d12", /\bd\s*-?\s*12\b|\b(?:dwadashamsha|dvadasamsa)\b|द्वादशांश/iu],
   ["western", /\b(?:western|tropical|natal chart)\b|पाश्चात्य|ट्रॉपिकल/iu],
-  ["nakshatra", /\b(?:nakshatra|pada)\b|नक्षत्र|चरण/iu],
+  // In a sidereal chart the Moon's lunar mansion is its nakshatra; a Western room keeps the Moon placement instead.
+  ["nakshatra", /\b(?:nakshatra|pada|lunar mansions?)\b|नक्षत्र|चरण/iu],
   ["periods", /\b(?:mahadasha|antardasha|dasha|planetary period)\b|महादशा|अंतर्दशा|दशा/iu],
   ["panchang", /\b(?:panchang|panchanga|tithi|karana)\b|पंचांग|पञ्चाङ्ग|तिथि|करण/iu],
   ["transit", /\b(?:transits?|gochar)\b|गोचर/iu],
-  ["unsupported", /\b(?:shad\s*bala|ashta\s*kavarga|progressions?|sublords?|kp\s+chart)\b|षड्बल|अष्टकवर्ग|प्रोग्रेशन/iu],
+  // A return chart (solar, lunar, Varshaphal) is cast for a later date; the natal chart is not a substitute for it.
+  ["unsupported", /\b(?:shad\s*bala|ashta\s*kavarga|progressions?|sublords?|kp\s+chart|(?:solar|lunar)\s+returns?|varsh(?:a)?phal|annual\s+chart)\b|षड्बल|अष्टकवर्ग|प्रोग्रेशन|वर्षफल/iu],
 ];
 export const mentionsTransit = (text: string) => /\b(?:transits?|gochar)\b|गोचर/iu.test(text);
 const privateTransitDate = (text: string) => mentionsTransit(text)
@@ -183,7 +185,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   if (extended && (personal || followUp || shorthand || ACTION.test(text) || scope.only)) {
     const requested = TOOL_TERMS.map(([tool, pattern]) => ({ tool, at: text.search(pattern) }))
       .filter(({ tool, at }) => at >= 0 && (tool !== "western" || !mentionsTransit(text)
-        || /\b(?:natal|birth) chart\b|जन्म कुंडली/iu.test(text)))
+        || /\b(?:natal|birth) chart\b|जन्म कुंडली/iu.test(text))
+        && (tool !== "nakshatra" || !isWestern || /\b(?:nakshatra|pada)\b|नक्षत्र|चरण/iu.test(text)))
       .sort((a, b) => a.at - b.at).map(({ tool }) => tool);
     // A generic chart word (kundali, rashi, birth chart) does not narrow a topic question to D1.
     // Only an explicitly named division (D1, D9, D10, ...) is honoured exactly.
@@ -218,8 +221,14 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       const combined = [...new Set([...topicTools, ...namedTools,
         ...divisionTools.filter((tool) => tool !== "d1" && tool !== "d9")])].filter(included);
       const defaults: PrivateAstrologyTool[] = scope.excluded.size || scope.only ? [] : isWestern ? ["western"] : ["d1"];
+      // A follow-up keeps the previous chart, but a planet asked after a dasha, nakshatra or transit reply needs a
+      // chart that places planets: "What does my North Node mean?" after the dasha reads the chart, not the dasha again.
+      const previousTools = previous?.tools?.filter(included) ?? [];
+      const placesPlanets = (tool: PrivateAstrologyTool) => tool === "western" || /^d\d+$/u.test(tool);
       const tools = combined.length ? combined
-        : followUp && previous?.tools ? previous.tools.filter(included) : defaults;
+        : followUp && previous?.tools ? (planets.length || includeAscendant) && !previousTools.some(placesPlanets)
+          ? [...previousTools.filter((tool) => tool === "transit"), ...defaults] : previousTools
+          : defaults;
       if (!tools.length) return null;
       const transitSystem = /\b(?:vedic|sidereal|jyotish)\b|वैदिक|निरयन/iu.test(text) ? "vedic"
         : isWestern || requested.includes("western") ? "western" : followUp ? previous?.transitSystem : undefined;

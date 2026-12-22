@@ -32,7 +32,8 @@ export const omitAttachmentLinks = (text: string) =>
 const numerologyMethods = [
   ["life-path", "Life Path", /\blife path\b|camino de vida|जीवन पथ|भाग्यांक|bhagyank/iu],
   ["birth-day", "Birth Day", /\b(?:birth[ -]day|birth number|mulank)\b|मूलांक/iu],
-  ["expression", "Expression", /\b(?:expression(?: number)?|destiny number|naamank)\b|नामांक/iu],
+  // "Name number" is the usual Chaldean (and Pythagorean) name for the Expression number.
+  ["expression", "Expression", /\b(?:expression(?: number)?|destiny number|name number|naamank)\b|नामांक/iu],
   ["soul-urge", "Soul Urge", /\b(?:soul urge|heart.s desire)\b|आत्मांक/iu],
   ["personal-year", "Personal Year", /\bpersonal year\b|व्यक्तिगत वर्ष/iu],
 ] as const;
@@ -108,7 +109,7 @@ const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-sanjay"]);
 export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "numerology"}>, id: string) {
   if (!request.granted || oldNumbers.test(request.text)) return false;
   if (!numerologyMethods.some(([, , pattern]) => pattern.test(request.text))) return false;
-  return !/\bChaldean\b/u.test(request.text) || CHALDEAN.has(id);
+  return !/\bChaldean\b|चाल्डियन/iu.test(request.text) || CHALDEAN.has(id);
 }
 export function localNumerology(request: Extract<LocalRequest, {kind: "numerology"}>, id: string,
   profile: SeekerProfileRow | null | undefined, language: ConversationLanguage, worldLang?: WorldLanguage) {
@@ -118,6 +119,20 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
     "लो शू उपलब्ध नहीं है। यहाँ इसके नियमों की स्वतंत्र पुष्टि नहीं हुई है।", "Lo Shu abhi available nahi hai. Iske rules independently verify nahi hue hain."]) };
   if (!methods.length) return { text: label + choose(language, ["Choose Life Path, Birth Day, Expression, Soul Urge or Personal Year.",
     "जीवन पथ, मूलांक, नामांक, आत्मांक या व्यक्तिगत वर्ष चुनें।", "Life Path, Birth Day, Expression, Soul Urge ya Personal Year chunein."]) };
+  // The convention is settled before consent: a room without the Chaldean table never asks for the saved profile only
+  // to refuse, and never answers a Chaldean request with Pythagorean values.
+  const convention = /\bChaldean\b|चाल्डियन/iu.test(request.text) ? "chaldean" : "pythagorean";
+  if (convention === "chaldean" && !CHALDEAN.has(id)) return { text: label + choose(language, [
+    "This consultant calculates with the Pythagorean table only, so a Chaldean number isn’t calculated here. You can ask for the Pythagorean Expression number instead.",
+    "इस सलाहकार के पास केवल पाइथागोरियन तालिका है, इसलिए चाल्डियन अंक की गणना यहाँ नहीं होती। आप पाइथागोरियन नामांक पूछ सकते हैं।",
+    "Is consultant ke paas sirf Pythagorean table hai, isliye Chaldean number yahan calculate nahi hota. Aap Pythagorean Expression number pooch sakte hain."]) };
+  // Chaldean here covers Expression and Birth Day only; a request made only of other methods is refused before consent.
+  if (convention === "chaldean" && methods.every(([method]) => method === "life-path" || method === "personal-year" || method === "soul-urge")) {
+    return { text: label + choose(language, [
+      "Chaldean " + methods.map(([, name]) => name).join(", ") + " isn’t calculated here. The Chaldean table is used for Expression and Birth Day.",
+      "यहाँ चाल्डियन " + methods.map(([, name]) => name).join(", ") + " की गणना नहीं होती। चाल्डियन तालिका नामांक और मूलांक के लिए इस्तेमाल होती है।",
+      "Yahan Chaldean " + methods.map(([, name]) => name).join(", ") + " calculate nahi hota. Chaldean table Expression aur Birth Day ke liye use hoti hai."]) };
+  }
   if (!request.granted) {
     const confirmation = worldLang === "Spanish"
       ? `¿Puedo usar tu nombre o fecha de nacimiento guardados para esta lectura? Responde «${NUM_CONFIRM_ES}». El permiso se aplica a una sola respuesta.`
@@ -130,9 +145,6 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
   }
   if (profile?.consultant_consent === 0) return { text: label + choose(language, ["Profile sharing is off. Review your privacy choice in the private profile.",
     "प्रोफ़ाइल साझा करना बंद है। निजी प्रोफ़ाइल में अपनी अनुमति जाँचें।", "Profile sharing band hai. Private profile mein apni permission check karein."]) };
-  const convention = /\bChaldean\b/u.test(request.text) ? "chaldean" : "pythagorean";
-  if (convention === "chaldean" && !CHALDEAN.has(id)) return { text: label + choose(language, ["This consultant uses the Pythagorean table.",
-    "यह सलाहकार पाइथागोरियन तालिका इस्तेमाल करता है।", "Yeh consultant Pythagorean table use karta hai."]) };
   const year = Number(/year (\d{4})/iu.exec(request.text)?.[1] ?? new Date().getUTCFullYear());
   const date = profile?.dob ? canonicalLegacyBirthDate(profile.dob) : undefined;
   let usedProfile = false;
@@ -237,8 +249,10 @@ export function localConsultantReply(request: Exclude<LocalRequest, {kind: "nume
     "AI चैट फ़ाइल या तस्वीर देख नहीं सकती। ज़रूरी बात शब्दों में लिखें।", "AI chat file ya image inspect nahi karti. Relevant detail plain text mein batayein."]);
   const input = request.text.normalize("NFKC") + "\n" + (request.previousFields ?? "");
   if (request.kind === "palm") {
-    const line = /(?:\bline|रेखा)\s*:\s*(heart|life|fate|हृदय|जीवन|भाग्य)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1]?.toLowerCase();
-    const shape = /(?:\bshape|आकार)\s*:\s*(straight|curved|faint|broken|सीधी|वक्र|हल्की|टूटी)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1]?.toLowerCase();
+    // Labelled fields, or one plain sentence naming a line and its shape ("my heart line is curved").
+    const plain = /\b(heart|life|fate)\s+line\b[^.!?\n]{0,20}?\b(?:is|looks|seems|appears)\s+(?:very\s+|quite\s+|a bit\s+)?(straight|curved|faint|broken)\b/iu.exec(input);
+    const line = (/(?:\bline|रेखा)\s*:\s*(heart|life|fate|हृदय|जीवन|भाग्य)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1] ?? plain?.[1])?.toLowerCase();
+    const shape = (/(?:\bshape|आकार)\s*:\s*(straight|curved|faint|broken|सीधी|वक्र|हल्की|टूटी)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1] ?? plain?.[2])?.toLowerCase();
     if (line && !shape) return section + t(["How would you describe its shape: straight, curved, faint or broken?",
       "इसका आकार कैसा है: सीधी, वक्र, हल्की या टूटी?", "Shape kaisi hai: straight, curved, faint ya broken?"]) + "\nRetained fields: Line: " + line;
     if (!line && shape) return section + t(["Which line: heart, life or fate?",
@@ -257,10 +271,15 @@ export function localConsultantReply(request: Exclude<LocalRequest, {kind: "nume
       `Aapki text description se reflection ka ek theme hai ${t(theme)}. Line ki shape health, lifespan ya rishte ka outcome nahi batati.`]);
   }
   if (request.kind === "vastu") {
-    const raw = /(?:\b(?:facing|direction)|दिशा)\s*:\s*([\p{L}\p{M}-]+)/iu.exec(input)?.[1]
-      ?.toLowerCase().replace("-", "");
+    // Labelled fields, or one plain sentence naming the feature and its facing ("my main door faces south"). Where a room
+    // sits ("kitchen is in the south-east") is a placement, not a facing, so it still asks.
+    const plain = /\b(main door|front door|entrance|entry|kitchen|bedroom|office|study)\b[^.!?\n]{0,25}?\b(?:faces|facing|is facing|opens (?:to(?:wards)?|on)(?: the)?)\s+(north[ -]?east|north[ -]?west|south[ -]?east|south[ -]?west|north|south|east|west)\b/iu.exec(input);
+    const raw = (/(?:\b(?:facing|direction)|दिशा)\s*:\s*([\p{L}\p{M}-]+)/iu.exec(input)?.[1] ?? plain?.[2])
+      ?.toLowerCase().replace(/[ -]/u, "");
     const direction = raw && Object.hasOwn(DIRECTIONS, raw) ? DIRECTIONS[raw] : undefined;
-    const room = /(?:\broom|कमरा)\s*:\s*(entrance|kitchen|bedroom|office|प्रवेश|रसोई|शयनकक्ष|कार्यालय)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1]?.toLowerCase();
+    const plainRoom = plain?.[1]?.toLowerCase();
+    const room = /(?:\broom|कमरा)\s*:\s*(entrance|kitchen|bedroom|office|प्रवेश|रसोई|शयनकक्ष|कार्यालय)(?=$|[^\p{L}\p{M}])/iu.exec(input)?.[1]?.toLowerCase()
+      ?? (plainRoom && (/door|entr/u.test(plainRoom) ? "entrance" : plainRoom === "study" ? "office" : plainRoom));
     const ambiguous = /\b(?:unsure|maybe|unknown|or north|or south|or east|or west)\b|शायद|पता नहीं/iu.test(input);
     if (!ambiguous && room && !direction) return section + t(["What is the measured facing? Use “Facing: east” for example.",
       "मापी हुई दिशा क्या है? जैसे “दिशा: पूर्व”।", "Measured direction kya hai? Jaise “Facing: east”."]) + "\nRetained fields: Room: " + room;
