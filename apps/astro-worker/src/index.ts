@@ -22,6 +22,7 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Expose-Headers": "X-Zeal-Astro-Contract",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -75,8 +76,23 @@ function validateBirthData(body: Record<string, unknown>): { birthData: BirthDat
   return { birthData: { birthDate, birthTime, birthPlace, timezone: zone } };
 }
 
+/**
+ * Calculation contract stated on every response. 2: births are resolved from the request's IANA timezone, Placidus
+ * matches Swiss Ephemeris and unverified Koch is refused. Clients refuse birth charts from a worker that does not
+ * state it, so results from older deployments are never used or cached as current. Bump on any change to placements.
+ */
+export const ASTRO_CONTRACT = "2";
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const response = await route(request, env);
+    const headers = new Headers(response.headers);
+    headers.set("X-Zeal-Astro-Contract", ASTRO_CONTRACT);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  },
+};
+
+async function route(request: Request, _env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
@@ -166,5 +182,4 @@ export default {
       const message = error instanceof Error ? error.message : "Internal server error";
       return errorResponse(message, 500);
     }
-  },
-};
+}

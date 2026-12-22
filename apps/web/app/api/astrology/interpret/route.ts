@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { checkRateLimit, aiStrictLimiter } from "@/lib/rate-limit";
 import { interpretChart, type AstrologyInterpretRequest, type ChartType } from "@/lib/ai/astrology-ai";
+import { BirthTimezoneError, requireBirthTimezone } from "@/lib/astrology/client";
 import { z } from "zod";
 
 export const maxDuration = 60;
@@ -78,6 +79,18 @@ export async function POST(req: Request) {
     }
 
     const input = parsed.data;
+    // Vedic and Western charts need the birth's own timezone; a missing or invalid one is refused, never assumed.
+    if (input.chartType !== "chinese") {
+      try {
+        requireBirthTimezone(input);
+      } catch (error) {
+        if (!(error instanceof BirthTimezoneError)) throw error;
+        return NextResponse.json(
+          { error: "A valid birth timezone (IANA, e.g. Asia/Kolkata) is required for this chart.", code: error.code },
+          { status: 422, headers: rl.headers },
+        );
+      }
+    }
 
     // ─── Compute Interpretation ────────────────────────────────────────────
     const interpretReq: AstrologyInterpretRequest = {

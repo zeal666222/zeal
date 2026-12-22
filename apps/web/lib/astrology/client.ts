@@ -11,12 +11,14 @@ import type {
   WesternNatalChart,
   FourPillars,
   VimshottariDasha,
+  DashaPeriod,
   TransitData,
   ShadbalaResult,
   AshtakavargaResult,
   Panchanga,
   HouseSystem,
 } from "@zeal/astrology";
+import { resolveLocalBirthTime } from "@zeal/astrology";
 
 import { requireLocalOrigin } from "../../../../packages/local-ai/mock";
 
@@ -40,7 +42,42 @@ export class AstroWorkerError extends Error {
   }
 }
 
-async function astroFetch<T>(path: string, body: Record<string, unknown>): Promise<T> {
+/**
+ * The calculation contract the astrology worker states on every response (X-Zeal-Astro-Contract). Version 2: births
+ * are resolved from an explicit IANA timezone, Placidus matches Swiss Ephemeris and unverified Koch is refused.
+ * A worker without it (older deployments ignore the timezone and use the old houses) is not used for birth charts,
+ * so its results can never be shown or cached as current calculations.
+ */
+export const ASTRO_WORKER_CONTRACT = "2";
+
+/** A birth whose timezone is missing or cannot fix one instant; no chart is requested for it. */
+export class BirthTimezoneError extends Error {
+  readonly code = "birth_timezone_invalid";
+  constructor(readonly reason: string) {
+    super(`Birth timezone is missing or invalid (${reason})`);
+    this.name = "BirthTimezoneError";
+  }
+}
+
+/** The birth's own IANA timezone, checked exactly as the worker checks it. Never defaulted. */
+export function requireBirthTimezone(birthData: Pick<BirthData, "birthDate" | "birthTime" | "timezone">): string {
+  const zone = typeof birthData.timezone === "string" ? birthData.timezone.trim() : "";
+  if (!zone) throw new BirthTimezoneError("missing");
+  const instant = resolveLocalBirthTime({ date: birthData.birthDate, time: birthData.birthTime, zone });
+  if (instant.status !== "verified") throw new BirthTimezoneError(instant.reason);
+  return zone;
+}
+
+function birthRequest(birthData: BirthData) {
+  return {
+    birthDate: birthData.birthDate,
+    birthTime: birthData.birthTime,
+    birthPlace: birthData.birthPlace,
+    timezone: requireBirthTimezone(birthData),
+  };
+}
+
+async function astroFetch<T>(path: string, body: Record<string, unknown>, contract = true): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${astrologyWorkerOrigin()}${path}`, {
@@ -58,6 +95,9 @@ async function astroFetch<T>(path: string, body: Record<string, unknown>): Promi
     const failure = await response.json().catch(() => null) as { code?: unknown } | null;
     throw new AstroWorkerError("Astrology worker could not complete the computation", response.status,
       typeof failure?.code === "string" ? failure.code : undefined);
+  }
+  if (contract && response.headers.get("x-zeal-astro-contract") !== ASTRO_WORKER_CONTRACT) {
+    throw new AstroWorkerError("Astrology worker does not support the current calculation contract", 502, "astro_worker_outdated");
   }
   const result = await response.json().catch(() => null) as ApiResponse<T> | null;
   if (result?.success !== true || result.data == null) {
@@ -79,9 +119,7 @@ export async function getVedicChart(
   panchanga: Panchanga;
 }> {
   return astroFetch("/api/chart/vedic", {
-    birthDate: birthData.birthDate,
-    birthTime: birthData.birthTime,
-    birthPlace: birthData.birthPlace,
+    ...birthRequest(birthData),
     chartType,
     divisionalNumber,
   });
@@ -93,9 +131,7 @@ export async function getWesternChart(
   houseSystem: HouseSystem = "placidus"
 ): Promise<{ chart: WesternNatalChart }> {
   return astroFetch("/api/chart/western", {
-    birthDate: birthData.birthDate,
-    birthTime: birthData.birthTime,
-    birthPlace: birthData.birthPlace,
+    ...birthRequest(birthData),
     houseSystem,
   });
 }
@@ -105,20 +141,19 @@ export async function getChineseChart(
   birthDate: string,
   birthTime: string
 ): Promise<{ fourPillars: FourPillars }> {
+  // BaZi uses no timezone or houses; its calculation is unchanged across worker versions.
   return astroFetch("/api/chart/chinese", {
     birthDate,
     birthTime,
-  });
+  }, false);
 }
 
-/** Compute Vimshottari Dasha */
+/** Compute Vimshottari Dasha: the worker returns computeVimshottariDasha's result unchanged. */
 export async function getDasha(
   birthData: BirthData
-): Promise<VimshottariDasha & { allMahardashas: unknown[] }> {
+): Promise<{ allMahardashas: DashaPeriod[]; currentDasha: VimshottariDasha }> {
   return astroFetch("/api/dasha", {
-    birthDate: birthData.birthDate,
-    birthTime: birthData.birthTime,
-    birthPlace: birthData.birthPlace,
+    ...birthRequest(birthData),
   });
 }
 
@@ -128,9 +163,7 @@ export async function getTransits(
   transitDate: string
 ): Promise<{ vedic: TransitData; western: TransitData }> {
   return astroFetch("/api/transit", {
-    birthDate: birthData.birthDate,
-    birthTime: birthData.birthTime,
-    birthPlace: birthData.birthPlace,
+    ...birthRequest(birthData),
     transitDate,
   });
 }

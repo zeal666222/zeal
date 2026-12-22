@@ -11,6 +11,7 @@ import {
   getVedicChart,
   getWesternChart,
   AstroWorkerError,
+  ASTRO_WORKER_CONTRACT,
   getChineseChart,
   getDasha,
   getTransits,
@@ -25,6 +26,7 @@ export interface AstrologyInterpretRequest {
   birthDate: string;
   birthTime: string;
   birthPlace: { lat: number; lng: number };
+  /** The birth's IANA timezone. Required for Vedic and Western charts; never defaulted. */
   timezone?: string;
   chartType: ChartType;
   question?: string;
@@ -91,8 +93,9 @@ const interpretationCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 function getCacheKey(req: AstrologyInterpretRequest): string {
-  // "h2": Western results from before the Placidus correction (Phase 3B) must not be served from this cache.
-  return `astro:h2:${req.chartType}:${req.birthDate}:${req.birthTime}:${req.birthPlace.lat.toFixed(3)}:${req.birthPlace.lng.toFixed(3)}`;
+  // Keyed by the worker calculation contract: results from another contract (old houses, or a birth time read without
+  // its timezone) are never served from this cache. The timezone is part of the birth, so it is part of the key.
+  return `astro:c${ASTRO_WORKER_CONTRACT}:${req.chartType}:${req.birthDate}:${req.birthTime}:${req.timezone?.trim() ?? ""}:${req.birthPlace.lat.toFixed(3)}:${req.birthPlace.lng.toFixed(3)}`;
 }
 
 function getCached(key: string): AstrologyAIResult | null {
@@ -138,6 +141,11 @@ export async function computeChart(req: AstrologyInterpretRequest): Promise<{
     ]);
 
     const chart = vedicResult.chart;
+    // The worker returns { allMahardashas, currentDasha }; the current periods are what the reading and RAG use.
+    const current = dashaResult.currentDasha;
+    if (!current?.mahadasha?.planet || !current.antardasha?.planet || !Array.isArray(dashaResult.allMahardashas)) {
+      throw new Error("Astrology worker returned an incomplete Dasha");
+    }
     const planets = chart.planets.map((p: { planet: string; sign: string; signIndex: number; house: number; degree: number; isRetrograde: boolean; nakshatra?: string }) => ({
       planet: p.planet,
       sign: p.sign,
@@ -154,10 +162,10 @@ export async function computeChart(req: AstrologyInterpretRequest): Promise<{
         sign: chart.ascendant.sign,
         signIndex: chart.ascendant.signIndex,
       },
-      dasha: dashaResult ? {
-        mahadasha: { planet: dashaResult.mahadasha.planet },
-        antardasha: { planet: dashaResult.antardasha.planet },
-      } : undefined,
+      dasha: {
+        mahadasha: { planet: current.mahadasha.planet },
+        antardasha: { planet: current.antardasha.planet },
+      },
     };
 
     return {
@@ -166,10 +174,11 @@ export async function computeChart(req: AstrologyInterpretRequest): Promise<{
         shadbala: vedicResult.shadbala,
         ashtakavarga: vedicResult.ashtakavarga,
         panchanga: vedicResult.panchanga,
-        dasha: dashaResult,
+        // The reading's Dasha timeline shows the current periods and the full sequence.
+        dasha: { ...current, allMahardashas: dashaResult.allMahardashas },
       },
       chartForRAG,
-      dasha: dashaResult,
+      dasha: current,
     };
   }
 

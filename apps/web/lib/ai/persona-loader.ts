@@ -66,14 +66,15 @@ export async function loadPersona(
       seekerContext = toSeekerContext(profile);
       missingFields = getMissingFields(profile);
 
-      // Compute ephemeris if we have complete birth data (DOB + POB with coords)
-      if (profile?.dateOfBirth && profile?.latitude && profile?.longitude) {
+      // Compute ephemeris only from complete birth data, including the profile's own timezone. A profile without one
+      // gets no computed chart: guessing the zone would shift the birth instant and the ascendant.
+      if (profile?.dateOfBirth && profile?.latitude && profile?.longitude && profile.timezone) {
         try {
           const { chartForRAG, dasha } = await computeChart({
             birthDate: profile.dateOfBirth,
             birthTime: profile.timeOfBirth ?? "12:00",
             birthPlace: { lat: profile.latitude, lng: profile.longitude },
-            timezone: "Asia/Kolkata",
+            timezone: profile.timezone,
             chartType: "vedic",
           });
 
