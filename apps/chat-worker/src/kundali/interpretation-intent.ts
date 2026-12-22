@@ -55,7 +55,9 @@ type InterpretationResult = { kind: "interpret"; intent: InterpretationIntent }
 const D9 = /\bd\s*-?\s*9\b|\bnavam(?:sa|sha|sh)\b|नवांश|नवमांश/iu;
 const D1 = /\bd\s*-?\s*1\b|\b(?:kundali|kundli|rashi|birth chart|natal chart)\b|कुंडली|कुण्डली|राशि/iu;
 const NAMED_D1 = /\bd\s*-?\s*1\b/iu;
-const EXPLICIT_D1 = /\bd\s*-?\s*1\b|\b(?:kundali|kundli|rashi)\b|कुंडली|कुण्डली|राशि/iu;
+// In a Western room "kundali"/"kundli" is the everyday word for the seeker's birth chart, so it reads the verified
+// Western natal chart. Only a named sidereal division (D1, Rashi chart) asks for the Vedic D1 these rooms do not calculate.
+const EXPLICIT_D1 = /\bd\s*-?\s*1\b|\brashi\b|राशि/iu;
 const ACTION = /\b(?:analy[sz]e|analysis|explain|interpret|meaning|mean|suggest|tell|read|check|compare|calculate|show|give|samjha(?:o|iye)|bata(?:o|iye)|vishleshan|dikha(?:o|iye)?|dekh(?:o|iye|na))\b|समझा(?:ओ|इए)|समझाइए|बताइए|बताओ|विश्लेषण|मतलब|अर्थ|दिखा|गणना/iu;
 const PERSONAL = /\b(?:my|mine|meri|mera|mere|i am|am i|you just calculated|for me|suits? me|should i|do i)\b|मेरी|मेरा|मेरे|मैं/iu;
 const FOLLOWUP = /\b(?:the chart|this chart|that chart|you(?: just)? calculated|that placement|what about|us kundali|uski vyakhya|phir samjhao)\b|इस कुंडली|उस कुंडली|जो कुंडली|वही कुंडली|उसका मतलब/iu;
