@@ -10,6 +10,7 @@ import { retrieveKnowledge, generateRuleBasedInterpretations, type ChartDataForR
 import {
   getVedicChart,
   getWesternChart,
+  AstroWorkerError,
   getChineseChart,
   getDasha,
   getTransits,
@@ -90,7 +91,8 @@ const interpretationCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 function getCacheKey(req: AstrologyInterpretRequest): string {
-  return `astro:${req.chartType}:${req.birthDate}:${req.birthTime}:${req.birthPlace.lat.toFixed(3)}:${req.birthPlace.lng.toFixed(3)}`;
+  // "h2": Western results from before the Placidus correction (Phase 3B) must not be served from this cache.
+  return `astro:h2:${req.chartType}:${req.birthDate}:${req.birthTime}:${req.birthPlace.lat.toFixed(3)}:${req.birthPlace.lng.toFixed(3)}`;
 }
 
 function getCached(key: string): AstrologyAIResult | null {
@@ -172,7 +174,12 @@ export async function computeChart(req: AstrologyInterpretRequest): Promise<{
   }
 
   if (req.chartType === "western") {
-    const result = await getWesternChart(birthData, "placidus");
+    // Placidus is undefined inside the polar circles; the worker says so and the chart falls back to whole-sign
+    // houses, labelled whole-sign in chart.houseSystem.
+    const result = await getWesternChart(birthData, "placidus").catch((error: unknown) => {
+      if (error instanceof AstroWorkerError && error.code === "house_system_unavailable") return getWesternChart(birthData, "whole-sign");
+      throw error;
+    });
     const chart = result.chart;
 
     const planets = chart.planets.map((p: { planet: string; sign: string; signIndex: number; house: number; degree: number; isRetrograde: boolean }) => ({

@@ -28,7 +28,8 @@ import { LocalMockError } from "../../../packages/local-ai/mock";
 import { publishToRoom } from "./realtime";
 import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirthDetails, privateOnly, unknownBirthField } from "./support/astrology-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
-import { renderLocalTools, TRADITION_NOTES } from "./kundali/local-tool-reply";
+import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
+import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { isChartContinuation } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
@@ -275,6 +276,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const sharedProfile = sharedAstrologyProfile(env, persona.category);
   const chartTool = hasPrivateChartTool(env, persona.id, persona.category);
   const isWestern = hasWesternPrivateChartTool(env, persona.id);
+  const dualTradition = hasDualTraditionChart(persona.id) && privateToolkitEnabled(env);
   const privateKundali = priya || sharedProfile;
   const phase3 = env.AI_CHAT_SHARED_PROFILE === "v1";
   const intakeState = privateKundali && !opener ? await roomKundaliIntake(env, conversationId, userId) : null;
@@ -291,7 +293,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // Every consultant can tell the seeker their own saved details, read locally (never through the provider).
   const savedRecall = !privateKundali && !opener && !detailsSplit && !suppressDetails && !otherPersonRequest ? savedDetailsQuestion(trimmed) : undefined;
   const classified = privateKundali && !opener
-    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : routed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern) : null;
+    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : routed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern, dualTradition) : null;
   // A consultant without the chart intake refuses someone else's details locally too; it never asks the provider.
   const otherPersonRefusal = otherPersonRequest && (!privateKundali || classified?.kind !== "other");
   // A consultant without a chart tool answers topic questions ("tell me about my career") through
@@ -540,6 +542,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if (detailsSplit && !detectedBoundary && !reset) recallField = detailsSplit.field;
         let suggestions: Suggestion[] = [];
         let interpretationRevision: string | undefined;
+        // The tradition(s) a dual-tradition reply was calculated in, so a replay rebuilds the same snapshot(s).
+        let chartTraditions: ChartTradition[] | undefined;
+        // The calculation method(s) of the snapshot(s) the reply was read from; a replay that rebuilds another method is stale.
+        let chartMethods: string[] | undefined;
         let groundedInterpretation = false;
         let personalProfile: SeekerProfileRow | undefined;
         if (localRequest?.kind === "numerology") {
@@ -697,8 +703,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const noChart = intake.kind === "fields" && "noChart" in intake && Boolean(intake.noChart);
             const shouldCalculate = chartAllowed && complete && !conflict && !resolvedInvalid && !placeLookup && !noChart && !chartDeclined;
             if (shouldCalculate && profile && repairChartProfile) profile = await repairChartProfile(profile);
+            // A dual-tradition room calculates only the tradition(s) this turn reads; a comparison needs both snapshots.
+            const traditions = dualTradition ? traditionsOf(interpretation?.tradition) : undefined;
             const chart = shouldCalculate && canUsePrivateChart(env, persona.id, persona.category, profile)
-              ? await buildPrivateKundali(env, userId, profile, persona.id, interpretation?.transitDate, excludedDivisions) : null;
+              ? await buildPrivateKundali(env, userId, profile, persona.id, interpretation?.transitDate, excludedDivisions, traditions?.[0]) : null;
+            const secondChart = chart && traditions?.[1]
+              ? await buildPrivateKundali(env, userId, profile, persona.id, interpretation?.transitDate, excludedDivisions, traditions[1]) : null;
             if (placeLookup && !conflict) {
               const waiting = await roomKundaliIntake(env, conversationId, userId, "pending", interpretation, profileRevision(profile),
                 { placeLookup, expectedLookup: lookupQuery ? undefined : pendingLookup?.id });
@@ -709,8 +719,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               const localInterpretation = privateToolkitEnabled(env);
               const wantsInterpretation = interpretation && intake.kind !== "continue" && (offlineInterpretation || localInterpretation);
               let interpreted: string | undefined;
-              if (wantsInterpretation && localInterpretation) {
-                const western = chart.provenance.method === "western-tropical-whole-sign";
+              if (wantsInterpretation && localInterpretation && traditions?.length === 2) {
+                // Both charts or neither: a comparison never falls back to one tradition labelled as both.
+                const rendered = secondChart ? renderTraditionComparison(chart, secondChart, interpretation, language, worldLang) : undefined;
+                interpreted = rendered && screenReply(rendered, persona, multilingual) && !hasRenderArtifact(rendered) ? rendered
+                  : chartHeader(language, worldLang) + "\n" + traditionComparisonUnavailable(language, worldLang);
+              } else if (wantsInterpretation && localInterpretation) {
+                const western = isWesternChart(chart);
                 if (interpretation.tools || western) {
                   const tools = interpretation.tools ?? (interpretation.division === 9 ? ["d9"] : ["western"]);
                   const rendered = renderLocalTools(chart, { ...interpretation, tools }, language, worldLang);
@@ -749,7 +764,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 }
               }
               // Approved-only LLM narration over the same verified facts; the template stays the fallback.
-              if (interpreted && interpretation && chartNarrationEnabled(env)) {
+              // Narration projects its own Vedic evidence, so a dual-tradition reply keeps the template.
+              if (interpreted && interpretation && chartNarrationEnabled(env) && !dualTradition) {
                 const narration = await prepareChartNarration(env, { userId, roomId: conversationId, consultantId: persona.id, intent: interpretation });
                 if (narration) {
                   const narrationChart = narration.projection.division === 9
@@ -783,6 +799,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               if (hasChart) {
                 privateChartResult = { profile, chart };
                 interpretationRevision = revision;
+                chartTraditions = traditions;
+                chartMethods = [chart, secondChart].flatMap((built) => built ? [built.provenance.method] : []);
               }
               if (hasChart && interpreted) {
                 groundedInterpretation = true;
@@ -834,7 +852,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // The method and tradition notes are said once per conversation, not under every follow-up.
             const alreadySaid = (note: string) => priorMessages.some(({ sender_id, content }) => sender_id === persona.userId && content.includes(note));
             for (const note of TRADITION_NOTES) if (alreadySaid(note)) finalText = finalText.replace("\n\n" + note, "");
-            const methodNote = hasChart && !kpReading ? chartMethodNote(persona.id, language) : undefined;
+            const methodNote = hasChart && !kpReading ? chartMethodNote(persona.id, language, privateChartResult?.chart.provenance.method) : undefined;
             if (methodNote && !finalText.includes(methodNote) && !alreadySaid(methodNote)) finalText += "\n\n" + methodNote;
             const newPlace = geoResolved ?? (chosenPlace && intake.kind === "fields" && "pob" in intake.patch ? intake.patch.pob : undefined);
             if (newPlace && saved && !conflict && !isPrivateChartReply(finalText)) {
@@ -1123,6 +1141,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             return completeChatTurn(env, turn, conversationId, persona.userId, contentForStorage(), messageType, stamp,
             { provider, hasChart: hasChart && !hideChartSnapshot, hasProfileUpdate,
               ...(excludedDivisions.length ? { excludedDivisions } : {}),
+              ...(chartTraditions && hasChart && !hideChartSnapshot ? { chartTraditions } : {}),
+              ...(chartMethods && hasChart && !hideChartSnapshot ? { chartMethods } : {}),
+              ...(chartMethods?.some((method) => method.startsWith("western-")) && hasChart && !hideChartSnapshot
+                ? { westernChartVersion: WESTERN_CHART_VERSION } : {}),
               ...(privateKundali || hiddenDisclosure ? {
                 privateKundali, privateBirthDisclosure: false,
               } : {}),

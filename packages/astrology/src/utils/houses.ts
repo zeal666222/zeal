@@ -1,7 +1,7 @@
 // ============================================================================
 // House System Calculations
 // ============================================================================
-// Implements Placidus, Whole Sign, Koch, and Equal house systems.
+// Implements Placidus (verified against Swiss Ephemeris), Whole Sign and Equal. Koch is refused (unverified).
 // ============================================================================
 
 import type { HouseCusp, ZodiacSign, HouseSystem } from "../types";
@@ -111,11 +111,23 @@ function obliquityRad(obliquity?: number): number {
  * @param system - House system to use
  * @returns Array of 12 house cusps
  */
+/** A house system that cannot be calculated for this sky (never replaced by another system under its name). */
+export class HouseSystemUnavailableError extends Error {
+  constructor(readonly system: HouseSystem, readonly reason: "polar-latitude" | "no-convergence" | "missing-sidereal-time" | "unverified") {
+    super(`${system} houses are unavailable: ${reason}`);
+    this.name = "HouseSystemUnavailableError";
+  }
+}
+
+/** True sidereal-time context Placidus needs: RAMC (= local apparent sidereal time) and the obliquity used for the angles. */
+export interface HouseContext { ramc: number; obliquity: number }
+
 export function computeHouses(
   ascendantDegree: number,
   mcDegree: number,
   latitude: number,
-  system: HouseSystem
+  system: HouseSystem,
+  context?: HouseContext
 ): HouseCusp[] {
   switch (system) {
     case "whole-sign":
@@ -123,10 +135,12 @@ export function computeHouses(
     case "equal":
       return computeEqualHouses(ascendantDegree);
     case "koch":
-      return computeKochHouses(ascendantDegree, mcDegree, latitude);
+      // The Koch approximation below differs from Swiss Ephemeris Koch by up to 142° (and returns equal houses under the
+      // Koch name above 66°), so it is refused until a verified implementation replaces it.
+      throw new HouseSystemUnavailableError("koch", "unverified");
     case "placidus":
     default:
-      return computePlacidusHouses(ascendantDegree, mcDegree, latitude);
+      return computePlacidusHouses(ascendantDegree, mcDegree, latitude, context);
   }
 }
 
@@ -175,6 +189,8 @@ function computeEqualHouses(ascendantDegree: number): HouseCusp[] {
  * Koch House System
  * Uses latitude-dependent calculation.
  */
+// Unverified approximation, kept only for reference; computeHouses refuses "koch".
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function computeKochHouses(
   ascendantDegree: number,
   mcDegree: number,
@@ -240,70 +256,66 @@ function computeKochHouses(
 }
 
 /**
- * Placidus House System
- * The most commonly used house system in Western astrology.
- * Uses semi-diurnal arcs to divide the sky.
+ * Placidus House System (semi-arc method).
+ *
+ * Each intermediate cusp is the ecliptic point whose hour angle is a fixed fraction of its own diurnal or nocturnal
+ * semi-arc: houses 11 and 12 at 1/3 and 2/3 of the semi-diurnal arc east of the MC, houses 2 and 3 at 2/3 and 1/3 of
+ * the semi-nocturnal arc west of the IC. The fixed point is found by iteration on the ecliptic longitude:
+ *   δ = asin(sin ε · sin λ), AD = asin(tan φ · tan δ), RA = RAMC + f(AD), λ = atan2(sin RA, cos RA · cos ε).
+ * Cusps 4–9 are the opposite points. Verified against Swiss Ephemeris (tests/fixtures/swisseph-placidus.json).
+ *
+ * Inside the polar circles (|φ| ≥ 90° − ε) some ecliptic points never rise or set, so Placidus cusps are undefined;
+ * this throws HouseSystemUnavailableError instead of substituting another system under the Placidus name.
  */
 function computePlacidusHouses(
   ascendantDegree: number,
   mcDegree: number,
-  latitude: number
+  latitude: number,
+  context?: HouseContext
 ): HouseCusp[] {
-  // Placidus requires latitude between -66 and +66 degrees
-  if (Math.abs(latitude) > 66) {
-    return computeEqualHouses(ascendantDegree);
+  if (!context || !Number.isFinite(context.ramc) || !Number.isFinite(context.obliquity)) {
+    throw new HouseSystemUnavailableError("placidus", "missing-sidereal-time");
   }
+  const { ramc, obliquity } = context;
+  if (Math.abs(latitude) >= 90 - obliquity) throw new HouseSystemUnavailableError("placidus", "polar-latitude");
 
-  const latRad = latitude * Math.PI / 180;
-  const obliquity = 23.43929111 * Math.PI / 180;
+  const eps = obliquity * DEG;
+  const tanLat = Math.tan(latitude * DEG);
+  const norm = (deg: number) => ((deg % 360) + 360) % 360;
+  const longitudeOfRa = (ra: number) => norm(Math.atan2(Math.sin(ra * DEG), Math.cos(ra * DEG) * Math.cos(eps)) / DEG);
+  // RA of the cusp as a function of the ascensional difference of the current estimate.
+  const raFor: Record<11 | 12 | 2 | 3, (ad: number) => number> = {
+    11: (ad) => ramc + (90 + ad) / 3,
+    12: (ad) => ramc + (2 * (90 + ad)) / 3,
+    2: (ad) => ramc + 180 - (2 * (90 - ad)) / 3,
+    3: (ad) => ramc + 180 - (90 - ad) / 3,
+  };
+  const cusp = (house: 11 | 12 | 2 | 3) => {
+    let lambda = norm(ramc + 30 * (house - 10));
+    for (let i = 0; i < 100; i++) {
+      const sinDec = Math.sin(eps) * Math.sin(lambda * DEG);
+      const x = tanLat * Math.tan(Math.asin(sinDec));
+      if (!Number.isFinite(x) || Math.abs(x) >= 1) throw new HouseSystemUnavailableError("placidus", "polar-latitude");
+      const next = longitudeOfRa(norm(raFor[house](Math.asin(x) / DEG)));
+      if (Math.abs(((next - lambda + 540) % 360) - 180) < 1e-10) return next;
+      lambda = next;
+    }
+    throw new HouseSystemUnavailableError("placidus", "no-convergence");
+  };
 
-  // Compute the semi-diurnal arc for the ascensional difference
-  const cosAD = Math.tan(latRad) * Math.tan(obliquity);
-  const AD = Math.asin(Math.max(-1, Math.min(1, cosAD)));
-
-  // Placidus uses iterative calculation of house cusps
-  // based on trisection of semi-diurnal and semi-nocturnal arcs
-  const houses: HouseCusp[] = [];
-
-  // Simplified Placidus: use the ascensional difference to compute cusps
   const cusps = new Array<number>(12);
-  cusps[0] = ascendantDegree; // 1st house = Ascendant
-  cusps[9] = mcDegree; // 10th house = MC
+  cusps[0] = norm(ascendantDegree);
+  cusps[9] = norm(mcDegree);
+  cusps[10] = cusp(11);
+  cusps[11] = cusp(12);
+  cusps[1] = cusp(2);
+  cusps[2] = cusp(3);
+  for (const i of [0, 1, 2, 9, 10, 11]) cusps[(i + 6) % 12] = norm((cusps[i] as number) + 180);
 
-  // Ascensional difference in degrees
-  const adDeg = AD * 180 / Math.PI;
-
-  // Intermediate cusps using Placidus method
-  // 11th house: MC + 1/3 of the arc from MC to Ascendant (upper quadrant)
-  const arcUpper = ((ascendantDegree - mcDegree) % 360 + 360) % 360;
-  const arcLower = 360 - arcUpper;
-
-  cusps[10] = ((mcDegree + arcUpper / 3) % 360 + 360) % 360; // 11th
-  cusps[11] = ((mcDegree + 2 * arcUpper / 3) % 360 + 360) % 360; // 12th
-
-  cusps[1] = ((ascendantDegree + arcLower / 3) % 360 + 360) % 360; // 2nd
-  cusps[2] = ((ascendantDegree + 2 * arcLower / 3) % 360 + 360) % 360; // 3rd
-
-  // Opposite houses
-  cusps[6] = (cusps[0] + 180) % 360; // 7th
-  cusps[7] = (cusps[1] + 180) % 360; // 8th
-  cusps[8] = (cusps[2] + 180) % 360; // 9th
-  cusps[3] = (cusps[9] + 180) % 360; // 4th
-  cusps[4] = (cusps[10] + 180) % 360; // 5th
-  cusps[5] = (cusps[11] + 180) % 360; // 6th
-
-  for (let i = 0; i < 12; i++) {
-    const deg = cusps[i] as number;
-    const signIndex = Math.floor(deg / 30);
-    houses.push({
-      house: i + 1,
-      sign: ZODIAC_SIGNS[signIndex] as ZodiacSign,
-      signIndex,
-      degree: deg,
-    });
-  }
-
-  return houses;
+  return cusps.map((deg, i) => {
+    const signIndex = Math.floor(deg / 30) % 12;
+    return { house: i + 1, sign: ZODIAC_SIGNS[signIndex] as ZodiacSign, signIndex, degree: deg };
+  });
 }
 
 /**

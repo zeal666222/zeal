@@ -173,8 +173,10 @@ export function readMessages(
   return call(accessToken, `/api/conversations/${conversationId}/messages?limit=${limit}`);
 }
 
-export function getPrivateKundali(accessToken: string, room: string) {
-  return call<{ chart: PrivateKundaliChart | null; revision: number }>(accessToken, `/api/conversations/${encodeURIComponent(room)}/kundali`);
+export type PrivateChartTradition = "western" | "vedic";
+export function getPrivateKundali(accessToken: string, room: string, tradition?: PrivateChartTradition) {
+  return call<{ chart: PrivateKundaliChart | null; revision: number; traditions?: PrivateChartTradition[]; tradition?: PrivateChartTradition }>(
+    accessToken, `/api/conversations/${encodeURIComponent(room)}/kundali${tradition ? `?tradition=${tradition}` : ""}`);
 }
 
 export function getIntake(accessToken: string): Promise<WorkerIntakeState> {

@@ -102,6 +102,8 @@ export {
 } from "./utils/ephemeris";
 export {
   computeHouses,
+  HouseSystemUnavailableError,
+  type HouseContext,
   getHouseForPlanet,
   computeAscendant,
   computeMC,

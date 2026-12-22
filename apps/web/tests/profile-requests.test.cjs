@@ -13,7 +13,8 @@ function load(source, globals) {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
   });
   const exports = {};
-  vm.runInNewContext(outputText, { exports, AbortController, ...globals });
+  // Route handlers may use runtime globals the sandbox does not provide by default (me/profile times its auth call).
+  vm.runInNewContext(outputText, { exports, AbortController, performance, ...globals });
   return exports;
 }
 

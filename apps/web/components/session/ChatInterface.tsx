@@ -33,7 +33,8 @@ import { ChatWelcomeSuggestions } from "./ChatWelcomeSuggestions";
 import { ChatKundaliChart, type ChatKundaliData } from "@/components/astrology/ChatKundaliChart";
 import { TarotCardPicker, type TarotCard } from "@/components/chat/TarotCardPicker";
 import { computeKundali } from "@/lib/kundali/engine";
-import { selectPrivateKundaliChart, privateKundaliTabs, PRIVATE_CHART_LABELS, type PrivateChartTab } from "@/lib/chat/private-kundali";
+import { ChartTraditionToggle } from "./ChartTraditionToggle";
+import { isWesternSnapshot, selectPrivateKundaliChart, privateKundaliMethodLabel, privateKundaliTabs, PRIVATE_CHART_LABELS, type PrivateChartTab } from "@/lib/chat/private-kundali";
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { TarotSpreadEvent } from "@/hooks/useChat";
 
@@ -545,7 +546,11 @@ function ChatInterfaceContent({
   const [moonSign, setMoonSign] = useState<string>("");
   const [nakshatra, setNakshatra] = useState<string>("");
   const [lagna, setLagna] = useState<string>("");
-  const [privateSnapshot, setPrivateSnapshot] = useState<{ room: string; revision: number; chart: PrivateKundaliChart | null } | null>(null);
+  const [privateSnapshot, setPrivateSnapshot] = useState<{ room: string; revision: number; chart: PrivateKundaliChart | null;
+    traditions?: ("western" | "vedic")[]; tradition?: "western" | "vedic" } | null>(null);
+  // A dual-tradition room (Western and Vedic) shows one verified snapshot at a time; each is fetched only when chosen.
+  const [panelTradition, setPanelTradition] = useState<{ room: string; value: "western" | "vedic" } | null>(null);
+  const panelTraditionRef = useRef<{ room: string; value: "western" | "vedic" } | null>(null);
   const observedRevision = useRef(-1);
   const chartRequest = useRef<AbortController | null>(null);
   const profileChannel = useRef<BroadcastChannel | null>(null);
@@ -560,6 +565,13 @@ function ChatInterfaceContent({
   const panelMoon = authoritativePanel ? panelChart?.planets.find(({ planet }) => planet === "Moon")?.sign : moonSign;
   const panelNakshatra = authoritativePanel ? panelChart?.nakshatra : nakshatra;
 
+  const activeTradition = panelTradition?.room === conversationId ? panelTradition.value : "western";
+  const panelTraditions = privateSnapshot?.room === conversationId ? privateSnapshot.traditions : undefined;
+  // The toggle marks the tradition actually on screen; a requested one shows as loading until its snapshot arrives,
+  // so a chart is never shown under the other tradition's button.
+  const shownTradition = privateSnapshot?.room === conversationId ? privateSnapshot.tradition ?? activeTradition : activeTradition;
+  const panelMethodLabel = authoritativePanel ? privateKundaliMethodLabel(currentSnapshot) : null;
+
   const invalidatePrivateKundali = useCallback((revision: number) => {
     if (!Number.isSafeInteger(revision) || revision <= observedRevision.current) return false;
     observedRevision.current = revision;
@@ -568,6 +580,7 @@ function ChatInterfaceContent({
     return true;
   }, []);
 
+  const refreshPrivateKundaliRef = useRef<(() => Promise<void>) | null>(null);
   const refreshPrivateKundali = useCallback(async (revision?: number) => {
     if (!authoritativePanel) return;
     if (revision !== undefined && Number.isSafeInteger(revision)) void refreshPrefill(revision);
@@ -578,20 +591,35 @@ function ChatInterfaceContent({
     const request = new AbortController();
     chartRequest.current = request;
     try {
-      const res = await fetch(`/api/chat/intake?kundaliRoom=${encodeURIComponent(conversationId)}`, {
+      const tradition = panelTraditionRef.current?.room === conversationId ? panelTraditionRef.current.value : undefined;
+      const res = await fetch(`/api/chat/intake?kundaliRoom=${encodeURIComponent(conversationId)}${tradition ? `&tradition=${tradition}` : ""}`, {
         cache: "no-store", signal: request.signal,
       });
       if (!res.ok) throw new Error("Private Kundali unavailable");
-      const data = await res.json() as { chart: PrivateKundaliChart | null; revision: number };
+      const data = await res.json() as { chart: PrivateKundaliChart | null; revision: number; traditions?: ("western" | "vedic")[];
+        tradition?: "western" | "vedic" };
       if (!request.signal.aborted && Number.isSafeInteger(data.revision) && data.revision >= observedRevision.current) {
         if (data.revision > observedRevision.current) void refreshPrefill(data.revision);
         observedRevision.current = data.revision;
-        setPrivateSnapshot({ room: conversationId, revision: data.revision, chart: data.chart });
+        if (tradition === "vedic" && !data.chart) return returnToWestern();
+        setPrivateSnapshot({ room: conversationId, revision: data.revision, chart: data.chart,
+          traditions: Array.isArray(data.traditions) ? data.traditions : undefined,
+          tradition: data.tradition === "vedic" || data.tradition === "western" ? data.tradition : undefined });
       }
     } catch {
-      if (!request.signal.aborted) setPrivateSnapshot(null);
+      if (request.signal.aborted) return;
+      // The toggle lives inside the chart panel: a Vedic snapshot that cannot load must not hide the way back.
+      if (panelTraditionRef.current?.room === conversationId && panelTraditionRef.current.value === "vedic") return returnToWestern();
+      setPrivateSnapshot(null);
+    }
+    function returnToWestern() {
+      panelTraditionRef.current = { room: conversationId, value: "western" };
+      setPanelTradition(panelTraditionRef.current);
+      setChartType("Natal");
+      void refreshPrivateKundaliRef.current?.();
     }
   }, [authoritativePanel, conversationId, invalidatePrivateKundali, refreshPrefill]);
+  useEffect(() => { refreshPrivateKundaliRef.current = () => refreshPrivateKundali(); }, [refreshPrivateKundali]);
 
   useEffect(() => {
     if (!authoritativePanel) return;
@@ -1260,6 +1288,14 @@ function ChatInterfaceContent({
                   {/* Moon Phase */}
                   <MoonPhaseBar date={new Date()} />
 
+                  <ChartTraditionToggle traditions={panelTraditions} active={shownTradition}
+                    pending={shownTradition !== activeTradition ? activeTradition : undefined} onChange={tradition => {
+                    panelTraditionRef.current = { room: conversationId, value: tradition };
+                    setPanelTradition(panelTraditionRef.current);
+                    setChartType(tradition === "vedic" ? "D1" : "Natal");
+                    void refreshPrivateKundali();
+                  }} />
+                  {panelMethodLabel && <p className="text-center text-[10px] text-amber-100/50">{panelMethodLabel}</p>}
                   <div className="flex flex-wrap gap-1.5" aria-label="Chart views">
                     {chartTabs.map(tab => (
                       <button key={tab} type="button" aria-pressed={tab === activeChartType}
@@ -1278,7 +1314,7 @@ function ChatInterfaceContent({
                         ? "Navamsha Chart (D9)" : PRIVATE_CHART_LABELS[activeChartType]}
                     </p>
                     <ChatKundaliChart key={activeChartType} data={panelChart} seekerName={panelBirth.name ?? seekerName}
-                      western={currentSnapshot?.provenance.method === "western-tropical-whole-sign"} />
+                      western={isWesternSnapshot(currentSnapshot)} />
                   </div>
                   {calculationSummaries && (
                     <dl className="space-y-2 text-xs text-amber-100/80">

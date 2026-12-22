@@ -46,7 +46,8 @@ test("Western and Vedic rooms keep chart systems and tool grants separate after 
     const f = await setup();
     for (const name of ["ananya", "emma", "isabel", "kenji", "carlos", "hans", "fatima"]) {
       const { chart } = await (await f.privateChart(at(name))).json();
-      assert.equal(chart.provenance.method, "western-tropical-whole-sign", name);
+      // Ananya, Emma and Kenji advertise Placidus houses (verified against Swiss Ephemeris, Phase 3B).
+      assert.equal(chart.provenance.method, ["ananya", "emma", "kenji"].includes(name) ? "western-tropical-placidus" : "western-tropical-whole-sign", name);
       assert.equal(chart.chart.planets.length, 12);
       assert.deepEqual(chart.divisionalCharts, []);
     }
@@ -55,7 +56,7 @@ test("Western and Vedic rooms keep chart systems and tool grants separate after 
     }
     // Arjun's verified chart is Parashari (sidereal), never a Western natal chart.
     const arjun = (await (await f.privateChart(at("arjun"))).json()).chart;
-    assert.notEqual(arjun.provenance.method, "western-tropical-whole-sign");
+    assert.ok(!arjun.provenance.method.startsWith("western-"));
     assert.ok(arjun.divisionalCharts.some(({ division }) => division === 9));
     const western = await f.chat(at("ananya"), "Show my Western natal chart and nakshatra");
     assert.match(western.text, /Western natal · Tropical[\s\S]*Calculated placements[\s\S]*Unavailable/u);

@@ -65,7 +65,7 @@ export function computeProgressions(
   const obliquity = apparentObliquity(toJulianDate(progressedDate));
   const mcDegree = computeMC(lst, obliquity);
   const ascDegree = computeAscendant(lst, birthData.birthPlace.lat, obliquity);
-  const houses = computeHouses(ascDegree, mcDegree, birthData.birthPlace.lat, houseSystem);
+  const houses = computeHouses(ascDegree, mcDegree, birthData.birthPlace.lat, houseSystem, { ramc: lst, obliquity });
 
   for (const planet of progressedPlanets) {
     planet.house = getHouseForPlanet(planet.absoluteDegree, houses);

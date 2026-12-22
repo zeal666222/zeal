@@ -435,7 +435,7 @@ export async function fixture(worker, entries, options = {}) {
       return { status: 200, text: delta, source: done.provider, suggestions: done.suggestions ?? [], events };
     },
     deleteRoom: (id, who = "owner") => request("/api/conversations/" + roomFor(id), undefined, who, "DELETE"),
-    privateChart: (id, who = "owner") => request("/api/conversations/" + roomFor(id) + "/kundali", undefined, who),
+    privateChart: (id, who = "owner", query = "") => request("/api/conversations/" + roomFor(id) + "/kundali" + query, undefined, who),
     editPrivateChart: (id, patch, who = "owner") => request("/api/conversations/" + roomFor(id) + "/kundali", patch, who, "PUT"),
     restartRoom: (id) => { roomObjects.delete(roomFor(id)); },
     putBirthProfile: (patch) => request("/api/profile/birth", patch, "owner", "PUT"),

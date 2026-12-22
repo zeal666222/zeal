@@ -223,15 +223,16 @@ test("Chaldean values come only from the Chaldean table, in the rooms that have 
   });
 });
 
-test("Kenji's reading states that only the tropical chart is calculated in his room", async () => {
+// Phase 3A replaced Kenji's tropical-only note: his room now calculates both traditions (evaluation/kenji-dual-tradition).
+test("Kenji's reading names the zodiac and house system of each tradition", async () => {
   await offline(async (advance) => {
     tick = advance;
     const f = await setup();
     const reading = await turn(f, "ai-astro-kenji", "Read my kundli");
     assert.match(reading.text, /Western natal · Tropical/u);
-    assert.match(reading.text, /Method: this room calculates the Western tropical chart with whole-sign houses\. A Vedic \(sidereal\) chart and Placidus houses are not calculated here/u);
-    assert.match((await turn(f, "ai-astro-kenji", "Explain my D9 navamsa")).text, /D9 · Navamsha\*\*\nUnavailable/u);
-    assert.match((await turn(f, "ai-astro-ananya", "Show my birth chart")).text, /whole-sign houses\. Placidus houses, synastry and composite charts are not calculated here/u);
+    assert.match(reading.text, /Method: Western readings use the tropical zodiac with Placidus houses; Vedic readings use the sidereal zodiac with the Lahiri ayanamsa and whole-sign houses\./u);
+    assert.match((await turn(f, "ai-astro-kenji", "Explain my D9 navamsa")).text, /D9 · Navamsha\*\*\nCalculated placements/u);
+    assert.match((await turn(f, "ai-astro-ananya", "Show my birth chart")).text, /the tropical zodiac and Placidus houses\. Synastry and composite charts are not calculated here/u);
   });
 });
 

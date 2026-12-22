@@ -5,7 +5,7 @@ import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretatio
 import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 
-const names: Record<PrivateAstrologyTool, string> = {
+const toolNames: Record<PrivateAstrologyTool, string> = {
   d1: "D1 · Rashi", d2: "D2 · Hora", d3: "D3 · Drekkana", d7: "D7 · Saptamsha", d9: "D9 · Navamsha",
   d10: "D10 · Dashamsha", d12: "D12 · Dwadashamsha", western: "Western natal · Tropical",
   nakshatra: "Moon Nakshatra / Pada", periods: "Mahadasha / Antardasha", panchang: "Birth Panchang",
@@ -251,7 +251,9 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const explained = new Set<string>();
   const asked = new Set(intent.topics?.length ? intent.topics : [intent.topic]);
   const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
-  const western = snapshot.provenance.method === "western-tropical-whole-sign";
+  const western = snapshot.provenance.method.startsWith("western-");
+  // A Placidus snapshot says so in its heading; whole-sign Western and Vedic headings are unchanged.
+  const names = snapshot.provenance.method === "western-tropical-placidus" ? { ...toolNames, western: toolNames.western + " · Placidus houses" } : toolNames;
   const summaries = snapshot.summaries;
   const tools = [...new Set(intent.tools ?? [])];
   const unavailableBase = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",
@@ -357,3 +359,59 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     + (chartComparison && intent.contrast && !fieldNote && intent.topic === "overview" ? "" : supportingSections.join("\n\n"));
   return chartHeader(language, worldLang) + "\n" + body.trimEnd() + "\n\n" + disclaimer;
 }
+
+const TRADITION_LABELS: Record<"western" | "placidus" | "vedic", [string, string, string]> = {
+  western: ["Western · tropical zodiac · whole-sign houses", "पाश्चात्य · ट्रॉपिकल (सायन) राशि चक्र · होल-साइन भाव",
+    "Western · tropical zodiac · whole-sign houses"],
+  placidus: ["Western · tropical zodiac · Placidus houses", "पाश्चात्य · ट्रॉपिकल (सायन) राशि चक्र · प्लासिडस भाव",
+    "Western · tropical zodiac · Placidus houses"],
+  vedic: ["Vedic · sidereal zodiac (Lahiri ayanamsa) · whole-sign houses", "वैदिक · निरयन राशि चक्र (लाहिड़ी अयनांश) · होल-साइन भाव",
+    "Vedic · sidereal zodiac (Lahiri ayanamsa) · whole-sign houses"],
+};
+const SIDE_BY_SIDE: [string, string, string, string, string, string][] = [
+  ["Side by side", "tropical", "sidereal", "Ascendant",
+    "The two zodiacs are offset by the ayanamsa, so a placement can sit one sign earlier in the sidereal chart. Each list comes from its own calculation, and houses are counted separately in each; read each placement in its own system.",
+    "Unavailable: the two charts could not both be verified."],
+  ["आमने-सामने", "ट्रॉपिकल", "निरयन", "लग्न",
+    "दोनों राशि चक्रों में अयनांश का अंतर होता है, इसलिए निरयन चार्ट में कोई ग्रह एक राशि पहले दिख सकता है। हर सूची अपनी अलग गणना से है और भाव भी अलग-अलग गिने गए हैं; हर स्थिति को उसकी अपनी पद्धति में पढ़ें।",
+    "अनुपलब्ध: दोनों चार्ट सत्यापित नहीं हो सके।"],
+  ["Side by side", "tropical", "sidereal", "Ascendant",
+    "Dono zodiacs mein ayanamsa ka antar hota hai, isliye sidereal chart mein koi placement ek sign pehle aa sakta hai. Har list apni alag calculation se hai aur houses bhi alag gine gaye hain; har placement ko uske apne system mein padhein.",
+    "Unavailable: dono charts verify nahi ho sake."],
+];
+
+/**
+ * Kenji's comparison: the Western natal chart and the Vedic D1, each rendered from its own verified snapshot under its
+ * own labels, then a side-by-side sign list read from each snapshot separately. Nothing is converted between systems.
+ */
+export function renderTraditionComparison(western: PrivateKundaliChart, vedic: PrivateKundaliChart, intent: InterpretationIntent,
+  language: ConversationLanguage, worldLang?: WorldLanguage) {
+  if (!western.provenance.method.startsWith("western-") || vedic.provenance.method.startsWith("western-")) return undefined;
+  const westernLabel = TRADITION_LABELS[western.provenance.method === "western-tropical-placidus" ? "placidus" : "western"];
+  const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+  const header = chartHeader(language, worldLang) + "\n";
+  const disclaimer = "\n\n" + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
+  const body = (text: string) => text.startsWith(header) && text.endsWith(disclaimer)
+    ? text.slice(header.length, text.length - disclaimer.length).trim() : undefined;
+  // Both sections list the same bodies (Ascendant, Sun, Moon unless the seeker named planets) so they can be compared.
+  const scoped: InterpretationIntent = { ...intent, contrast: false, comparison: undefined, traitsFocus: undefined,
+    ...(intent.planets.length ? {} : { planets: ["Sun", "Moon"], includeAscendant: true }) };
+  const westernBody = body(renderLocalTools(western, { ...scoped, tools: ["western"], tradition: "western" }, language, worldLang));
+  const vedicBody = body(renderLocalTools(vedic, { ...scoped, tools: ["d1"], tradition: "vedic" }, language, worldLang));
+  if (!westernBody || !vedicBody) return undefined;
+  const [title, tropical, sidereal, ascendant, explanation] = SIDE_BY_SIDE[i]!;
+  const asked = intent.planets.filter((planet) => planet !== "Rahu" && planet !== "Ketu" && !/Node|Uranus|Neptune|Pluto/u.test(planet));
+  const shown = [...new Set(["Sun", "Moon", ...asked])];
+  const sign = (chart: PrivateKundaliChart, planet: string) => chart.chart.planets.find((entry) => entry.planet === planet)?.sign;
+  const rows = [`- ${ascendant}: ${western.chart.ascendantSign} (${tropical}) · ${vedic.chart.ascendantSign} (${sidereal})`,
+    ...shown.flatMap((planet) => {
+      const tropicalSign = sign(western, planet);
+      const siderealSign = sign(vedic, planet);
+      return tropicalSign && siderealSign ? [`- ${planetLabel(planet)}: ${tropicalSign} (${tropical}) · ${siderealSign} (${sidereal})`] : [];
+    })];
+  return header + "**" + westernLabel[i] + "**\n" + westernBody + "\n\n**" + TRADITION_LABELS.vedic[i] + "**\n" + vedicBody
+    + "\n\n**" + title + "**\n" + rows.join("\n") + "\n" + explanation + disclaimer;
+}
+
+export const traditionComparisonUnavailable = (language: ConversationLanguage, worldLang?: WorldLanguage) =>
+  SIDE_BY_SIDE[worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2]![5];

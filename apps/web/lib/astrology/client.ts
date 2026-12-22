@@ -32,6 +32,14 @@ interface ApiResponse<T> {
   data?: T;
 }
 
+/** A computation the astrology worker refused with a reason (for example Placidus at a polar latitude). */
+export class AstroWorkerError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+    this.name = "AstroWorkerError";
+  }
+}
+
 async function astroFetch<T>(path: string, body: Record<string, unknown>): Promise<T> {
   let response: Response;
   try {
@@ -46,7 +54,11 @@ async function astroFetch<T>(path: string, body: Record<string, unknown>): Promi
     throw new Error("Astrology worker is unavailable");
   }
 
-  if (!response.ok) throw new Error("Astrology worker could not complete the computation");
+  if (!response.ok) {
+    const failure = await response.json().catch(() => null) as { code?: unknown } | null;
+    throw new AstroWorkerError("Astrology worker could not complete the computation", response.status,
+      typeof failure?.code === "string" ? failure.code : undefined);
+  }
   const result = await response.json().catch(() => null) as ApiResponse<T> | null;
   if (result?.success !== true || result.data == null) {
     throw new Error("Astrology worker could not complete the computation");

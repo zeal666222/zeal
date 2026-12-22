@@ -25,7 +25,8 @@ const WESTERN_ASPECT_ANGLES: Array<{ type: AspectType; angle: number; orb: numbe
  * Compute Western transits for a given date relative to a natal chart.
  */
 export function computeWesternTransit(birthData: BirthData, transitDate: string, instants?: { birthUtc: Date; transitUtc: Date }): TransitData {
-  const natalChart = instants ? computeWesternNatalChart(birthData, "whole-sign", instants.birthUtc) : computeWesternNatalChart(birthData);
+  // Only natal planet longitudes are used (aspects), so no house system is needed; whole-sign keeps polar births working.
+  const natalChart = computeWesternNatalChart(birthData, "whole-sign", instants?.birthUtc);
 
   // Compute transit positions
   const dateTime = instants?.transitUtc ?? new Date(`${transitDate}T12:00:00Z`);

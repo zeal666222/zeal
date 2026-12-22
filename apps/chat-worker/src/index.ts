@@ -1,7 +1,8 @@
 import { ownerProfileMessage, PROFILE_REPLY } from "./kundali/profile-reply";
 import { calendarDate } from "./domain/result";
-import { isSavedProfileReply, canUsePrivateChart, privateKundaliEnabled, resolveIntakePlace, sharedAstrologyProfile } from "./kundali/private-intake";
+import { isSavedProfileReply, canUsePrivateChart, privateKundaliEnabled, privateToolkitEnabled, resolveIntakePlace, sharedAstrologyProfile } from "./kundali/private-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
+import { hasDualTraditionChart } from "./kundali/chart-tradition";
 import type { Env } from "./env";
 import { validateJWT, extractBearer, authSnapshot, mintRoomTicket } from "./auth";
 import { loadPersona } from "./persona-loader";
@@ -137,13 +138,17 @@ export default {
           if (needsPlaceRepair(profile) && canUsePrivateChart(env, consultantId, persona?.category, profile)) {
             profile = await repairProfilePlace(env, profile, (job) => ctx.waitUntil(job));
           }
+          // A dual-tradition room's panel shows one tradition at a time, calculated only when that view is opened.
+          const dual = hasDualTraditionChart(consultantId) && privateToolkitEnabled(env);
+          const tradition = dual && url.searchParams.get("tradition") === "vedic" ? "vedic" as const : dual ? "western" as const : undefined;
           for (let attempt = 0; attempt < 2; attempt++) {
             const revision = profileRevision(profile);
             const chart = canUsePrivateChart(env, consultantId, persona?.category, profile)
-              ? await buildPrivateKundali(env, userId, profile, consultantId) : null;
+              ? await buildPrivateKundali(env, userId, profile, consultantId, undefined, [], tradition) : null;
             const current = await readSeekerProfile(env, userId);
             if (revision === profileRevision(current)) {
-              return Response.json({ chart, revision }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+              return Response.json({ chart, revision, ...(dual ? { traditions: ["western", "vedic"], tradition } : {}) },
+                { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
             }
             profile = current;
           }

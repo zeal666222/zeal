@@ -52,7 +52,7 @@ test("Ananya reads the verified Western natal chart for 'kundli' in English, Hin
     for (const message of KUNDLI) {
       const reply = await turn(f, ANANYA, message);
       const event = chartOf(reply);
-      assert.equal(event.chart.provenance?.method ?? event.provenance?.method, "western-tropical-whole-sign", message);
+      assert.equal(event.chart.provenance?.method ?? event.provenance?.method, "western-tropical-placidus", message);
       assert.doesNotMatch(reply.text, UNAVAILABLE, message);
       assert.doesNotMatch(reply.text, /D1 · Rashi/u, message);
       assert.match(reply.text, /Western natal · Tropical/u, message);
@@ -83,7 +83,7 @@ test("every Western room reads 'kundli' as its natal chart; named sidereal divis
     // Priya's room is Vedic: "kundli" is still her sidereal D1.
     const priya = await turn(f, "ai-astro-priya", "Read my kundli");
     assert.match(priya.text, /D1 · Rashi\*\*\nCalculated placements/u);
-    assert.notEqual(chartOf(priya).chart.provenance?.method ?? chartOf(priya).provenance?.method, "western-tropical-whole-sign");
+    assert.ok(!(chartOf(priya).chart.provenance?.method ?? chartOf(priya).provenance?.method).startsWith("western-"));
   });
 });
 

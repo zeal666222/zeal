@@ -1,3 +1,4 @@
+import { intentForTradition, requestedTradition, usesPlacidusHouses } from "./chart-tradition";
 import { GAZETTEER, normalizePlace } from "@zeal/astrology";
 import type { Env } from "../env";
 import { calendarDate } from "../domain/result";
@@ -373,7 +374,8 @@ export function correctionRequest(text: string) {
   return undefined;
 }
 
-export function classifyPrivateIntake(text: string, state: IntakeState | null, redactedDisclosure: boolean, extended = false, isWestern = false) {
+export function classifyPrivateIntake(text: string, state: IntakeState | null, redactedDisclosure: boolean, extended = false, isWestern = false,
+  dualTradition = false) {
   const base = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
   // The redactor keeps any birth-detail phrase away from the provider. For routing, a phrase that names the saved
   // details without a value ("based on my birth details", "my birth details are saved") is not a disclosure.
@@ -429,8 +431,13 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, r
   if ((state && CANCEL.test(normalized)) || unknown) return { kind: "cancel", sensitive: details } as const;
   if (thirdParty && (chart || details || pending)) return { kind: "other", sensitive: true } as const;
   const asOfOnly = extended && mentionsTransit(normalized) && tokens.dates.length === 1 && tokens.clocks.length === 0 && !labeled;
-  const interpretation = ((!hasDateOrTime && !disclosed) || asOfOnly || chart) && !labeled && !declined
-    ? interpretationIntent(normalized, state?.interpretation, extended, isWestern) : null;
+  // A dual-tradition room keeps the conversation's tradition until a turn names another one (or both).
+  const tradition = dualTradition ? requestedTradition(normalized) ?? state?.interpretation?.tradition ?? "western" : undefined;
+  const traditionIntent = ((!hasDateOrTime && !disclosed) || asOfOnly || chart) && !labeled && !declined
+    ? interpretationIntent(normalized, tradition ? intentForTradition(state?.interpretation, tradition) : state?.interpretation,
+      extended, tradition ? tradition !== "vedic" : isWestern) : null;
+  const interpretation = tradition && traditionIntent?.kind === "interpret"
+    ? { kind: "interpret" as const, intent: { ...traditionIntent.intent, tradition } } : traditionIntent;
   if (interpretation?.kind === "private" || interpretation?.kind === "unsupported") {
     return { kind: interpretation.kind, sensitive: false } as const;
   }
@@ -668,22 +675,22 @@ const METHOD_NOTES: Record<string, [string, string, string]> = {
     "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। अरबी लॉट्स और चंद्र-मंज़िल की गणना यहाँ नहीं होती।",
     "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Arabic lots aur lunar mansions ki calculation yahan nahi hoti.",
   ],
-  // Kenji advertises a sidereal + tropical comparison, and Kenji, Ananya and Emma list Placidus houses; this room
-  // calculates only the tropical chart with whole-sign houses, so the reading says which method produced it.
+  // Kenji reads the Vedic and Western charts as separate calculations. Kenji, Ananya and Emma advertise Placidus houses,
+  // which their Western snapshots now use (verified against Swiss Ephemeris); POLAR_PLACIDUS_NOTE covers polar births.
   "ai-astro-kenji": [
-    "Method: this room calculates the Western tropical chart with whole-sign houses. A Vedic (sidereal) chart and Placidus houses are not calculated here, so the two systems are not compared from your saved details.",
-    "पद्धति: इस चैट में पाश्चात्य ट्रॉपिकल चार्ट होल-साइन भावों से बनता है। वैदिक (निरयन) चार्ट और प्लासिडस भाव यहाँ नहीं निकाले जाते, इसलिए आपके विवरण से दोनों पद्धतियों की तुलना नहीं होती।",
-    "Method: is room mein Western tropical chart whole-sign houses se banta hai. Vedic (sidereal) chart aur Placidus houses yahan calculate nahi hote, isliye aapke details se dono systems compare nahi hote.",
+    "Method: Western readings use the tropical zodiac with Placidus houses; Vedic readings use the sidereal zodiac with the Lahiri ayanamsa and whole-sign houses. Each comes from its own calculation, so placements from the two are never mixed.",
+    "पद्धति: पाश्चात्य पठन ट्रॉपिकल राशि चक्र और प्लासिडस भावों से होता है; वैदिक पठन लाहिड़ी अयनांश वाले निरयन राशि चक्र और होल-साइन भावों से। दोनों की गणना अलग होती है, इसलिए उनकी स्थितियाँ आपस में नहीं मिलाई जातीं।",
+    "Method: Western reading tropical zodiac aur Placidus houses se hoti hai; Vedic reading Lahiri ayanamsa wale sidereal zodiac aur whole-sign houses se. Dono ki calculation alag hoti hai, isliye placements aapas mein mix nahi hote.",
   ],
   "ai-astro-ananya": [
-    "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Placidus houses, synastry and composite charts are not calculated here.",
-    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। प्लासिडस भाव, सिनेस्ट्री और कंपोज़िट चार्ट यहाँ नहीं निकाले जाते।",
-    "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Placidus houses, synastry aur composite charts yahan calculate nahi hote.",
+    "Method: the Western chart uses the tropical zodiac and Placidus houses. Synastry and composite charts are not calculated here.",
+    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और प्लासिडस भावों से होती है। सिनेस्ट्री और कंपोज़िट चार्ट यहाँ नहीं निकाले जाते।",
+    "Method: Western chart tropical zodiac aur Placidus houses use karta hai. Synastry aur composite charts yahan calculate nahi hote.",
   ],
   "ai-astro-emma": [
-    "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Placidus houses, progressions and lunar returns are not calculated here.",
-    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। प्लासिडस भाव, प्रोग्रेशन और लूनर रिटर्न यहाँ नहीं निकाले जाते।",
-    "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Placidus houses, progressions aur lunar returns yahan calculate nahi hote.",
+    "Method: the Western chart uses the tropical zodiac and Placidus houses. Progressions and lunar returns are not calculated here.",
+    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और प्लासिडस भावों से होती है। प्रोग्रेशन और लूनर रिटर्न यहाँ नहीं निकाले जाते।",
+    "Method: Western chart tropical zodiac aur Placidus houses use karta hai. Progressions aur lunar returns yahan calculate nahi hote.",
   ],
   "ai-astro-carlos": [
     "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Eclipse dates and personal forecasts are not calculated here.",
@@ -753,8 +760,15 @@ export function kpReadingNote(text: string, language: ConversationLanguage, char
 }
 
 /** States which method produced the chart, for consultants whose tradition is not the calculator's. */
-export function chartMethodNote(consultantId: string, language: ConversationLanguage) {
-  const note = METHOD_NOTES[consultantId];
+// Placidus is undefined inside the polar circles; a Placidus room calculates that birth with whole-sign houses and says so.
+const POLAR_PLACIDUS_NOTE: [string, string, string] = [
+  "Method: Placidus houses cannot be calculated for a birth inside the polar circles, so this Western chart uses the tropical zodiac with whole-sign houses.",
+  "पद्धति: ध्रुवीय वृत्त के भीतर हुए जन्म के लिए प्लासिडस भाव नहीं निकाले जा सकते, इसलिए यह पाश्चात्य चार्ट ट्रॉपिकल राशि चक्र और होल-साइन भावों से बना है।",
+  "Method: Polar circle ke andar hue janm ke liye Placidus houses calculate nahi ho sakte, isliye yeh Western chart tropical zodiac aur whole-sign houses se bana hai.",
+];
+
+export function chartMethodNote(consultantId: string, language: ConversationLanguage, method?: string) {
+  const note = method === "western-tropical-whole-sign" && usesPlacidusHouses(consultantId) ? POLAR_PLACIDUS_NOTE : METHOD_NOTES[consultantId];
   return note ? note[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2] : undefined;
 }
 

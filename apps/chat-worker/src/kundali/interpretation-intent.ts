@@ -48,6 +48,8 @@ export type InterpretationIntent = {
   explicitTools?: PrivateAstrologyTool[];
   transitDate?: string;
   transitSystem?: "vedic" | "western";
+  /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
+  tradition?: "vedic" | "western" | "both";
 };
 type InterpretationResult = { kind: "interpret"; intent: InterpretationIntent }
   | { kind: "private" | "unsupported" } | null;

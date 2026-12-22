@@ -12,7 +12,7 @@ import type {
 } from "../types";
 import { ZODIAC_SIGNS, WESTERN_PLANETS } from "../types";
 import { getWesternPlanetPositions, getAstroTime } from "../utils/ephemeris";
-import { computeHouses, getHouseForPlanet, computeAscendant, computeMC, computeLST } from "../utils/houses";
+import { computeHouses, getHouseForPlanet, computeAscendant, computeMC, computeLST, apparentObliquity, toJulianDate } from "../utils/houses";
 import { computeAllAspects } from "../utils/aspects";
 import { degreesToSignDeg, getNakshatra, parseBirthDateTime } from "../vedic/rashi";
 
@@ -30,12 +30,14 @@ export function computeWesternNatalChart(
   // Compute Local Sidereal Time
   const lst = computeLST(dateTime, birthData.birthPlace.lng);
 
-  // Compute MC and Ascendant (tropical, no ayanamsa correction)
-  const mcDegree = computeMC(lst);
-  const ascDegree = computeAscendant(lst, birthData.birthPlace.lat);
+  // Compute MC and Ascendant (tropical, no ayanamsa correction) with the true obliquity of the date, as the progressed
+  // chart already does; Placidus needs the same RAMC and obliquity for its intermediate cusps.
+  const obliquity = apparentObliquity(toJulianDate(dateTime));
+  const mcDegree = computeMC(lst, obliquity);
+  const ascDegree = computeAscendant(lst, birthData.birthPlace.lat, obliquity);
 
-  // Compute houses
-  const houses = computeHouses(ascDegree, mcDegree, birthData.birthPlace.lat, houseSystem);
+  // Compute houses (Placidus throws HouseSystemUnavailableError inside the polar circles)
+  const houses = computeHouses(ascDegree, mcDegree, birthData.birthPlace.lat, houseSystem, { ramc: lst, obliquity });
 
   // Get tropical planet positions
   const planetStates = getWesternPlanetPositions(time);

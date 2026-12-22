@@ -5,6 +5,7 @@ import { buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrato
 import { chartInterpretationUnavailable, privateChartRevision } from "./kundali/private-interpretation";
 import type { ConversationLanguage } from "./support/multilingual";
 import { buildPrivateKundali } from "./kundali/private-chart";
+import { WESTERN_CHART_VERSION, type ChartTradition } from "./kundali/chart-tradition";
 import { canUsePrivateChart, hasVedicCalculator } from "./kundali/private-intake";
 import { profileRevision, readSeekerProfile } from "./seeker-profile";
 import { buildTarotSSEEvent, restoreTarot } from "./tarot/orchestrator";
@@ -29,6 +30,12 @@ interface Completion {
   interpretationLanguage?: ConversationLanguage;
   suggestions?: Suggestion[];
   excludedDivisions?: number[];
+  /** Dual-tradition rooms: the tradition(s) the reply was calculated in; a replay rebuilds each or reports it stale. */
+  chartTraditions?: ChartTradition[];
+  /** The method(s) the reply's snapshot(s) were calculated with. Absent on turns completed before Phase 3B. */
+  chartMethods?: string[];
+  /** WESTERN_CHART_VERSION the reply was read from; absent before Phase 3B. */
+  westernChartVersion?: number;
 }
 
 const LEASE_MS = 120_000; // Longer than the Worker generation deadline.
@@ -106,10 +113,19 @@ export async function replayChatTurn(env: Env, owner: string, room: string, turn
     || await privateChartRevision(interpretedProfile, turn.id) !== completion.interpretationRevision);
   const chartProfile = completion.hasChart && completion.privateKundali && !staleRevision
     ? interpretedProfile ?? await readSeekerProfile(env, owner) : null;
-  const chart = completion.hasChart && !staleRevision ? completion.privateKundali
+  const traditions = completion.chartTraditions?.length ? completion.chartTraditions : [undefined];
+  const charts = completion.hasChart && !staleRevision ? completion.privateKundali
     ? canUsePrivateChart(env, row.sender_id, "ASTROLOGER", chartProfile)
-      ? await buildPrivateKundali(env, owner, chartProfile, row.sender_id, undefined, completion.excludedDivisions) : null
-    : hasVedicCalculator(row.sender_id) ? await buildOpenerChartEvent(env, owner) : null : null;
+      ? await Promise.all(traditions.map((tradition) =>
+        buildPrivateKundali(env, owner, chartProfile, row.sender_id, undefined, completion.excludedDivisions, tradition))) : [null]
+    : [hasVedicCalculator(row.sender_id) ? await buildOpenerChartEvent(env, owner) : null] : [null];
+  // A reply replays its chart only when every snapshot it was read from still verifies with the same method and, for a
+  // Western chart, the same calculation version. Replies stored before Phase 3B carry neither: their Western charts
+  // used the old houses and obliquity, so they are stale; the Vedic calculation did not change and still replays.
+  const methods = charts.flatMap((built) => built && "provenance" in built && "method" in built.provenance ? [built.provenance.method as string] : []);
+  const methodChanged = (completion.chartMethods !== undefined && completion.chartMethods.join() !== methods.join())
+    || (methods.some((method) => method.startsWith("western-")) && completion.westernChartVersion !== WESTERN_CHART_VERSION);
+  const chart = charts.every(Boolean) && !methodChanged ? charts[0] : null;
   const stalePersonal = completion.personalProfileRevision !== undefined
     && profileRevision(await readSeekerProfile(env, owner)) !== completion.personalProfileRevision;
   const stale = staleRevision || (completion.interpretationRevision && completion.hasChart && !chart) || stalePersonal;

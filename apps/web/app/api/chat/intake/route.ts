@@ -21,8 +21,11 @@ export async function GET(req: Request) {
   const auth = await resolveWorkerAuth();
   if (!auth.accessToken) return failure(new WorkerError(auth.userId ? 503 : 401, auth.userId ? "Session is warming up" : "Unauthorized"));
   try {
-    const room = new URL(req.url).searchParams.get("kundaliRoom");
-    return room ? NextResponse.json(await getPrivateKundali(auth.accessToken, room), { headers })
+    const params = new URL(req.url).searchParams;
+    const room = params.get("kundaliRoom");
+    // Only a dual-tradition room uses this; the Worker ignores it elsewhere.
+    const tradition = params.get("tradition") === "vedic" ? "vedic" : params.get("tradition") === "western" ? "western" : undefined;
+    return room ? NextResponse.json(await getPrivateKundali(auth.accessToken, room, tradition), { headers })
       : result(await getIntake(auth.accessToken));
   } catch (error) {
     return failure(error);

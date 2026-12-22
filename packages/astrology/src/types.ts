@@ -332,7 +332,7 @@ export interface PrivateKundaliChart {
   provenance: {
     status: "verified";
     inputCompleteness: "complete";
-    method: "vedic-lahiri-whole-sign-vimshottari" | "western-tropical-whole-sign";
+    method: "vedic-lahiri-whole-sign-vimshottari" | "western-tropical-whole-sign" | "western-tropical-placidus";
     version: string;
     node: "mean" | "none";
     timeConvention: "gregorian-iana-v1";

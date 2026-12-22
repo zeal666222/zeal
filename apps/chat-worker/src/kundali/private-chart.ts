@@ -1,10 +1,11 @@
-import { computeDivisionalChart, computeNavamsaChart, computePanchanga, computeRashiChart, computeTransit,
+import { HouseSystemUnavailableError, computeDivisionalChart, computeNavamsaChart, computePanchanga, computeRashiChart, computeTransit,
   computeVimshottariDasha, computeWesternNatalChart, computeWesternTransit, resolveLocalBirthTime, ZODIAC_SIGNS } from "@zeal/astrology";
 import type { NatalChart, PrivateChartFacts, PrivateKundaliChart } from "@zeal/astrology/types";
 import type { Env } from "../env";
 import { CALCULATED_CHART, birthProfileMatches, readSeekerProfile, type SeekerProfileRow } from "../seeker-profile";
 import { resolvePrivateBirth } from "./service";
 import { hasWesternPrivateChartTool, privateToolkitEnabled } from "./private-intake";
+import { hasDualTraditionChart, usesPlacidusHouses, type ChartTradition } from "./chart-tradition";
 
 const signExists = (sign: string) => ZODIAC_SIGNS.some((value) => value === sign);
 
@@ -29,17 +30,29 @@ function chartFacts(chart: NatalChart, count: number): PrivateChartFacts | null 
 export const PRIVATE_VARGAS = [2, 3, 7, 10, 12] as const;
 
 export async function buildPrivateKundali(env: Env, userId: string, row: SeekerProfileRow | null, consultantId = "",
-  transitDate?: string, excludedDivisions: readonly number[] = []): Promise<PrivateKundaliChart | null> {
+  transitDate?: string, excludedDivisions: readonly number[] = [], tradition?: ChartTradition): Promise<PrivateKundaliChart | null> {
   if (!row || row.user_id !== userId || row.consultant_consent === 0 || !row.pob) return null;
   const resolved = resolvePrivateBirth(row);
   if (!resolved) return null;
   const { birthData, resolvedUtc } = resolved;
   const extended = privateToolkitEnabled(env);
-  const western = hasWesternPrivateChartTool(env, consultantId);
-  if (western && row.consultant_consent !== 1) return null;
+  // A dual-tradition room calculates only the tradition the turn asked for (Western by default), each as its own snapshot.
+  const dual = hasDualTraditionChart(consultantId) && privateToolkitEnabled(env);
+  const western = dual ? tradition !== "vedic" : hasWesternPrivateChartTool(env, consultantId);
+  if ((western || dual) && row.consultant_consent !== 1) return null;
 
   try {
-    const natal = western ? computeWesternNatalChart(birthData, "whole-sign", resolvedUtc) : computeRashiChart(birthData, resolvedUtc);
+    // Placidus where the room advertises it; inside the polar circles it is undefined, so that birth is calculated and
+    // labelled whole-sign (never whole-sign cusps under the Placidus name).
+    let placidus = western && usesPlacidusHouses(consultantId);
+    let natal;
+    try {
+      natal = western ? computeWesternNatalChart(birthData, placidus ? "placidus" : "whole-sign", resolvedUtc) : computeRashiChart(birthData, resolvedUtc);
+    } catch (error) {
+      if (!(placidus && error instanceof HouseSystemUnavailableError)) throw error;
+      placidus = false;
+      natal = computeWesternNatalChart(birthData, "whole-sign", resolvedUtc);
+    }
     const chart = chartFacts(natal, western ? 12 : 9);
     if (!chart) return null;
     const divisionalCharts: PrivateKundaliChart["divisionalCharts"] = [];
@@ -70,7 +83,8 @@ export async function buildPrivateKundali(env: Env, userId: string, row: SeekerP
       } catch {
         // A period calculation is independent of natal placements.
       }
-      if (extended) {
+      // The dual room's Parashari reading uses D1 and D9 only; the other vargas are not calculated for it.
+      if (extended && !dual) {
         for (const division of PRIVATE_VARGAS) {
           if (excludedDivisions.includes(division)) continue;
           try {
@@ -117,7 +131,7 @@ export async function buildPrivateKundali(env: Env, userId: string, row: SeekerP
     return {
       type: "kundali_chart",
       provenance: { ...CALCULATED_CHART,
-        method: western ? "western-tropical-whole-sign" : CALCULATED_CHART.method,
+        method: placidus ? "western-tropical-placidus" : western ? "western-tropical-whole-sign" : CALCULATED_CHART.method,
         ...(extended ? { version: "3" } : {}),
         node: "mean", timeConvention: "gregorian-iana-v1" },
       birth: { name: current.name, dob: birthData.birthDate, tob: birthData.birthTime, pob: row.pob },
