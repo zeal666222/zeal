@@ -1,0 +1,30 @@
+// Shared setup for the P1 regression tests (production E2E run full-660, 2026-12-23): the real handler with
+// production [vars], a mocked provider and a synthetic saved profile whose values differ from every input typed in
+// the tests, so a reply computed from the saved profile cannot pass by accident. Expected numerology values come from
+// the independent reference in numerology-reference.mjs, not from the worker's calculator.
+import { bundleWorker, fixture, mockWire } from "./worker-fixture.mjs";
+import { loadCatalog } from "./catalog.mjs";
+import { productionVars, productionModel } from "./production-env.mjs";
+import { reference } from "./numerology-reference.mjs";
+
+export const bundle = await bundleWorker();
+const consultants = loadCatalog().manifest.consultants;
+export const saved = { revision: 3, mirror_reconciled: 1, mirrored_revision: 3, consultant_consent: 1, name: "Rhea Sample",
+  dob: "1988-11-03", tob: "07:45", pob: "Pune, Maharashtra, India", latitude: 18.5204, longitude: 73.8567, timezone: "Asia/Kolkata" };
+export const SAVED_VALUES = /Rhea Sample|1988-11-03|07:45|Pune|18\.52|73\.85/u;
+export const CONSENT_PROMPT = /May I use your saved name or birth date/u;
+
+let reply = 0;
+/** A fixture with every consultant; `script` replies stand in for the provider, in order. */
+export async function setup(script = [], extra = {}) {
+  globalThis.fetch = async () => new Response("unexpected", { status: 500 });
+  return fixture(bundle.worker, consultants, { roomClass: bundle.ChatRoom, model: productionModel(), vars: productionVars(),
+    serviceMirror: true, idempotency: true, profile: { ...saved }, ...extra,
+    binding: async () => new Response(mockWire.reply(script.shift() ?? `Synthetic consultant reply ${++reply}.`)).body });
+}
+
+export const lifePath = reference.lifePath("1995-04-15"); // 34 → 7
+export const pyth = reference.expression("Asha Fictional", "pythagorean"); // 55 → 10 → 1
+export const chal = reference.expression("Asha Fictional", "chaldean"); // 43 → 7
+export const chain = (steps) => steps.join(" → ");
+export const NUMEROLOGISTS = ["amara", "isabella", "kwame", "lakshmi", "priyanka", "sanjay"];

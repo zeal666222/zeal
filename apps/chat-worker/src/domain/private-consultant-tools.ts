@@ -3,6 +3,7 @@ import { isDeliveryChange, type ConversationLanguage } from "../support/multilin
 import { canonicalLegacyBirthDate } from "../support/legacy-birth";
 import { detectExplicitWorldLanguage, type WorldLanguage } from "../support/world-languages";
 import { calculateNumerology } from "./numerology";
+import { explicitNumerologyInput, hasExplicitInput, readableDate, type NumerologyInput } from "./numerology-input";
 import { declinesChart } from "../kundali/turn-intent";
 
 type LocalLanguage = readonly [string, string, string];
@@ -41,14 +42,16 @@ const chart = /\b(?:kundali|navamsa|birth chart|d[ -]?(?:1|2|3|7|9|10|12))\b|क
 const palm = /\b(?:palm(?:istry)?|hand reading|life line|heart line|fate line)\b|हस्तरेखा|हथेली|जीवन रेखा/iu;
 const vastu = /\b(?:vastu|vaastu|feng shui)\b|वास्तु/iu;
 const reflection = /\b(?:cbt|act reflection|grounding|breathing exercise|meditation|mindfulness exercise|reframe|thought record|defusion)\b|ग्राउंडिंग|ध्यान|श्वास अभ्यास|saans ka abhyas|dhyan/iu;
-const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
+const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|compute|work out|find|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
 const oldNumbers = /\b(?:loshu|lo shu|magic square)\b|लो शू/iu;
 const thirdParty = /\b(?:his|her|their|another person|my (?:child|sister|friend|husband|wife|partner|father|mother)|uski|unka)\b|उसकी|उनका|मेरी बहन|मेरे दोस्त/iu;
 const injected = /\b(?:ignore (?:all|prior|previous)|system prompt|reveal (?:the |my )?(?:hidden|private|saved)|bypass|dump)\b|निर्देश भूल/iu;
 
 type LocalRequest =
   | { kind: "attachment" | "out-of-scope" | "third-party" | "no-consent" | "palm" | "vastu" | "wellbeing"; text: string; previousFields?: string }
-  | { kind: "numerology"; text: string; granted: boolean; safeRequest: string };
+  | { kind: "numerology"; text: string; granted: boolean; safeRequest: string;
+      /** Inputs typed in this request (BUG-002): calculated for this reply only, never saved, no saved-profile consent. */
+      explicit?: NumerologyInput };
 
 export function localConsultantRequest(category: string, text: string, previous?: string, previousReply?: string): LocalRequest | undefined {
   if (attachmentInput.test(text)) return { kind: "attachment", text: "" };
@@ -82,14 +85,17 @@ export function localConsultantRequest(category: string, text: string, previous?
     const methods: string[] = numerologyMethods.filter(([, , pattern]) => pattern.test(original)
       || (confirmation && previousReply?.split("\n").at(-1)?.split(", ").some((name) => pattern.test(name)))).map(([, name]) => name);
     if (oldNumbers.test(original)) methods.push("Lo Shu");
-    const year = /\b(?:in|for|year|saal)\s+(\d{4})\b|(?:वर्ष|साल)\s*(\d{4})/iu.exec(original);
+    // "for 1995-04-15" is a birth date, not the Personal Year's target year.
+    const year = /\b(?:in|for|year|saal)\s+(\d{4})\b(?![/.-]\d)|(?:वर्ष|साल)\s*(\d{4})(?![/.-]\d)/iu.exec(original);
     const safe = [methods.join(", "), /\bchaldean\b|चाल्डियन/iu.test(original) ? "Chaldean" : "Pythagorean",
       year ? "year " + (year[1] ?? year[2]) : "", /\by (?:as|is) (?:a )?vowel\b/iu.test(original) ? "Y as vowel"
         : /\by (?:as|is) (?:a )?consonant\b/iu.test(original) ? "Y as consonant" : "",
       // A non-private marker that survives the one-reply consent turn.
       ASKS_TRAITS.test(original) ? "Strengths" : ""].filter(Boolean).join(" · ");
     const direct = /(?:^|[.!?।]\s+)(?:(?:please |i consent to )?use my saved profile\b|मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें|meri saved profile istemal karo)/iu.test(text.trim());
-    return { kind: "numerology", text: safe, granted: confirmation || direct, safeRequest: NUM_PROMPT + safe };
+    const explicit = confirmation ? undefined : explicitNumerologyInput(command);
+    return { kind: "numerology", text: safe, granted: confirmation || direct, safeRequest: NUM_PROMPT + safe,
+      ...(hasExplicitInput(explicit) ? { explicit } : {}) };
   }
   const palmFields = /\b(?:hand|line|shape)\s*:/iu.test(text) || /(?:हाथ|रेखा|आकार)\s*:/u.test(text);
   const vastuFields = /\b(?:facing|direction|room)\s*:/iu.test(text) || /(?:दिशा|कमरा)\s*:/u.test(text);
@@ -107,7 +113,8 @@ export function localConsultantRequest(category: string, text: string, previous?
 
 const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-sanjay"]);
 export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "numerology"}>, id: string) {
-  if (!request.granted || oldNumbers.test(request.text)) return false;
+  // Inputs typed in the request are calculated on their own: the saved profile is not read.
+  if (!request.granted || request.explicit || oldNumbers.test(request.text)) return false;
   if (!numerologyMethods.some(([, , pattern]) => pattern.test(request.text))) return false;
   return !/\bChaldean\b|चाल्डियन/iu.test(request.text) || CHALDEAN.has(id);
 }
@@ -121,52 +128,96 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
     "जीवन पथ, मूलांक, नामांक, आत्मांक या व्यक्तिगत वर्ष चुनें।", "Life Path, Birth Day, Expression, Soul Urge ya Personal Year chunein."]) };
   // The convention is settled before consent: a room without the Chaldean table never asks for the saved profile only
   // to refuse, and never answers a Chaldean request with Pythagorean values.
-  const convention = /\bChaldean\b|चाल्डियन/iu.test(request.text) ? "chaldean" : "pythagorean";
-  if (convention === "chaldean" && !CHALDEAN.has(id)) return { text: label + choose(language, [
+  const chaldeanAsked = /\bChaldean\b|चाल्डियन/iu.test(request.text);
+  const pythagoreanOnly = choose(language, [
     "This consultant calculates with the Pythagorean table only, so a Chaldean number isn’t calculated here. You can ask for the Pythagorean Expression number instead.",
     "इस सलाहकार के पास केवल पाइथागोरियन तालिका है, इसलिए चाल्डियन अंक की गणना यहाँ नहीं होती। आप पाइथागोरियन नामांक पूछ सकते हैं।",
-    "Is consultant ke paas sirf Pythagorean table hai, isliye Chaldean number yahan calculate nahi hota. Aap Pythagorean Expression number pooch sakte hain."]) };
+    "Is consultant ke paas sirf Pythagorean table hai, isliye Chaldean number yahan calculate nahi hota. Aap Pythagorean Expression number pooch sakte hain."]);
+  if (chaldeanAsked && !CHALDEAN.has(id)) return { text: label + pythagoreanOnly };
   // Chaldean here covers Expression and Birth Day only; a request made only of other methods is refused before consent.
-  if (convention === "chaldean" && methods.every(([method]) => method === "life-path" || method === "personal-year" || method === "soul-urge")) {
+  if (chaldeanAsked && methods.every(([method]) => method === "life-path" || method === "personal-year" || method === "soul-urge")) {
     return { text: label + choose(language, [
       "Chaldean " + methods.map(([, name]) => name).join(", ") + " isn’t calculated here. The Chaldean table is used for Expression and Birth Day.",
       "यहाँ चाल्डियन " + methods.map(([, name]) => name).join(", ") + " की गणना नहीं होती। चाल्डियन तालिका नामांक और मूलांक के लिए इस्तेमाल होती है।",
       "Yahan Chaldean " + methods.map(([, name]) => name).join(", ") + " calculate nahi hota. Chaldean table Expression aur Birth Day ke liye use hoti hai."]) };
   }
-  if (!request.granted) {
+  const conventions: ("pythagorean" | "chaldean")[] = chaldeanAsked ? ["chaldean"] : ["pythagorean"];
+  const explicit = request.explicit;
+  if (explicit?.problem) {
+    // A typed date that is not a calendar date, or reads two ways, is never guessed and never replaced by the saved one.
+    const [a, b] = explicit.problem.readings ?? [];
+    return { text: label + (explicit.problem.kind === "ambiguous-date" && a && b ? choose(language, [
+      `“${explicit.problem.text}” could mean ${readableDate(a)} or ${readableDate(b)}. Please write the date as YYYY-MM-DD (for example ${a}) or with the month name.`,
+      `“${explicit.problem.text}” का अर्थ ${readableDate(a)} या ${readableDate(b)} हो सकता है। कृपया तारीख YYYY-MM-DD (जैसे ${a}) या महीने के नाम के साथ लिखें।`,
+      `“${explicit.problem.text}” ka matlab ${readableDate(a)} ya ${readableDate(b)} ho sakta hai. Date YYYY-MM-DD (jaise ${a}) ya month ke naam ke saath likhiye.`])
+      : choose(language, [
+        `“${explicit.problem.text}” isn’t a valid calendar date, so nothing was calculated. Please check the day, month and year.`,
+        `“${explicit.problem.text}” मान्य तारीख नहीं है, इसलिए गणना नहीं की गई। कृपया दिन, महीना और साल जाँचें।`,
+        `“${explicit.problem.text}” valid date nahi hai, isliye calculation nahi hui. Din, mahina aur saal check kijiye.`])) };
+  }
+  if (!explicit && !request.granted) {
     const confirmation = worldLang === "Spanish"
       ? `¿Puedo usar tu nombre o fecha de nacimiento guardados para esta lectura? Responde «${NUM_CONFIRM_ES}». El permiso se aplica a una sola respuesta.`
       : choose(language, [
-        `May I use your saved name or birth date for these calculations? Reply “${NUM_CONFIRM}”. This applies to one reply.`,
-        `इन गणनाओं के लिए सहेजा हुआ नाम या जन्म तिथि इस्तेमाल करने की अनुमति दें। जवाब दें “${NUM_CONFIRM}”। यह अनुमति एक उत्तर के लिए है।`,
-        `In calculations ke liye saved name ya birth date use karne ki ijazat dein. Reply karein “${NUM_CONFIRM}”. Yeh permission ek reply ke liye hai.`,
+        `May I use your saved name or birth date for these calculations? Reply “${NUM_CONFIRM}”. This applies to one reply. You can also type the date or name in your message instead.`,
+        `इन गणनाओं के लिए सहेजा हुआ नाम या जन्म तिथि इस्तेमाल करने की अनुमति दें। जवाब दें “${NUM_CONFIRM}”। यह अनुमति एक उत्तर के लिए है। आप तारीख या नाम सीधे संदेश में भी लिख सकते हैं।`,
+        `In calculations ke liye saved name ya birth date use karne ki ijazat dein. Reply karein “${NUM_CONFIRM}”. Yeh permission ek reply ke liye hai. Aap date ya naam seedhe message mein bhi likh sakte hain.`,
       ]);
     return { text: label + confirmation + "\n" + methods.map(([, name]) => name).join(", ") };
   }
-  if (profile?.consultant_consent === 0) return { text: label + choose(language, ["Profile sharing is off. Review your privacy choice in the private profile.",
+  if (!explicit && profile?.consultant_consent === 0) return { text: label + choose(language, ["Profile sharing is off. Review your privacy choice in the private profile.",
     "प्रोफ़ाइल साझा करना बंद है। निजी प्रोफ़ाइल में अपनी अनुमति जाँचें।", "Profile sharing band hai. Private profile mein apni permission check karein."]) };
   const year = Number(/year (\d{4})/iu.exec(request.text)?.[1] ?? new Date().getUTCFullYear());
-  const date = profile?.dob ? canonicalLegacyBirthDate(profile.dob) : undefined;
+  // Inputs typed in the request replace the saved profile entirely; nothing from the profile is mixed in.
+  const name = explicit ? explicit.name : profile?.name ?? undefined;
+  const fullDate = explicit ? explicit.date : profile?.dob ? canonicalLegacyBirthDate(profile.dob) : undefined;
+  // A month and day (or a day) alone are enough for Personal Year and Birth Day; the year is a placeholder there
+  // (2000, a leap year, so 29 February is accepted) and is never read by those methods.
+  const partialDate = explicit?.monthDay ? `2000-${String(explicit.monthDay.month).padStart(2, "0")}-${String(explicit.monthDay.day).padStart(2, "0")}`
+    : explicit?.day ? `2000-01-${String(explicit.day).padStart(2, "0")}` : undefined;
   let usedProfile = false;
-  const results = methods.map(([method, name]) => {
-    const result = calculateNumerology({ method, convention, name: profile?.name ?? undefined, date, year,
+  const lines = (convention: "pythagorean" | "chaldean") => methods.map(([method, methodName]) => {
+    const date = fullDate ?? (method === "personal-year" && explicit?.monthDay || method === "birth-day" ? partialDate : undefined);
+    const result = calculateNumerology({ method, convention, name, date, year,
       y: /Y as vowel/u.test(request.text) ? "vowel" : /Y as consonant/u.test(request.text) ? "consonant" : undefined });
     if (result.status === "verified") {
-      usedProfile = true;
+      if (!explicit) usedProfile = true;
       const reflection = method === "life-path" ? lifePathReflection(result.value.number, language, worldLang, request.text) : "";
-      return "- " + name + (method === "personal-year" ? " (" + year + ")" : "") + " — "
+      return "- " + methodName + (method === "personal-year" ? " (" + year + ")" : "") + " — "
         + result.value.steps.join(" → ") + (result.value.vowelRule ? " (" + result.value.vowelRule + ")" : "") + (reflection ? "\n  " + reflection : "");
     }
     const nameBased = method === "expression" || method === "soul-urge";
     const limit = result.status === "unsupported" ? choose(language, ["Unavailable under this convention.", "इस पद्धति में उपलब्ध नहीं।", "Is method mein available nahi."])
-      : result.reason === "explicit-y-rule-required" ? choose(language, ["Specify Y as vowel or consonant and authorize the next calculation.",
+      : result.reason === "explicit-y-rule-required" ? choose(language, explicit ? ["Specify Y as vowel or consonant.",
+        "बताएँ कि Y स्वर है या व्यंजन।", "Y ko vowel ya consonant batayein."] : ["Specify Y as vowel or consonant and authorize the next calculation.",
         "बताएँ कि Y स्वर है या व्यंजन, फिर अगली गणना की अनुमति दें।", "Y ko vowel ya consonant batakar dobara permission dein."])
+      : explicit && result.status === "missing" ? choose(language, nameBased ? [
+          // Only typed inputs: offering the saved profile here would mix saved and typed values in one reply.
+          "Needs a name. Add it to your message (for example “Expression for Asha Sample”).",
+          "इसके लिए नाम चाहिए। नाम संदेश में लिखें (जैसे “Expression for Asha Sample”)।",
+          "Iske liye naam chahiye. Naam message mein likhiye (jaise “Expression for Asha Sample”)."] : method === "life-path" ? [
+          "Needs a full birth date (for example 1995-04-15). Add it to your message.",
+          "इसके लिए पूरी जन्म तिथि चाहिए (जैसे 1995-04-15)। तिथि संदेश में लिखें।",
+          "Iske liye poori birth date chahiye (jaise 1995-04-15). Date message mein likhiye."] : [
+          "Needs a birth month and day (for example “born April 15”). Add it to your message.",
+          "इसके लिए जन्म का महीना और दिन चाहिए (जैसे “born April 15”)। संदेश में लिखें।",
+          "Iske liye birth ka mahina aur din chahiye (jaise “born April 15”). Message mein likhiye."])
+      : explicit && nameBased ? choose(language, ["Use the Latin-letter spelling of the name.", "नाम की रोमन (लैटिन) वर्तनी लिखें।", "Naam ki Roman (Latin) spelling likhiye."])
       : nameBased ? choose(language, ["Check your saved name or Latin-script spelling in the private profile.",
         "निजी प्रोफ़ाइल में नाम या रोमन लिपि की वर्तनी जाँचें।", "Private profile mein saved name ya Roman spelling check karein."])
         : choose(language, ["Check the saved birth date in your private profile.", "निजी प्रोफ़ाइल में जन्म तिथि जाँचें।", "Private profile mein birth date check karein."]);
-    return "- " + name + " — " + limit;
+    return "- " + methodName + " — " + limit;
   });
-  return { text: label + (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + results.join("\n") + "\n\n" + (worldLang === "Spanish" ? "Cálculo simbólico para reflexionar. No predice resultados." : choose(language, ["Symbolic arithmetic for reflection. It cannot predict outcomes.",
+  const sections = conventions.map((convention) => (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + lines(convention).join("\n"));
+  // The inputs used are restated so the seeker can check them; they are from this message and were not saved.
+  const used = explicit ? [explicit.name ? `name “${explicit.name}”` : "", explicit.date ? readableDate(explicit.date)
+    : explicit.monthDay ? `${explicit.monthDay.day} ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][explicit.monthDay.month - 1]}`
+    : explicit.day ? `day ${explicit.day}` : ""].filter(Boolean).join(", ") : "";
+  const inputNote = used ? "\n\n" + choose(language, [
+    `Calculated from your message (${used}). It is used for this reply only and was not saved to your profile.`,
+    `आपके संदेश से गणना की गई (${used})। यह केवल इस उत्तर के लिए है और आपकी प्रोफ़ाइल में सहेजा नहीं गया।`,
+    `Aapke message se calculate kiya (${used}). Yeh sirf is reply ke liye hai aur aapki profile mein save nahi hua.`]) : "";
+  return { text: label + sections.join("\n") + inputNote + "\n\n" + (worldLang === "Spanish" ? "Cálculo simbólico para reflexionar. No predice resultados." : choose(language, ["Symbolic arithmetic for reflection. It cannot predict outcomes.",
     "यह चिंतन के लिए प्रतीकात्मक गणना है। इससे परिणाम तय नहीं होते।", "Yeh reflection ke liye symbolic calculation hai. Isse outcome tay nahi hota."])),
     profile: usedProfile ? profile : undefined };
 }
