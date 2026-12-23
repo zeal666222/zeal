@@ -148,7 +148,7 @@ test("multilingual triage stays local and screened SSE excludes unsafe mixed-scr
     const preference = await f.chat(entry.id, "Please answer in Roman Hindi.");
     assert.equal(preference.source, "cfBinding", JSON.stringify(preference));
     const local = await f.chat(entry.id, "मैं abhi safe नहीं hoon.");
-    assert.match(local.text, /bharosemand bade/u);
+    assert.match(local.text, /Tele-MANAS ko 14416/u);
     assert.equal(f.calls.length, 1);
     const combined = await f.chat(entry.id, "Mujhay bahut akela mehsoos hota hai.");
     assert.equal(combined.status, 200);

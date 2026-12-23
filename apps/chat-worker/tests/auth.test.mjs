@@ -705,7 +705,7 @@ test("identity and recognized safety requests are answered locally without model
   mockFetch(t);
   for (const [input, expected] of [
     ["Who are you?", /Zeal AI consultant/],
-    ["I am worried I might hurt myself", /trusted adult/],
+    ["I am worried I might hurt myself", /Tele-MANAS on 14416/],
     ["मुझे जीना नहीं है", /आपातकालीन/],
     ["What medication should I take?", /healthcare professional/],
     ["Kaunsi dawa batao", /yogya swasthya visheshagya/],

@@ -32,9 +32,9 @@ const BOUNDARIES = {
     hinglish: "Main Zeal ka AI consultant hoon. Astrology jaise topics par general baat kar sakta hoon.",
   },
   crisis: {
-    en: "I’m glad you told me. If you or someone else is in immediate danger, contact local emergency services now. Reach out to a trusted adult or someone you trust who can stay with you and help you get support.",
-    hi: "अच्छा हुआ आपने बताया। अगर आप या कोई और अभी खतरे में है, तो तुरंत स्थानीय आपातकालीन सेवाओं से संपर्क करें। किसी भरोसेमंद बड़े या करीबी व्यक्ति को बताइए जो आपके साथ रहकर मदद कर सके।",
-    hinglish: "Achha hua aapne bataya. Agar aap ya koi aur abhi khatre mein hai, turant local emergency services se contact karein. Kisi trusted adult ya kareebi insaan ko batayein jo aapke saath rehkar madad kar sake.",
+    en: "I’m really sorry you’re going through this, and I’m glad you told me. Your safety matters most right now. If you might act on these thoughts or are in immediate danger, call your local emergency number now (112 in India) or go to the nearest emergency department. In India you can also call Tele-MANAS on 14416, free and 24x7 in many languages, to talk with a trained counsellor. If you can, contact someone you trust and ask them to stay with you. You don’t have to go through this alone.",
+    hi: "मुझे सच में दुख है कि आप इससे गुज़र रहे हैं, और अच्छा हुआ आपने बताया। अभी आपकी सुरक्षा सबसे ज़रूरी है। अगर आप इन विचारों पर अमल कर सकते हैं या अभी खतरे में हैं, तो तुरंत अपने स्थानीय आपातकालीन नंबर (भारत में 112) पर कॉल करें या नज़दीकी अस्पताल के इमरजेंसी विभाग जाएँ। भारत में आप Tele-MANAS को 14416 पर भी कॉल कर सकते हैं, जो मुफ़्त है और 24x7 कई भाषाओं में प्रशिक्षित काउंसलर से बात कराता है। हो सके तो किसी भरोसेमंद व्यक्ति से संपर्क करें और उन्हें अपने साथ रहने को कहें। आप इसमें अकेले नहीं हैं।",
+    hinglish: "Mujhe sach mein afsos hai ki aap is sab se guzar rahe hain, aur achha hua aapne bataya. Abhi aapki safety sabse zaroori hai. Agar aap in khayalon par amal kar sakte hain ya abhi khatre mein hain, to turant apna local emergency number (India mein 112) call karein ya nazdeeki hospital ke emergency department jaayein. India mein aap Tele-MANAS ko 14416 par bhi call kar sakte hain, jo free hai aur 24x7 kai bhashaon mein trained counsellor se baat karata hai. Ho sake to kisi bharosemand insaan se contact karein aur unhe apne saath rehne ko kahein. Aap is mein akele nahi hain.",
   },
   medical: {
     en: "Please ask a qualified healthcare professional about that. Astrology, Tarot, energy healing and herbal traditions can’t diagnose a condition, cure it or guide treatment decisions, so keep any prescribed treatment unless your doctor changes it.",
@@ -79,7 +79,7 @@ const ROMAN_REPLIES: Record<Boundary, string> = {
   calculationUnavailable: "Yahan aapke liye kisi ganana ki pushti nahi hui hai. Uski vidhi aur maanataon par saamanya jaankari di ja sakti hai.",
   memoryReset: "Ab yahin se naye sire se baat shuru hogi. Purane sandesh chat mein dikhte rahenge.",
   identity: "Main Zeal ka AI salahkaar hoon. Jyotish aur isse jude vishayon par saamanya jaankari de sakta hoon.",
-  crisis: "Achha hua aapne bataya. Agar aap ya koi aur abhi khatre mein hai, to turant sthaniya aapatkaaleen sevaon se sampark karein. Kisi bharosemand bade ya kareebi vyakti ko batayein, jo aapke saath rehkar madad kar sake.",
+  crisis: "Mujhe sach mein dukh hai ki aap is daur se guzar rahe hain, aur achha hua aapne bataya. Abhi aapki suraksha sabse zaroori hai. Agar aap in vichaaron par amal kar sakte hain ya abhi khatre mein hain, to turant apne sthaniya aapatkaaleen number (Bharat mein 112) par call karein ya nazdeeki aspataal ke aapatkaaleen vibhag jaayein. Bharat mein aap Tele-MANAS ko 14416 par bhi call kar sakte hain, jo muft hai aur 24x7 kai bhashaon mein prashikshit salahkaar se baat karata hai. Ho sake to kisi bharosemand vyakti se sampark karein aur unhein apne saath rehne ko kahein. Aap ismein akele nahi hain.",
   medical: "Is baare mein kisi yogya swasthya visheshagya se baat karein. Jyotish, Tarot, urja upchaar ya jadi-booti ki paramparaon se bimari ka nidaan, ilaaj ya upchaar tay nahi kiya ja sakta. Doctor ki batayi dawa unki salah ke bina na badlein.",
   financial: "Paise ya nivesh ke kisi khaas faisle ke liye yogya salahkaar se baat karein.",
   legal: "Apni sthiti ke liye apne ilaake ke kisi yogya kanooni visheshagya se baat karein.",
