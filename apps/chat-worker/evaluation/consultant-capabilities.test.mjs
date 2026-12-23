@@ -304,6 +304,12 @@ test("invented results for systems the app does not calculate are replaced; educ
     ]) {
       const { f } = await scripted([text]);
       const r = await turn(f, id, message);
+      // A personal request for a technique the chart tools lack is answered locally, before the provider (BUG-017).
+      if (!kept && r.modelCalls === 0) {
+        assert.match(r.text, /That calculation is not available in the verified private tools\. An? [^.]+ is a separate technique/u, `${id}: ${message} → ${r.text}`);
+        noPrivateValuesToModel(f);
+        continue;
+      }
       assert.equal(r.modelCalls, 1, `${id}: ${message}`);
       if (kept) assert.equal(r.text.trim(), text, `${id}: ${message}`);
       else assert.match(r.text, /don’t have a verified personal result/u, `${id}: ${message} → ${r.text}`);

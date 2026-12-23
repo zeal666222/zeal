@@ -164,7 +164,8 @@ test("the reply guard blocks KP/Nadi calculation claims but keeps Parashari stat
     assert.equal((await f.chat(ARJUN, "What is KP astrology?")).text, parashari);
     for (const message of ["How does KP differ from Parashari?", "What is a Nadi reading like?"]) {
       const reply = await f.chat(ARJUN, message);
-      assert.match(reply.text, /^KP sub-lords, cusps and Nadi leaf or timing readings are separate calculations/u, message);
+      // A Nadi question also learns what Nadi is (BUG-017).
+      assert.match(reply.text, /^(?:Nadi astrology is a South Indian tradition[^.]*\. )?KP sub-lords, cusps and Nadi leaf or timing readings are separate calculations/u, message);
     }
   });
 });

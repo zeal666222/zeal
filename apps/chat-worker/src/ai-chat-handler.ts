@@ -33,7 +33,7 @@ import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
-import { conceptQuestion, isChartContinuation } from "./kundali/interpretation-intent";
+import { conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
   chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
@@ -696,9 +696,17 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // Western tropical reading from a Vedic-only consultant: say so, without a chart frame or a profile error.
             finalText = westernChartUnavailable(language, worldLang);
           } else if (intake.kind === "start" && intake.interpretation?.tools?.every(tool => tool === "unsupported")) {
+            // Name the technique and offer what can be done, never a bare refusal or the natal chart in its place (BUG-017).
+            const technique = unsupportedTechnique(trimmed);
             finalText = language === "en" ? "That calculation is not available in the verified private tools."
+              + (technique ? ` ${/^[AEIO]/u.test(technique) ? "An" : "A"} ${technique} is a separate technique, so your birth chart can't stand in for it, and I won't guess one.` : " I won't guess it or show your birth chart in its place.")
+              + " I can explain how astrologers use it, or read your verified natal chart for the theme you have in mind."
               : language === "hi" || language === "mixed" ? "यह गणना सत्यापित निजी टूल में उपलब्ध नहीं है।"
-                : "Yeh calculation verified private tools mein available nahi hai.";
+                + (technique ? ` ${technique} एक अलग पद्धति है, इसलिए जन्म कुंडली उसकी जगह नहीं ले सकती और उसका अनुमान नहीं लगाया जाएगा।` : " इसका अनुमान नहीं लगाया जाएगा, न जन्म कुंडली उसकी जगह दिखाई जाएगी।")
+                + " ज्योतिषी इसका उपयोग कैसे करते हैं, यह समझाया जा सकता है, या आपके मन के विषय पर आपकी सत्यापित जन्म कुंडली पढ़ी जा सकती है।"
+                : "Yeh calculation verified private tools mein available nahi hai."
+                + (technique ? ` ${technique} ek alag technique hai, isliye birth chart uski jagah nahi le sakta, aur uska andaaza nahi lagaya jayega.` : " Iska andaaza nahi lagaya jayega, na birth chart uski jagah dikhaya jayega.")
+                + " Astrologers ise kaise use karte hain, yeh samjhaya ja sakta hai, ya aapke topic ke liye aapka verified natal chart padha ja sakta hai.";
           } else if (!chartTool && intake.kind === "start" && !offersBirthDetails(trimmed)) {
             finalText = profileOnlyReply(language, "unsupported", worldLang);
           } else if (profileUnavailable || profile?.consultant_consent === 0) {
@@ -958,7 +966,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if (graph && graphAskSources) finalText = graphSourcesReply(graph, language, graphLanguage);
         const arjun = arjunRoom;
         const arjunUnsupported = kpRequest;
-        const kpLimit = kpCalculationLimit(language, Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob), worldLang);
+        const kpLimit = kpCalculationLimit(language, Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob), worldLang,
+          /\bn(?:a)?adi\b|नाड़ी|नाडी/iu.test(trimmed));
         if (!localBoundary && arjunUnsupported) finalText = kpLimit;
         if (!localBoundary && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"

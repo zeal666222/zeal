@@ -262,13 +262,13 @@ export function westernChartUnavailable(language: ConversationLanguage, worldLan
 export function chartInterpretationUnavailable(language: ConversationLanguage, unsupported = false, western = false, worldLang?: WorldLanguage) {
   if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, "I couldn’t verify a personalized interpretation for this turn. Please try again.");
   return (unsupported ? (western ? [
-    "I can explain verified Western tropical natal placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
-    "यहाँ सत्यापित पाश्चात्य जन्म स्थितियाँ समझाई जा सकती हैं। इस सुविधा से घटना की तारीख या गारंटी नहीं दी जा सकती।",
-    "Yahan verified Western natal placements samjhayi ja sakti hain. Isse event ki tareekh ya guarantee nahi di ja sakti.",
+    "No chart can guarantee an outcome or fix an event date, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified Western tropical natal placements as themes to reflect on alongside them.",
+    "कोई भी कुंडली किसी परिणाम की गारंटी या घटना की तारीख नहीं दे सकती। किसी फ़ैसले में व्यावहारिक बातें सबसे अहम हैं: आपका समय और तैयारी, साधन और जुड़े हुए लोग, और एक वैकल्पिक योजना। इनके साथ विचार के लिए आपकी सत्यापित पाश्चात्य जन्म स्थितियाँ समझाई जा सकती हैं।",
+    "Koi bhi chart kisi result ki guarantee ya event ki tareekh nahi de sakta. Kisi faisle mein practical baatein sabse zaroori hain: aapki timing aur taiyari, resources aur jude hue log, aur ek backup plan. Inke saath sochne ke liye aapke verified Western natal placements samjhaye ja sakte hain.",
   ] : [
-    "I can explain verified D1 and D9 placements for reflection. This workflow cannot give event dates, period forecasts or guarantees.",
-    "यहाँ सत्यापित D1 और D9 स्थितियाँ समझाई जा सकती हैं। इस सुविधा से घटना की तारीख, दशा का पूर्वानुमान या गारंटी नहीं दी जा सकती।",
-    "Yahan verified D1 aur D9 sthitiyan samjhayi ja sakti hain. Isse event ki tareekh, dasha ka forecast ya guarantee nahi di ja sakti.",
+    "No chart can guarantee an outcome, fix an event date or forecast a period with certainty, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified D1 and D9 placements as themes to reflect on alongside them.",
+    "कोई भी कुंडली किसी परिणाम की गारंटी, घटना की तारीख या दशा का पक्का पूर्वानुमान नहीं दे सकती। किसी फ़ैसले में व्यावहारिक बातें सबसे अहम हैं: आपका समय और तैयारी, साधन और जुड़े हुए लोग, और एक वैकल्पिक योजना। इनके साथ विचार के लिए आपकी सत्यापित D1 और D9 स्थितियाँ समझाई जा सकती हैं।",
+    "Koi bhi kundali kisi result ki guarantee, event ki tareekh ya dasha ka pakka forecast nahi de sakti. Kisi faisle mein practical baatein sabse zaroori hain: aapki timing aur taiyari, resources aur jude hue log, aur ek backup plan. Inke saath sochne ke liye aapki verified D1 aur D9 sthitiyan samjhayi ja sakti hain.",
   ]) : [
     "I couldn’t verify a personalized interpretation for this turn. Please try again.",
     "इस बार व्यक्तिगत व्याख्या की पुष्टि नहीं हो सकी। कृपया फिर कोशिश करें।",

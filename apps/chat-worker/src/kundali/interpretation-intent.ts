@@ -114,7 +114,8 @@ const TOOL_TERMS: [PrivateAstrologyTool, RegExp][] = [
   ["panchang", /\b(?:panchang|panchanga|tithi|karana)\b|पंचांग|पञ्चाङ्ग|तिथि|करण/iu],
   ["transit", /\b(?:transits?|gochar)\b|गोचर/iu],
   // A return chart (solar, lunar, Varshaphal) is cast for a later date; the natal chart is not a substitute for it.
-  ["unsupported", /\b(?:shad\s*bala|ashta\s*kavarga|progressions?|sublords?|kp\s+chart|(?:solar|lunar)\s+returns?|varsh(?:a)?phal|annual\s+chart)\b|षड्बल|अष्टकवर्ग|प्रोग्रेशन|वर्षफल/iu],
+  // Midpoints, Uranian dials, progressions and Arabic lots are separate techniques too; the natal chart is not them (BUG-017).
+  ["unsupported", /\b(?:shad\s*bala|ashta\s*kavarga|progress(?:ions?|ed)|sublords?|kp\s+chart|(?:solar|lunar)\s+returns?|varsh(?:a)?phal|annual\s+chart|midpoints?|uranian|(?:arabic|hermetic)\s+(?:lots?|parts?)|part\s+of\s+fortune|harmonic\s+chart|draconic)\b|षड्बल|अष्टकवर्ग|प्रोग्रेशन|वर्षफल/iu],
 ];
 export const mentionsTransit = (text: string) => /\b(?:transits?|gochar)\b|गोचर/iu.test(text);
 const privateTransitDate = (text: string) => mentionsTransit(text)
@@ -281,3 +282,18 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   };
   return { kind: "interpret", intent } as const;
 }
+
+// The technique a seeker named, for the unsupported-calculation reply (BUG-017).
+const TECHNIQUES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bsolar\s+returns?\b|varsh(?:a)?phal|annual\s+chart|वर्षफल/iu, "solar return (Varshaphal)"],
+  [/\blunar\s+returns?\b/iu, "lunar return"],
+  [/\bprogress(?:ions?|ed)\b|प्रोग्रेशन/iu, "progressed chart"],
+  [/\bmidpoints?\b/iu, "midpoint calculation"],
+  [/\buranian\b/iu, "Uranian (Hamburg School) dial"],
+  [/\b(?:arabic|hermetic)\s+(?:lots?|parts?)\b|\bpart\s+of\s+fortune\b/iu, "Arabic lots calculation"],
+  [/\bshad\s*bala\b|षड्बल/iu, "Shadbala"],
+  [/\bashta\s*kavarga\b|अष्टकवर्ग/iu, "Ashtakavarga"],
+  [/\bharmonic\s+chart\b/iu, "harmonic chart"],
+  [/\bdraconic\b/iu, "draconic chart"],
+];
+export const unsupportedTechnique = (text: string) => TECHNIQUES.find(([pattern]) => pattern.test(text))?.[1];

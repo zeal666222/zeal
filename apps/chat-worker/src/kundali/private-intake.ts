@@ -762,15 +762,22 @@ const KP_LIMIT: Record<"saved" | "missing", [string, string, string]> = {
 const localeOf = (language: ConversationLanguage) => language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
 
 /** The KP/Nadi calculation limit, with the supported Parashari reading offered as the next step. */
-export function kpCalculationLimit(language: ConversationLanguage, hasProfile: boolean, worldLang?: WorldLanguage) {
+// A Nadi request also learns what Nadi is (BUG-017, Z04-09): a reading from palm-leaf manuscripts, not a chart calculation.
+const NADI_CONCEPT: [string, string, string] = [
+  "Nadi astrology is a South Indian tradition read from palm-leaf manuscripts (Nadi leaves), which a reader traditionally matches to the seeker by thumb impression; it is not calculated from a birth chart.",
+  "नाड़ी ज्योतिष दक्षिण भारत की परंपरा है, जो ताड़-पत्र पांडुलिपियों (नाड़ी पत्तियों) से पढ़ी जाती है; पाठक परंपरागत रूप से अंगूठे के निशान से पत्ती का मिलान करते हैं। यह जन्म कुंडली से गणना नहीं है।",
+  "Nadi jyotish South India ki parampara hai, jo taad-patra manuscripts (Nadi leaves) se padhi jaati hai; reader paramparik roop se angoothe ke nishaan se leaf match karte hain. Yeh birth chart se calculation nahi hai.",
+];
+export function kpCalculationLimit(language: ConversationLanguage, hasProfile: boolean, worldLang?: WorldLanguage, nadi = false) {
   const texts = KP_LIMIT[hasProfile ? "saved" : "missing"];
-  return worldLang ? worldDeterministicText("tool_unavailable", worldLang, texts[0]) : texts[localeOf(language)]!;
+  if (worldLang) return worldDeterministicText("tool_unavailable", worldLang, texts[0]);
+  return (nadi ? NADI_CONCEPT[localeOf(language)] + " " : "") + texts[localeOf(language)]!;
 }
 
 const ACCEPT = /^(?:(?:ha+n?|haa?n ji|ji(?: haan)?|yes|yeah|yep|sure|ok(?:ay)?|theek hai|thik hai|chalo|please|go ahead|kariye|karo|shuru karo|start|हाँ|हां|जी|ठीक है|कीजिए|करो)[\s,.!।]*)+(?:please|ji|kariye|karo|do it|start)?[\s.!।]*$/iu;
 /** "Haan" after the KP/Nadi limit's offer accepts the offered D1 reading (or, without a profile, starts intake). */
 export function acceptsKpChartOffer(text: string, previousReply: string | undefined) {
-  return Boolean(previousReply && Object.values(KP_LIMIT).some((texts) => texts.includes(previousReply.trim()))
+  return Boolean(previousReply && Object.values(KP_LIMIT).some((texts) => texts.some((text) => previousReply.trim().endsWith(text)))
     && ACCEPT.test(text.normalize("NFKC").trim()));
 }
 export const KP_OFFER_REQUEST = "Tell me about myself";
