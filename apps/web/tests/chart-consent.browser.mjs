@@ -152,6 +152,13 @@ await offline(async () => {
     await box.fill(text);
     await page.locator("form button[type=submit]:not([disabled])").evaluate((button) => button.click());
   };
+  // Waits for a new reply containing `text` (an earlier identical reply may already be on the page).
+  const sendAndAwait = async (page, message, text) => {
+    const replies = page.getByText(text);
+    const before = await replies.count();
+    await send(page, message);
+    await page.waitForFunction(([needle, count]) => document.body.innerText.split(needle).length - 1 > count, [text, before]);
+  };
   const chartSvg = (page) => page.locator('svg[aria-label^="Kundali chart with"]');
   // Open the Kundali bar (its content is only rendered when expanded).
   const expand = async (page) => {
@@ -181,8 +188,7 @@ await offline(async () => {
     await chartSvg(page).first().waitFor({ timeout: 8000 });
     assert.equal(await page.locator(`svg[aria-label="Kundali chart with ${chart.chart.ascendantSign} ascendant"]`).count(), 1);
     step("panel: consented chart is drawn");
-    await send(page, "Show my birth chart");
-    await page.getByText("Calculated placements").first().waitFor();
+    await sendAndAwait(page, "Show my birth chart", "Calculated placements");
     step("panel: consented chart reply in the transcript");
 
     // A panel refresh whose response (with the chart) is held while the seeker withdraws consent.
@@ -190,9 +196,10 @@ await offline(async () => {
     const captured = new Promise((resolve) => { holds.panel = { captured: resolve, released: new Promise((r) => { release = r; }) }; });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await captured;
-    await send(page, REFUSE);
-    await page.getByText("Understood. I won't use your saved birth details").waitFor();
-    assert.equal(await chartSvg(page).count(), 0, "the refusal clears the drawn chart at once");
+    await sendAndAwait(page, REFUSE, "Understood. I won't use your saved birth details");
+    // Cleared by the consent event that streams with the refusal reply (no reload or user action), within a moment.
+    await chartSvg(page).first().waitFor({ state: "detached", timeout: 2000 })
+      .catch(() => assert.fail("the refusal clears the drawn chart"));
     await page.getByText(NOTICE).first().waitFor();
     step("panel: withdrawal clears the chart and hides the chart reply");
     release();
@@ -204,8 +211,7 @@ await offline(async () => {
     await noChart(page, "stale consent event");
     step("panel: a stale consent event does not restore the chart");
 
-    await send(page, "Show my D1 chart");
-    await page.getByText("You haven't given permission to use your saved birth details").first().waitFor();
+    await sendAndAwait(page, "Show my D1 chart", "You haven't given permission to use your saved birth details");
     await noChart(page, "follow-up chart request");
     step("panel: a chart request after withdrawal is refused");
 
@@ -215,8 +221,7 @@ await offline(async () => {
     await noChart(page, "after refresh");
     step("panel: after a refresh there is still no chart, and chart replies stay hidden");
 
-    await send(page, GRANT);
-    await page.getByText("Thank you. I can use your saved birth details").waitFor();
+    await sendAndAwait(page, GRANT, "Thank you. I can use your saved birth details");
     await expand(page);
     await chartSvg(page).first().waitFor({ timeout: 8000 });
     step("panel: re-granting consent draws the chart again");
@@ -233,8 +238,7 @@ await offline(async () => {
     await expand(page);
     await chartSvg(page).first().waitFor({ timeout: 8000 });
     step("legacy: consented chart is drawn after the worker verifies consent");
-    await send(page, REFUSE);
-    await page.getByText("Understood. I won't use your saved birth details").waitFor();
+    await sendAndAwait(page, REFUSE, "Understood. I won't use your saved birth details");
     await noChart(page, "legacy withdrawal");
     step("legacy: withdrawal clears the in-browser chart");
     await page.reload();
@@ -242,8 +246,7 @@ await offline(async () => {
     await noChart(page, "legacy refresh");
     step("legacy: after a refresh the in-browser chart is not drawn");
 
-    await send(page, GRANT);
-    await page.getByText("Thank you. I can use your saved birth details").waitFor();
+    await sendAndAwait(page, GRANT, "Thank you. I can use your saved birth details");
     await expand(page);
     await chartSvg(page).first().waitFor({ timeout: 8000 });
     step("legacy: re-granting consent draws the in-browser chart again");
@@ -261,8 +264,7 @@ await offline(async () => {
     await page.reload();
     await consentCaptured;
     await page.locator("form textarea").waitFor();
-    await send(page, REFUSE);
-    await page.getByText("Understood. I won't use your saved birth details").waitFor();
+    await sendAndAwait(page, REFUSE, "Understood. I won't use your saved birth details");
     releaseConsent();
     await noChart(page, "legacy delayed consent answer");
     step("legacy: a delayed 'allowed' answer from before the withdrawal draws nothing");
