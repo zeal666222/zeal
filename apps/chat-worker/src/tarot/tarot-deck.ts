@@ -134,7 +134,16 @@ const EXPLICIT_DRAW = /(?:^|[.!?]\s*|\band\s+)(?:(?:please|now)\s+|(?:can|could|
 // "Can you do a three card reading…", "do another tarot reading", "tarot reading karo": a request for a new spread.
 const READING_REQUEST = /\b(?:do|give|make|start|try|lay out)\s+(?:me\s+|us\s+)?(?:(?:a|an|another|one more|new|fresh|quick)\s+)*(?:(?:career|work|job|love|relationship|money|finance|health|daily|weekly|monthly|general|yes[ -]or[ -]no|yes\/no)\s+)?(?:(?:one|single|three|3|ek|teen|celtic cross)[ -]card\s+|tarot\s+|card\s+)reading\b|\b(?:tarot|card)\s+reading\s+(?:karo|kariye|kar do|kar dijiye)\b|टैरो रीडिंग (?:करो|कीजिए|करें|कर दीजिए)/iu;
 const NAMED_DRAW = /\b(?:draw|pull|deal|do|lay out)\s+(?:me\s+)?(?:a\s+|the\s+)?(?:celtic cross|decision spread|change spread|relationship spread)\b|(?:सेल्टिक क्रॉस|celtic cross)\s*(?:निकालो|बनाओ|karo)/iu;
-export const unsupportedTarotDeck = /\b(?:marseille|thoth|lenormand|oracle|osho|egyptian)\b|मार्से(?:ई|ल)|ओरेकल/iu;
+// Named decks the draw tool does not hold (BUG-007: "Brazilian Tarot" was missing, so the model improvised a draw).
+const OTHER_DECK = String.raw`marseilles?|marselha|thoth|crowley|lenormand|kipper|oracle|angel (?:cards?|deck|oracle)|osho(?: zen)?|egyptian|brazilian|brasileiro|cigano|gypsy (?:cards?|deck|tarot)|visconti(?:[- ]sforza)?|sola[- ]busca|golden dawn|wild unknown|modern witch|light seer'?s?|shadowscapes|starchild|druidcraft|tarot de marselha|baralho cigano`;
+export const unsupportedTarotDeck = new RegExp(String.raw`\b(?:${OTHER_DECK})\b|मार्से(?:ई|ल)|ओरेकल|ब्राज़ील|ब्राजील|थोथ`, "iu");
+/** The deck the seeker named, as written, for the deck-limit reply. */
+export function requestedDeckName(text: string) {
+  const match = new RegExp(String.raw`\b(?:the\s+)?((?:${OTHER_DECK})(?:\s+(?:tarot|deck|cards?|oracle))?)\b|(मार्से(?:ई|ल)|ओरेकल|ब्राज़ील|ब्राजील|थोथ)[\p{L}\p{M}\s]{0,12}`, "iu").exec(text.normalize("NFKC"));
+  return (match?.[1] ?? match?.[2])?.trim();
+}
+/** A model reply that presents a card as drawn from another deck. */
+export const claimsOtherDeckDraw = (text: string) => new RegExp(String.raw`\b(?:drew|drawn|draw|pulled|pull|picked|used|using)\b[^.!?]{0,60}\b(?:${OTHER_DECK})\b|\b(?:${OTHER_DECK})\b[^.!?]{0,40}\b(?:card (?:is|for you)|maine[^.!?]{0,30}draw|draw kiya|nikala)\b`, "iu").test(text);
 const FOLLOW_UP = /\b(?:existing|previous|last|this|that|these|those|second|first|third|middle|earlier|my|our)\s+(?:tarot\s+)?(?:cards?|spread|draw)\b|\b(?:already drew|you drew|we drew|card\s+(?:you drew|number \d)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|middle) (?:one|card)|(?:past|present|future|challenge|aim|possible direction) position|what about (?:it|the reversal)|interpret (?:it|them)|read (?:it|them)|(?:pehla|doosra|dusra|teesra) card)\b|(?:पहला|दूसरा|तीसरा|पिछला|इस|उस) कार्ड|(?:पिछला|इस|उस) स्प्रेड/iu;
 
 const IMPLICIT_FOLLOW_UP = /^(?:(?:please )?(?:interpret|explain|read) the spread|what does (?:it|that) mean|tell me more|go deeper|how so|could you expand|aur batao|iska kya matlab|इसका क्या मतलब|और बताइए)/iu;

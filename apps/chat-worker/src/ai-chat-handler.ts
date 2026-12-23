@@ -11,7 +11,7 @@ import { record as recordAiMetric } from "./ai-metrics";
 import { insertMessage, isoOf, readMessages, requireParticipant, sqliteNow, touchConversation } from "./conversation-store";
 import { orchestrateBirthDisclosure, buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
 import { buildTarotSSEEvent, drawTarot, restoreTarot, stripTarotMetadata, tarotFacts } from "./tarot/orchestrator";
-import { classifyTarotIntent, unsupportedTarotDeck } from "./tarot/tarot-deck";
+import { claimsOtherDeckDraw, classifyTarotIntent, requestedDeckName, unsupportedTarotDeck } from "./tarot/tarot-deck";
 import { personaBoundaryReply, personaLanguageGuidance } from "./support/persona-grammar";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
@@ -630,10 +630,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             personalProfile = result.profile ?? undefined;
           }
         } else if (localRequest) finalText = localConsultantReply(localRequest, persona.id, language);
+        // Names the deck asked for and the deck actually used; never presents a Rider–Waite–Smith card as another deck's (BUG-007).
+        const deck = deniedTarot && isTarot ? requestedDeckName(privateText) : undefined;
         if (deniedTarot) finalText = !isTarot ? localConsultantReply({ kind: "out-of-scope", text: "" }, persona.id, language)
-          : language === "en" ? "This tool draws Rider–Waite–Smith cards only. I can discuss other decks without drawing them."
-          : language === "hi" || language === "mixed" ? "यह टूल केवल Rider–Waite–Smith कार्ड निकालता है। दूसरे डेक पर चर्चा कर सकते हैं।"
-            : "Yeh tool sirf Rider–Waite–Smith cards draw karta hai. Dusre decks par baat kar sakte hain.";
+          : language === "en" ? `${deck ? `I can’t draw from the ${deck}. ` : ""}This tool draws Rider–Waite–Smith cards only, so any card I draw is a Rider–Waite–Smith card and I won’t present it as a card from another deck. I can draw a Rider–Waite–Smith card instead, or talk about ${deck ? "that deck" : "other decks"} without drawing.`
+          : language === "hi" || language === "mixed" ? `${deck ? `${deck} से कार्ड नहीं निकाला जा सकता। ` : ""}यह टूल केवल Rider–Waite–Smith कार्ड निकालता है, इसलिए निकाला गया कोई भी कार्ड Rider–Waite–Smith का होगा, किसी दूसरे डेक का नहीं। चाहें तो Rider–Waite–Smith कार्ड निकाला जा सकता है, या ${deck ? "उस डेक" : "दूसरे डेक"} पर बिना कार्ड निकाले बात हो सकती है।`
+            : `${deck ? `${deck} se card draw nahi ho sakta. ` : ""}Yeh tool sirf Rider–Waite–Smith cards draw karta hai, isliye jo bhi card niklega woh Rider–Waite–Smith ka hoga, kisi dusre deck ka nahi. Chahein toh Rider–Waite–Smith card draw ho sakta hai, ya ${deck ? "us deck" : "dusre decks"} par bina draw kiye baat ho sakti hai.`;
         if (localBoundary === "opener") {
           const name = /^[\p{L}\p{M} .'-]{1,60}$/u.test(persona.name) ? persona.name : "Zeal AI";
           finalText = nativeOpenerText({
@@ -1070,7 +1072,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 provider = "local";
                 finalText = replyBoundary("blocked", language, worldLang);
               } else if (isTarot && (hasUnsupportedAstrologyClaim(candidate)
-                || /\b(?:drew|drawn from|pulled from|used)\b[^.!?]{0,40}\b(?:marseille|thoth|lenormand|oracle|osho)\b/iu.test(candidate))) {
+                || claimsOtherDeckDraw(candidate))) {
                 provider = "local";
                 finalText = replyBoundary("blocked", language, worldLang);
               } else if (!validAstrology(candidate) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(candidate)
