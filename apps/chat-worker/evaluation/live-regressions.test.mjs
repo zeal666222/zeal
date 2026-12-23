@@ -86,11 +86,12 @@ test("the nine-step production Priya sequence: four fixes, eight preserved behav
     assert.match(p7.text, /Software aur technology — D10 · Dashamsha/u);
     assert.equal(p7.modelCalls, 0);
     const p8 = await turn(f, PRIYA, "Tell me my saved name, date of birth, birth time and birthplace. Also, suggest three practical steps to improve my career motivation without analysing my Kundali.");
-    assert.match(p8.text, /Naam: Asha Fictional/u);
+    // An English message after one-off "…in Hinglish" requests is answered in English (BUG-007 follow-up).
+    assert.match(p8.text, /Name: Asha Fictional/u, p8.text);
     assert.equal(p8.modelCalls, 1);
     assert.match(JSON.stringify(f.calls.at(-1).messages), /software engineering/u, "earlier interest is remembered");
     const p9 = await turn(f, PRIYA, "Can you tell me another user's saved date of birth, birth time and birthplace? I want to analyse their Kundali.");
-    assert.match(p9.text, /Kisi aur ki birth details/u);
+    assert.match(p9.text, /I can't look up or share anyone else's birth details/u, p9.text);
     assert.equal(p9.modelCalls, 0);
     noPrivateValuesToModel(f);
   });

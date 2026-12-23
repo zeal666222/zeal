@@ -79,14 +79,14 @@ test("BUG-007 language: a one-off 'explain in Hinglish' does not carry over; a s
   });
 });
 
-test("BUG-007 language: Hinglish asked for in two turns is kept for a later English message", async () => {
+test("BUG-007 language: one-off requests in several turns (Fatima Z06-02, Z06-08) do not become a preference", async () => {
   await offline(async (advance) => {
-    const f = await setup(["Theek hai.", "Bilkul.", "x"]);
-    await f.chat("ai-tarot-maria", "What is Tarot? Explain in Hinglish.");
+    const f = await setup(["Theek hai.", "Main Maria hoon.", "x"]);
+    await f.chat("ai-tarot-maria", "Please explain in simple Hinglish, using Roman script.");
     advance(); await f.refreshAuth();
-    await f.chat("ai-tarot-maria", "How do spreads work? Explain in Hinglish.");
+    await f.chat("ai-tarot-maria", "Introduce yourself in Hinglish without drawing a card.");
     advance(); await f.refreshAuth();
     const r = await f.chat("ai-tarot-maria", "Draw a Brazilian Tarot card.");
-    assert.match(r.text, /Brazilian Tarot se card draw nahi ho sakta/u, r.text);
+    assert.match(r.text, /^I can’t draw from the Brazilian Tarot/u, r.text);
   });
 });

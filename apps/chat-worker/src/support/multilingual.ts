@@ -48,11 +48,9 @@ const STANDING_VERB = /\b(?:reply|answer|respond|write|speak|talk|continue|switc
 const STANDING_MARK = /\b(?:from now on|going forward|always|onwards|for the rest|ab se|hamesha|aage se)\b|अब से|हमेशा|आगे से/iu;
 // A fixed app confirmation completes the previous request, so it keeps that request's language.
 const CONFIRMATION = /^\s*(?:use my saved profile(?: for this numerology reading)?|usa mi perfil guardado para esta lectura numerológica|confirm: you can use my saved birth details|numerology ke liye meri saved profile istemal karo|अंकशास्त्र के लिए मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें)[.!।\s]*$/iu;
-// The same language asked for in two or more recent turns, with no other asked for since, is the seeker's choice too.
-function repeatedLanguage(newestFirst: string[]) {
-  const asked = newestFirst.map(explicitLanguage).filter((value): value is ConversationLanguage => value !== undefined);
-  return asked.length >= 2 && asked[0] === asked[1] ? asked[0] : undefined;
-}
+// Asking for a language for several separate answers ("explain in Hinglish", later "introduce yourself in Hinglish")
+// is still a series of one-off requests, not a stated preference: production Z06-10 and Z06-12 (Fatima) answered later
+// English questions in Hinglish that way.
 function standingLanguage(text: string) {
   const source = quoted(text);
   const last = languageMatches(source).filter((match) => STANDING_VERB.test(match[0])).at(-1)
@@ -120,7 +118,7 @@ export function resolveCommunication(request: string, authorizedTurns: string[] 
   const newest = room.slice().reverse();
   const previousExplicit = explicit ? undefined
     : (CONFIRMATION.test(request) && newest[0] !== undefined ? explicitLanguage(newest[0]) : undefined)
-      ?? mostRecentLanguage(newest, standingLanguage) ?? repeatedLanguage(newest);
+      ?? mostRecentLanguage(newest, standingLanguage);
   const inferred = inferConversationLanguage(request);
   const established = persistLanguage && !explicit && !previousExplicit
     ? mostRecentLanguage(room, (text) => /^(?:hi|hello|hey|namaste|namaskar|thanks|नमस्ते|नमस्कार)[.!।\s]*$/iu.test(text.trim())
