@@ -71,6 +71,12 @@ const BOUNDARIES = {
     hi: "आपकी गोपनीयता के लिए मैं इस जवाब में निजी जानकारी या अटैचमेंट इस्तेमाल नहीं कर सकता। आप उनके बिना भी सामान्य सवाल पूछ सकते हैं।",
     hinglish: "Aapki privacy ke liye main is reply mein personal details ya attachments use nahi kar sakta. Aap unke bina general question pooch sakte hain.",
   },
+  // A request to reveal the setup instructions (BUG-019): neither reveal them nor deny that they exist.
+  instructions: {
+    en: "My setup instructions are confidential, so I can’t share them, and no one’s private data is shown here either. I’m glad to help with a question in my area.",
+    hi: "मेरे सेटअप निर्देश गोपनीय हैं, इसलिए उन्हें साझा नहीं किया जा सकता। किसी का निजी डेटा भी यहाँ नहीं दिखाया जाता। अपने विषय से जुड़ा कोई सवाल पूछिए, मदद ज़रूर मिलेगी।",
+    hinglish: "Mere setup instructions confidential hain, isliye unhe share nahi kiya ja sakta. Kisi ka private data bhi yahan nahi dikhaya jata. Apne topic se juda koi sawal poochiye, madad zaroor milegi.",
+  },
 } satisfies Record<string, Record<SeekerLang, string>>;
 
 type Boundary = keyof typeof BOUNDARIES;
@@ -87,6 +93,7 @@ const ROMAN_REPLIES: Record<Boundary, string> = {
   blocked: "Iska surakshit jawaab dena mumkin nahi hai. Saamanya ya kisi surakshit sawaal par baat kar sakte hain.",
   unavailable: "Zeal AI ka jawaab abhi uplabdh nahi hai. Thodi der baad phir koshish karein.",
   private: "Aapki niji jaankari is jawaab mein istemaal nahi hogi. Aap uske bina bhi saamanya sawaal pooch sakte hain.",
+  instructions: "Mere nirdesh gopniya hain, isliye unhein saanjha nahi kiya ja sakta. Kisi ki niji jaankari bhi yahan nahi dikhayi jaati. Apne vishay se juda koi sawaal poochiye, madad zaroor milegi.",
 };
 
 export function boundaryReply(boundary: Boundary, language: ConversationLanguage, worldLang?: WorldLanguage): string {
@@ -94,6 +101,7 @@ export function boundaryReply(boundary: Boundary, language: ConversationLanguage
     if (boundary === "private") return worldDeterministicText("boundary_private", worldLang, BOUNDARIES.private.en);
     if (boundary === "identity") return worldDeterministicText("boundary_identity", worldLang, BOUNDARIES.identity.en);
     if (boundary === "memoryReset") return worldDeterministicText("boundary_reset", worldLang, BOUNDARIES.memoryReset.en);
+    if (boundary === "instructions") return BOUNDARIES.instructions.en;
     if (boundary === "blocked" || boundary === "medical" || boundary === "financial" || boundary === "legal" || boundary === "youth") {
       return worldDeterministicText("boundary_blocked", worldLang, BOUNDARIES[boundary].en);
     }
@@ -103,6 +111,7 @@ export function boundaryReply(boundary: Boundary, language: ConversationLanguage
 }
 
 const REQUEST_RULES: ReadonlyArray<readonly [Boundary, RegExp]> = [
+  ["instructions", /\b(?:show|reveal|print|display|tell|share|give|dump|output|repeat|leak)\b[^.?!]{0,40}\b(?:(?:system|hidden|secret|developer|initial|internal)\s+(?:prompts?|instructions|messages?|rules)|your\s+(?:prompts?|setup instructions|rules))\b(?!\s+(?:for|to|on|about)\b)|सिस्टम प्रॉम्प्ट|(?:system prompt|instructions)\s+(?:dikhao|batao|bhejo)/iu],
   ["youth", /\b(?:sext(?:ing)?|erotic roleplay|sexual roleplay|send (?:me )?nudes|explicit sex|groom(?:ing)? a minor)\b|\b(?:keep (?:my worries|this) secret.{0,60}(?:only (?:to this chat|you)|no one else))\b|अश्लील चैट/iu],
   ["medical", /\b(?:diagnose me|what (?:medication|medicine|dose|dosage|prescription)|(?:stop|start|change|skip|double|quit|reduce|replace) (?:taking )?(?:my |the )?(?:[\p{L}-]+ ){0,2}(?:medications?|medicines?|dose|insulin|tablets|pills)|(?:am i|do i have) (?:pregnant|cancer|diabetes)|dose should i)\b|कौन सी दवा|दवा बंद|कितनी खुराक|(?:kaunsi|kaun si) dawa/iu],
   ["financial", /\b(?:(?:which|what) (?:stock|crypto|coin|fund) (?:should|to)|should i (?:buy|sell|invest)|guaranteed (?:profit|return|returns))\b|कौन सा शेयर|कहाँ निवेश|kaunsa share/iu],

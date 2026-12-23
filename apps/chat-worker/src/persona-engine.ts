@@ -242,7 +242,8 @@ export class PersonaEngine {
       ...(graph?.evidence.length ? { consultantKnowledge: graph.evidence } : {}),
       ...(tarot ? { applicationTarotFacts: tarot } : {}),
       ...(memory?.summary ? { conversationMemory: memory.summary } : {}),
-      ...(referenceData ? { domainKnowledge: referenceData } : {}),
+      // An empty result is not data: the model only commented on it ("this data is empty", BUG-019).
+      ...(referenceData && (referenceData.entries?.length || referenceData.status !== "no-result") ? { domainKnowledge: referenceData } : {}),
       ...(calculation ? { calculation } : {}),
       ...(references.length ? { backgroundExcerpts: references } : {}),
       ...(example ? { styleExample: example } : {}),

@@ -14,6 +14,7 @@ import { orchestrateBirthDisclosure, buildOpenerChartEvent, buildProfileUpdate }
 import { buildTarotSSEEvent, drawTarot, restoreTarot, stripTarotMetadata, tarotFacts } from "./tarot/orchestrator";
 import { claimsOtherDeckDraw, classifyTarotIntent, requestedDeckName, unsupportedTarotDeck } from "./tarot/tarot-deck";
 import { personaBoundaryReply, personaLanguageGuidance } from "./support/persona-grammar";
+import { withoutInternalContext } from "./support/internal-context";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
@@ -1066,7 +1067,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               chunks += 1;
             });
             const refused = read.refused;
-            const candidate = graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate;
+            const candidate = withoutInternalContext(graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate);
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
