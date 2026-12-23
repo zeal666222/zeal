@@ -14,6 +14,48 @@ const NUMBER_REQUEST = /\b(?:calculate|find|tell me|what is)\b.{0,40}\b(?:my|per
 const PERSONAL_CLAIM = /\b(?:your|aapka|aapki|aapke)\b.{0,36}\b(?:sun|moon|mercury|venus|mars|jupiter|saturn|rahu|ketu|ascendant|lagna|dasha|sublord|life path|birth day|destiny|expression|personal year|soul urge|nakshatra|pada|manzil|lunar mansion|part of (?:fortune|spirit)|lots? of (?:fortune|spirit|eros|necessity|courage|victory|nemesis|marriage)|arabic parts?|midpoints?|composite (?:chart|sun|moon|ascendant|venus|mars)|progressed|(?:solar|lunar) return|(?:\d{1,2}(?:st|nd|rd|th)\s+)?cusp(?:al)? sub-?lord|\d{1,2}(?:st|nd|rd|th) (?:house )?cusp|kabbalistic|chaldean|name number|sefirah|cupido|hades|zeus|kronos|apollon|admetos|vulkanus|poseidon)\b.{0,32}(?:\b(?:is|are|starts|ends|falls|lies|sits|hai|mein)\b|\d)|आपक[ाीे].{0,25}(?:लग्न|दशा|मूलांक|भाग्यांक|चंद्र).{0,18}(?:है|में|\p{N})/iu;
 
 export const isPracticeCalculation = (text: string) => PRACTICE.test(text.trim());
+// Model-written numerology arithmetic (BUG-003): letter values ("A=1, S=1, H=8"), totals that are reduced
+// ("total 58", "55 → 10 → 1", "reduces to 7"), or a digit sum ("1+9+9+5"). Numbers are calculated by the local
+// calculator only, so a reply that works one out itself is not shown.
+const LETTER_VALUES = /(?:\b[A-Z]\s*(?:=|:|→)\s*\d\b[^\n]{0,16}?){3,}/u;
+const REDUCTION = /\b\d{2,}\s*(?:→|->|=>|⇒)\s*\d+\b|\breduc(?:es|ed|ing)?\s+(?:it\s+)?to\s+\d+\b|\b\d\s*\+\s*\d\s*\+\s*\d/iu;
+const TOTAL = /\b(?:total(?:s|led)?|sum(?:s)?|adds?\s+up\s+to|comes?\s+to|which\s+gives)\b[^.\n]{0,24}?\b\d{2,3}\b/iu;
+const NUMEROLOGY_TERM = /\b(?:life\s+path|expression|destiny|soul\s+urge|personal\s+year|name\s+number|birth\s*day\s+number|numerolog\w*|pythagorean|chaldean|letters?|vowels?)\b/iu;
+export const writesNumerologyArithmetic = (text: string) => LETTER_VALUES.test(text) || REDUCTION.test(text)
+  || TOTAL.test(text) && NUMEROLOGY_TERM.test(text);
+
+const PYTHAGOREAN_VALUES: Record<string, number> = Object.fromEntries([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((letter, index) => [letter, index % 9 + 1]));
+const CHALDEAN_VALUES: Record<string, number> = Object.fromEntries(["AIJQY", "BKR", "CGLS", "DMT", "EHNX", "UVW", "OZ", "FP"]
+  .flatMap((letters, index) => [...letters].map((letter) => [letter, index + 1])));
+const digitSum = (n: number) => [...String(n)].reduce((sum, digit) => sum + Number(digit), 0);
+const reductionOf = (n: number) => { const steps = [n]; while (steps.at(-1)! > 9) steps.push(digitSum(steps.at(-1)!)); return steps; };
+/** Every sum, reduction step and letter value the text states is arithmetically right under one of the two tables. */
+function arithmeticHolds(raw: string) {
+  const text = raw.normalize("NFKC").replace(/[०-९]/gu, (digit) => String(digit.charCodeAt(0) - 0x0966));
+  for (const [, terms, total] of text.matchAll(/(\d+(?:\s*\+\s*\d+)+)\s*=\s*(\d+)/gu)) {
+    if (terms!.split("+").reduce((sum, term) => sum + Number(term), 0) !== Number(total)) return false;
+  }
+  for (const [chain] of text.matchAll(/\d+(?:\s*(?:→|->|=>|⇒)\s*\d+)+/gu)) {
+    const steps = chain.split(/→|->|=>|⇒/u).map(Number);
+    if (steps.some((step, index) => index > 0 && step !== digitSum(steps[index - 1]!))) return false;
+  }
+  for (const [, from, to] of text.matchAll(/\b(\d{2,})\b[^.\n]{0,30}?\breduc\w*\s+(?:it\s+)?to\s+(\d+)/giu)) {
+    if (!reductionOf(Number(from)).includes(Number(to))) return false;
+  }
+  for (const [, letter, value] of text.matchAll(/\b([A-Z])\s*=\s*(\d)\b/gu)) {
+    if (PYTHAGOREAN_VALUES[letter!] !== Number(value) && CHALDEAN_VALUES[letter!] !== Number(value)) return false;
+  }
+  return true;
+}
+const PERSONAL_NUMBER = /\b(?:my|mine|meri|mera|mere|mujhe)\b|मेरी|मेरा|मेरे|मुझे/iu;
+/**
+ * A numerologist's model reply that states arithmetic the calculator did not produce (BUG-003). When the seeker asked
+ * about their own numbers or typed a name or date, any arithmetic in the reply is the model's own calculation of a
+ * personal value, which only the calculator gives. Otherwise (a hypothetical teaching example) the arithmetic is
+ * checked step by step, and only a wrong step stops the reply.
+ */
+export const unverifiedNumerologyArithmetic = (candidate: string, seekerText: string, personalInput: boolean) =>
+  writesNumerologyArithmetic(candidate) && (personalInput || PERSONAL_NUMBER.test(seekerText) || !arithmeticHolds(candidate));
 export const isPersonalChartRequest = (result: ReturnType<typeof modelCalculationEvidence>) =>
   result?.status === "unsupported" && result.reason === "personal-chart-evidence-is-private";
 const HOUSE_CLAIM = /\byour\s+(?:\d{1,2}(?:st|nd|rd|th)\s+house|chart)\s+(?:contains|shows|places|confirms|has)\b/iu;

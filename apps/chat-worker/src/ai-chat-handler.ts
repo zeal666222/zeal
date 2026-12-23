@@ -6,7 +6,7 @@ import { nativeOpenerText, resolveWorldLanguage } from "./support/world-language
 import { detectBirthData, extractBirthFields } from "./support/birth-data-detector";
 import { retrieveKnowledge } from "./knowledge/rag";
 import { retrieveDomainKnowledge } from "./knowledge/retrieve";
-import { claimsNewDraw, contradictsPractice, isPersonalChartRequest, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, assertsPersonalPlacement, isUnverifiedPersonalClaim, modelCalculationEvidence, practiceCalculation, practiceReply } from "./domain/chat-calculation";
+import { claimsNewDraw, contradictsPractice, isPersonalChartRequest, isSoulUrgePractice, isSoulUrgeReply, soulUrgePractice, soulUrgeReply, SOUL_URGE_COMMAND, isPracticeCalculation, assertsPersonalPlacement, isUnverifiedPersonalClaim, modelCalculationEvidence, unverifiedNumerologyArithmetic, practiceCalculation, practiceReply } from "./domain/chat-calculation";
 import { record as recordAiMetric } from "./ai-metrics";
 import { insertMessage, isoOf, readMessages, requireParticipant, sqliteNow, touchConversation } from "./conversation-store";
 import { orchestrateBirthDisclosure, buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
@@ -15,7 +15,7 @@ import { classifyTarotIntent, unsupportedTarotDeck } from "./tarot/tarot-deck";
 import { personaBoundaryReply, personaLanguageGuidance } from "./support/persona-grammar";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
-  localConsultantRequest, localNumerology, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
+  localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
 import { chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, validateChartNarration } from "./kundali/chart-narration";
 import { LANGUAGE, PersonaEngine } from "./persona-engine";
 import { boundaryReply, hasUnsafeMedicalClaim, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
@@ -30,6 +30,7 @@ import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirt
 import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
+import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
 import { isChartContinuation } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
@@ -1076,6 +1077,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
                 provider = "local";
                 finalText = replyBoundary("calculationUnavailable", language, worldLang);
+              } else if (!refused && persona.category === "NUMEROLOGIST" && calculation?.status !== "verified"
+                && unverifiedNumerologyArithmetic(candidate, trimmed, hasExplicitInput(explicitNumerologyInput(trimmed)))) {
+                // A number is never the model's own arithmetic (BUG-003): the reply points to the calculator instead.
+                provider = "local";
+                finalText = numerologyCalculatorPointer(language);
               } else if (!refused && calculation?.status === "verified" && contradictsPractice(calculation, candidate)) {
                 provider = "local";
                 finalText = practiceReply(calculation, language);

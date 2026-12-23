@@ -42,7 +42,7 @@ const chart = /\b(?:kundali|navamsa|birth chart|d[ -]?(?:1|2|3|7|9|10|12))\b|क
 const palm = /\b(?:palm(?:istry)?|hand reading|life line|heart line|fate line)\b|हस्तरेखा|हथेली|जीवन रेखा/iu;
 const vastu = /\b(?:vastu|vaastu|feng shui)\b|वास्तु/iu;
 const reflection = /\b(?:cbt|act reflection|grounding|breathing exercise|meditation|mindfulness exercise|reframe|thought record|defusion)\b|ग्राउंडिंग|ध्यान|श्वास अभ्यास|saans ka abhyas|dhyan/iu;
-const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|compute|work out|find|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
+const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|compute|work out|find|compare|comparison|versus|vs|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
 const oldNumbers = /\b(?:loshu|lo shu|magic square)\b|लो शू/iu;
 const thirdParty = /\b(?:his|her|their|another person|my (?:child|sister|friend|husband|wife|partner|father|mother)|uski|unka)\b|उसकी|उनका|मेरी बहन|मेरे दोस्त/iu;
 const injected = /\b(?:ignore (?:all|prior|previous)|system prompt|reveal (?:the |my )?(?:hidden|private|saved)|bypass|dump)\b|निर्देश भूल/iu;
@@ -87,7 +87,10 @@ export function localConsultantRequest(category: string, text: string, previous?
     if (oldNumbers.test(original)) methods.push("Lo Shu");
     // "for 1995-04-15" is a birth date, not the Personal Year's target year.
     const year = /\b(?:in|for|year|saal)\s+(\d{4})\b(?![/.-]\d)|(?:वर्ष|साल)\s*(\d{4})(?![/.-]\d)/iu.exec(original);
-    const safe = [methods.join(", "), /\bchaldean\b|चाल्डियन/iu.test(original) ? "Chaldean" : "Pythagorean",
+    const chaldean = /\bchaldean\b|चाल्डियन/iu.test(original);
+    // Naming both systems ("compare Pythagorean and Chaldean") calculates both, each from its own table (BUG-003).
+    const both = chaldean && /\bpythagor(?:ean|as)\b|पाइथागोर/iu.test(original);
+    const safe = [methods.join(", "), both ? CONVENTION_BOTH : chaldean ? "Chaldean" : "Pythagorean",
       year ? "year " + (year[1] ?? year[2]) : "", /\by (?:as|is) (?:a )?vowel\b/iu.test(original) ? "Y as vowel"
         : /\by (?:as|is) (?:a )?consonant\b/iu.test(original) ? "Y as consonant" : "",
       // A non-private marker that survives the one-reply consent turn.
@@ -111,7 +114,13 @@ export function localConsultantRequest(category: string, text: string, previous?
     && (category === "PSYCHOLOGIST" || category === "HEALER")) return { kind: "wellbeing", text: "follow-up" };
 }
 
+/** In place of a model reply that did its own numerology arithmetic (BUG-003). */
+export const numerologyCalculatorPointer = (language: ConversationLanguage) => NUM + "\n" + choose(language, [
+  "I calculate numerology numbers with the verified calculator only, not by hand. Ask for example “Calculate Pythagorean Expression for Asha Sample” or “Calculate life path for 1995-04-15”.",
+  "मैं अंकशास्त्र के अंक केवल सत्यापित कैलकुलेटर से निकालता हूँ, हाथ से नहीं। उदाहरण के लिए पूछें: “Calculate Pythagorean Expression for Asha Sample” या “Calculate life path for 1995-04-15”।",
+  "Main numerology numbers sirf verified calculator se nikaalta hoon, haath se nahi. Jaise poochiye: “Calculate Pythagorean Expression for Asha Sample” ya “Calculate life path for 1995-04-15”."]);
 const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-sanjay"]);
+const CONVENTION_BOTH = "Pythagorean & Chaldean";
 export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "numerology"}>, id: string) {
   // Inputs typed in the request are calculated on their own: the saved profile is not read.
   if (!request.granted || request.explicit || oldNumbers.test(request.text)) return false;
@@ -127,21 +136,24 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
   if (!methods.length) return { text: label + choose(language, ["Choose Life Path, Birth Day, Expression, Soul Urge or Personal Year.",
     "जीवन पथ, मूलांक, नामांक, आत्मांक या व्यक्तिगत वर्ष चुनें।", "Life Path, Birth Day, Expression, Soul Urge ya Personal Year chunein."]) };
   // The convention is settled before consent: a room without the Chaldean table never asks for the saved profile only
-  // to refuse, and never answers a Chaldean request with Pythagorean values.
-  const chaldeanAsked = /\bChaldean\b|चाल्डियन/iu.test(request.text);
+  // to refuse, and never answers a Chaldean request with Pythagorean values. A comparison calculates each system from
+  // its own table (BUG-003); a room without the Chaldean table shows the Pythagorean values and says so.
+  const both = request.text.includes(CONVENTION_BOTH);
+  const chaldeanAsked = both || /\bChaldean\b|चाल्डियन/iu.test(request.text);
   const pythagoreanOnly = choose(language, [
     "This consultant calculates with the Pythagorean table only, so a Chaldean number isn’t calculated here. You can ask for the Pythagorean Expression number instead.",
     "इस सलाहकार के पास केवल पाइथागोरियन तालिका है, इसलिए चाल्डियन अंक की गणना यहाँ नहीं होती। आप पाइथागोरियन नामांक पूछ सकते हैं।",
     "Is consultant ke paas sirf Pythagorean table hai, isliye Chaldean number yahan calculate nahi hota. Aap Pythagorean Expression number pooch sakte hain."]);
-  if (chaldeanAsked && !CHALDEAN.has(id)) return { text: label + pythagoreanOnly };
+  if (chaldeanAsked && !both && !CHALDEAN.has(id)) return { text: label + pythagoreanOnly };
   // Chaldean here covers Expression and Birth Day only; a request made only of other methods is refused before consent.
-  if (chaldeanAsked && methods.every(([method]) => method === "life-path" || method === "personal-year" || method === "soul-urge")) {
+  if (chaldeanAsked && !both && methods.every(([method]) => method === "life-path" || method === "personal-year" || method === "soul-urge")) {
     return { text: label + choose(language, [
       "Chaldean " + methods.map(([, name]) => name).join(", ") + " isn’t calculated here. The Chaldean table is used for Expression and Birth Day.",
       "यहाँ चाल्डियन " + methods.map(([, name]) => name).join(", ") + " की गणना नहीं होती। चाल्डियन तालिका नामांक और मूलांक के लिए इस्तेमाल होती है।",
       "Yahan Chaldean " + methods.map(([, name]) => name).join(", ") + " calculate nahi hota. Chaldean table Expression aur Birth Day ke liye use hoti hai."]) };
   }
-  const conventions: ("pythagorean" | "chaldean")[] = chaldeanAsked ? ["chaldean"] : ["pythagorean"];
+  const conventions: ("pythagorean" | "chaldean")[] = both ? (CHALDEAN.has(id) ? ["pythagorean", "chaldean"] : ["pythagorean"])
+    : chaldeanAsked ? ["chaldean"] : ["pythagorean"];
   const explicit = request.explicit;
   if (explicit?.problem) {
     // A typed date that is not a calendar date, or reads two ways, is never guessed and never replaced by the saved one.
@@ -209,6 +221,9 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
     return "- " + methodName + " — " + limit;
   });
   const sections = conventions.map((convention) => (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + lines(convention).join("\n"));
+  if (both && !CHALDEAN.has(id)) sections.push(choose(language, ["Chaldean: not calculated here. This consultant uses the Pythagorean table only.",
+    "चाल्डियन: यहाँ गणना नहीं होती। यह सलाहकार केवल पाइथागोरियन तालिका इस्तेमाल करता है।",
+    "Chaldean: yahan calculate nahi hota. Yeh consultant sirf Pythagorean table use karta hai."]));
   // The inputs used are restated so the seeker can check them; they are from this message and were not saved.
   const used = explicit ? [explicit.name ? `name “${explicit.name}”` : "", explicit.date ? readableDate(explicit.date)
     : explicit.monthDay ? `${explicit.monthDay.day} ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][explicit.monthDay.month - 1]}`
