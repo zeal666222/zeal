@@ -46,12 +46,12 @@ test("exact messages, saved profile: Nadi request gets a labelled Parashari read
     const nadi = await f.chat(ARJUN, NADI_ABOUT_ME);
     assert.ok(hasChart(nadi), nadi.text);
     assert.doesNotMatch(nadi.text, OLD_LIMIT);
-    assert.match(nadi.text, /^\*\*Aapka chart\*\*\nNadi ki calculation is chat mein available nahi hai, isliye yeh reading aapki saved birth details se verified Parashari \(Lahiri sidereal\) paddhati par hai\. Yeh Nadi result nahi hai\.\n\n\*\*D1 · Rashi\*\*/u);
+    assert.match(nadi.text, /^\*\*Aapka chart\*\*\nNadi ki calculation is chat mein available nahi hai, isliye yeh reading aapki saved birth details se verified Parashari \(Lahiri sidereal\) paddhati par hai\. Yeh Nadi result nahi hai\.\n\n\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*/u);
     assert.match(nadi.text, /Lagna — Pisces/u, "verified D1 placements in the Hinglish template");
 
     const followUp = await f.chat(ARJUN, ABOUT_ME);
     assert.ok(hasChart(followUp), followUp.text);
-    assert.match(followUp.text, /\*\*D1 · Rashi\*\*[\s\S]*Lagna — Pisces[\s\S]*Paramparik Jyotish ki vyakhya/u);
+    assert.match(followUp.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — Pisces[\s\S]*Paramparik Jyotish ki vyakhya/u);
     assert.match(followUp.text, /Method: yeh verified Vedic engine se bani Parashari \(Lahiri sidereal\)/u);
     assert.doesNotMatch(followUp.text, NO_INFO);
     assert.equal(f.calls.length, 0, "personal readings come from the verified chart, not the model");
@@ -112,7 +112,7 @@ test("genuine KP/Nadi calculations get a specific limit with an offer; accepting
     assert.match(hindi.text, /^KP सब-लॉर्ड, कस्प और नाड़ी पत्ती[\s\S]*क्या D1 अवलोकन से शुरू करें\?$/u);
     const accepted = await f.chat(ARJUN, "haan");
     assert.ok(hasChart(accepted), accepted.text);
-    assert.match(accepted.text, /\*\*D1 · Rashi\*\*/u);
+    assert.match(accepted.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*/u);
     assert.equal(f.calls.length, 0, "no KP/Nadi request reaches the model to be guessed");
   });
   await offline(async () => {
@@ -186,7 +186,7 @@ test("shared routing across representative consultants", async () => {
     const f = await setup(savedProfile());
     const priya = await f.chat("ai-astro-priya", ABOUT_ME);
     assert.ok(hasChart(priya), priya.text);
-    assert.match(priya.text, /\*\*D1 · Rashi\*\*[\s\S]*Lagna — Pisces/u);
+    assert.match(priya.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — Pisces/u);
     assert.doesNotMatch(priya.text, /Nadi|KP/u, "only Arjun's room adds the KP/Nadi note");
     const emma = await f.chat("ai-astro-emma", "Tell me about myself");
     assert.ok(hasChart(emma), emma.text);

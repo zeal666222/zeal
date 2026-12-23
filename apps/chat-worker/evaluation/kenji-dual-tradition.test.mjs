@@ -154,11 +154,11 @@ test("follow-ups keep the tradition in use until the seeker names another", asyn
     const vedic = chartsOf(await turn(f, KENJI, "Show my Vedic chart"))[0].chart;
     const moon = await turn(f, KENJI, "What about my Moon?");
     assert.equal(chartsOf(moon)[0].provenance.method, VEDIC_METHOD);
-    assert.match(moon.text, new RegExp(`D1 · Rashi\\*\\*\\nCalculated placements\\n- Moon — ${placement(vedic, "Moon").sign}, house ${placement(vedic, "Moon").house}\\b`, "u"));
+    assert.match(moon.text, new RegExp(`D1 · Rashi · Sidereal \\(Lahiri\\) · Whole-sign houses\\*\\*\\nCalculated placements\\n- Moon — ${placement(vedic, "Moon").sign}, house ${placement(vedic, "Moon").house}\\b`, "u"));
     const nakshatra = await turn(f, KENJI, "What is my nakshatra?");
     assert.match(nakshatra.text, /Moon Nakshatra \/ Pada\*\*\n\p{L}+ · Pada [1-4] \(D1 Moon\)/u);
     const d9 = await turn(f, KENJI, "Explain my D9");
-    assert.match(d9.text, /\*\*D9 · Navamsha\*\*/u);
+    assert.match(d9.text, /\*\*D9 · Navamsha · Sidereal \(Lahiri\) · Whole-sign houses\*\*/u);
 
     // Naming the Western system switches the chart and drops the Vedic tools.
     const westernMoon = await turn(f, KENJI, "What is my Western Moon sign?");

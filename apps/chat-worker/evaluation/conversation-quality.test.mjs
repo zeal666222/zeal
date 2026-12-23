@@ -161,13 +161,13 @@ test("a named career field gets a D10 reading tied to its actual placements, tra
       const d10 = chartOf(reply).divisionalCharts.find(({ division }) => division === 10);
       const body = reply.text.split("\n").slice(1).join("\n");
       // Answer first: the field reading opens the reply, before any chart section.
-      assert.match(body, /^\*\*[^*]+ — D10 · Dashamsha\*\*/u, reply.text);
+      assert.match(body, /^\*\*[^*]+ — D10 · Dashamsha · Sidereal \(Lahiri\) · Whole-sign houses\*\*/u, reply.text);
       for (const planet of field) {
         const placed = d10.planets.find((entry) => entry.planet === planet);
         assert.ok(reply.text.includes(`${labels[2]} ${placed.house}, ${placed.sign}`), `${planet} uses its D10 house: ${reply.text}`);
       }
       assert.ok(reply.text.indexOf(labels[0]) < reply.text.indexOf(labels[1]), "tradition before practical advice");
-      assert.doesNotMatch(reply.text, /\*\*D1 · Rashi\*\*/u, "only the chart used for the field follows");
+      assert.doesNotMatch(reply.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*/u, "only the chart used for the field follows");
       assert.doesNotMatch(reply.text, GUARANTEE);
       assert.equal(f.calls.length, 0);
     }

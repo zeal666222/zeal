@@ -95,7 +95,7 @@ test("P1-4: Arjun answers the exact D9 request in Hinglish ('in simple Hinglish'
     const f = await setup();
     const reply = await f.chat("ai-astro-arjun", ARJUN_D9);
     assert.ok(chartEvent(reply), reply.text);
-    assert.match(reply.text, /\*\*D9 · Navamsha\*\*[\s\S]*Ganana se mili sthitiyan[\s\S]*Paramparik Jyotish ki vyakhya/u);
+    assert.match(reply.text, /\*\*D9 · Navamsha · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Ganana se mili sthitiyan[\s\S]*Paramparik Jyotish ki vyakhya/u);
   });
 });
 

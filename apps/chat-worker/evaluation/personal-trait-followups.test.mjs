@@ -50,7 +50,7 @@ test("exact live sequence: after the D1 overview, each trait question gets its o
     assert.match(overview.text, /Method: yeh verified Vedic engine se bani Parashari \(Lahiri sidereal\)/u, "Arjun's method label stays");
     const personality = await f.chat(ARJUN, PERSONALITY);
     assert.ok(hasChart(personality));
-    assert.match(personality.text, /^\*\*Aapka chart\*\*\n\*\*D1 · Rashi\*\*\n/u);
+    assert.match(personality.text, /^\*\*Aapka chart\*\*\n\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*\n/u);
     assert.match(personality.text, HINGLISH_PERSONALITY);
     assert.match(personality.text, HINGLISH_STRENGTHS);
     assert.match(personality.text, HINGLISH_GROWTH);
@@ -164,7 +164,7 @@ test("missing profile asks for details; KP/Nadi wording keeps its method label a
   await offline(async () => {
     const f = await setup();
     const nadi = await f.chat(ARJUN, "Nadi ke hisaab se meri personality kaisi hai?");
-    assert.match(nadi.text, /^\*\*Aapka chart\*\*\nNadi ki calculation is chat mein available nahi hai[^\n]+Yeh Nadi result nahi hai\.\n\n\*\*D1 · Rashi\*\*\n/u);
+    assert.match(nadi.text, /^\*\*Aapka chart\*\*\nNadi ki calculation is chat mein available nahi hai[^\n]+Yeh Nadi result nahi hai\.\n\n\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*\n/u);
     assert.match(nadi.text, HINGLISH_PERSONALITY);
     const kp = await f.chat(ARJUN, "Mere KP sub-lords se meri strengths batao");
     assert.ok(!hasChart(kp));

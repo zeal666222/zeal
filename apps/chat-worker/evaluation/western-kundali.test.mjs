@@ -82,7 +82,7 @@ test("every Western room reads 'kundli' as its natal chart; named sidereal divis
     assert.match((await turn(f, ANANYA, "Show my D9")).text, /D9 · Navamsha\*\*\n.*verified tools/u);
     // Priya's room is Vedic: "kundli" is still her sidereal D1.
     const priya = await turn(f, "ai-astro-priya", "Read my kundli");
-    assert.match(priya.text, /D1 · Rashi\*\*\nCalculated placements/u);
+    assert.match(priya.text, /D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*\nCalculated placements/u);
     assert.ok(!(chartOf(priya).chart.provenance?.method ?? chartOf(priya).provenance?.method).startsWith("western-"));
   });
 });

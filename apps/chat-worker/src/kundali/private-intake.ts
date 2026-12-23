@@ -6,7 +6,7 @@ import type { SeekerPatch, SeekerProfileRow } from "../seeker-profile";
 import { extractBirthClockAndDate, extractBirthFields, extractBirthName, extractPlacePhrase } from "../support/birth-data-detector";
 import { birthIntakeReply, offersBirthDetails } from "../support/astrology-intake";
 import { ianaZoneFor } from "./geo-timezone";
-import { CHART_BASIS, interpretationIntent, isPlanetName, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
+import { CHART_BASIS, conceptQuestion, interpretationIntent, isPlanetName, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
 import { declinesChart, declinesDetails, divisionScope, thirdPartyBirthSubject, thirdPartyDetailsRequest, valueFreeReference } from "./turn-intent";
 import { redactBirthData } from "../chat-privacy";
 import type { ConversationLanguage } from "../support/multilingual";
@@ -425,7 +425,8 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, r
   if (thirdPartyDetailsRequest(base)) return { kind: "third-party", sensitive: true } as const;
   const normalized = correctionRequest(base) ?? base;
   const tokens = extractBirthClockAndDate(normalized);
-  const chart = !declinesChart(normalized) && CHART.test(normalized) && (PERSONAL.test(normalized)
+  // A belief, evidence or general-concept question names the chart without asking for a reading (BUG-004).
+  const chart = !declinesChart(normalized) && !conceptQuestion(normalized) && CHART.test(normalized) && (PERSONAL.test(normalized)
     || (ACTION.test(normalized) && CHART_KIND.test(normalized) && !/\b(?:what is|meaning|how does)\b/iu.test(normalized)));
   const offer = offersBirthDetails(normalized);
   // Only waive the pronoun check for a complete self-chart question with a single named planet.

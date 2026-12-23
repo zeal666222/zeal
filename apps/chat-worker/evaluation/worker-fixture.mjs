@@ -37,6 +37,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { mirrorProfile, retryPendingProfiles, loadCanonicalProfile } from "./src/profile-sync";
         export { ChatRoom } from "./src/chat-room";
         export { nextChartConsent } from "./src/kundali/chart-consent-state";
+        export { chartHeadings } from "./src/kundali/local-tool-reply";
         export { chartConsentDecision, chartConsentReply } from "./src/kundali/turn-intent";
         export { geoKey, lookupGeoNamesPlace } from "./src/kundali/geonames";
         export { calculateLocalAstrology, resolveLocalBirthTime } from "./src/domain/astrology";

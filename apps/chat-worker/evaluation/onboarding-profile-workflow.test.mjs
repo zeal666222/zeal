@@ -63,7 +63,7 @@ test("new user: onboarding submission authorizes use, and the first message in e
     assert.ok(mirrored(supabase) > 0, "the authorization is mirrored through the existing sync");
     const first = await f.chat(ARJUN, "Mere baare mein batao");
     assert.ok(hasChart(first), first.text);
-    assert.match(first.text, /^\*\*Aapka chart\*\*\n\*\*D1 · Rashi\*\*[\s\S]*Lagna — \w+/u);
+    assert.match(first.text, /^\*\*Aapka chart\*\*\n\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — \w+/u);
     assert.doesNotMatch(first.text, CONSENT_Q);
     assert.doesNotMatch(first.text, FORM_PROMPT, "no duplicate entry or form detour");
     const rohan = await f.chat(ROHAN, "Explain my D1 chart");

@@ -11,6 +11,18 @@ const toolNames: Record<PrivateAstrologyTool, string> = {
   nakshatra: "Moon Nakshatra / Pada", periods: "Mahadasha / Antardasha", panchang: "Birth Panchang",
   transit: "Transits", unsupported: "Requested calculation",
 };
+const CHART_TOOLS = new Set<PrivateAstrologyTool>(["d1", "d2", "d3", "d7", "d9", "d10", "d12", "western"]);
+/** "Western natal · Tropical · Placidus houses", "D9 · Navamsha · Sidereal (Lahiri) · Whole-sign houses". */
+export function chartHeadings(method: string): Record<PrivateAstrologyTool, string> {
+  const western = method.startsWith("western-");
+  const suffix = method === "western-tropical-placidus" ? " · Placidus houses"
+    : western ? " · Whole-sign houses" : " · Sidereal (Lahiri) · Whole-sign houses";
+  // Only a chart of the calculation's own tradition is labelled with its method: a Western room's "D1 · Rashi" line
+  // (unavailable there) and a Vedic room's Western line keep their plain names.
+  const labelled = (tool: PrivateAstrologyTool) => CHART_TOOLS.has(tool) && (tool === "western") === western;
+  return Object.fromEntries(Object.entries(toolNames).map(([tool, name]) =>
+    [tool, labelled(tool as PrivateAstrologyTool) ? name + suffix : name])) as Record<PrivateAstrologyTool, string>;
+}
 const traditions: [string, string, string] = [
   "These values describe a calculation or a traditional convention. They do not predict events.",
   "ये गणना या परंपरागत पद्धति के परिणाम हैं। इनसे घटनाओं की भविष्यवाणी नहीं होती।",
@@ -252,8 +264,9 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const asked = new Set(intent.topics?.length ? intent.topics : [intent.topic]);
   const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
   const western = snapshot.provenance.method.startsWith("western-");
-  // A Placidus snapshot says so in its heading; whole-sign Western and Vedic headings are unchanged.
-  const names = snapshot.provenance.method === "western-tropical-placidus" ? { ...toolNames, western: toolNames.western + " · Placidus houses" } : toolNames;
+  // Every chart heading names the verified zodiac and house system of the calculation it shows (BUG-004): taken from
+  // the snapshot's provenance, so a polar Placidus fallback is labelled whole-sign.
+  const names = chartHeadings(snapshot.provenance.method);
   const summaries = snapshot.summaries;
   const tools = [...new Set(intent.tools ?? [])];
   const unavailableBase = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",

@@ -64,7 +64,7 @@ test("a planet asked after a dasha or nakshatra reply reads the chart, not the p
       assert.doesNotMatch(node.text, /Mahadasha/u, id);
       await turn(f, id, "What is my nakshatra?");
       const moon = await turn(f, id, "What about my Moon?");
-      assert.match(moon.text, /D1 · Rashi\*\*\nCalculated placements\n- Moon — /u, id);
+      assert.match(moon.text, /D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*\nCalculated placements\n- Moon — /u, id);
       assert.equal(node.modelCalls + moon.modelCalls, 0, id);
       noPrivateValuesToModel(f);
     }
@@ -76,7 +76,7 @@ test("a follow-up planet still stays in the division the seeker was reading", as
     tick = advance;
     const f = await setup();
     await turn(f, "ai-astro-priya", "Show my D10");
-    assert.match((await turn(f, "ai-astro-priya", "What about my Moon?")).text, /D10 · Dashamsha\*\*\nCalculated placements\n- Moon — /u);
+    assert.match((await turn(f, "ai-astro-priya", "What about my Moon?")).text, /D10 · Dashamsha · Sidereal \(Lahiri\) · Whole-sign houses\*\*\nCalculated placements\n- Moon — /u);
     await turn(f, "ai-astro-ananya", "Read my kundli");
     assert.match((await turn(f, "ai-astro-ananya", "What about my Venus?")).text, /Western natal · Tropical[\s\S]*- Venus — /u);
   });
@@ -231,7 +231,7 @@ test("Kenji's reading names the zodiac and house system of each tradition", asyn
     const reading = await turn(f, "ai-astro-kenji", "Read my kundli");
     assert.match(reading.text, /Western natal · Tropical/u);
     assert.match(reading.text, /Method: Western readings use the tropical zodiac with Placidus houses; Vedic readings use the sidereal zodiac with the Lahiri ayanamsa and whole-sign houses\./u);
-    assert.match((await turn(f, "ai-astro-kenji", "Explain my D9 navamsa")).text, /D9 · Navamsha\*\*\nCalculated placements/u);
+    assert.match((await turn(f, "ai-astro-kenji", "Explain my D9 navamsa")).text, /D9 · Navamsha · Sidereal \(Lahiri\) · Whole-sign houses\*\*\nCalculated placements/u);
     assert.match((await turn(f, "ai-astro-ananya", "Show my birth chart")).text, /the tropical zodiac and Placidus houses\. Synastry and composite charts are not calculated here/u);
   });
 });

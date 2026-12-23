@@ -122,10 +122,25 @@ const privateTransitDate = (text: string) => mentionsTransit(text)
 
 const NON_ISO_TRANSIT_DATE = /\b(?:tomorrow|yesterday|next week|last week|kal|[0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{4}|on\s+(?:\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))|(?:कल|अगले हफ़्ते|पिछले हफ़्ते)/iu;
 
+// A question about what astrology can show, or about a concept in general, rather than a request to read the seeker's
+// chart (BUG-004): "Does my South Node prove I lived a past life?", "Is it scientifically true that Saturn delays
+// marriage?", "What does the South Node mean in general?". It is answered in text: separating belief from evidence,
+// or explaining the concept. Placements would not answer it.
+const BELIEF_OR_EVIDENCE = /\b(?:prove[sd]?|proof|proven|evidence|scientific(?:ally)?|science|empirical(?:ly)?|statistically|real(?:ly)?\s+(?:works?|true|real)|actually\s+(?:work|true)|is\s+(?:it|this|that|astrology)\s+(?:really\s+)?(?:true|real|valid|accurate|legit)|is\s+it\s+true\s+that|believe\s+in|superstition|myth|pseudo-?science|saa?bit|saa?boo?t|sabut|sach\s+(?:mein|me|main))\b|साबित|सबूत|प्रमाण|वैज्ञानिक|अंधविश्वास/iu;
+const GENERAL_CONCEPT = /\b(?:in\s+general|generally|in\s+theory|as\s+a\s+concept|conceptually|in\s+astrology\s+in\s+general|aam\s+taur\s+par|samanya\s+roop\s+se)\b|सामान्य\s*रूप\s*से/iu;
+export const conceptQuestion = (value: string) => {
+  const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  // An explicit reading request in the same message ("read my chart and tell me if it's real") is still a reading.
+  const readingRequest = /\b(?:read|analy[sz]e|calculate|show|cast|interpret|explain)\s+my\s+(?:\S+\s+){0,2}(?:chart|kundali|kundli|horoscope|placements?|d1|d9|navamsa)\b/iu.test(text);
+  return !readingRequest && (BELIEF_OR_EVIDENCE.test(text) || GENERAL_CONCEPT.test(text) && !/\b(?:my|mine|meri|mera|mere)\b|मेरी|मेरा|मेरे/iu.test(text));
+};
+
 export function interpretationIntent(value: string, previous?: InterpretationIntent, extended = false, isWestern = false): InterpretationResult {
   const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
   // "Without analysing my Kundali", "bina kundali dekhe": no chart operation this turn.
   if (declinesChart(text)) return null;
+  // A belief, evidence or general-concept question is not a chart reading (BUG-004).
+  if (conceptQuestion(text)) return null;
   const scope = divisionScope(text);
   if (scope.only && !["d1", "d2", "d3", "d7", "d9", "d10", "d12"].includes(scope.only)) return { kind: "unsupported" };
   const navamsa = D9.test(text) && !scope.excluded.has("d9");
