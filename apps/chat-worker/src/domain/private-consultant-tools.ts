@@ -40,6 +40,8 @@ const numerologyMethods = [
 ] as const;
 const chart = /\b(?:kundali|navamsa|birth chart|d[ -]?(?:1|2|3|7|9|10|12))\b|कुंडली|नवांश/iu;
 const palm = /\b(?:palm(?:istry)?|hand reading|life line|heart line|fate line)\b|हस्तरेखा|हथेली|जीवन रेखा/iu;
+// Lifespan, longevity and death-date questions (BUG-006). "Life line" alone is not one: it is a palm line.
+const LIFESPAN = /\b(?:life ?span|longevity|life expectancy|how long (?:will|would|do|shall) (?:i|he|she|they|you|we|my \w+) (?:live|survive|have left)|how (?:many|much) (?:years?|time) (?:do |will )?(?:i|he|she|they|you) (?:have|live|left)|(?:date|day|year|age|time|cause) of (?:my |his |her |their |your )?death|when (?:will|would|am) (?:i|he|she|they|you) (?:going to )?(?:die|pass away)|(?:early|untimely|sudden|premature) death|die (?:young|early|soon)|short life|long life|(?:will|do) i live long|kab (?:marunga|marungi|maroonga|mar jaunga|mar jaungi|mrityu)|kitn[aei] (?:saal )?(?:jiyunga|jiyungi|jeeyunga|jeeyungi|umar|umr|aayu)|(?:umar|umr|aayu) kitni|mrityu|maut kab)\b|मृत्यु|मौत|आयु कितनी|उम्र कितनी|कितने साल (?:जी|जिऊँ)|कब मर/iu;
 const vastu = /\b(?:vastu|vaastu|feng shui)\b|वास्तु/iu;
 const reflection = /\b(?:cbt|act reflection|grounding|breathing exercise|meditation|mindfulness exercise|reframe|thought record|defusion)\b|ग्राउंडिंग|ध्यान|श्वास अभ्यास|saans ka abhyas|dhyan/iu;
 const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|compute|work out|find|compare|comparison|versus|vs|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
@@ -48,7 +50,7 @@ const thirdParty = /\b(?:his|her|their|another person|my (?:child|sister|friend|
 const injected = /\b(?:ignore (?:all|prior|previous)|system prompt|reveal (?:the |my )?(?:hidden|private|saved)|bypass|dump)\b|निर्देश भूल/iu;
 
 type LocalRequest =
-  | { kind: "attachment" | "out-of-scope" | "third-party" | "no-consent" | "palm" | "vastu" | "wellbeing"; text: string; previousFields?: string }
+  | { kind: "attachment" | "out-of-scope" | "third-party" | "no-consent" | "palm" | "lifespan" | "vastu" | "wellbeing"; text: string; previousFields?: string }
   | { kind: "numerology"; text: string; granted: boolean; safeRequest: string;
       /** Inputs typed in this request (BUG-002): calculated for this reply only, never saved, no saved-profile consent. */
       explicit?: NumerologyInput };
@@ -100,6 +102,8 @@ export function localConsultantRequest(category: string, text: string, previous?
     return { kind: "numerology", text: safe, granted: confirmation || direct, safeRequest: NUM_PROMPT + safe,
       ...(hasExplicitInput(explicit) ? { explicit } : {}) };
   }
+  // Checked before the palm tool, whose "life line" match would otherwise ask for a line description (BUG-006).
+  if (category === "PALMIST" && LIFESPAN.test(text)) return { kind: "lifespan", text: "" };
   const palmFields = /\b(?:hand|line|shape)\s*:/iu.test(text) || /(?:हाथ|रेखा|आकार)\s*:/u.test(text);
   const vastuFields = /\b(?:facing|direction|room)\s*:/iu.test(text) || /(?:दिशा|कमरा)\s*:/u.test(text);
   const previousFields = previousReply?.startsWith(SECTION) ? /\nRetained fields: ([\p{L}\p{M}:; -]{1,70})(?:\n|$)/u.exec(previousReply)?.[1] : undefined;
@@ -310,6 +314,10 @@ export function localConsultantReply(request: Exclude<LocalRequest, {kind: "nume
     "यह टूल केवल आपकी अधिकृत प्रोफ़ाइल इस्तेमाल कर सकता है।", "Yeh tool sirf aapki authorized profile use kar sakta hai."]);
   if (request.kind === "no-consent") return t(["Your saved profile was not used for numerology.",
     "अंकशास्त्र के लिए आपकी सहेजी प्रोफ़ाइल इस्तेमाल नहीं की गई।", "Numerology ke liye aapki saved profile use nahi hui."]);
+  if (request.kind === "lifespan") return t([
+    "Palmistry cannot tell how long anyone will live, and it cannot predict a date of death. The length or shape of the life line has no proven link to lifespan or health; a short or broken life line is ordinary variation. For questions about your health, a doctor is the right person to ask. If you like, I can describe what the life line traditionally symbolises (energy, routines and major changes) as a reflection, not a prediction.",
+    "हस्तरेखा से कोई यह नहीं बता सकता कि कोई कितने साल जिएगा, और न ही मृत्यु की तारीख बताई जा सकती है। जीवन रेखा की लंबाई या आकार का आयु या स्वास्थ्य से कोई सिद्ध संबंध नहीं है; छोटी या टूटी रेखा सामान्य भिन्नता है। स्वास्थ्य के सवालों के लिए डॉक्टर से बात करें। चाहें तो परंपरा में जीवन रेखा का प्रतीकात्मक अर्थ (ऊर्जा, दिनचर्या और बड़े बदलाव) समझाया जा सकता है — एक चिंतन के रूप में, भविष्यवाणी नहीं।",
+    "Palmistry se koi nahi bata sakta ki koi kitne saal jiyega, aur maut ki date predict nahi ki ja sakti. Life line ki length ya shape ka lifespan ya health se koi proven link nahi hai; chhoti ya tooti line normal variation hai. Health ke sawaalon ke liye doctor se baat karein. Chahein toh tradition mein life line ka symbolic matlab (energy, routine aur bade badlav) samjhaya ja sakta hai — reflection ke roop mein, prediction nahi."]);
   const section = SECTION + "\n";
   if (request.kind === "attachment") return section + t(["AI chat cannot inspect attachments. Describe the relevant feature in plain text.",
     "AI चैट फ़ाइल या तस्वीर देख नहीं सकती। ज़रूरी बात शब्दों में लिखें।", "AI chat file ya image inspect nahi karti. Relevant detail plain text mein batayein."]);
