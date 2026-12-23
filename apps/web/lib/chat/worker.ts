@@ -179,6 +179,12 @@ export function getPrivateKundali(accessToken: string, room: string, tradition?:
     accessToken, `/api/conversations/${encodeURIComponent(room)}/kundali${tradition ? `?tradition=${tradition}` : ""}`);
 }
 
+/** The room's chart consent (BUG-001). `verified: false`: the worker could not read it, so show no private chart. */
+export function getChartConsent(accessToken: string, room: string) {
+  return call<{ refused: boolean; verified: boolean; version?: number }>(
+    accessToken, `/api/conversations/${encodeURIComponent(room)}/chart-consent`);
+}
+
 export function getIntake(accessToken: string): Promise<WorkerIntakeState> {
   return call(accessToken, "/api/profile/birth");
 }

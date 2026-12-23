@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import { appBirthPatch, appBirthProfile } from "@/lib/chat/seeker-sync";
-import { getIntake, getPrivateKundali, putIntake, WorkerError, type WorkerIntakeState } from "@/lib/chat/worker";
+import { getChartConsent, getIntake, getPrivateKundali, putIntake, WorkerError, type WorkerIntakeState } from "@/lib/chat/worker";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -23,6 +23,9 @@ export async function GET(req: Request) {
   try {
     const params = new URL(req.url).searchParams;
     const room = params.get("kundaliRoom");
+    // The room's chart consent, read before the browser shows any chart it calculated itself (BUG-001).
+    const consentRoom = params.get("consentRoom");
+    if (consentRoom) return NextResponse.json(await getChartConsent(auth.accessToken, consentRoom), { headers });
     // Only a dual-tradition room uses this; the Worker ignores it elsewhere.
     const tradition = params.get("tradition") === "vedic" ? "vedic" : params.get("tradition") === "western" ? "western" : undefined;
     return room ? NextResponse.json(await getPrivateKundali(auth.accessToken, room, tradition), { headers })

@@ -31,14 +31,14 @@ import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { isChartContinuation } from "./kundali/interpretation-intent";
-import { asksIntroduction, introductionWithRequest, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
+import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, mentionsChartPlacement, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
   chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
   prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, topicFocus, validateChartSelection,
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
-  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, intakeNudgeReply, acceptsKpChartOffer, correctionSavedNote, savedDetailsQuestion, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, splitSavedDetails, placeConfirmed, type PlaceOption, type RecallField } from "./kundali/private-intake";
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, roomChartConsentState, intakeNudgeReply, acceptsKpChartOffer, correctionSavedNote, savedDetailsQuestion, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, splitSavedDetails, placeConfirmed, type PlaceOption, type RecallField } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
@@ -92,6 +92,8 @@ export interface ChatHandlerParams {
   opener?: boolean;
   turn?: ChatTurn;
   requestStarted?: number;
+  /** The room chart-consent version the client last saw; a grant made without seeing a later withdrawal is stale. */
+  consentVersion?: number;
 }
 
 export interface ChatHandlerResult {
@@ -226,25 +228,39 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const hideAttachment = inputText !== originalText || attachmentInput.test(trimmed);
   if (!opener && !trimmed) throw new Error("Empty message");
   if (!opener && originalText.length > MAX_MESSAGE_LENGTH) throw new Error(`Message exceeds ${MAX_MESSAGE_LENGTH} characters`);
-  // One message can carry several compatible requests. A question about the seeker's own saved details is answered
-  // locally (detailsLead) and the rest of the message is routed on its own, so neither part is dropped.
-  const suppressDetails = declinesDetails(trimmed);
-  const otherPersonRequest = !opener && thirdPartyBirthSubject(trimmed);
-  const detailsSplit = !opener && !suppressDetails && !otherPersonRequest ? splitSavedDetails(trimmed) : undefined;
-  const routed = detailsSplit?.rest ?? trimmed;
-  // Turn-only instructions: they shape this reply and never change consent, the saved profile or the room state.
-  const chartDeclined = !opener && declinesChart(routed);
-  const { excluded: declinedDivisions, only } = divisionScope(routed);
-  const excludedDivisions = [1, 2, 3, 7, 9, 10, 12].filter((division) =>
-    declinedDivisions.has("d" + division) || !!only && "d" + division !== only);
-  const hideChartSnapshot = excludedDivisions.includes(1);
-  const introduction = !opener && asksIntroduction(routed);
-
   // Membership gate — D1 alone decides who is in the room. The room id comes
   // from the caller, so this is the only thing separating one seeker's
   // transcript from another's.
   const isMember = await requireParticipant(env, conversationId, userId);
   if (!isMember) throw new Error("Not a participant in this conversation");
+
+  // Room consent (BUG-001): an explicit refusal stops this room from reading the saved birth profile or calculating a
+  // chart, for this and every later turn, until the seeker grants it again here. It is decided before any routing
+  // below, so no saved-profile path (intake, recall, follow-up, opener, chart panel) can run on a refused room.
+  const consentChange = !opener && persona.category === "ASTROLOGER" ? chartConsentDecision(trimmed) : undefined;
+  const consentState = persona.category === "ASTROLOGER"
+    ? await roomChartConsentState(env, conversationId, userId, consentChange?.decision ?? "get", params.consentVersion)
+    : { refused: false, saved: true, version: 0, applied: true };
+  const consentRefused = consentState.refused;
+  // A consent change the room could not record is answered locally and says so; the turn goes no further.
+  const consentUnsaved = Boolean(consentChange) && !consentState.saved;
+  // A grant the room held back (stale, or overlapping a withdrawal) is answered locally too; the room stays refused.
+  const consentHeld = consentChange?.decision === "grant" && consentState.saved && !consentState.applied;
+  if (consentRefused) privateProfile = undefined;
+
+  // One message can carry several compatible requests. A question about the seeker's own saved details is answered
+  // locally (detailsLead) and the rest of the message is routed on its own, so neither part is dropped.
+  const suppressDetails = declinesDetails(trimmed);
+  const otherPersonRequest = !opener && thirdPartyBirthSubject(trimmed);
+  const detailsSplit = !opener && !suppressDetails && !otherPersonRequest && !consentRefused ? splitSavedDetails(trimmed) : undefined;
+  const routed = detailsSplit?.rest ?? trimmed;
+  // Turn-only instructions: they shape this reply and never change consent, the saved profile or the room state.
+  const chartDeclined = !opener && (consentRefused || declinesChart(routed));
+  const { excluded: declinedDivisions, only } = divisionScope(routed);
+  const excludedDivisions = [1, 2, 3, 7, 9, 10, 12].filter((division) =>
+    declinedDivisions.has("d" + division) || !!only && "d" + division !== only);
+  const hideChartSnapshot = excludedDivisions.includes(1);
+  const introduction = !opener && asksIntroduction(routed);
 
   // Prior context from D1
   const legacyDomain = env.AI_CHAT_DOMAIN_VERSION === "9e-baseline";
@@ -279,7 +295,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const dualTradition = hasDualTraditionChart(persona.id) && privateToolkitEnabled(env);
   const privateKundali = priya || sharedProfile;
   const phase3 = env.AI_CHAT_SHARED_PROFILE === "v1";
-  const intakeState = privateKundali && !opener ? await roomKundaliIntake(env, conversationId, userId) : null;
+  let intakeState = privateKundali && !opener ? await roomKundaliIntake(env, conversationId, userId) : null;
+  if (consentRefused && intakeState) intakeState = await roomKundaliIntake(env, conversationId, userId, null);
   const pendingLookup = intakeState?.placeLookup;
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
   // The room keeps what was asked (value-free intent) across a profile edit or correction; every reply rebuilds
@@ -291,9 +308,16 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // "Haan" to the KP/Nadi limit's offer accepts the offered Parashari D1 reading.
   const chartOfferAccepted = arjunRoom && privateKundali && !opener && acceptsKpChartOffer(trimmed, previousAssistant?.content);
   // Every consultant can tell the seeker their own saved details, read locally (never through the provider).
-  const savedRecall = !privateKundali && !opener && !detailsSplit && !suppressDetails && !otherPersonRequest ? savedDetailsQuestion(trimmed) : undefined;
-  const classified = privateKundali && !opener
+  const savedRecall = !privateKundali && !opener && !detailsSplit && !suppressDetails && !otherPersonRequest && !consentRefused ? savedDetailsQuestion(trimmed) : undefined;
+  const requestedPrivate = privateKundali && !opener
     ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : routed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern, dualTradition) : null;
+  // In a refused room a request that would read the saved profile or build a chart is answered locally instead.
+  const classified = consentRefused ? null : requestedPrivate;
+  const consentBlockedRequest = consentRefused && !consentChange && !otherPersonRequest
+    && (Boolean(requestedPrivate && requestedPrivate.kind !== "other" && requestedPrivate.kind !== "third-party")
+      || !privateKundali && isAstrologer && (offersBirthDetails(trimmed) || Boolean(savedDetailsQuestion(trimmed))));
+  // The reply is the local consent acknowledgement when the message only changes consent.
+  const consentLocal = Boolean(consentChange?.only) || consentBlockedRequest || consentUnsaved || consentHeld;
   // A consultant without the chart intake refuses someone else's details locally too; it never asks the provider.
   const otherPersonRefusal = otherPersonRequest && (!privateKundali || classified?.kind !== "other");
   // A consultant without a chart tool answers topic questions ("tell me about my career") through
@@ -311,7 +335,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     && !classified.sensitive ? null : classified;
   const needsCanonical = !detectedBoundary && !otherPersonRequest && (detailsSplit || savedRecall
     || intake?.kind === "recall" || intake?.kind === "fields" || intake?.kind === "start" && !chartDeclined
-    || opener && canUsePrivateChart(env, persona.id, persona.category, privateProfile ?? null));
+    || opener && canUsePrivateChart(env, persona.id, persona.category, privateProfile ?? null)) && !consentRefused;
   if (needsCanonical && loadProfile && (!privateProfile || (privateProfile.mirror_reconciled !== 1
     && (env.ENVIRONMENT === "production" || env.SUPABASE_SERVICE_ROLE_KEY)))) {
     try {
@@ -324,8 +348,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
       privateProfile = undefined;
     }
   }
-  const offer = !privateKundali && isAstrologer && !opener && !detectedBoundary && offersBirthDetails(trimmed);
-  const awaiting = !privateKundali && isAstrologer && !opener && awaitingBirthDetails(seekerTurns.map(({ content }) => content));
+  const offer = !privateKundali && isAstrologer && !opener && !detectedBoundary && !consentRefused && offersBirthDetails(trimmed);
+  const awaiting = !privateKundali && isAstrologer && !opener && !consentRefused && awaitingBirthDetails(seekerTurns.map(({ content }) => content));
   const unknown = awaiting && !detectedBoundary && unknownBirthField(trimmed);
   const partial = !offer && !unknown && !detectedBoundary
     ? partialBirthDetails(trimmed, birthRedaction, awaiting, privateProfile) : undefined;
@@ -440,11 +464,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     ? practiceCalculation(privateText, multilingual) : undefined;
   const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? soulUrgePractice(trimmed) : undefined;
-  const birth = !reset && !detectedBoundary && !practice ? possibleBirth : null;
+  const birth = !reset && !detectedBoundary && !practice && !consentRefused ? possibleBirth : null;
   const containsBirthDetails = Boolean(birth && (!legacyDomain || birth.confidence !== "low"));
   const noPublicText = privateOnly(privateText) || Boolean(intake?.sensitive && !privateText.replace(/\[private\]|[\p{P}\s]/gu, ""));
   const localBoundary = detectedBoundary ?? (reset ? "memoryReset" : opener ? "opener" : genderQuestion ? "identity"
-    : localRequest || attachmentInput.test(trimmed) || intake || lookupDecision || offer || unknown || partial || savedRecall || otherPersonRefusal ? "private"
+    : consentLocal || localRequest || attachmentInput.test(trimmed) || intake || lookupDecision || offer || unknown || partial || savedRecall || otherPersonRefusal ? "private"
     : noPublicText && birthRedaction.disclosed ? "chartInputsUnavailable"
       : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
   const lastTarotIntent = previousSeeker && classifyTarotIntent(previousSeeker, false, multilingual);
@@ -506,12 +530,32 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
       finished = (async () => {
         if (!opener) write({ userMessageId: userMsgId,
           ...(storedUserText !== trimmed ? { userMessageContent: storedUserText } : {}) });
+        // The chart panel follows the room's consent: a refused (or unreadable) room clears any chart on screen, and a
+        // recorded change reaches the seeker's other tabs too. The event carries no profile or chart value.
+        // A refused room, or a recorded change, reports the consent and its version: a client holds the latest version
+        // it has seen (it ignores an older event) and sends it with a grant. An unreadable room reports refused, with no
+        // version. A room that was never refused sends nothing: a grant there changes nothing.
+        if (isAstrologer && (consentRefused || consentChange && consentState.saved)) {
+          write({ type: "chart_consent", refused: consentRefused, ...(consentState.saved ? { version: consentState.version } : {}) });
+          if (consentChange && consentState.saved && consentState.applied) {
+            void publishToRoom(env, conversationId, { type: "chart-consent", refused: consentRefused, version: consentState.version });
+          }
+        }
 
+        // BUG-001: a withdrawal recorded while this turn was working (another tab, an overlapping request) wins. Before
+        // anything private from this turn is written or stored, the room is asked again; once it says refused, the
+        // turn's chart, saved details and chart reading are dropped and the consent reply is sent instead.
+        let withdrawnMidTurn = false;
+        const withdrawnSince = async () => {
+          if (!isAstrologer || consentRefused) return false;
+          if (!withdrawnMidTurn && (await roomChartConsentState(env, conversationId, userId)).refused) withdrawnMidTurn = true;
+          return withdrawnMidTurn;
+        };
         let chartUnavailable = false;
         let hasChart = false;
         let hasProfileUpdate = false;
         let privateChartResult: { profile: SeekerProfileRow; chart: NonNullable<Awaited<ReturnType<typeof buildPrivateKundali>>> } | undefined;
-        if (opener) {
+        if (opener && !consentRefused) {
           const event = privateKundali
             ? (canUsePrivateChart(env, persona.id, persona.category, privateProfile ?? null)
                 ? await buildPrivateKundali(env, userId, privateProfile ?? null, persona.id) : null)
@@ -520,14 +564,17 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             hasChart = true;
             if (privateKundali && privateProfile && "provenance" in event && "node" in event.provenance) {
               privateChartResult = { profile: privateProfile, chart: event as NonNullable<Awaited<ReturnType<typeof buildPrivateKundali>>> };
-            } else write(event);
+            } else if (await withdrawnSince()) hasChart = false;
+            else write(event);
           }
         } else if (birth && containsBirthDetails && hasVedicCalculator(persona.id)) {
           const events = await orchestrateBirthDisclosure(env, userId, birth, waitUntil);
           chartUnavailable = !events.some((event) => "type" in event && event.type === "kundali_chart");
           hasChart = !chartUnavailable;
           hasProfileUpdate = events.some((event) => "profileUpdated" in event);
-          for (const event of events) write(event);
+          const withdrawn = hasChart && await withdrawnSince();
+          if (withdrawn) hasChart = false;
+          for (const event of events) if (!withdrawn || !("type" in event && event.type === "kundali_chart")) write(event);
         }
         if (tarot) write(buildTarotSSEEvent(tarot));
 
@@ -593,7 +640,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               : `Main ${name ? name + ", " : ""}Zeal ki AI astrology guide hoon. Mera gender nahi hai.`;
         }
         if (privateKundali && reset && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
-        if ((lookupDecision === "deny" || lookupDecision === "withdraw") && !detectedBoundary) {
+        if (consentLocal && !detectedBoundary && !reset) {
+          finalText = chartConsentReply(consentUnsaved ? `${consentChange!.decision}-unsaved` as const
+            : consentHeld ? "grant-held" : consentBlockedRequest ? "refused" : consentChange!.decision, language);
+        } else if ((lookupDecision === "deny" || lookupDecision === "withdraw") && !detectedBoundary) {
           if (pendingLookup) await roomKundaliIntake(env, conversationId, userId, undefined, undefined, undefined, { consumeLookup: pendingLookup.id });
           finalText = birthplaceLookupReply(language, "stopped");
         } else if (otherPersonRefusal && !detectedBoundary && !reset) {
@@ -869,7 +919,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           const chart = hasVedicCalculator(persona.id) && profile?.dob && profile.tob && profile.pob && !unknown
             ? await buildOpenerChartEvent(env, userId) : null;
           if (chart && partial && profile) await ensureChart(env, userId, profile);
-          if (chart) { hasChart = true; write(chart); }
+          if (chart && !(await withdrawnSince())) { hasChart = true; write(chart); }
           finalText = birthIntakeReply(profile, language, unknown ? "unknown" : chart ? "ready" : offer ? "offer"
             : profile && partial && Object.keys(partial).length ? "saved" : "unresolved", isWestern, worldLang);
         }
@@ -902,7 +952,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               const raw = message.content;
               if (!raw) return [];
               if (attachmentInput.test(raw) || isLocalConsultantInput(raw) || isLocalConsultantReply(raw)
-                || !fromSeeker && (isPrivateChartReply(raw) || isBirthplaceLookupReply(raw) || isLegacyProfileReply(raw))) return [];
+                || !fromSeeker && (isPrivateChartReply(raw) || isBirthplaceLookupReply(raw) || isLegacyProfileReply(raw))
+                // A refused room: no earlier reply that states the seeker's placements reaches the provider (BUG-001).
+                || consentRefused && !fromSeeker && mentionsChartPlacement(raw)) return [];
               const eligible = fromSeeker ? !excluded.has(message.id)
                 : (legacyMemory || !omitReply) && !LOCAL_CRISIS_REPLIES.includes(raw) && !isSoulUrgeReply(raw)
                   && !requestBoundary(raw, undefined, multilingual) && !detectBirthData(raw);
@@ -923,7 +975,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             });
             // Value-free state only: the model learns whether a verified chart exists, never its contents.
             const chartReady = Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob);
-            const chartStateNote = !privateKundali || !chartTool ? ""
+            const chartStateNote = consentRefused ? "\nPRIVATE CHART STATE: The seeker has not given permission in this conversation to use their saved birth details. Do not mention, ask for or offer to calculate their chart or birth details, and never imply you know them; answer in general terms. If they ask for a personal reading, tell them they can allow it by saying \"You can use my saved birth details\"."
+              : !privateKundali || !chartTool ? ""
               : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel, and the app reads it for them on request; the limits on personal charts above mean only that you cannot see its values. Never ask for birth details again, invent placements, or say no personal information is available. "
                 + (intakeState?.mode === "ready" && intakeState.interpretation
                   ? " A reading from it is already in this conversation: never offer to analyse the chart again; answer the question asked."
@@ -945,7 +998,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const messages = PersonaEngine.buildMessages({
               contract: privateKundali || isTarot || turnNote ? { ...persona, systemPrompt: persona.systemPrompt
                 + (privateKundali ? "\nAfter the room opener, continue the conversation without reintroducing yourself unless asked who you are." : "")
-                + (chartDeclined ? "" : chartStateNote) + turnNote
+                + (chartDeclined && !consentRefused ? "" : chartStateNote) + turnNote
                 + (isTarot ? "\nThe supplied deck is Rider–Waite–Smith. Use the exact cards, positions, and orientations. Treat editorial meanings as symbolic prompts. On follow-ups, if focusCardIds is supplied, discuss only those cards. Offer a fresh reflection grounded in the requested card or angle. Do not claim a draw from another deck or make predictions." : "") } : persona,
               consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
               tarot: spreadFacts,
@@ -1112,7 +1165,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           chartRevision: privateChartResult ? profileRevision(privateChartResult.profile) : undefined,
           tarot: tarotHeader,
         });
-        const messageType = recallField ? PROFILE_REPLY : tarot ? "tarot_spread" : "text";
+        const messageType = () => recallField ? PROFILE_REPLY : tarot ? "tarot_spread" : "text";
         const contentForStorage = () => recallField ? JSON.stringify(separatedReply())
           : tarotHeader ? tarotHeader + "\n" + finalText : finalText;
         const discardChart = () => {
@@ -1129,6 +1182,22 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             : language === "hi" || language === "mixed" ? "सहेजी प्रोफ़ाइल बदल गई है। नई गणना की अनुमति दें।"
               : "Saved profile badal gayi hai. Nayi calculation ki permission dein.";
         };
+        const withdrawConsentOutput = () => {
+          privateChartResult = undefined;
+          hasChart = false;
+          groundedInterpretation = false;
+          interpretationRevision = undefined;
+          personalProfile = undefined;
+          recall = undefined;
+          recallField = undefined;
+          suggestions = [];
+          provider = "local";
+          finalText = chartConsentReply("refused", language);
+        };
+        // The turn used the saved profile or a chart: confirm the room still allows it before storing anything.
+        const privateOutput = () => hasChart || Boolean(privateChartResult) || Boolean(recallField) || groundedInterpretation
+          || Boolean(interpretationRevision) || Boolean(personalProfile);
+        if (withdrawnMidTurn || privateOutput() && await withdrawnSince()) withdrawConsentOutput();
         if (privateChartResult && !birthProfileMatches(await readSeekerProfile(env, userId), privateChartResult.profile)) discardChart();
         if (personalProfile && !birthProfileMatches(await readSeekerProfile(env, userId), personalProfile)) discardNumerology();
         const checkRecallRevision = (current: SeekerProfileRow | null) => {
@@ -1138,7 +1207,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if (turn) {
           const persist = () => {
             const guardedProfile = privateChartResult?.profile ?? personalProfile;
-            return completeChatTurn(env, turn, conversationId, persona.userId, contentForStorage(), messageType, stamp,
+            return completeChatTurn(env, turn, conversationId, persona.userId, contentForStorage(), messageType(), stamp,
             { provider, hasChart: hasChart && !hideChartSnapshot, hasProfileUpdate,
               ...(excludedDivisions.length ? { excludedDivisions } : {}),
               ...(chartTraditions && hasChart && !hideChartSnapshot ? { chartTraditions } : {}),
@@ -1151,6 +1220,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               ...(storedUserText !== trimmed ? { displayUserContent: storedUserText } : {}),
               ...(interpretationRevision ? { interpretationRevision, interpretationLanguage: language } : {}),
               ...(personalProfile ? { personalProfileRevision: profileRevision(personalProfile) } : {}),
+              ...(consentChange && consentState.saved && consentState.applied ? { consentDecision: consentChange.decision } : {}),
               suggestions: suggestions.length ? suggestions : undefined },
               guardedProfile ? { userId, revision: profileRevision(guardedProfile) }
                 : recall ? { userId, revision: recall.revision } : undefined);
@@ -1163,7 +1233,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           }
         } else await insertMessage(env, {
           id: assistantId, conversationId, senderId: persona.userId,
-          content: contentForStorage(), type: messageType, createdAt: stamp,
+          content: contentForStorage(), type: messageType(), createdAt: stamp,
         });
         await touchConversation(env, conversationId, groundedInterpretation ? "Private chart interpretation"
           : localRequest ? "Private consultant reply"
@@ -1176,6 +1246,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           finalText = renderProfileReply(separatedReply(), current);
         }
         if (cancelled.signal.aborted) return;
+        // Last check before the chart and its reading leave the worker: a withdrawal stored after this turn was saved
+        // still wins (the stored reply is then hidden by the transcript and by replay, since the room is refused).
+        if (privateOutput() && await withdrawnSince()) withdrawConsentOutput();
         if (privateChartResult && !hideChartSnapshot) write(privateChartResult.chart);
         const persisted = { id: assistantId, senderId: persona.userId, content: finalText, createdAt: isoOf(stamp) };
         void publishToRoom(env, conversationId, { type: "message", message: { ...persisted, conversationId } });

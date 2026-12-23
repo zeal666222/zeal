@@ -34,7 +34,7 @@ import { ChatKundaliChart, type ChatKundaliData } from "@/components/astrology/C
 import { TarotCardPicker, type TarotCard } from "@/components/chat/TarotCardPicker";
 import { computeKundali } from "@/lib/kundali/engine";
 import { ChartTraditionToggle } from "./ChartTraditionToggle";
-import { isWesternSnapshot, selectPrivateKundaliChart, privateKundaliMethodLabel, privateKundaliTabs, PRIVATE_CHART_LABELS, type PrivateChartTab } from "@/lib/chat/private-kundali";
+import { chartSnapshotDecision, legacyChartAllowed, isWesternSnapshot, selectPrivateKundaliChart, privateKundaliMethodLabel, privateKundaliTabs, PRIVATE_CHART_LABELS, type PrivateChartTab } from "@/lib/chat/private-kundali";
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { TarotSpreadEvent } from "@/hooks/useChat";
 
@@ -494,7 +494,7 @@ function ChatInterfaceContent({
 
   const authoritativePanel = privateKundali || sharedProfile;
   const showKundali = isAI && (!profileSyncEnabled || authoritativePanel);
-  const { messages, isLoading, isSending, send, sendToAI, hasMore, isLoadingOlder, loadOlder, roomLive, profileEvent, historyError, retry } = useChat({
+  const { messages, isLoading, isSending, send, sendToAI, hasMore, isLoadingOlder, loadOlder, roomLive, profileEvent, consentEvent, noteChartConsent, historyError, retry } = useChat({
     conversationId,
     currentUserId,
     isAI,
@@ -553,6 +553,12 @@ function ChatInterfaceContent({
   const panelTraditionRef = useRef<{ room: string; value: "western" | "vedic" } | null>(null);
   const observedRevision = useRef(-1);
   const chartRequest = useRef<AbortController | null>(null);
+  // BUG-001: bumped on every chart-consent event; a chart request from an earlier generation is discarded on arrival.
+  const consentGeneration = useRef(0);
+  const latestConsentVersion = useRef(-1);
+  const lastConsentRefused = useRef<boolean | undefined>(undefined);
+  // The older in-browser chart (used when the worker panel flags are off) re-reads the profile after a new grant.
+  const [legacyChartReload, setLegacyChartReload] = useState(0);
   const profileChannel = useRef<BroadcastChannel | null>(null);
   const editingBirthProfile = useRef(false);
   const currentSnapshot = privateSnapshot?.room === conversationId ? privateSnapshot.chart : null;
@@ -590,6 +596,7 @@ function ChatInterfaceContent({
     chartRequest.current?.abort();
     const request = new AbortController();
     chartRequest.current = request;
+    const generation = consentGeneration.current;
     try {
       const tradition = panelTraditionRef.current?.room === conversationId ? panelTraditionRef.current.value : undefined;
       const res = await fetch(`/api/chat/intake?kundaliRoom=${encodeURIComponent(conversationId)}${tradition ? `&tradition=${tradition}` : ""}`, {
@@ -597,8 +604,17 @@ function ChatInterfaceContent({
       });
       if (!res.ok) throw new Error("Private Kundali unavailable");
       const data = await res.json() as { chart: PrivateKundaliChart | null; revision: number; traditions?: ("western" | "vedic")[];
-        tradition?: "western" | "vedic" };
-      if (!request.signal.aborted && Number.isSafeInteger(data.revision) && data.revision >= observedRevision.current) {
+        tradition?: "western" | "vedic"; consentRefused?: boolean; consentVersion?: number };
+      const consent = chartSnapshotDecision(generation, consentGeneration.current, data, latestConsentVersion.current);
+      if (request.signal.aborted || consent === "discard") return;
+      if (consent === "withdrawn") {
+        // The room refused consent: no chart, whatever tradition was selected.
+        setPrivateSnapshot({ room: conversationId, revision: observedRevision.current, chart: null });
+        noteChartConsent(true, typeof data.consentVersion === "number" ? data.consentVersion : undefined);
+        return;
+      }
+      if (typeof data.consentVersion === "number") noteChartConsent(false, data.consentVersion);
+      if (Number.isSafeInteger(data.revision) && data.revision >= observedRevision.current) {
         if (data.revision > observedRevision.current) void refreshPrefill(data.revision);
         observedRevision.current = data.revision;
         if (tradition === "vedic" && !data.chart) return returnToWestern();
@@ -618,7 +634,7 @@ function ChatInterfaceContent({
       setChartType("Natal");
       void refreshPrivateKundaliRef.current?.();
     }
-  }, [authoritativePanel, conversationId, invalidatePrivateKundali, refreshPrefill]);
+  }, [authoritativePanel, conversationId, invalidatePrivateKundali, refreshPrefill, noteChartConsent]);
   useEffect(() => { refreshPrivateKundaliRef.current = () => refreshPrivateKundali(); }, [refreshPrivateKundali]);
 
   useEffect(() => {
@@ -647,6 +663,50 @@ function ChatInterfaceContent({
       document.removeEventListener("visibilitychange", visible);
     };
   }, [currentUserId, authoritativePanel, refreshPrefill, refreshPrivateKundali]);
+
+  // A chart-consent change: a refusal clears the panel at once and cancels any chart request in flight; a grant
+  // fetches the chart again. Either way, responses to earlier requests are discarded (consentGeneration).
+  useEffect(() => {
+    if (!consentEvent || consentEvent.room !== conversationId) return;
+    const wasRefused = lastConsentRefused.current;
+    lastConsentRefused.current = consentEvent.refused;
+    latestConsentVersion.current = Math.max(latestConsentVersion.current, consentEvent.version);
+    if (!consentEvent.refused && wasRefused !== true) return; // nothing was withdrawn: nothing to clear or restore
+    consentGeneration.current += 1;
+    chartRequest.current?.abort();
+    if (consentEvent.refused) {
+      setPrivateSnapshot({ room: conversationId, revision: observedRevision.current, chart: null });
+      // The older in-browser chart and its birth card go too.
+      setKundaliChart(null);
+      setBirthInfo(null);
+      setLagna("");
+      setMoonSign("");
+      setNakshatra("");
+      return;
+    }
+    setLegacyChartReload((value) => value + 1);
+    let active = true;
+    queueMicrotask(() => { if (active) void refreshPrivateKundali(); });
+    return () => { active = false; };
+  }, [consentEvent, conversationId, refreshPrivateKundali]);
+
+  // The older in-browser chart (worker panel flags off) is drawn only after the worker confirms that this room's
+  // consent stands; if that cannot be verified, nothing is drawn. The returned check also fails once a consent event
+  // arrives while the chart is being prepared, so a delayed result cannot restore a withdrawn chart.
+  const verifyLegacyChart = useCallback(async () => {
+    const generation = consentGeneration.current;
+    let allowed = false;
+    try {
+      const res = await fetch(`/api/chat/intake?consentRoom=${encodeURIComponent(conversationId)}`, { cache: "no-store" });
+      const consent = res.ok ? await res.json() as { refused?: unknown; verified?: unknown; version?: unknown } : null;
+      allowed = legacyChartAllowed(consent);
+      // The version read here is what a later grant from this page reports (a reloaded page has seen no event yet).
+      if (consent?.verified === true && typeof consent.version === "number") noteChartConsent(consent.refused === true, consent.version);
+    } catch {
+      allowed = false;
+    }
+    return () => allowed && generation === consentGeneration.current;
+  }, [conversationId, noteChartConsent]);
 
   useEffect(() => {
     if (profileEvent?.room !== conversationId) return;
@@ -747,6 +807,8 @@ function ChatInterfaceContent({
     let cancelled = false;
     const fetchAndCompute = async () => {
       try {
+        const allowed = await verifyLegacyChart();
+        if (cancelled || !allowed()) return;
         const res = await fetch("/api/profile/birth", { cache: "no-store" });
         if (!res.ok) {
           console.warn("[ChatInterface] Birth profile fetch failed:", res.status);
@@ -776,7 +838,7 @@ function ChatInterfaceContent({
             source: "gazetteer",
           },
         );
-        if (cancelled) return;
+        if (cancelled || !allowed()) return;
         setKundaliChart({
           ascendantSign: result.chart.ascendantSign,
           houses: result.chart.houses,
@@ -813,7 +875,7 @@ function ChatInterfaceContent({
     };
     void fetchAndCompute();
     return () => { cancelled = true; };
-  }, [showKundali, authoritativePanel]);
+  }, [showKundali, authoritativePanel, verifyLegacyChart, legacyChartReload]);
 
   const handleBilling = (billing: BillingInfo) => {
     if (billing.sessionId) setSessionId(billing.sessionId);
@@ -858,46 +920,51 @@ function ChatInterfaceContent({
       onPrivateKundali: authoritativePanel ? () => { void refreshPrivateKundali(); } : undefined,
       onKundaliChart: (birth) => {
         if (birth.latitude == null || birth.longitude == null || !birth.timezone) return;
-        try {
-          const result = computeKundali(
-            birth.name ?? "Seeker",
-            birth.dob,
-            birth.tob,
-            birth.pob,
-            {
-              lat: birth.latitude,
-              lng: birth.longitude,
-              timezone: birth.timezone,
-              canonicalName: birth.pob,
-              country: "",
-              source: "gazetteer",
-            },
-          );
-          setKundaliChart({
-            ascendantSign: result.chart.ascendantSign,
-            houses: result.chart.houses,
-            planets: result.chart.planets.map((p) => ({
-              planet: p.planet,
-              sign: p.sign,
-              signIndex: p.signIndex,
-              house: p.house,
-              degree: p.degree,
-              isRetrograde: p.isRetrograde,
-            })),
-            nakshatra: result.panchanga.nakshatra,
-            dasha: {
-              mahadasha: result.dasha.currentMahadasha,
-              antardasha: result.dasha.currentAntardasha,
-              remaining: result.dasha.remainingYears,
-            },
-          });
-          setSeekerName(birth.name ?? undefined);
-          setBirthInfo({ name: birth.name, dob: birth.dob, tob: birth.tob, pob: birth.pob });
-          setLagna(result.chart.ascendantSign);
-          setNakshatra(result.panchanga.nakshatra);
-          const moon = result.chart.planets.find((p) => p.planet === "Moon");
-          if (moon) setMoonSign(moon.sign);
-        } catch { /* invalid birth data — skip chart */ }
+        const { latitude, longitude, timezone } = birth;
+        // Drawn only once the worker confirms the room's consent (BUG-001); a withdrawal meanwhile cancels it.
+        void verifyLegacyChart().then((allowed) => {
+          if (!allowed()) return;
+          try {
+            const result = computeKundali(
+              birth.name ?? "Seeker",
+              birth.dob,
+              birth.tob,
+              birth.pob,
+              {
+                lat: latitude,
+                lng: longitude,
+                timezone,
+                canonicalName: birth.pob,
+                country: "",
+                source: "gazetteer",
+              },
+            );
+            setKundaliChart({
+              ascendantSign: result.chart.ascendantSign,
+              houses: result.chart.houses,
+              planets: result.chart.planets.map((p) => ({
+                planet: p.planet,
+                sign: p.sign,
+                signIndex: p.signIndex,
+                house: p.house,
+                degree: p.degree,
+                isRetrograde: p.isRetrograde,
+              })),
+              nakshatra: result.panchanga.nakshatra,
+              dasha: {
+                mahadasha: result.dasha.currentMahadasha,
+                antardasha: result.dasha.currentAntardasha,
+                remaining: result.dasha.remainingYears,
+              },
+            });
+            setSeekerName(birth.name ?? undefined);
+            setBirthInfo({ name: birth.name, dob: birth.dob, tob: birth.tob, pob: birth.pob });
+            setLagna(result.chart.ascendantSign);
+            setNakshatra(result.panchanga.nakshatra);
+            const moon = result.chart.planets.find((p) => p.planet === "Moon");
+            if (moon) setMoonSign(moon.sign);
+          } catch { /* invalid birth data — skip chart */ }
+        });
       },
       onTarotSpread: (spread) => setTransientTarot({ spread, previousMessageId: previousTarotId }),
     }, 0, isOpener);
@@ -1050,6 +1117,8 @@ function ChatInterfaceContent({
       return;
     }
     try {
+      const allowed = await verifyLegacyChart();
+      if (!allowed()) return;
       const res = await fetch("/api/profile/birth", { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
@@ -1062,6 +1131,7 @@ function ChatInterfaceContent({
             p.placeOfBirth,
             { lat: p.latitude, lng: p.longitude, timezone: p.timezone, canonicalName: p.placeOfBirth, country: "", source: "gazetteer" },
           );
+          if (!allowed()) return;
           setKundaliChart({
             ascendantSign: result.chart.ascendantSign,
             houses: result.chart.houses,

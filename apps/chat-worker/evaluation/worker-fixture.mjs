@@ -36,6 +36,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { retrieveConsultantGraph, withoutGraphGuidance } from "./src/knowledge/consultant-graph";
         export { mirrorProfile, retryPendingProfiles, loadCanonicalProfile } from "./src/profile-sync";
         export { ChatRoom } from "./src/chat-room";
+        export { chartConsentDecision, chartConsentReply } from "./src/kundali/turn-intent";
         export { geoKey, lookupGeoNamesPlace } from "./src/kundali/geonames";
         export { calculateLocalAstrology, resolveLocalBirthTime } from "./src/domain/astrology";
         export { calculateNumerology } from "./src/domain/numerology";
@@ -196,7 +197,20 @@ export async function fixture(worker, entries, options = {}) {
       idFromName: (id) => id,
       get: (id) => ({
         fetch: async (request) => {
-          if (new URL(request.url).pathname === "/kundali-intake") {
+          const path = new URL(request.url).pathname;
+          // A synthetic room outage for the consent state (BUG-001): the room answers 503.
+          if (path === "/chart-consent" && options.consentFailure?.()) return new Response("Room unavailable", { status: 503 });
+          // Room consent decisions: the actual room class when the fixture has it, otherwise the same contract in memory.
+          if (path === "/chart-consent" && !options.roomClass) {
+            const { user, action } = await request.json();
+            const key = id + ":chart-consent:" + user;
+            const stored = intakeStorage.get(key) ?? { refused: false, version: 0 };
+            const next = action === "refuse" ? { refused: true, version: stored.version + 1 }
+              : action === "grant" && stored.refused ? { refused: false, version: stored.version + 1 } : stored;
+            intakeStorage.set(key, next);
+            return Response.json({ ...next, applied: true });
+          }
+          if (path === "/kundali-intake" || path === "/chart-consent") {
             const ChatRoom = options.roomClass;
             assert.ok(ChatRoom, "Private intake requires the actual room class");
             let room = roomObjects.get(id);
@@ -394,9 +408,10 @@ export async function fixture(worker, entries, options = {}) {
       env.AI_TRAINING_BUNDLE_JSON = json;
       env.AI_TRAINING_BUNDLE_PIN = pin;
     },
-    requestChat(id, content, { who = "owner", room = roomFor(id), opener = false, turnId } = {}) {
-      return request("/api/chat/ai/" + id, { conversationId: room, content, opener, turnId }, who);
+    requestChat(id, content, { who = "owner", room = roomFor(id), opener = false, turnId, consentVersion } = {}) {
+      return request("/api/chat/ai/" + id, { conversationId: room, content, opener, turnId, consentVersion }, who);
     },
+    chartConsent: (id, who = "owner") => request("/api/conversations/" + roomFor(id) + "/chart-consent", undefined, who),
     drain: () => Promise.all(jobs.splice(0)),
     async chat(id, content, options = {}) {
       const { opener = false } = options;

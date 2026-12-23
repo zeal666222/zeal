@@ -18,6 +18,8 @@ export interface RoomEvent {
   message?: unknown;
   conversationId?: string;
   revision?: number;
+  refused?: boolean;
+  version?: number;
 }
 
 interface UseWorkerRoomOptions {
@@ -25,17 +27,19 @@ interface UseWorkerRoomOptions {
   enabled: boolean;
   onMessage: (message: unknown) => void;
   onProfileInvalidated?: (revision: number) => void;
+  /** The seeker refused (true) or granted (false) this room's chart consent, in this or another tab. */
+  onChartConsent?: (refused: boolean, version?: number) => void;
 }
 
 const PING_MS = 25_000;
 const MAX_BACKOFF_MS = 15_000;
 
-export function useWorkerRoom({ conversationId, enabled, onMessage, onProfileInvalidated }: UseWorkerRoomOptions) {
+export function useWorkerRoom({ conversationId, enabled, onMessage, onProfileInvalidated, onChartConsent }: UseWorkerRoomOptions) {
   const [connectedRoom, setConnectedRoom] = useState<string | null>(null);
-  const latest = useRef({ conversationId, enabled, onMessage, onProfileInvalidated });
+  const latest = useRef({ conversationId, enabled, onMessage, onProfileInvalidated, onChartConsent });
   useLayoutEffect(() => {
-    latest.current = { conversationId, enabled, onMessage, onProfileInvalidated };
-  }, [conversationId, enabled, onMessage, onProfileInvalidated]);
+    latest.current = { conversationId, enabled, onMessage, onProfileInvalidated, onChartConsent };
+  }, [conversationId, enabled, onMessage, onProfileInvalidated, onChartConsent]);
 
   useEffect(() => {
     if (!enabled || !conversationId) return;
@@ -101,6 +105,9 @@ export function useWorkerRoom({ conversationId, enabled, onMessage, onProfileInv
           if (parsed.type === "profile-invalidated" && typeof parsed.revision === "number"
             && Number.isSafeInteger(parsed.revision) && parsed.revision >= 0) {
             latest.current.onProfileInvalidated?.(parsed.revision);
+          }
+          if (parsed.type === "chart-consent" && typeof parsed.refused === "boolean") {
+            latest.current.onChartConsent?.(parsed.refused, typeof parsed.version === "number" ? parsed.version : undefined);
           }
         } catch { /* keepalive or malformed frame */ }
       };

@@ -493,6 +493,8 @@ function turnBindings({ profile = null, history = [] } = {}) {
         get: (id) => ({
           fetch(req) {
             assert.equal(id, room);
+            // Room consent decision (BUG-001): these rooms never refused.
+            if (new URL(req.url).pathname === "/chart-consent") return Promise.resolve(Response.json({ refused: false }));
             const job = req.json().then((event) => {
               published.push(event);
               return new Response("OK");

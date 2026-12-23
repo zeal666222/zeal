@@ -5,12 +5,16 @@
 // has persisted a turn to D1, calls /publish; sockets receive that fan-out.
 // That keeps the DO from becoming a second source of truth and removes the
 // classic "any socket can spoof a message" hole outright.
+import { nextChartConsent, type ChartConsentAction, type StoredChartConsent } from "./kundali/chart-consent-state";
 import type { Env } from "./env";
 import { verifyRoomTicket } from "./auth";
 import { INTAKE_TTL, type IntakeState } from "./kundali/private-intake";
 
 const TAG = "room";
 const INTAKE_PREFIX = "kundali-intake:";
+// A seeker's refusal to let this room use their saved birth profile. No TTL: it lasts until they grant it again here
+// (or the room is deleted). Only the decision is stored, never a profile value.
+const CONSENT_PREFIX = "chart-consent:";
 
 export class ChatRoom {
   state: DurableObjectState;
@@ -26,6 +30,21 @@ export class ChatRoom {
 
     if (url.pathname === "/ws" && req.method === "GET") {
       return this.handleUpgrade(url);
+    }
+    if (url.pathname === "/chart-consent" && req.method === "POST") {
+      const { user, action, expectedVersion } = await req.json() as { user?: string; action?: ChartConsentAction; expectedVersion?: unknown };
+      if (!user || !["get", "refuse", "grant"].includes(action ?? "")
+        || expectedVersion !== undefined && !(Number.isSafeInteger(expectedVersion) && (expectedVersion as number) >= 0)) {
+        return Response.json({ error: "Invalid consent request" }, { status: 400 });
+      }
+      // Serialized per room: a refusal and an overlapping grant are applied one after the other (chart-consent-state).
+      return this.state.blockConcurrencyWhile(async () => {
+        const key = CONSENT_PREFIX + user;
+        const { next, result } = nextChartConsent(await this.state.storage.get<StoredChartConsent>(key), action!, Date.now(),
+          expectedVersion as number | undefined);
+        if (next) await this.state.storage.put(key, next);
+        return Response.json(result);
+      });
     }
     if (url.pathname === "/kundali-intake" && req.method === "POST") {
       const { user, mode, interpretation, revision, placeLookup, consumeLookup, expectedLookup, placeOptions } = await req.json() as {

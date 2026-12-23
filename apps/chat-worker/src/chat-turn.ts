@@ -2,11 +2,12 @@ import { PROFILE_REPLY, profileReply, renderProfileReply, PROFILE_REPLY_UNAVAILA
 import type { Env } from "./env";
 import { isoOf, type MessageRow } from "./conversation-store";
 import { buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
-import { chartInterpretationUnavailable, privateChartRevision } from "./kundali/private-interpretation";
+import { chartInterpretationUnavailable, isPrivateChartReply, privateChartRevision } from "./kundali/private-interpretation";
+import { chartConsentReply } from "./kundali/turn-intent";
 import type { ConversationLanguage } from "./support/multilingual";
 import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, type ChartTradition } from "./kundali/chart-tradition";
-import { canUsePrivateChart, hasVedicCalculator } from "./kundali/private-intake";
+import { canUsePrivateChart, hasVedicCalculator, roomChartConsent } from "./kundali/private-intake";
 import { profileRevision, readSeekerProfile } from "./seeker-profile";
 import { buildTarotSSEEvent, restoreTarot } from "./tarot/orchestrator";
 import type { Suggestion } from "./support/suggestions";
@@ -36,6 +37,8 @@ interface Completion {
   chartMethods?: string[];
   /** WESTERN_CHART_VERSION the reply was read from; absent before Phase 3B. */
   westernChartVersion?: number;
+  /** The chart-consent change this turn recorded (BUG-001). */
+  consentDecision?: "refuse" | "grant";
 }
 
 const LEASE_MS = 120_000; // Longer than the Worker generation deadline.
@@ -105,6 +108,25 @@ export async function replayChatTurn(env: Env, owner: string, room: string, turn
     "SELECT id, conversation_id, sender_id, content, type, created_at FROM message WHERE id = ? AND conversation_id = ?",
   ).bind(turn.assistantMessageId, room).first<MessageRow>();
   if (!row) throw new Error("Completed chat message missing");
+  // BUG-001: a retried turn that read the saved profile or a chart (a chart reply, a saved-details recall, a profile
+  // update or a disclosure) replays nothing private once the room has refused consent: not the stored reply, which
+  // carries the calculated placements, and no chart or profile event. Only the consent reply is returned.
+  const privateTurn = completion.hasChart || completion.hasProfileUpdate || completion.privateKundali === true
+    || completion.privateBirthDisclosure === true || completion.interpretationRevision !== undefined
+    || completion.personalProfileRevision !== undefined || row.type === PROFILE_REPLY
+    || isLegacyProfileReply(row.content) || isPrivateChartReply(row.content);
+  // A retried grant never re-grants, and once the room is refused again its replay no longer says consent was given.
+  if ((privateTurn || completion.consentDecision === "grant") && await roomChartConsent(env, room, owner)) {
+    const content = chartConsentReply("refused", completion.interpretationLanguage ?? "en");
+    const message = { id: row.id, senderId: row.sender_id, content, createdAt: isoOf(row.created_at) };
+    return sseStream([
+      ...(opener ? [] : [{ userMessageId: turn.userMessageId, ...(completion.displayUserContent !== undefined
+        ? { userMessageContent: completion.displayUserContent } : completion.privateBirthDisclosure ? { userMessageContent: "[private]" } : {}) }]),
+      { type: "chart_consent", refused: true },
+      { delta: content },
+      { done: true, provider: "local", attempts: [], message, fullText: content, suggestions: [] },
+    ]);
+  }
   const separated = row.type === PROFILE_REPLY ? profileReply(row.content) : undefined;
   const tarot = separated?.tarot ? restoreTarot(separated.tarot + "\n")
     : row.type === "tarot_spread" ? restoreTarot(row.content) : undefined;
@@ -146,6 +168,10 @@ export async function replayChatTurn(env: Env, owner: string, room: string, turn
     { delta: content },
     { done: true, provider: stale ? "local" : completion.provider, attempts: [], message, fullText: content, suggestions: completion.suggestions },
   ];
+  return sseStream(events);
+}
+
+function sseStream(events: unknown[]) {
   return new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")));

@@ -1,6 +1,8 @@
-import { ownerProfileMessage, PROFILE_REPLY } from "./kundali/profile-reply";
+import { isLegacyProfileReply, ownerProfileMessage, PROFILE_REPLY } from "./kundali/profile-reply";
+import { isPrivateChartReply } from "./kundali/private-interpretation";
+import { chartConsentWithdrawnNotice } from "./kundali/turn-intent";
 import { calendarDate } from "./domain/result";
-import { isSavedProfileReply, canUsePrivateChart, privateKundaliEnabled, privateToolkitEnabled, resolveIntakePlace, sharedAstrologyProfile } from "./kundali/private-intake";
+import { isSavedProfileReply, canUsePrivateChart, privateKundaliEnabled, privateToolkitEnabled, resolveIntakePlace, roomChartConsent, roomChartConsentState, sharedAstrologyProfile } from "./kundali/private-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
 import { hasDualTraditionChart } from "./kundali/chart-tradition";
 import type { Env } from "./env";
@@ -116,6 +118,19 @@ export default {
       if (!sub && req.method === "DELETE") {
         return handleDeleteConversation(req, env, conversationId, corsHeaders);
       }
+      // The room's chart consent for the seeker's own client (BUG-001), whatever the chart feature flags: the panel and
+      // the older in-browser chart both show a chart only when this says the room is not refused. Only the decision
+      // and its version are returned. `verified: false` (the room could not be read) means: show no private chart.
+      if (sub === "/chart-consent" && req.method === "GET") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        if (!(await requireParticipant(env, conversationId, userId))) {
+          return Response.json({ error: "Forbidden" }, { status: 403, headers: corsHeaders });
+        }
+        const consent = await roomChartConsentState(env, conversationId, userId);
+        return Response.json({ refused: consent.refused, verified: consent.saved, ...(consent.saved ? { version: consent.version } : {}) },
+          { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+      }
       if (sub === "/kundali" && (req.method === "GET" || req.method === "PUT")) {
         const userId = await requireUserId(req, env);
         if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
@@ -133,6 +148,14 @@ export default {
         }
         if (req.method === "PUT") return handleBirthProfile(req, env, ctx, corsHeaders, userId);
         try {
+          // A room whose seeker refused consent (BUG-001) shows no chart and never reads the saved profile's values.
+          // Only the revision counter is read (the panel needs it to replace an older snapshot).
+          const refusedPanel = async (consentVersion: number) => Response.json({ chart: null,
+            revision: profileRevision(await readSeekerProfile(env, userId)), consentRefused: true,
+            ...(consentVersion >= 0 ? { consentVersion } : {}) },
+          { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+          const consent = await roomChartConsentState(env, conversationId, userId);
+          if (consent.refused) return refusedPanel(consent.version);
           let profile = await loadCanonicalProfile(env, userId, (job) => ctx.waitUntil(job));
           // Opening the panel before a sharing choice must not advance the profile revision.
           if (needsPlaceRepair(profile) && canUsePrivateChart(env, consultantId, persona?.category, profile)) {
@@ -147,8 +170,13 @@ export default {
               ? await buildPrivateKundali(env, userId, profile, consultantId, undefined, [], tradition) : null;
             const current = await readSeekerProfile(env, userId);
             if (revision === profileRevision(current)) {
-              return Response.json({ chart, revision, ...(dual ? { traditions: ["western", "vedic"], tradition } : {}) },
-                { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+              // A withdrawal recorded while the chart was being calculated wins.
+              const after = chart ? await roomChartConsentState(env, conversationId, userId) : consent;
+              if (after.refused) return refusedPanel(after.version);
+              // The consent version travels with a chart, so a client can tell a chart read before a change it has seen.
+              return Response.json({ chart, revision, ...(chart ? { consentVersion: after.version } : {}),
+                ...(dual ? { traditions: ["western", "vedic"], tradition } : {}) },
+              { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
             }
             profile = current;
           }
@@ -198,7 +226,7 @@ async function handleChatRequest(
   // 2. Parse body. Birth details are deliberately NOT accepted here: an
   //    `astro` object in the request used to be injected into the system
   //    prompt verbatim, which is how one seeker's chart reached another's.
-  let body: { conversationId?: string; content?: string; opener?: boolean; turnId?: string };
+  let body: { conversationId?: string; content?: string; opener?: boolean; turnId?: string; consentVersion?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -208,9 +236,14 @@ async function handleChatRequest(
   if (!body || typeof body !== "object" || (body.content !== undefined && typeof body.content !== "string")) {
     return Response.json({ error: "Invalid chat request" }, { status: 400, headers: corsHeaders });
   }
-  const { content, opener, turnId } = body;
+  const { content, opener, turnId, consentVersion } = body;
   if (turnId !== undefined && (typeof turnId !== "string" || !CLIENT_TURN_ID.test(turnId))) {
     return Response.json({ error: "Invalid turn ID" }, { status: 400, headers: corsHeaders });
+  }
+  // The room chart-consent version the client last saw (BUG-001): a grant from a client that had not seen a later
+  // withdrawal is stale and is not applied.
+  if (consentVersion !== undefined && !(Number.isSafeInteger(consentVersion) && (consentVersion as number) >= 0)) {
+    return Response.json({ error: "Invalid consent version" }, { status: 400, headers: corsHeaders });
   }
   // A normal turn needs user content; an opener turn is generated proactively.
   if (opener !== true && !content?.trim()) {
@@ -315,6 +348,7 @@ async function handleChatRequest(
       opener: opener === true,
       turn,
       requestStarted,
+      consentVersion: consentVersion as number | undefined,
     });
     ctx.waitUntil(finished.finally(releaseLeases));
     streamOwnsLease = true;
@@ -788,7 +822,12 @@ async function handleGetMessages(
   const raw = Number(new URL(req.url).searchParams.get("limit") ?? "50");
   const limit = Math.min(Math.max(Number.isFinite(raw) ? raw : 50, 1), 200);
   const rows = await readMessages(env, conversationId, limit);
-  const profile = rows.some(({ type }) => type === PROFILE_REPLY) ? await readSeekerProfile(env, userId) : null;
+  // BUG-001: in a room whose seeker refused consent, earlier chart replies and saved-details recalls are not served
+  // again (a refresh must not restore a withdrawn chart); they return if consent is given again.
+  const privateRow = (m: (typeof rows)[number]) => m.sender_id !== userId
+    && (m.type === PROFILE_REPLY || isPrivateChartReply(m.content) || isLegacyProfileReply(m.content));
+  const withdrawn = rows.some(privateRow) && await roomChartConsent(env, conversationId, userId);
+  const profile = !withdrawn && rows.some(({ type }) => type === PROFILE_REPLY) ? await readSeekerProfile(env, userId) : null;
 
   return Response.json(
     {
@@ -796,7 +835,8 @@ async function handleGetMessages(
         id: m.id,
         conversationId: m.conversation_id,
         senderId: m.sender_id,
-        ...ownerProfileMessage(m.type, m.content, profile),
+        ...(withdrawn && privateRow(m) ? { type: "text", content: chartConsentWithdrawnNotice }
+          : ownerProfileMessage(m.type, m.content, profile)),
         createdAt: isoOf(m.created_at),
       })),
     },

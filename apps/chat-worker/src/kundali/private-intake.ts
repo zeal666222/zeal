@@ -93,6 +93,41 @@ export async function roomKundaliIntake(env: Env, room: string, user: string, mo
   return response.json<IntakeState | null>();
 }
 
+/** This room's stored consent decision for the seeker's saved birth profile: true while a refusal is in force. */
+export type RoomChartConsent = {
+  refused: boolean;
+  /** true only when the room answered: a reply never says a change was recorded unless the room stored it. */
+  saved: boolean;
+  /** The room's consent version (it only grows); -1 when the room could not be read. */
+  version: number;
+  /** false: a grant the room did not apply (stale, or sent while a withdrawal was in progress). */
+  applied: boolean;
+};
+// The seeker's chart-consent decision for this room (BUG-001; rules in chart-consent-state). Fails closed: when the
+// room cannot answer, the turn continues as refused, so no saved profile is read and no chart is calculated.
+export async function roomChartConsentState(env: Env, room: string, user: string,
+  action: "get" | "refuse" | "grant" = "get", expectedVersion?: number): Promise<RoomChartConsent> {
+  try {
+    const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(room));
+    const response = await stub.fetch(new Request("https://room/chart-consent", {
+      method: "POST",
+      body: JSON.stringify({ user, action, ...(action === "grant" && expectedVersion !== undefined ? { expectedVersion } : {}) }),
+    }));
+    if (!response.ok) throw new Error("status " + response.status);
+    const body = await response.json<{ refused?: unknown; version?: unknown; applied?: unknown }>();
+    if (typeof body.refused !== "boolean") throw new Error("malformed consent state");
+    return { refused: body.refused, saved: true, version: Number.isSafeInteger(body.version) ? body.version as number : 0,
+      applied: body.applied !== false };
+  } catch (error) {
+    console.warn("Room chart consent unavailable; treating the room as refused", error instanceof Error ? error.message : "");
+    return { refused: true, saved: false, version: -1, applied: false };
+  }
+}
+
+export async function roomChartConsent(env: Env, room: string, user: string) {
+  return (await roomChartConsentState(env, room, user)).refused;
+}
+
 const CHART = /\b(?:d\s*-?\s*[19]|navam(?:sha|sa|sh)|kundal[iy]|kundli|(?:birth|natal|rashi) chart)\b|कुंडली|कुण्डली|नवांश|नवमांश/iu;
 const PERSONAL = /\b(?:my|mine|meri|mera|mere)\b|मेरी|मेरा|मेरे/iu;
 const ACTION = /\b(?:calculate|analyse|analyze|analysis|show|read|dekho|dekhiye|batao|bataiye)\b|देखिए|दिखाइए|बताइए|विश्लेषण/iu;

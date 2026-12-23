@@ -30,3 +30,46 @@ export function selectPrivateKundaliChart(snapshot: PrivateKundaliChart | null, 
   return division === "D1" ? snapshot.chart
     : snapshot.divisionalCharts.find(chart => `D${chart.division}` === division) ?? null;
 }
+
+// ---- Room chart consent (BUG-001) ----
+// The worker sends `chart_consent` (reply stream) and `chart-consent` (room socket) events when the seeker refuses or
+// grants this room's permission to use their saved birth details. Each event starts a new consent generation: a chart
+// request that began under an earlier generation is discarded when it resolves, so a delayed response can never put a
+// withdrawn chart back on screen. A response the worker marks `consentRefused` always clears the panel.
+export type ChartSnapshotDecision = "discard" | "withdrawn" | "apply";
+export function chartSnapshotDecision(requestGeneration: number, currentGeneration: number,
+  data: { chart: unknown; consentRefused?: unknown; consentVersion?: unknown }, latestConsentVersion = -1): ChartSnapshotDecision {
+  if (requestGeneration !== currentGeneration) return "discard";
+  if (data.consentRefused === true) return "withdrawn";
+  // A chart read under an older consent version than one this client has already seen is stale.
+  if (typeof data.consentVersion === "number" && data.consentVersion < latestConsentVersion) return "discard";
+  return "apply";
+}
+
+/**
+ * The consent event to act on, or null for a stale one. Versions only grow: an event older than the latest version
+ * seen (a delayed socket frame, a replayed stream) is ignored. A refusal without a version (the worker could not read
+ * the room) is always applied: it only hides charts.
+ */
+export function acceptConsentEvent(latestVersion: number, event: { refused: boolean; version?: unknown }) {
+  if (typeof event.version !== "number") return event.refused ? { refused: true, version: latestVersion } : null;
+  if (event.version < latestVersion) return null;
+  return { refused: event.refused, version: event.version };
+}
+
+/** The legacy in-browser chart is shown only when the worker verified that the room's consent stands. */
+export const legacyChartAllowed = (consent: { refused?: unknown; verified?: unknown } | null) =>
+  consent?.verified === true && consent.refused === false;
+
+/** A consultant's chart reply in the transcript (the worker's private chart reply marker). */
+export const isPrivateChartReplyText = (text: string) =>
+  /^\*\*(?:D[19]|Private astrology|Your chart|आपका चार्ट|Aapka chart)\*\*\n/u.test(text);
+export const CHART_CONSENT_WITHDRAWN_NOTICE =
+  "This chart reply is hidden because you withdrew permission to use your saved birth details in this conversation.";
+/** After a withdrawal, chart replies already in the transcript are hidden, as the worker does on a reload. */
+export function hideWithdrawnChartReplies<T extends { content: string }>(messages: T[]): T[] {
+  return messages.some(({ content }) => isPrivateChartReplyText(content))
+    ? messages.map((message) => isPrivateChartReplyText(message.content)
+      ? { ...message, content: CHART_CONSENT_WITHDRAWN_NOTICE } : message)
+    : messages;
+}

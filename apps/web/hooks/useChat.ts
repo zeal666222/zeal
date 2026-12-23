@@ -12,6 +12,7 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {useChannel, useConnection, channels, type BroadcastChange} from "@zeal/realtime";
 import {isAiConversationId} from "@/lib/chat/conversation-id";
+import {acceptConsentEvent, hideWithdrawnChartReplies} from "@/lib/chat/private-kundali";
 import {useWorkerRoom} from "@/hooks/use-worker-room";
 import {useHumanChat} from "@/hooks/use-human-chat";
 import type { HumanAttachment } from "@/lib/chat/attachment-types";
@@ -212,9 +213,24 @@ export function useChat({
   // D1, and the worker publishes each persisted turn straight into the room's
   // Durable Object. Same merge path, so the sender's other tabs stay live too.
   const [profileEvent, setProfileEvent] = useState<{ room: string | null; revision: number }>();
+  // BUG-001: the room's chart consent, from the reply stream or another tab. `seq` makes each event a new value.
+  const [consentEvent, setConsentEvent] = useState<{ room: string | null; refused: boolean; seq: number; version: number }>();
+  // The latest consent version seen in this room; sent with each turn so the worker can tell a stale grant.
+  const consentVersion = useRef<{ room: string | null; version: number; refused?: boolean }>({ room: null, version: -1 });
+  const applyChartConsent = useCallback((refused: boolean, version?: number) => {
+    const known = consentVersion.current.room === conversationId ? consentVersion.current : { version: -1, refused: undefined };
+    const accepted = acceptConsentEvent(known.version, { refused, version });
+    if (!accepted) return; // a stale event: an older version than one already seen
+    // The same state again (e.g. the chart panel reporting the version it was read under) changes nothing.
+    if (typeof version === "number" && accepted.version === known.version && accepted.refused === known.refused) return;
+    consentVersion.current = { room: conversationId, version: accepted.version, refused: accepted.refused };
+    setConsentEvent((prior) => ({ room: conversationId, refused: accepted.refused, seq: (prior?.seq ?? 0) + 1, version: accepted.version }));
+    if (accepted.refused) setMessages((prev) => hideWithdrawnChartReplies(prev));
+  }, [conversationId]);
   const { connected: roomLive } = useWorkerRoom({
     conversationId,
     enabled: aiRoom,
+    onChartConsent: applyChartConsent,
     onProfileInvalidated: (revision) => setProfileEvent((prior) =>
       prior?.room === conversationId && prior.revision >= revision ? prior : { room: conversationId, revision }),
     onMessage: (raw) => {
@@ -424,7 +440,9 @@ export function useChat({
           const res = await fetch(`/api/chat/ai/${consultantId}`, {
             method: "POST",
             headers,
-            body: JSON.stringify({ conversationId, content: trimmed, opener: isOpener, turnId }),
+            body: JSON.stringify({ conversationId, content: trimmed, opener: isOpener, turnId,
+              ...(consentVersion.current.room === conversationId && consentVersion.current.version >= 0
+                ? { consentVersion: consentVersion.current.version } : {}) }),
             signal: abortCtrl.signal,
           });
           if (!res.ok || !res.body) {
@@ -466,6 +484,8 @@ export function useChat({
               try {
                 const parsed = JSON.parse(data) as {
                   type?: string;
+                  refused?: boolean;
+                  version?: number;
                   error?: string;
                   birth?: {
                     name?: string;
@@ -491,6 +511,7 @@ export function useChat({
                   profileUpdated?: ProfileUpdate;
                 };
                 if (typeof parsed.error === "string") streamError = parsed.error;
+                if (parsed.type === "chart_consent" && typeof parsed.refused === "boolean") applyChartConsent(parsed.refused, parsed.version);
                 if (parsed.type === "kundali_chart") {
                   if (onPrivateKundali) onPrivateKundali();
                   else if (parsed.birth) onKundaliChart?.(parsed.birth);
@@ -606,7 +627,7 @@ export function useChat({
         setIsSending(false);
       }
     },
-    [conversationId, currentUserId, mergeIncoming],
+    [conversationId, currentUserId, mergeIncoming, applyChartConsent],
   );
 
   // ─── Load-older pagination (human rooms) ──────────────────────────────────
@@ -659,6 +680,6 @@ export function useChat({
     setReloadKey((key) => key + 1);
   }, [conversationId]);
   return humanRoom
-    ? { ...humanChat, error: humanChat.historyError, retry: humanChat.reload, sendToAI, roomLive, profileEvent }
-    : { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry, roomLive, profileEvent, historyError: null, failedText: null };
+    ? { ...humanChat, error: humanChat.historyError, retry: humanChat.reload, sendToAI, roomLive, profileEvent, consentEvent, noteChartConsent: applyChartConsent }
+    : { messages, isLoading, isSending, error, hasMore, isLoadingOlder, loadOlder, send, sendToAI, retry, roomLive, profileEvent, consentEvent, noteChartConsent: applyChartConsent, historyError: null, failedText: null };
 }
