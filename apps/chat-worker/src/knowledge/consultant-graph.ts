@@ -109,13 +109,20 @@ export function graphLocale(languages: string, text: string) {
 }
 
 export const asksForGraphSources = /\b(?:sources?|citations?|references?|bibliography|fuentes|citas|fontes|referências|srot)\b|स्रोत|संदर्भ|مصادر|مراجع/iu;
-const modelCitation = /https?:|\bwww\.|\b(?:according to|según|de acordo com|verse|shloka|hadith|quran|catechism)\b|[“”«»]|(?:के अनुसार|ஆதாரம்|بحسب|وفقا)/iu;
-export const hasUnreviewedAttribution = (text: string) => modelCitation.test(text);
+const modelCitation = /https?:|\bwww\.|\b(?:according to|según|de acordo com|verse|shloka|hadith|quran|catechism)\b|(?:के अनुसार|ஆதாரம்|بحسب|وفقا)/iu;
+// A quotation is a quoted passage (six or more words). Quotation marks around a term ("rising sign") cite nothing (BUG-005).
+const QUOTED_PASSAGE = /[“"«]([^”"»]{1,400})[”"»]/gu;
+const quotesPassage = (text: string) => [...text.matchAll(QUOTED_PASSAGE)]
+  .some(([, inner]) => inner.trim().split(/\s+/u).length >= 6);
+export const hasUnreviewedAttribution = (text: string) => modelCitation.test(text) || quotesPassage(text);
 const otherTradition = /\b(?:vedic|kundal[il]i?|jyotish|navamsha|nakshatra|dasha|mantra|dosha)\b|(?:कुंडली|नवांश|नक्षत्र|दशा|मंत्र|दोष)/iu;
-const prescribing = /\b(?:recommend|prescribe|chant|wear|perform|recite|must|debes|recita|entona)\b|(?:करें|जपें|ردد)/iu;
-export const hasCrossTraditionAdvice = (id: string, text: string) =>
-  !["ai-astro-priya", "ai-astro-devika", "ai-astro-rohan", "ai-astro-swati"].includes(id)
-    && otherTradition.test(text) && prescribing.test(text);
+// Advice is a practice the seeker is told to take up. "You must know the birth time" prescribes nothing (BUG-005).
+const prescribing = /\b(?:recommend|prescribe|chant|wear|perform|recite|debes|recita|entona)\b|\b(?:you |one )?must (?:chant|wear|perform|recite|do|fast|donate|keep|offer|start)\b|(?:करें|जपें|ردد)/iu;
+// Rooms whose own tradition is Vedic (Priya, Devika, Rohan, Swati; Arjun's KP is built on it) or includes it (Kenji).
+const VEDIC_TRADITION_ROOMS = new Set(["ai-astro-priya", "ai-astro-devika", "ai-astro-rohan", "ai-astro-swati",
+  "ai-astro-arjun", "ai-astro-kenji"]);
+export const hasCrossTraditionAdvice = (id: string, text: string) => !VEDIC_TRADITION_ROOMS.has(id)
+  && text.split(/(?<=[.!?।\n])/u).some((sentence) => otherTradition.test(sentence) && prescribing.test(sentence));
 
 export function hasUnsupportedGraphClaim(text: string) {
   const normalized = text.normalize("NFKC").replace(/[\p{Cf}*_]/gu, "");

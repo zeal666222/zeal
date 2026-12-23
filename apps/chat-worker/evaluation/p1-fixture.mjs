@@ -2,13 +2,16 @@
 // production [vars], a mocked provider and a synthetic saved profile whose values differ from every input typed in
 // the tests, so a reply computed from the saved profile cannot pass by accident. Expected numerology values come from
 // the independent reference in numerology-reference.mjs, not from the worker's calculator.
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { bundleWorker, fixture, mockWire } from "./worker-fixture.mjs";
 import { loadCatalog } from "./catalog.mjs";
 import { productionVars, productionModel } from "./production-env.mjs";
 import { reference } from "./numerology-reference.mjs";
 
 export const bundle = await bundleWorker();
-const consultants = loadCatalog().manifest.consultants;
+export const consultants = loadCatalog().manifest.consultants;
+export const roomsOf = (category) => consultants.filter((c) => c.category === category).map((c) => c.id);
 export const saved = { revision: 3, mirror_reconciled: 1, mirrored_revision: 3, consultant_consent: 1, name: "Rhea Sample",
   dob: "1988-11-03", tob: "07:45", pob: "Pune, Maharashtra, India", latitude: 18.5204, longitude: 73.8567, timezone: "Asia/Kolkata" };
 export const SAVED_VALUES = /Rhea Sample|1988-11-03|07:45|Pune|18\.52|73\.85/u;
@@ -28,3 +31,15 @@ export const pyth = reference.expression("Asha Fictional", "pythagorean"); // 55
 export const chal = reference.expression("Asha Fictional", "chaldean"); // 43 → 7
 export const chain = (steps) => steps.join(" → ");
 export const NUMEROLOGISTS = ["amara", "isabella", "kwame", "lakshmi", "priyanka", "sanjay"];
+
+/** The consultant knowledge graph from the migrations, as production serves it (its reply checks run only with it). */
+export function graphDb() {
+  const db = new DatabaseSync(":memory:");
+  for (const file of ["001_schema.sql", "003_consultant_identity.sql", "008_consultant_knowledge_graph.sql",
+    "009_consultant_graph_roster.sql", "010_consultant_graph_release.sql"]) {
+    db.exec(readFileSync(new URL("../migrations/" + file, import.meta.url), "utf8"));
+  }
+  return db;
+}
+/** setup() with the knowledge graph on. */
+export const setupWithGraph = (script = [], extra = {}) => setup(script, { graphDb: graphDb(), ...extra });

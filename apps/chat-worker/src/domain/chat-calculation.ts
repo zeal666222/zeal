@@ -67,9 +67,15 @@ export const isUnverifiedPersonalClaim = (text: string) => PERSONAL_CLAIM.test(t
 // The provider never receives the seeker's chart, so any placement it states about the seeker is invented, whatever
 // was asked ("Meri details batao" produced "aapka lagna Taurus hai"). Only an explicit hypothetical stays allowed.
 const HYPOTHETICAL = /\b(?:if|suppose|say|for example|e\.g\.|agar|maan\s+lijiye|jaise\s+ki)\b[^.!?\n]{0,24}\b(?:your|aapka|aapki|aapke)\b|(?:अगर|यदि|मान लीजिए)[^.!?।\n]{0,24}आपक[ाीे]/iu;
+// A sentence that only says how a value is found or what a term means ("your Life Path is calculated from the birth
+// date", "your Ascendant is the sign rising at birth") states no value about the seeker (BUG-005). It is still a claim
+// when it names one: a number, a sign or a house.
+const METHOD_OR_DEFINITION = /\b(?:is|are)\s+(?:(?:usually|always|simply|traditionally)\s+)?(?:calculated|derived|computed|worked out|found|based on|taken from|reduced|added up|read (?:as|from)|(?:the|a|an)\s+(?:sign|point|degree|number|sum|total|planet|period|zodiac))\b|\bcomes? from\b|\b(?:nikala|nikalta|nikalti) (?:jata|jati|hai)\b/iu;
+const STATED_VALUE = /\p{Nd}|\b(?:aries|taurus|gemini|cancer|leo|virgo|libra|scorpio|sagittarius|capricorn|aquarius|pisces|mesh|vrishabh|mithun|kark|simha|kanya|tula|vrischik|dhanu|makar|kumbh|meen)\b/iu;
+const describesMethod = (sentence: string) => METHOD_OR_DEFINITION.test(sentence) && !STATED_VALUE.test(sentence);
 /** A placement stated as fact about the seeker, outside any explicitly hypothetical sentence. */
 export const assertsPersonalPlacement = (text: string) =>
-  isUnverifiedPersonalClaim(text.split(/(?<=[.!?।\n])/u).filter((sentence) => !HYPOTHETICAL.test(sentence)).join(""));
+  isUnverifiedPersonalClaim(text.split(/(?<=[.!?।\n])/u).filter((sentence) => !HYPOTHETICAL.test(sentence) && !describesMethod(sentence)).join(""));
 export const claimsNewDraw = (text: string) => DRAW_CLAIM.test(text);
 
 export function practiceCalculation(text: string, multilingual = true) {
