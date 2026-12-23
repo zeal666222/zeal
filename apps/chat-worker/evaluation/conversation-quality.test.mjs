@@ -195,7 +195,9 @@ test("a chart reading, a contextual follow-up and a general follow-up form one p
     assert.match(systemOf(call), /Don't greet or reintroduce yourself again/u);
     assert.match(systemOf(call), /A reading from it is already in this conversation/u);
     const history = JSON.stringify(call.messages.filter(({ role }) => role !== "system"));
-    assert.doesNotMatch(history, /D10 · Dashamsha|Traditional view|Calculated placements/u, "chart replies never enter provider history");
+    // The reply itself never enters provider history; a value-free record of it does (BUG-008).
+    assert.doesNotMatch(history, /Traditional view|Calculated placements|\bbhav \d|\bhouse \d/u, "chart replies never enter provider history");
+    assert.match(history, /\[Earlier reply in this conversation: the app's verified chart tool showed the seeker a D10 · Dashamsha reading about software and technology\./u);
     noPrivateValuesToModel(f);
     // Declining the chart keeps the next answer practical and chart-free.
     const declined = await turn(f, PRIYA, "Without using my kundali, is software engineering a sensible career?");

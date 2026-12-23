@@ -1,5 +1,6 @@
 import type { Env } from "./env";
 import { allowMemoryText, buildConversationMemory, isMemoryReset, scopedMemoryRows } from "./conversation-memory";
+import { chartReplyRecord, exerciseReplyRecord, isProvenanceRecord, numerologyReplyRecord, PROVENANCE_NOTE, replaysPrivateReply } from "./conversation-provenance";
 import type { PersonaContext } from "./persona-loader";
 import { buildSuggestions, type Suggestion } from "./support/suggestions";
 import { nativeOpenerText, resolveWorldLanguage } from "./support/world-languages";
@@ -332,7 +333,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const classified = consentRefused ? null : requestedPrivate;
   const consentBlockedRequest = consentRefused && !consentChange && !otherPersonRequest
     && (Boolean(requestedPrivate && requestedPrivate.kind !== "other" && requestedPrivate.kind !== "third-party")
-      || !privateKundali && isAstrologer && (offersBirthDetails(trimmed) || Boolean(savedDetailsQuestion(trimmed))));
+      || !privateKundali && isAstrologer && (offersBirthDetails(trimmed) || Boolean(savedDetailsQuestion(trimmed)))
+      // A chart reply pasted back in after the withdrawal is not read or passed on (BUG-008).
+      || isAstrologer && replaysPrivateReply(trimmed));
   // The reply is the local consent acknowledgement when the message only changes consent.
   const consentLocal = Boolean(consentChange?.only) || consentBlockedRequest || consentUnsaved || consentHeld;
   // A consultant without the chart intake refuses someone else's details locally too; it never asks the provider.
@@ -965,15 +968,25 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           try {
             // Boundary turns and private data never enter provider history.
             let omitReply = false;
+            let records = 0;
             const history = priorMessages.flatMap((message) => {
               const fromSeeker = message.sender_id === userId;
               if (!fromSeeker && message.sender_id !== persona.userId) return [];
               const raw = message.content;
               if (!raw) return [];
+              // A refused room: no consultant reply written while the saved profile was usable reaches the provider,
+              // not even as a record (BUG-001). A seeker message replaying a tool reply is dropped (BUG-008).
+              if (!fromSeeker && writtenBeforeRefusal(message.created_at)
+                || fromSeeker && (replaysPrivateReply(raw) || isLocalConsultantReply(raw) || isProvenanceRecord(raw))) return [];
+              // Private tool replies become value-free records, so a follow-up knows an answer was given (BUG-008).
+              if (!fromSeeker && !legacyMemory && !legacyDomain && (isPrivateChartReply(raw) || isLocalConsultantReply(raw))) {
+                omitReply = false;
+                records += 1;
+                return [{ role: "assistant" as const, content: isPrivateChartReply(raw) ? chartReplyRecord(raw)
+                  : raw.startsWith("**Private numerology**") ? numerologyReplyRecord(raw) : exerciseReplyRecord() }];
+              }
               if (attachmentInput.test(raw) || isLocalConsultantInput(raw) || isLocalConsultantReply(raw)
-                || !fromSeeker && (isPrivateChartReply(raw) || isBirthplaceLookupReply(raw) || isLegacyProfileReply(raw))
-                // A refused room: no consultant reply written while the saved profile was usable reaches the provider (BUG-001).
-                || !fromSeeker && writtenBeforeRefusal(message.created_at)) return [];
+                || !fromSeeker && (isPrivateChartReply(raw) || isBirthplaceLookupReply(raw) || isLegacyProfileReply(raw))) return [];
               const eligible = fromSeeker ? !excluded.has(message.id)
                 : (legacyMemory || !omitReply) && !LOCAL_CRISIS_REPLIES.includes(raw) && !isSoulUrgeReply(raw)
                   && !requestBoundary(raw, undefined, multilingual) && !detectBirthData(raw);
@@ -1004,7 +1017,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                   : "\nPRIVATE CHART STATE: No birth details are saved yet. For a personal reading, say the app can calculate a verified chart once they share birth date, time and place here privately; never claim to know them already.";
             const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, isAstrologer);
             // Value-free instructions for this turn only.
-            const turnNote = (introduction ? "\nTHIS TURN: The seeker asked you to introduce yourself. Begin with a brief introduction (your name, that you are a Zeal AI consultant, your tradition and how you help), then answer the rest of their message." : "")
+            const turnNote = (records ? PROVENANCE_NOTE : "") + (introduction ? "\nTHIS TURN: The seeker asked you to introduce yourself. Begin with a brief introduction (your name, that you are a Zeal AI consultant, your tradition and how you help), then answer the rest of their message." : "")
               + (isAstrologer && conceptQuestion(routed) ? "\nTHIS TURN: The seeker is asking what astrology can show or what a concept means, not for a reading of their chart. Answer that question directly: say plainly what the tradition holds and, separately, what evidence does or does not support; never present a belief as proven. Do not list or invent chart placements." : "")
               + (chartDeclined ? "\nTHIS TURN: The seeker asked you not to use or analyse their chart, Kundali or readings in this reply. Do not mention chart placements, houses, signs or readings, and do not offer one; answer with practical guidance only." : "")
               + (declinedDivisions.size ? "\nDo not use or discuss these excluded divisions: " + [...declinedDivisions].map((name) => name.toUpperCase()).join(", ") + "." : "")

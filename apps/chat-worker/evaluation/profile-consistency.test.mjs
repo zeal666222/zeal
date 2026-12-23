@@ -218,7 +218,8 @@ test("chart replies read naturally: no technical label, footers once per convers
     // A later provider turn in the same room never replays the chart reply.
     await f.chat(ARJUN, "What does Saturn represent in Vedic astrology?");
     assert.ok(f.calls.length > 0);
-    assert.doesNotMatch(JSON.stringify(f.calls.map(({ messages }) => messages)), /Lagna —|Aapka chart|D1 · Rashi/u);
+    // Only a value-free record of the reading reaches the provider (BUG-008), never the reply.
+    assert.doesNotMatch(JSON.stringify(f.calls.map(({ messages }) => messages)), /Lagna —|Aapka chart|Ganana se mili|\bbhav \d/u);
     noPrivateValuesToModel(f);
   });
 });
