@@ -16,6 +16,8 @@ const approx = (observed, expected, tolerance) =>
   assert.ok(Math.abs(observed - expected) < tolerance, `${observed} differs from ${expected} by >= ${tolerance}`);
 const dataOf = (call) => {
   const frame = call.messages.find(({ content }) => content.startsWith("READ-ONLY CONTEXT DATA\n"));
+  // A turn with nothing to supply sends no context frame (an empty knowledge result is not data, BUG-019).
+  if (!frame) return {};
   assert.equal(frame.role, "user");
   return JSON.parse(frame.content.split("\n")[1]);
 };
