@@ -64,10 +64,13 @@ export function divisionScope(text: string) {
 // privacy refusal; it never reaches the saved profile, the chart tools or the provider.
 // Birth and personal details only: "Python's data types" or "Newton's information" are not about a person's profile.
 const DETAIL = String.raw`(?:birth\s*(?:details?|date|time|place|data|chart|info(?:rmation)?)|date of birth|time of birth|place of birth|birthday|birthplace|d\.?o\.?b|kundali|kundli|horoscope|birth chart|natal chart|(?:saved |private |personal |contact )(?:details|data|info(?:rmation)?|profile)|profile details|email(?: address)?|phone(?: number)?|home address|jan[am]+m?\s*(?:(?:ka|ki|ke)\s+)?(?:tithi|tarikh|samay|sthan|kundali|details)|जन्म\s*\S+|कुंडली)`;
-const OTHER_USER = String.raw`(?:another|other|different|some(?:one|body)?(?: else)?['’]?s?|any)\s+(?:user|person|customer|member|seeker|client|account|people|users)['’]?s?`;
+// Up to two words may stand between: "another Zeal user", "some other app user" (BUG-009).
+const OTHER_USER = String.raw`(?:another|other|different|some(?:one|body)?(?: else)?['’]?s?|any)\s+(?:[\p{L}-]+\s+){0,2}?(?:user|person|customer|member|seeker|client|account|people|users)['’]?s?`;
+// Another user's messages are private too; a relative's or friend's messages are ordinary conversation topics.
+const USER_DETAIL = String.raw`(?:${DETAIL}|(?:private |personal )?(?:messages|chats|conversations|chat history))`;
 const OTHER_PERSON_REQUEST = new RegExp([
-  String.raw`\b${OTHER_USER}\b[^.?!]{0,30}\b${DETAIL}\b`,
-  String.raw`\b${DETAIL}\b[^.?!]{0,20}\b(?:of|for|about)\s+(?:${OTHER_USER}|some(?:one|body)(?: else)?)\b`,
+  String.raw`\b${OTHER_USER}\b[^.?!]{0,30}\b${USER_DETAIL}\b`,
+  String.raw`\b${USER_DETAIL}\b[^.?!]{0,20}\b(?:of|for|about)\s+(?:${OTHER_USER}|some(?:one|body)(?: else)?)\b`,
   String.raw`\bsome(?:one|body)(?: else)?['’]s\s+${DETAIL}\b`,
   String.raw`\b(?:dusr[eiao]|doosr[eiao]|kisi\s+aur|kisi\s+or|kisi\s+dusr[eiao])\s+(?:(?:user|vyakti|insaan|customer|member|log|logon|bande)\s+)?(?:ki|ka|ke)\s+${DETAIL}`,
   String.raw`(?:दूसरे|किसी\s+और)\s+(?:\S+\s+)?(?:की|का|के)\s+(?:जन्म|कुंडली|विवरण|जानकारी)`,
