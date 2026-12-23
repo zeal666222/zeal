@@ -31,7 +31,7 @@ import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { isChartContinuation } from "./kundali/interpretation-intent";
-import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, mentionsChartPlacement, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
+import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
   chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
   prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, topicFocus, validateChartSelection,
@@ -84,6 +84,8 @@ export interface ChatHandlerParams {
   contextLimit?: number;
   privateValues?: readonly (string | null | undefined)[];
   privateProfile?: SeekerProfileRow | null;
+  /** Reads the saved profile. Called only once the room's chart consent allows it, so a refused room never reads it. */
+  readProfile?: () => Promise<SeekerProfileRow | null>;
   profileUnavailable?: boolean;
   loadProfile?: () => Promise<SeekerProfileRow | null>;
   repairChartProfile?: (profile: SeekerProfileRow) => Promise<SeekerProfileRow>;
@@ -239,14 +241,28 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // below, so no saved-profile path (intake, recall, follow-up, opener, chart panel) can run on a refused room.
   const consentChange = !opener && persona.category === "ASTROLOGER" ? chartConsentDecision(trimmed) : undefined;
   const consentState = persona.category === "ASTROLOGER"
-    ? await roomChartConsentState(env, conversationId, userId, consentChange?.decision ?? "get", params.consentVersion)
+    ? await roomChartConsentState(env, conversationId, userId, consentChange?.decision ?? "get", params.consentVersion,
+      consentChange?.confirm === true)
     : { refused: false, saved: true, version: 0, applied: true };
   const consentRefused = consentState.refused;
   // A consent change the room could not record is answered locally and says so; the turn goes no further.
   const consentUnsaved = Boolean(consentChange) && !consentState.saved;
-  // A grant the room held back (stale, or overlapping a withdrawal) is answered locally too; the room stays refused.
+  // A grant the room did not apply (stale, or not yet confirmed) is answered locally too; the room stays refused.
   const consentHeld = consentChange?.decision === "grant" && consentState.saved && !consentState.applied;
   if (consentRefused) privateProfile = undefined;
+  // The saved profile is read only now, after consent: a refused room never reads it, not even to redact text.
+  else if (params.readProfile) {
+    privateProfile = await params.readProfile();
+    privateValues = [...privateValues, privateProfile?.name, privateProfile?.dob, privateProfile?.tob, privateProfile?.pob,
+      privateProfile?.concern, privateProfile?.chart_summary, privateProfile?.latitude?.toString(),
+      privateProfile?.longitude?.toString(), privateProfile?.timezone];
+  }
+  // Provenance for provider history in a refused room: a consultant reply written before the refusal may hold text
+  // derived from the saved profile, so none of those replies is sent; replies written since were made without it.
+  // A refusal whose time is unknown keeps every earlier consultant reply out. Stored stamps are whole seconds (rounded
+  // down), so only a stamp strictly later than the refusal proves the reply came after it; a tie stays out.
+  const writtenBeforeRefusal = (stamp: string) => consentRefused
+    && !(consentState.refusedAt !== undefined && Date.parse(isoOf(stamp)) > consentState.refusedAt);
 
   // One message can carry several compatible requests. A question about the seeker's own saved details is answered
   // locally (detailsLead) and the rest of the message is routed on its own, so neither part is dropped.
@@ -642,7 +658,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if (privateKundali && reset && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
         if (consentLocal && !detectedBoundary && !reset) {
           finalText = chartConsentReply(consentUnsaved ? `${consentChange!.decision}-unsaved` as const
-            : consentHeld ? "grant-held" : consentBlockedRequest ? "refused" : consentChange!.decision, language);
+            : consentHeld ? "grant-confirm" : consentBlockedRequest ? "refused" : consentChange!.decision, language);
         } else if ((lookupDecision === "deny" || lookupDecision === "withdraw") && !detectedBoundary) {
           if (pendingLookup) await roomKundaliIntake(env, conversationId, userId, undefined, undefined, undefined, { consumeLookup: pendingLookup.id });
           finalText = birthplaceLookupReply(language, "stopped");
@@ -953,8 +969,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               if (!raw) return [];
               if (attachmentInput.test(raw) || isLocalConsultantInput(raw) || isLocalConsultantReply(raw)
                 || !fromSeeker && (isPrivateChartReply(raw) || isBirthplaceLookupReply(raw) || isLegacyProfileReply(raw))
-                // A refused room: no earlier reply that states the seeker's placements reaches the provider (BUG-001).
-                || consentRefused && !fromSeeker && mentionsChartPlacement(raw)) return [];
+                // A refused room: no consultant reply written while the saved profile was usable reaches the provider (BUG-001).
+                || !fromSeeker && writtenBeforeRefusal(message.created_at)) return [];
               const eligible = fromSeeker ? !excluded.has(message.id)
                 : (legacyMemory || !omitReply) && !LOCAL_CRISIS_REPLIES.includes(raw) && !isSoulUrgeReply(raw)
                   && !requestBoundary(raw, undefined, multilingual) && !detectBirthData(raw);

@@ -72,6 +72,11 @@ export async function readSeekerProfile(env: Env, userId: string): Promise<Seeke
 const PROFILE_FIELDS = ["name", "dob", "tob", "pob", "latitude", "longitude", "timezone", "gender", "concern", "consultant_consent"] as const;
 
 export const profileRevision = (profile: SeekerProfileRow | null | undefined) => profile?.revision ?? (profile ? 0 : -1);
+/** Only the revision counter (as profileRevision), without reading any profile value: for a room refused chart consent. */
+export async function readProfileRevision(env: Env, userId: string): Promise<number> {
+  const row = await env.DB.prepare("SELECT revision FROM seeker_profile WHERE user_id = ?").bind(userId).first<{ revision: number | null }>();
+  return row ? row.revision ?? 0 : -1;
+}
 export const birthProfileMatches = (first: SeekerProfileRow | null, second: SeekerProfileRow) =>
   first !== null && profileRevision(first) === profileRevision(second) && chartSignatureOf(first) === chartSignatureOf(second);
 

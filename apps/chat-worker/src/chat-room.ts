@@ -32,8 +32,8 @@ export class ChatRoom {
       return this.handleUpgrade(url);
     }
     if (url.pathname === "/chart-consent" && req.method === "POST") {
-      const { user, action, expectedVersion } = await req.json() as { user?: string; action?: ChartConsentAction; expectedVersion?: unknown };
-      if (!user || !["get", "refuse", "grant"].includes(action ?? "")
+      const { user, action, expectedVersion, confirm } = await req.json() as { user?: string; action?: ChartConsentAction; expectedVersion?: unknown; confirm?: unknown };
+      if (!user || !["get", "refuse", "grant"].includes(action ?? "") || confirm !== undefined && typeof confirm !== "boolean"
         || expectedVersion !== undefined && !(Number.isSafeInteger(expectedVersion) && (expectedVersion as number) >= 0)) {
         return Response.json({ error: "Invalid consent request" }, { status: 400 });
       }
@@ -41,7 +41,7 @@ export class ChatRoom {
       return this.state.blockConcurrencyWhile(async () => {
         const key = CONSENT_PREFIX + user;
         const { next, result } = nextChartConsent(await this.state.storage.get<StoredChartConsent>(key), action!, Date.now(),
-          expectedVersion as number | undefined);
+          expectedVersion as number | undefined, confirm === true);
         if (next) await this.state.storage.put(key, next);
         return Response.json(result);
       });

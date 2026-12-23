@@ -370,29 +370,103 @@ test("natural refusal phrasings are lasting in all 12 rooms; one-reply exclusion
   });
 });
 
-test("a stale or overlapping grant cannot override a withdrawal; a new explicit grant still works", async () => {
+test("a stale or overlapping grant cannot override a withdrawal, however late it arrives; a new explicit grant still works", async () => {
   await offline(async (advance) => {
     const f = await fixtureFor(["priya", "emma", "kenji"]);
+    const CONFIRM = "Confirm: you can use my saved birth details";
+    const refused = async (id) => (await (await f.chartConsent(id)).json()).refused;
     for (const name of ["priya", "emma", "kenji"]) {
       const id = at(name);
       const before = await seenVersion(f, id);
       await f.chat(id, REFUSE);
       // A grant composed before the client saw the withdrawal (it reports the older version) is stale.
       const stale = await f.chat(id, GRANT, { consentVersion: before });
-      assert.equal(stale.text, chartConsentReply("grant-held", "en"), name);
+      assert.equal(stale.text, chartConsentReply("grant-confirm", "en"), name);
       assert.ok(!chartIn(await f.chat(id, "Show my birth chart")), name + ": the withdrawal stands");
-      // A grant that reports no version is held back while the withdrawal is recent (an overlapping request).
-      assert.equal((await f.chat(id, GRANT)).text, chartConsentReply("grant-held", "en"), name);
-      assert.equal((await (await f.chartConsent(id)).json()).refused, true, name);
-      // A grant from a client that has seen the withdrawal applies at once.
+      // A grant that reports no version is not applied, at once or long after the withdrawal (no timing window).
+      assert.equal((await f.chat(id, GRANT)).text, chartConsentReply("grant-confirm", "en"), name);
+      for (let minutes = 0; minutes < 3; minutes++) advance();
+      await f.refreshAuth();
+      assert.equal((await f.chat(id, GRANT)).text, chartConsentReply("grant-confirm", "en"), name + ": still not applied minutes later");
+      assert.equal(await refused(id), true, name);
+      // A stale versioned grant arriving late is still stale.
+      assert.equal((await f.chat(id, GRANT, { consentVersion: before })).text, chartConsentReply("grant-confirm", "en"), name);
+      // The seeker's confirmation (a new message, after the room asked for it) applies.
+      assert.equal((await f.chat(id, CONFIRM)).text, chartConsentReply("grant", "en"), name);
+      assert.ok(chartIn(await f.chat(id, "Show my birth chart")), name + ": the confirmed grant works");
+      // A refusal between the request and the confirmation voids the request.
+      await f.chat(id, REFUSE);
+      await f.chat(id, GRANT);
+      await f.chat(id, REFUSE);
+      assert.equal((await f.chat(id, CONFIRM)).text, chartConsentReply("grant-confirm", "en"), name + ": a confirmation from before the refusal");
+      assert.equal(await refused(id), true, name);
+      // A grant from a client that has seen the withdrawal (it reports the current version) applies at once.
       assert.equal((await grant(f, id)).text, chartConsentReply("grant", "en"), name);
       assert.ok(chartIn(await f.chat(id, "Show my birth chart")), name + ": the new grant works");
-      // And after the hold, a client that sends no version can grant again too.
-      await f.chat(id, REFUSE);
-      advance(); // past the hold
-      await f.refreshAuth();
-      assert.equal((await f.chat(id, GRANT)).text, chartConsentReply("grant", "en"), name);
+    }
+  });
+});
+
+test("consent rules: refusals always apply; only a versioned or confirmed grant lifts one", async () => {
+  const { nextChartConsent } = await bundleWorker();
+  let state;
+  const step = (action, expected, confirm, now = 1000) => {
+    const { next, result } = nextChartConsent(state, action, now, expected, confirm);
+    if (next) state = next;
+    return result;
+  };
+  assert.deepEqual(step("refuse"), { refused: true, version: 1, applied: true, refusedAt: 1000 });
+  assert.equal(step("grant", undefined, false, 10 ** 12).applied, false, "unversioned, any time later");
+  assert.equal(step("grant", 0).reason, "stale");
+  assert.equal(step("grant", undefined, true).applied, true, "confirmed after a pending request");
+  assert.equal(step("grant", undefined, true).applied, true, "a grant in a room that is not refused changes nothing");
+  assert.equal(step("refuse").version, 3);
+  assert.equal(step("grant", undefined, true).applied, false, "a confirmation with no pending request only records one");
+  assert.equal(step("refuse").version, 4);
+  assert.equal(step("grant", undefined, true).applied, false, "a request from before a refusal is void");
+  assert.equal(step("grant", 4).applied, true, "the current version applies directly");
+  assert.equal(state.version, 5);
+});
+
+test("a refused room never reads the saved profile, and provider history keeps only replies written after the refusal", async () => {
+  await offline(async (advance) => {
+    const f = await fixtureFor(["priya", "emma", "hans"]);
+    for (const name of ["priya", "emma", "hans"]) {
+      const id = at(name);
       assert.ok(chartIn(await f.chat(id, "Show my birth chart")), name);
+      const consultant = f.history.find(({ conversation_id, content }) => conversation_id === f.roomFor(id)
+        && /^\*\*(?:D[19]|Your chart|Private astrology)\*\*/u.test(content)).sender_id;
+      const room = f.roomFor(id);
+      // A profile-derived reply with no placement wording: only its provenance can keep it out.
+      f.history.push({ id: crypto.randomUUID(), conversation_id: room, sender_id: consultant, type: "text",
+        content: "Reflecting on what we covered earlier, a patient path suits you this season.", created_at: f.history.at(-1).created_at });
+      const reads = f.operations.length;
+      await f.chat(id, REFUSE);
+      advance();
+      await f.refreshAuth();
+      // A general reply written after the refusal, mentioning a sign as a concept.
+      const later = new Date(Date.now() + 1000).toISOString().slice(0, 19).replace("T", " ");
+      const seeker = f.history.find(({ conversation_id, sender_id }) => conversation_id === room && sender_id !== consultant).sender_id;
+      f.history.push({ id: crypto.randomUUID(), conversation_id: room, sender_id: seeker, type: "text",
+        content: "What does a Capricorn Moon mean in general?", created_at: later },
+      { id: crypto.randomUUID(), conversation_id: room, sender_id: consultant, type: "text",
+        content: "In general, a Moon in Capricorn is described as steady and reserved.", created_at: later });
+      advance();
+      await f.refreshAuth();
+      const calls = f.calls.length;
+      await f.chat(id, "How should I handle stress at work?");
+      assert.equal(f.calls.length, calls + 1, name);
+      const sent = JSON.stringify(f.calls.at(-1));
+      assert.doesNotMatch(sent, /patient path suits you|Calculated placements/u, name + ": a reply from before the refusal");
+      assert.match(sent, /Moon in Capricorn is described as steady/u, name + ": a reply written after the refusal stays");
+      assert.doesNotMatch(sent, PROFILE_VALUES, name);
+      await f.chat(id, "Show my birth chart");
+      await f.privateChart(id);
+      await f.getMessages(id);
+      assert.deepEqual(f.operations.slice(reads).filter((operation) => operation === "profile"), [],
+        name + ": no saved-profile read in a refused room (only the revision counter)");
+      await grant(f, id);
+      assert.ok(chartIn(await f.chat(id, "Show my birth chart")), name + ": granted again");
     }
   });
 });

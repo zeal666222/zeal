@@ -25,7 +25,7 @@ import {
   requireParticipant,
   isoOf,
 } from "./conversation-store";
-import { chartProvenanceOf, describeProfile, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch } from "./seeker-profile";
+import { chartProvenanceOf, describeProfile, profileRevision, readProfileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch } from "./seeker-profile";
 import { afterProfileWrite, loadCanonicalProfile, retryPendingProfiles } from "./profile-sync";
 import { ensureChart } from "./kundali/service";
 import { needsPlaceRepair, resolveProfileTimezone, resolveSavedPlace } from "./kundali/profile-timezone";
@@ -151,7 +151,7 @@ export default {
           // A room whose seeker refused consent (BUG-001) shows no chart and never reads the saved profile's values.
           // Only the revision counter is read (the panel needs it to replace an older snapshot).
           const refusedPanel = async (consentVersion: number) => Response.json({ chart: null,
-            revision: profileRevision(await readSeekerProfile(env, userId)), consentRefused: true,
+            revision: await readProfileRevision(env, userId), consentRefused: true,
             ...(consentVersion >= 0 ? { consentVersion } : {}) },
           { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
           const consent = await roomChartConsentState(env, conversationId, userId);
@@ -326,11 +326,9 @@ async function handleChatRequest(
       turn = claim.turn;
     }
 
-    const seeker = await readSeekerProfile(env, userId);
-    const privateValues = [
-      userId, conversationId, seeker?.name, seeker?.dob, seeker?.tob, seeker?.pob,
-      seeker?.concern, seeker?.chart_summary, seeker?.latitude?.toString(), seeker?.longitude?.toString(), seeker?.timezone,
-    ];
+    // The saved profile is read inside the handler, after the room's chart consent is known (BUG-001): an astrologer
+    // room whose seeker refused consent never reads it. Its values are added to the redaction list when it is read.
+    const privateValues = [userId, conversationId];
     const { stream, finished } = await handleAIChat({
       env,
       conversationId,
@@ -339,7 +337,7 @@ async function handleChatRequest(
       persona,
       callAI: (options) => callAI(env, options),
       privateValues,
-      privateProfile: seeker,
+      readProfile: () => readSeekerProfile(env, userId),
       repairChartProfile: (profile) => needsPlaceRepair(profile)
         && canUsePrivateChart(env, persona.id, persona.category, profile)
         ? repairProfilePlace(env, profile, (job) => ctx.waitUntil(job)) : Promise.resolve(profile),

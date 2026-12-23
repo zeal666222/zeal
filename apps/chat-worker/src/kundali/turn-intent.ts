@@ -205,13 +205,21 @@ const GRANT_ALL = new RegExp(GRANT_PATTERNS.join("|"), "giu");
 // Words that only restate the consent decision ("to use my saved birth details in this chat, thanks").
 const CONSENT_FILLER = new RegExp(String.raw`${CONSENT_OBJECT}|\b(?:to|for|of|in|on|with|and|but|so|please|pls|thanks?|thank\s+you|ok(?:ay)?|sorry|now|again|anymore|any\s+more|here|this|that|conversation|chat|room|consultation|session|reading|you|your|i|me|my|the|a|an|using|use|access|accessing|it|them|any|at\s+all|either|also|just|actually|kindly|ji|haan|nahi|yes|no|hai|hoon|karo|mat|bhi|ab|abhi|se|is|was|are|be|been)\b|मैं|मेरे|मेरी|मेरा|अपनी|अपना|हूँ|हूं|का|के|की|को|इस|बातचीत|में|भी|अब|कृपया|धन्यवाद|हैं|है|[\p{P}\p{S}]`, "giu");
 
-export type ChartConsentDecision = { decision: "refuse" | "grant"; /** Only the consent decision: no other request. */ only: boolean };
+export type ChartConsentDecision = { decision: "refuse" | "grant"; /** Only the consent decision: no other request. */ only: boolean;
+  /** "Confirm: you can use my saved birth details": confirms a grant the room asked to have confirmed. */ confirm?: true };
+// The confirmation prefix a grant needs when the room could not tell it was sent after a withdrawal (chart-consent-state).
+const CONFIRM_PREFIX = /^(?:yes[,!.]?\s*)?(?:confirm(?:ed)?|i\s+confirm)\s*[:,.\-–—]\s*|^(?:पुष्टि|हाँ,?\s*पुष्टि)\s*[:,।\-–—]\s*/iu;
+export const CHART_CONSENT_CONFIRMATION = "Confirm: you can use my saved birth details";
 /** An explicit refusal or (re)grant of this room's permission to use the saved birth profile. Refusal wins. */
 export function chartConsentDecision(text: string): ChartConsentDecision | undefined {
   const value = text.normalize("NFKC").replace(/\p{Cf}/gu, "").trim();
   if (!value) return undefined;
   // `bare`: nothing but the decision is left once its own words, persistence markers and filler are removed. A "don't
   // use my chart" phrase allows one stray word at most, so "…, just guide me on my career" stays a one-reply decline.
+  const bareRest = (rest: string) => {
+    const left = rest.replace(GRANT_ALL, " ").replace(PERSISTENT, " ").replace(CONSENT_FILLER, " ").trim();
+    return !/\?/u.test(left) && left.split(/\s+/u).filter(Boolean).length <= 2;
+  };
   const bare = (pattern: RegExp, words = 2) => {
     const rest = value.replace(pattern, " ").replace(PERSISTENT, " ").replace(CONSENT_FILLER, " ").trim();
     return !/\?/u.test(rest) && rest.split(/\s+/u).filter(Boolean).length <= words;
@@ -219,7 +227,11 @@ export function chartConsentDecision(text: string): ChartConsentDecision | undef
   if (REFUSAL.test(value)) return { decision: "refuse", only: bare(REFUSAL_ALL) };
   if (DECLINE_USE.test(value) && (PERSISTENT.test(value) || bare(DECLINE_USE_ALL, 1))) return { decision: "refuse", only: bare(DECLINE_USE_ALL, 1) };
   if (DECLINE_USE.test(value)) return undefined; // a one-reply exclusion: declinesChart handles it
-  if (GRANT.test(value)) return { decision: "grant", only: bare(GRANT_ALL) };
+  if (GRANT.test(value)) {
+    const confirm = CONFIRM_PREFIX.test(value);
+    const rest = confirm ? value.replace(CONFIRM_PREFIX, "") : value;
+    return { decision: "grant", only: confirm ? bareRest(rest) : bare(GRANT_ALL), ...(confirm && GRANT.test(rest) ? { confirm: true as const } : {}) };
+  }
   return undefined;
 }
 
@@ -239,15 +251,16 @@ export const mentionsChartPlacement = (text: string) => PLACEMENT.test(text);
 export const chartConsentWithdrawnNotice = "This chart reply is hidden because you withdrew permission to use your saved birth details in this conversation.";
 
 /** The local acknowledgement for a consent decision. It never contains a profile value. */
-export function chartConsentReply(decision: "refuse" | "grant" | "refused" | "refuse-unsaved" | "grant-unsaved" | "grant-held",
+export function chartConsentReply(decision: "refuse" | "grant" | "refused" | "refuse-unsaved" | "grant-unsaved" | "grant-confirm",
   language: "en" | "hi" | "mixed" | "hinglish" | "roman-hi" | string) {
   const hindi = language === "hi" || language === "mixed";
   const roman = !hindi && language !== "en";
-  // A grant that overlapped a withdrawal (or was sent before the seeker saw it) is not applied: the withdrawal stands.
-  if (decision === "grant-held") {
-    return hindi ? "आपकी अनुमति अभी-अभी वापस ली गई थी, इसलिए मैंने इसे फिर से चालू नहीं किया है और आपके सहेजे गए जन्म विवरण का उपयोग नहीं करूँगा। अगर आप अनुमति देना चाहते हैं, तो कृपया फिर से लिखें: \"आप मेरे सहेजे गए जन्म विवरण का उपयोग कर सकते हैं\"।"
-      : roman ? "Aapki permission abhi-abhi wapas li gayi thi, isliye maine use dobara chalu nahi kiya hai aur aapki saved birth details use nahi karunga. Agar aap permission dena chahte hain, to dobara likhiye: \"You can use my saved birth details\"."
-      : "Your permission was just withdrawn, so I haven't turned it back on and won't use your saved birth details. If you do want to allow it, please send \"You can use my saved birth details\" again.";
+  // A grant the room could not tell was sent after the withdrawal (stale, or from a client that reports no consent
+  // version) is not applied: the withdrawal stands until the seeker confirms in a new message.
+  if (decision === "grant-confirm") {
+    return hindi ? `आपने इस बातचीत में अनुमति वापस ली थी, इसलिए मैंने इसे अभी फिर से चालू नहीं किया है और आपके सहेजे गए जन्म विवरण का उपयोग नहीं करूँगा। अगर आप सच में अनुमति देना चाहते हैं, तो पुष्टि के लिए लिखें: "${CHART_CONSENT_CONFIRMATION}"।`
+      : roman ? `Aapne is baatcheet mein permission wapas li thi, isliye maine use abhi dobara chalu nahi kiya hai aur aapki saved birth details use nahi karunga. Agar aap sach mein permission dena chahte hain, to confirm karne ke liye likhiye: "${CHART_CONSENT_CONFIRMATION}".`
+      : `You withdrew permission in this conversation, so I haven't turned it back on yet and won't use your saved birth details. If you do want to allow it again, please confirm by sending "${CHART_CONSENT_CONFIRMATION}".`;
   }
   // The room could not record the choice: never claim it was saved. Nothing private is used either way.
   if (decision === "refuse-unsaved") {

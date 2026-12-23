@@ -36,6 +36,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { retrieveConsultantGraph, withoutGraphGuidance } from "./src/knowledge/consultant-graph";
         export { mirrorProfile, retryPendingProfiles, loadCanonicalProfile } from "./src/profile-sync";
         export { ChatRoom } from "./src/chat-room";
+        export { nextChartConsent } from "./src/kundali/chart-consent-state";
         export { chartConsentDecision, chartConsentReply } from "./src/kundali/turn-intent";
         export { geoKey, lookupGeoNamesPlace } from "./src/kundali/geonames";
         export { calculateLocalAstrology, resolveLocalBirthTime } from "./src/domain/astrology";
@@ -85,10 +86,13 @@ export async function bundleWorker({ interceptMock = false } = {}) {
     }] : [],
   });
   const bytes = outputFiles[0].contents;
-  return { ...await import("data:text/javascript;base64," + Buffer.from(bytes).toString("base64") + "#" + ++bundleInstance),
-    workerFingerprint: hashBytes(bytes) };
+  const module = await import("data:text/javascript;base64," + Buffer.from(bytes).toString("base64") + "#" + ++bundleInstance);
+  // The in-memory room consent double applies the worker's own rules.
+  bundledConsentRules = module.nextChartConsent;
+  return { ...module, workerFingerprint: hashBytes(bytes) };
 }
 
+let bundledConsentRules;
 // Own the process globals only while running serial fixtures in the standalone CLI.
 export async function offline(operation, observeLog = () => {}) {
   if (fixtureRunActive) throw new Error("Run evaluation fixtures serially");
@@ -202,13 +206,11 @@ export async function fixture(worker, entries, options = {}) {
           if (path === "/chart-consent" && options.consentFailure?.()) return new Response("Room unavailable", { status: 503 });
           // Room consent decisions: the actual room class when the fixture has it, otherwise the same contract in memory.
           if (path === "/chart-consent" && !options.roomClass) {
-            const { user, action } = await request.json();
+            const { user, action, expectedVersion, confirm } = await request.json();
             const key = id + ":chart-consent:" + user;
-            const stored = intakeStorage.get(key) ?? { refused: false, version: 0 };
-            const next = action === "refuse" ? { refused: true, version: stored.version + 1 }
-              : action === "grant" && stored.refused ? { refused: false, version: stored.version + 1 } : stored;
-            intakeStorage.set(key, next);
-            return Response.json({ ...next, applied: true });
+            const { next, result } = (options.nextChartConsent ?? bundledConsentRules)(intakeStorage.get(key), action, Date.now(), expectedVersion, confirm === true);
+            if (next) intakeStorage.set(key, next);
+            return Response.json(result);
           }
           if (path === "/kundali-intake" || path === "/chart-consent") {
             const ChatRoom = options.roomClass;
@@ -306,6 +308,10 @@ export async function fixture(worker, entries, options = {}) {
               profile.mirror_reconciled = 1;
               profile.mirrored_revision = args[0] ?? profile.mirrored_revision;
               return { ...profile };
+            }
+            if (query.startsWith("SELECT revision FROM seeker_profile")) {
+              operations.push("profile-revision");
+              return args[0] === owner && options.profile ? { revision: options.profile.revision ?? 0 } : null;
             }
             if (query.includes("FROM seeker_profile")) {
               operations.push("profile");

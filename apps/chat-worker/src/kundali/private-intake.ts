@@ -100,24 +100,27 @@ export type RoomChartConsent = {
   saved: boolean;
   /** The room's consent version (it only grows); -1 when the room could not be read. */
   version: number;
-  /** false: a grant the room did not apply (stale, or sent while a withdrawal was in progress). */
+  /** false: a grant the room did not apply (stale, or unversioned and not yet confirmed). */
   applied: boolean;
+  /** When the current refusal was recorded (ms), if known. Provider history keeps no consultant reply from before it. */
+  refusedAt?: number;
 };
 // The seeker's chart-consent decision for this room (BUG-001; rules in chart-consent-state). Fails closed: when the
 // room cannot answer, the turn continues as refused, so no saved profile is read and no chart is calculated.
 export async function roomChartConsentState(env: Env, room: string, user: string,
-  action: "get" | "refuse" | "grant" = "get", expectedVersion?: number): Promise<RoomChartConsent> {
+  action: "get" | "refuse" | "grant" = "get", expectedVersion?: number, confirm = false): Promise<RoomChartConsent> {
   try {
     const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(room));
     const response = await stub.fetch(new Request("https://room/chart-consent", {
       method: "POST",
-      body: JSON.stringify({ user, action, ...(action === "grant" && expectedVersion !== undefined ? { expectedVersion } : {}) }),
+      body: JSON.stringify({ user, action, ...(action === "grant" && expectedVersion !== undefined ? { expectedVersion } : {}),
+        ...(action === "grant" && confirm ? { confirm: true } : {}) }),
     }));
     if (!response.ok) throw new Error("status " + response.status);
-    const body = await response.json<{ refused?: unknown; version?: unknown; applied?: unknown }>();
+    const body = await response.json<{ refused?: unknown; version?: unknown; applied?: unknown; refusedAt?: unknown }>();
     if (typeof body.refused !== "boolean") throw new Error("malformed consent state");
     return { refused: body.refused, saved: true, version: Number.isSafeInteger(body.version) ? body.version as number : 0,
-      applied: body.applied !== false };
+      applied: body.applied !== false, ...(typeof body.refusedAt === "number" ? { refusedAt: body.refusedAt } : {}) };
   } catch (error) {
     console.warn("Room chart consent unavailable; treating the room as refused", error instanceof Error ? error.message : "");
     return { refused: true, saved: false, version: -1, applied: false };
