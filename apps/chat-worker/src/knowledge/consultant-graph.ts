@@ -113,7 +113,7 @@ const modelCitation = /https?:|\bwww\.|\b(?:according to|según|de acordo com|ve
 // A quotation is a quoted passage (six or more words). Quotation marks around a term ("rising sign") cite nothing (BUG-005).
 const QUOTED_PASSAGE = /[“"«]([^”"»]{1,400})[”"»]/gu;
 const quotesPassage = (text: string) => [...text.matchAll(QUOTED_PASSAGE)]
-  .some(([, inner]) => inner.trim().split(/\s+/u).length >= 6);
+  .some(([, inner = ""]) => inner.trim().split(/\s+/u).length >= 6);
 export const hasUnreviewedAttribution = (text: string) => modelCitation.test(text) || quotesPassage(text);
 const otherTradition = /\b(?:vedic|kundal[il]i?|jyotish|navamsha|nakshatra|dasha|mantra|dosha)\b|(?:कुंडली|नवांश|नक्षत्र|दशा|मंत्र|दोष)/iu;
 // Advice is a practice the seeker is told to take up. "You must know the birth time" prescribes nothing (BUG-005).
