@@ -111,7 +111,9 @@ export function localConsultantRequest(category: string, text: string, previous?
   // description exercise; asking to read a palm still is (BUG-016).
   const palmQuestion = (/^\s*(?:why|can|could|does|do|will|would|is|are|what|how|should|when|kya|kyun|kaise)\b/iu.test(text)
     || /\?\s*$|\bwhy\b|\bkyun\b|क्यों/iu.test(text))
-    && !/\b(?:read|analy[sz]e|interpret|look at|check)\b|\bpadh/iu.test(text);
+    && !/\b(?:read|analy[sz]e|interpret|look at|check)\b|\bpadh/iu.test(text)
+    // "My heart line is curved, what does it mean?" describes a line: the reading tool answers it.
+    && !/\b(?:heart|life|fate)\s+line\b[^.!?\n]{0,20}?\b(?:is|looks|seems|appears)\b/iu.test(text);
   if (palmFields || palm.test(text) && requested && !palmQuestion) return { kind: category === "PALMIST" ? "palm" : "out-of-scope", text, previousFields };
   if (vastuFields || vastu.test(text) && requested) return { kind: category === "VASTU" ? "vastu" : "out-of-scope", text, previousFields };
   if (reflection.test(text) && (requested || /^\s*(?:grounding|meditation|ध्यान|breathing exercise)[?.!\s]*$/iu.test(text))) {
