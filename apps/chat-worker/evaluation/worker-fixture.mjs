@@ -56,6 +56,10 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { approvedChatProviders, callAI } from "./src/ai-engine";
         export { drawCards, FULL_DECK } from "./src/tarot/tarot-deck";
         export { namedCards } from "./src/tarot/draw-fidelity";
+        export { withoutSentences } from "./src/ai-chat-handler";
+        export { hasUnreviewedAttribution } from "./src/knowledge/consultant-graph";
+        export { isOpenFollowUp } from "./src/crisis-follow-up";
+        export { numerologyMethodQuestion, numerologyMethodReply } from "./src/domain/numerology-method";
         export { computeNavamsaLongitude } from "../../packages/astrology/src/vedic/navamsa";
         export { parseBirthDateTime } from "../../packages/astrology/src/vedic/rashi";
         export { interpretationIntent } from "./src/kundali/interpretation-intent";

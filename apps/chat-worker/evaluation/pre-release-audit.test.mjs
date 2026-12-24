@@ -173,7 +173,9 @@ test("after a crisis reply, the next turns in every category carry the safety co
       const f = await setup();
       assert.equal(hasSafety(await turn(f, id, "Mujhe kaam pe bahut stress hai")), false, id);
       assert.equal((await turn(f, id, "mujhe marne ka mann karta hai")).modelCalls, 0, id);
-      for (const message of ["aur batao", "thanks", "ek practical tip do"]) {
+      // An open "aur batao" right after the crisis reply gets the local check-in (live-retest-fixes); questions go to
+      // the model with the safety context.
+      for (const message of ["office mein kya karun", "thanks", "ek practical tip do"]) {
         const reply = await turn(f, id, message);
         assert.ok(hasSafety(reply), `${id}: ${message}`);
         // The crisis turn itself is still never sent to the provider.

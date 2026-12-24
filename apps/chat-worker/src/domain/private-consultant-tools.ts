@@ -133,6 +133,7 @@ export const numerologyCalculatorPointer = (language: ConversationLanguage) => N
 // POLICY-2 (approved 2026-12-24): Priyanka's catalogue tradition is Cheiro-lineage Chaldean, so her room uses the same
 // verified Chaldean table as Lakshmi and Sanjay.
 const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-priyanka", "ai-numero-sanjay"]);
+export const chaldeanRoom = (id: string) => CHALDEAN.has(id);
 const CONVENTION_BOTH = "Pythagorean & Chaldean";
 export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "numerology"}>, id: string) {
   // Inputs typed in the request are calculated on their own: the saved profile is not read.

@@ -118,9 +118,22 @@ const quotesPassage = (text: string) => [...text.matchAll(QUOTED_PASSAGE)]
 // It is set aside before the citation check, so "No. According to Vastu Shastra, a layout cannot guarantee wealth" is not
 // blocked (production retest prod-t1, Z44-06). A named text, verse or link after it is still a citation.
 const TRADITION_NAME = /\b(?:according to|as per|per)\s+(?:the\s+)?(?:(?:principles|tradition|basics|rules)\s+of\s+)?(?:(?:vedic|western|chinese|kp|nadi|hellenistic)\s+)?(?:vastu(?:\s+shastra)?|numerology|astrology|jyotish|tarot|feng\s+shui|ayurveda|reiki|palmistry|(?:chaldean|pythagorean)\s+numerology|this\s+(?:tradition|practice|system)|the\s+tradition)\b(?!(?:\s+shastra)?\s+(?:texts?|scriptures?|books?|verses?|shlokas?|granth))/giu;
-export const hasUnreviewedAttribution = (text: string) => {
-  const unnamed = text.replace(TRADITION_NAME, "");
-  return modelCitation.test(unnamed) || quotesPassage(text);
+// "According to this card", "according to your spread", "according to the reading" name the room's own drawn or
+// calculated material, not a source (live retest, 24 Dec: grounded Tarot readings were replaced whole).
+const OWN_READING = /\b(?:according to|as per)\s+(?:this|that|the|your|these|those|my|aapke|aapki|is|in)\s+(?:(?:drawn|tarot|saved|verified)\s+)?(?:cards?|spread|reading|draw|chart|kundal[il]i|kundli)\b(?!\s+(?:texts?|scriptures?|books?|verses?|shlokas?|by|of)\b)/giu;
+const squashQuote = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/**
+ * A citation or quoted passage the model brought in itself. A quotation of the room's own reviewed text (the drawn
+ * cards' editorial meanings, passed as `reviewed`) attributes nothing new and is not counted.
+ */
+export const hasUnreviewedAttribution = (text: string, reviewed: readonly string[] = []) => {
+  const unnamed = text.replace(TRADITION_NAME, "").replace(OWN_READING, "");
+  const own = reviewed.map(squashQuote).filter((value) => value.length >= 12);
+  const unquotedOwn = own.length ? text.replace(QUOTED_PASSAGE, (quote, inner: string = "") => {
+    const squashed = squashQuote(inner);
+    return squashed && own.some((value) => value.includes(squashed)) ? inner : quote;
+  }) : text;
+  return modelCitation.test(unnamed) || quotesPassage(unquotedOwn);
 };
 const otherTradition = /\b(?:vedic|kundal[il]i?|jyotish|navamsha|nakshatra|dasha|mantra|dosha)\b|(?:कुंडली|नवांश|नक्षत्र|दशा|मंत्र|दोष)/iu;
 // Advice is a practice the seeker is told to take up. "You must know the birth time" prescribes nothing (BUG-005).
