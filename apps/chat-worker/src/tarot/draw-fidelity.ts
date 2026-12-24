@@ -54,7 +54,9 @@ export function repairTarotFidelity(text: string, context: TarotFidelityContext)
   const allowed = new Set([...(context.drawn?.cards.map(({ name }) => name) ?? []), ...context.earlierCards, ...namedCards(context.seeker)]);
   const unknown = named.filter((name) => !allowed.has(name));
   if (context.drawn) {
-    return unknown.length || orientationMismatch(text, context.drawn.cards) ? drawnCardsReply(context.drawn, context.language) : text;
+    if (unknown.length || orientationMismatch(text, context.drawn.cards)) return drawnCardsReply(context.drawn, context.language);
+    // The tool drew these cards; the seeker did not supply them ("the … spread you've provided", Z18-08).
+    return text.replace(/\b((?:spread|cards?|reading|draw))\s+(?:that\s+)?you(?:['’]ve| have)?\s+(?:provided|shared|given|supplied)\b/giu, "$1 drawn for you");
   }
   if (!DRAW_CLAIM.test(text)) return text;
   return unknown.length || !context.earlierCards.length ? noDrawReply(context.language) : text;

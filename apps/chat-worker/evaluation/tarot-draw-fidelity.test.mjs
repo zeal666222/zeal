@@ -79,3 +79,12 @@ test("concept answers may name cards; a claimed draw with no draw in the room is
     assert.match(none.text, /^No cards have been drawn for this yet/u, none.text);
   });
 });
+
+test("Z18-08: a drawn spread is not described as one the seeker provided", async () => {
+  await offline(async () => {
+    const f = await setup([], { binding: aboutDrawn((name) => `Let's reflect on the Relationship Reflection spread you've provided. ${name} sits in the first position.`) });
+    const r = await f.chat("ai-tarot-kavita", "Do a relationship spread about conflict resolution.");
+    assert.equal(drawnOf(r).spread, "relationship");
+    assert.match(r.text, /^Let's reflect on the Relationship Reflection spread drawn for you\./u, r.text);
+  });
+});
