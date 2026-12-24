@@ -76,35 +76,68 @@ node scripts/staging/preflight.mjs chat
 
 ## 2. Supabase staging project
 
-1. Create a new project in the Supabase dashboard (free tier is enough). Note its ref and its database password.
-2. Copy the **schema only** from production. This is a read-only `pg_dump` with no data. Use your own production connection string, typed in your terminal:
+Use the PostgreSQL 17 client tools. The system's default `pg_dump` is version 14, which is older than Supabase's server.
 
 ```bash
-pg_dump --schema-only --no-owner --no-privileges --schema=public --schema=zeal_training "$PROD_DB_URL" > /tmp/zeal-schema.sql
+export PGBIN=/usr/lib/postgresql/17/bin
+```
+
+1. **Create the project** in the Supabase dashboard (free tier is enough), in the same region as production. Note its ref and its database password.
+2. **Copy the schema from production.** This is read-only: no data, but with grants, so the migrations' `REVOKE` and `GRANT` rules carry over. Type your own production connection string in your terminal:
+
+```bash
+$PGBIN/pg_dump --schema-only --no-owner --schema=public --schema=zeal_training "$PROD_DB_URL" > /tmp/zeal-schema.sql
+```
+
+3. **Generate what that dump leaves out**, also read-only:
+   - the `auth.users` sign-up triggers;
+   - the RLS policies on `realtime` and `storage`;
+   - the `supabase_realtime` publication tables;
+   - the `storage.buckets` definitions.
+
+```bash
+$PGBIN/psql "$PROD_DB_URL" -XAt -v ON_ERROR_STOP=1 -f scripts/staging/supabase-extras.sql > /tmp/zeal-extras.sql
+```
+
+4. **Apply both files to staging**, in this order:
+
+```bash
+$PGBIN/psql "$STAGING_DB_URL" -X -v ON_ERROR_STOP=1 -f /tmp/zeal-schema.sql
 ```
 
 ```bash
-psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f /tmp/zeal-schema.sql
+$PGBIN/psql "$STAGING_DB_URL" -X -v ON_ERROR_STOP=1 -f /tmp/zeal-extras.sql
 ```
 
-3. Check that the schemas match. The diff should be empty:
+5. **Check that the schemas match.** The diff should be empty:
 
 ```bash
-pg_dump --schema-only --no-owner --no-privileges --schema=public --schema=zeal_training "$STAGING_DB_URL" | diff /tmp/zeal-schema.sql - && echo SCHEMA_MATCH
+$PGBIN/pg_dump --schema-only --no-owner --schema=public --schema=zeal_training "$STAGING_DB_URL" | diff /tmp/zeal-schema.sql - && echo SCHEMA_MATCH
 ```
-4. Seed the 44 AI consultants into the staging project. The script defaults to the production URL when the variable is unset, so always set it explicitly:
 
 ```bash
-NEXT_PUBLIC_SUPABASE_URL=https://<staging-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<staging key> npx tsx scripts/apply-ai-consultants-seed.ts
+shred -u /tmp/zeal-schema.sql /tmp/zeal-extras.sql
 ```
 
-5. In the staging project, create two **test** users:
+6. **Set up authentication** in the staging dashboard:
+   - Set the Site URL and the redirect allow-list to the Vercel preview URL, plus `https://*-<team>.vercel.app/**` if preview URLs change.
+   - Email sign-in is enough for the two test users. Google sign-in is optional; if wanted, it needs its own OAuth client for the staging callback URL.
+   - Note the JWT signing mode. New projects sign with asymmetric keys, which the chat Worker verifies through the project's public keys (JWKS), so `SUPABASE_JWT_SECRET` is only needed if the project uses the legacy HS256 secret.
+7. **Seed the 44 AI consultants.** The script defaults to the **production** URL when the variable is unset, so always set it explicitly. Node 24 runs the TypeScript directly:
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<staging-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<staging key> node scripts/apply-ai-consultants-seed.ts
+```
+
+8. **Create two test users** in the staging project:
    - `main`, with a consented, fictional birth profile;
    - `no-profile`, with no birth profile.
 
+   The sign-up triggers from step 3 create their app rows.
+
 ## 3. Chat Worker
 
-Secrets point at the **staging** Supabase project:
+Secrets point at the **staging** Supabase project. Skip `SUPABASE_JWT_SECRET` if the project signs with asymmetric keys (§2 step 6). Production's `GROQ_API_KEY`, `CF_AI_TOKEN` and `CF_ACCOUNT_ID` are **not** needed: the only approved provider is the Workers AI binding.
 
 ```bash
 cd apps/chat-worker && for s in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY SUPABASE_JWT_SECRET; do npx wrangler secret put $s --config wrangler.staging.toml; done
