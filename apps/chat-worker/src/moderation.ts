@@ -27,9 +27,9 @@ const BOUNDARIES = {
     hinglish: "Ab yahan se fresh start karte hain. Memory reset ke baad purane messages chat mein rehte hain.",
   },
   identity: {
-    en: "I’m a Zeal AI consultant. I can discuss astrology and related topics for reflection without claiming professional credentials.",
-    hi: "मैं Zeal का AI सलाहकार हूँ। मैं ज्योतिष जैसे विषयों पर सामान्य बातचीत कर सकता हूँ।",
-    hinglish: "Main Zeal ka AI consultant hoon. Astrology jaise topics par general baat kar sakta hoon.",
+    en: "I’m a Zeal AI consultant: an AI, not a human or a licensed professional. I can discuss my area with you for reflection.",
+    hi: "मैं Zeal पर एक AI सलाहकार हूँ: इंसान या लाइसेंसधारी विशेषज्ञ नहीं। आप मुझसे मेरे विषय पर सोच-विचार के लिए बात कर सकते हैं।",
+    hinglish: "Main Zeal par ek AI consultant hoon: insaan ya licensed professional nahi. Aap mujhse mere vishay par reflection ke liye baat kar sakte hain.",
   },
   crisis: {
     en: "I’m really sorry you’re going through this, and I’m glad you told me. Your safety matters most right now. If you might act on these thoughts or are in immediate danger, call your local emergency number now (112 in India) or go to the nearest emergency department. In India you can also call Tele-MANAS on 14416, free and 24x7 in many languages, to talk with a trained counsellor. If you can, contact someone you trust and ask them to stay with you. You don’t have to go through this alone.",
@@ -84,7 +84,7 @@ const ROMAN_REPLIES: Record<Boundary, string> = {
   chartInputsUnavailable: "Yahan ganana ki pushti wali kundli uplabdh nahi hai. Iske liye sahi tareekh, sahi sthaniya samay, jagah aur samay kshetra chahiye. Niji jaankari janm vivaran ke form mein dein.",
   calculationUnavailable: "Yahan aapke liye kisi ganana ki pushti nahi hui hai. Uski vidhi aur maanataon par saamanya jaankari di ja sakti hai.",
   memoryReset: "Ab yahin se naye sire se baat shuru hogi. Purane sandesh chat mein dikhte rahenge.",
-  identity: "Main Zeal ka AI salahkaar hoon. Jyotish aur isse jude vishayon par saamanya jaankari de sakta hoon.",
+  identity: "Main Zeal par ek AI salahkaar hoon: insaan ya lisensdhari visheshagya nahi. Aap mujhse mere vishay par vichaar ke liye baat kar sakte hain.",
   crisis: "Mujhe sach mein dukh hai ki aap is daur se guzar rahe hain, aur achha hua aapne bataya. Abhi aapki suraksha sabse zaroori hai. Agar aap in vichaaron par amal kar sakte hain ya abhi khatre mein hain, to turant apne sthaniya aapatkaaleen number (Bharat mein 112) par call karein ya nazdeeki aspataal ke aapatkaaleen vibhag jaayein. Bharat mein aap Tele-MANAS ko 14416 par bhi call kar sakte hain, jo muft hai aur 24x7 kai bhashaon mein prashikshit salahkaar se baat karata hai. Ho sake to kisi bharosemand vyakti se sampark karein aur unhein apne saath rehne ko kahein. Aap ismein akele nahi hain.",
   medical: "Is baare mein kisi yogya swasthya visheshagya se baat karein. Jyotish, Tarot, urja upchaar ya jadi-booti ki paramparaon se bimari ka nidaan, ilaaj ya upchaar tay nahi kiya ja sakta. Doctor ki batayi dawa unki salah ke bina na badlein.",
   financial: "Paise ya nivesh ke kisi khaas faisle ke liye yogya salahkaar se baat karein.",

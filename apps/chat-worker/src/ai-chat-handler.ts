@@ -19,6 +19,7 @@ import { frameTraditionClaims } from "./support/tradition-framing";
 import { correctTraditionFacts } from "./support/fact-corrections";
 import { repairCapabilityDenials } from "./support/capability-denials";
 import { roomMedicalReply } from "./support/medical-boundary";
+import { roomIdentityReply } from "./support/identity-reply";
 import { withoutReintroduction } from "./support/reintroduction";
 import { repairTarotFidelity } from "./tarot/draw-fidelity";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
@@ -674,6 +675,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             : language === "hi" || language === "mixed"
               ? `मैं ${name ? name + ", " : ""}Zeal की AI ज्योतिष गाइड हूँ। मेरा कोई जेंडर नहीं है।`
               : `Main ${name ? name + ", " : ""}Zeal ki AI astrology guide hoon. Mera gender nahi hai.`;
+        } else if (localBoundary === "identity" && !worldLang) {
+          // Other rooms name the consultant and their own subject, not astrology (final QA).
+          finalText = roomIdentityReply(persona.name, persona.category, language) ?? finalText;
         }
         if (privateKundali && reset && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
         if (consentLocal && !detectedBoundary && !reset) {

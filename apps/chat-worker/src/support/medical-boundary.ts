@@ -10,7 +10,7 @@ type Locale = "en" | "hi" | "hinglish" | "roman-hi";
 const TRADITION: Record<string, Readonly<Record<Locale, string>>> = {
   ASTROLOGER: { en: "Astrology", hi: "ज्योतिष", hinglish: "Astrology", "roman-hi": "Jyotish" },
   TAROT: { en: "Tarot", hi: "टैरो", hinglish: "Tarot", "roman-hi": "Tarot" },
-  NUMEROLOGIST: { en: "Numerology", hi: "अंक ज्योतिष", hinglish: "Numerology", "roman-hi": "Ank jyotish" },
+  NUMEROLOGIST: { en: "Numerology", hi: "अंकशास्त्र", hinglish: "Numerology", "roman-hi": "Ank jyotish" },
   PALMIST: { en: "Palmistry", hi: "हस्तरेखा शास्त्र", hinglish: "Palmistry", "roman-hi": "Hastrekha shastra" },
   VASTU: { en: "Vastu", hi: "वास्तु", hinglish: "Vastu", "roman-hi": "Vastu" },
   HEALER: { en: "Energy healing, Reiki, crystals and herbal traditions", hi: "ऊर्जा उपचार, रेकी, क्रिस्टल या जड़ी-बूटी की परंपराओं", hinglish: "Energy healing, Reiki, crystals ya herbal traditions", "roman-hi": "Urja upchaar, Reiki, crystal ya jadi-booti ki paramparaon" },
