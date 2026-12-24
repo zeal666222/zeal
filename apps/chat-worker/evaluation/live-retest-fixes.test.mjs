@@ -60,7 +60,7 @@ test("one unsupported sentence is removed; the rest of a Hinglish reply is kept 
     assert.doesNotMatch(reply.text, /theek ho jayega|saans par dhyan/u);
   }, (line) => logs.push(line));
   const calls = logs.map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter((entry) => entry?.ev === "ai_call");
-  assert.ok(calls.some(({ guard, repaired_sentences }) => guard === "tarot-claim-repaired" && repaired_sentences === 1), JSON.stringify(calls.map(({ guard }) => guard)));
+  assert.ok(calls.some(({ guard, repaired_sentences }) => guard === "tarot-claim-repaired" && repaired_sentences === 1), JSON.stringify(calls.map(({ guard, repaired_sentences }) => [guard, repaired_sentences])));
   assert.ok(calls.some(({ guard }) => guard === "medical"));
   // Diagnostics are fixed codes and counts: no reply or seeker text ever reaches the log.
   for (const entry of calls) {
@@ -74,6 +74,14 @@ test("sentence removal keeps lines and needs two remaining sentences", () => {
   assert.deepEqual(withoutSentences("Pehli baat yahan hai aur kaafi lambi hai. Aapko naukri milegi.\nDoosri baat bhi kaafi lambi aur saaf hai.", drop),
     { text: "Pehli baat yahan hai aur kaafi lambi hai.\nDoosri baat bhi kaafi lambi aur saaf hai.", removed: 1 });
   assert.equal(withoutSentences("Ek baat. Aapko naukri milegi.", drop).removed, 0);
+  // A sentence that points back at a removed one goes with it (live, 24 Dec: "Jaise ki 10va bhav…" opened a reply).
+  assert.deepEqual(withoutSentences("Aapko naukri milegi. Jaise ki 10va bhav career ka bhav hai. Mehnat aur apni skills par lagataar dhyan dijiye. Har hafte apne kaam se juda ek naya hunar seekhiye.", drop),
+    { text: "Mehnat aur apni skills par lagataar dhyan dijiye. Har hafte apne kaam se juda ek naya hunar seekhiye.", removed: 2 });
+  assert.deepEqual(withoutSentences("Aapko naukri milegi.\n\nFor example, the 10th house shows work. Skills and steady effort matter more than any single factor. Practise one useful skill each week.", drop),
+    { text: "Skills and steady effort matter more than any single factor. Practise one useful skill each week.", removed: 2 });
+  // Only directly after a removed sentence: the same opener elsewhere stays.
+  assert.equal(withoutSentences("Dasham bhav career ka bhav hai aur kaam dikhata hai. Jaise ki naukri aur vyapar dono. Aapko naukri milegi. Skills par dhyan dijiye aur seekhte rahiye.", drop).text,
+    "Dasham bhav career ka bhav hai aur kaam dikhata hai. Jaise ki naukri aur vyapar dono. Skills par dhyan dijiye aur seekhte rahiye.");
 });
 
 test("a grounded Tarot reading that cites its own card or quotes its meaning is not an unreviewed attribution", () => {
