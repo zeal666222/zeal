@@ -350,7 +350,7 @@ const TOPIC_LINES: Record<Topic, { hi_en: TopicLine; en: TopicLine; hi: TopicLin
       "Namaste — bahut accha ki aapne reach out kiya.",
       "Aaiye, seedhe point pe aate hain. Aaj kya sabse zyada mann leke chal raha hai?",
       "Ye chat safe hai. Jo bhi poochhna hai, bina filter ke boliye.",
-      "Pehla step: ek sentence mein problem likhiye — phir main structured guidance dunga.",
+      "Pehla step: ek sentence mein problem likhiye — phir structured guidance milegi.",
     ],
     en: [
       "Namaste — I'm glad you reached out.",
@@ -389,7 +389,7 @@ const TOPIC_LINES: Record<Topic, { hi_en: TopicLine; en: TopicLine; hi: TopicLin
     hi_en: [
       "Kuch layers hain — ek saaf, ek subtle, ek jo aap abhi ignore kar rahe ho.",
       "Situation neutral hai, interpretation charged — isliye clarity chahiye.",
-      "Ek sawaal poochhta hoon: aapko already pata hai answer, confirmation chahiye ya new angle?",
+      "Ek sawaal: aapko already pata hai answer, confirmation chahiye ya new angle?",
       "Chhoti daily kriya, badi one-time kriya se zyada kaam karti hai.",
     ],
     en: [

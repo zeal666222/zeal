@@ -13,7 +13,7 @@ import { insertMessage, isoOf, readMessages, requireParticipant, sqliteNow, touc
 import { orchestrateBirthDisclosure, buildOpenerChartEvent, buildProfileUpdate } from "./kundali/orchestrator";
 import { buildTarotSSEEvent, drawTarot, restoreTarot, stripTarotMetadata, tarotFacts } from "./tarot/orchestrator";
 import { claimsOtherDeckDraw, classifyTarotIntent, requestedDeckName, unsupportedTarotDeck } from "./tarot/tarot-deck";
-import { personaBoundaryReply, personaLanguageGuidance } from "./support/persona-grammar";
+import { feminineSelfSpeech, personaBoundaryReply, personaLanguageGuidance } from "./support/persona-grammar";
 import { withoutInternalContext } from "./support/internal-context";
 import { frameTraditionClaims } from "./support/tradition-framing";
 import { correctTraditionFacts } from "./support/fact-corrections";
@@ -1095,12 +1095,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // Traditional claims are framed as tradition, never stated as fact (BUG-015).
             // Known factual errors about the traditions are corrected (BUG-020).
             // A denial of what this room can do, of a catalogued specialty or of an earlier draw is repaired (BUG-014).
-            const candidate = repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
+            // A female consultant's own Hindi speech is kept feminine (BUG-013).
+            const candidate = feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
               ? withoutGraphGuidance(read.candidate, graph) : read.candidate), persona.category, language), persona.category), {
               category: persona.category, specialties: persona.specialties,
               chartAvailable: Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob),
               roomSpread: isTarot && priorMessages.some(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread"),
-            }, language);
+            }, language), persona.gender, language);
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);

@@ -127,9 +127,9 @@ export function localConsultantRequest(category: string, text: string, previous?
 
 /** In place of a model reply that did its own numerology arithmetic (BUG-003). */
 export const numerologyCalculatorPointer = (language: ConversationLanguage) => NUM + "\n" + choose(language, [
-  "I calculate numerology numbers with the verified calculator only, not by hand. Ask for example “Calculate Pythagorean Expression for Asha Sample” or “Calculate life path for 1995-04-15”.",
-  "मैं अंकशास्त्र के अंक केवल सत्यापित कैलकुलेटर से निकालता हूँ, हाथ से नहीं। उदाहरण के लिए पूछें: “Calculate Pythagorean Expression for Asha Sample” या “Calculate life path for 1995-04-15”।",
-  "Main numerology numbers sirf verified calculator se nikaalta hoon, haath se nahi. Jaise poochiye: “Calculate Pythagorean Expression for Asha Sample” ya “Calculate life path for 1995-04-15”."]);
+  "Numerology numbers are calculated with the verified calculator only, not by hand. Ask for example “Calculate Pythagorean Expression for Asha Sample” or “Calculate life path for 1995-04-15”.",
+  "अंकशास्त्र के अंक केवल सत्यापित कैलकुलेटर से निकाले जाते हैं, हाथ से नहीं। उदाहरण के लिए पूछें: “Calculate Pythagorean Expression for Asha Sample” या “Calculate life path for 1995-04-15”।",
+  "Numerology numbers sirf verified calculator se nikaale jaate hain, haath se nahi. Jaise poochiye: “Calculate Pythagorean Expression for Asha Sample” ya “Calculate life path for 1995-04-15”."]);
 const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-sanjay"]);
 const CONVENTION_BOTH = "Pythagorean & Chaldean";
 export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "numerology"}>, id: string) {
