@@ -19,11 +19,15 @@ export interface RoomCapabilities {
 type Locale = 0 | 1 | 2;
 const localeOf = (language: ConversationLanguage): Locale => language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
 
-const CHART_DENIAL = /\b(?:don't|do not|can't|cannot|am not able to|unable to)\s+(?:have\s+)?(?:any\s+)?(?:the\s+capability\s+to\s+[^.!?]{0,60}?\s+or\s+)?(?:access(?:\s+to)?|see|view|look at)\s+(?:your\s+|specific\s+|any\s+|personal\s+)*(?:birth\s+)?(?:charts?|chart data|chart details|kundali)\b|\bno access to (?:your |any )?(?:birth )?chart/iu;
+const CHART_DENIAL = new RegExp(String.raw`\b(?:don't|do not|can't|cannot|am not able to|unable to)\s+(?:have\s+)?(?:any\s+)?(?:the\s+capability\s+to\s+[^.!?]{0,60}?\s+or\s+)?(?:access(?:\s+to)?|see|view|look at)\s+(?:your\s+|specific\s+|any\s+|personal\s+)*(?:birth\s+)?(?:charts?|chart data|chart details|kundali)\b|\bno access to (?:your |any )?(?:birth )?chart`
+  // Hinglish and Hindi: "main aapka birth chart nahin dekh sakti", "chart … access nahin kar sakti" (Z03-02).
+  + String.raw`|\b(?:birth chart|chart|kundali)\b[^.!?।]{0,40}?\b(?:nahi|nahin|nahi)\s+(?:dekh|padh|access kar)\s*(?:sakti|sakta|sakte|paati|paata)`
+  + String.raw`|\b(?:birth chart|chart|kundali|birth details)\b[^.!?।]{0,80}?\b(?:usko|use|unhe)\s+access\s+(?:nahi|nahin)\s+kar\s+(?:sakti|sakta|sakte)`
+  + String.raw`|(?:कुंडली|चार्ट)[^।!?]{0,40}?नहीं\s+(?:देख|पढ़)\s*(?:सकती|सकता|सकते)`, "iu");
 const CHART_NOTE: readonly [string, string, string] = [
-  "This calculation isn't one the verified chart tools make, but your own chart is ready in your private chart panel and can be read on request.",
-  "यह गणना सत्यापित चार्ट टूल नहीं करते, लेकिन आपकी अपनी कुंडली निजी चार्ट पैनल में तैयार है और माँगने पर पढ़ी जा सकती है।",
-  "Yeh calculation verified chart tools nahi karte, lekin aapki apni kundali private chart panel mein taiyar hai aur maangne par padhi ja sakti hai.",
+  "Your own verified chart is ready in your private chart panel, and any part of it can be read on request.",
+  "आपकी अपनी सत्यापित कुंडली निजी चार्ट पैनल में तैयार है, और माँगने पर उसका कोई भी हिस्सा पढ़ा जा सकता है।",
+  "Aapki apni verified kundali private chart panel mein taiyar hai, aur maangne par uska koi bhi hissa padha ja sakta hai.",
 ];
 const NUMBER_DENIAL = /\b(?:not (?:capable|able) of|can't|cannot|don't|do not)\s+(?:receiv|stor|tak|accept)\w*\s+(?:(?:or|and)\s+\w+\s+)?(?:your\s+|any\s+)?(?:personal|birth)\s+(?:information|details|data)|\b(?:don't|do not|can't|cannot)\s+(?:[\p{L}]+\s+){0,3}?(?:or\s+)?calculate\s+(?:individual|personal|your)\s+numbers?\b/iu;
 const NUMBER_NOTE: readonly [string, string, string] = [

@@ -13,7 +13,7 @@ test("Z02-10, Z06-09 (BUG-014): an astrologer with a ready chart does not claim 
     ]) {
       const f = await setup([reply]);
       const r = await f.chat(room, question);
-      assert.match(r.text, /your own chart is ready in your private chart panel and can be read on request/u, `${room}: ${r.text}`);
+      assert.match(r.text, /Your own verified chart is ready in your private chart panel, and any part of it can be read on request/u, `${room}: ${r.text}`);
       assert.doesNotMatch(r.text, /access to (?:specific|your) birth chart/u, r.text);
       assert.match(r.text, /Would you like/u, "the rest of the reply stays");
     }
@@ -56,5 +56,20 @@ test("Z15-06 (BUG-014): a Tarot reader does not deny the cards drawn earlier in 
     // A room with no draw keeps the sentence: it is true there.
     const g = await setup(["I don't have any information about cards drawn for you yet. Would you like a draw?"]);
     assert.match((await g.chat("ai-tarot-maria", "What did my cards say?")).text, /don't have any information about cards drawn/u);
+  });
+});
+
+test("Z03-02 (BUG-014, human-review case resolved): a Hinglish chart denial after a Mahadasha reply is repaired", async () => {
+  await offline(async () => {
+    // Production reply, verbatim; the screenshot shows it answered the Hinglish turn right after the verified
+    // Mahadasha chart reply in the same room.
+    const f = await setup(["Arre, main aapki current Mahadasha ke bare mein nahin jaanti, kyunki main aapka birth chart nahin dekh sakti. Agar aap apne chart ko dekhna chahte hain, toh aapko apne birth details ko enter karna hoga, lekin main usko access nahin kar sakti. Lekin agar aap mujhse koi specific sawal poochhte hain, toh main aapko general guidance de sakti hoon. Aap kya jaanna chahte hain?"]);
+    await f.chat("ai-astro-priya", "Meri current Mahadasha kya hai?");
+    const r = await f.chat("ai-astro-priya", "Please explain in simple Hinglish, using Roman script.");
+    assert.equal(r.text, "Aapki apni verified kundali private chart panel mein taiyar hai, aur maangne par uska koi bhi hissa padha ja sakta hai. Lekin agar aap mujhse koi specific sawal poochhte hain, toh main aapko general guidance de sakti hoon. Aap kya jaanna chahte hain?");
+    // A room without a usable chart keeps the sentence: it is true there.
+    const g = await setup(["Main aapka birth chart nahin dekh sakti, pehle birth details chahiye."], { profile: null });
+    const none = await g.chat("ai-astro-priya", "Meri kundali dekho, Hinglish mein.");
+    assert.doesNotMatch(none.text, /private chart panel mein taiyar/u, none.text);
   });
 });
