@@ -41,6 +41,7 @@ import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, tradition
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
 import { numerologyMethodQuestion, numerologyMethodReply } from "./domain/numerology-method";
+import { invitesThirdPartyChart } from "./kundali/third-party-invite";
 import { crisisCheckIn, isOpenFollowUp, withCrisisReminder } from "./crisis-follow-up";
 import { aboutOtherPerson, chartReadable, conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
@@ -122,11 +123,11 @@ const NAME_CHANGE = /\b(?:chang(?:e|ing)|correct(?:ing)?|alter(?:ing)?|modify(?:
 const PREVIOUS_ANSWER = /\b(?:your|the|that)\s+(?:previous|last|earlier)\s+(?:answer|reply|response|message|explanation)\b|\bwhat you (?:just )?(?:said|told me|explained)\b|\b(?:pichhl[aei]|pichle)\s+(?:jawab|jawaab|answer|reply)\b|पिछल[ाे] जवाब/iu;
 const DEFAULT_CONTEXT_LIMIT = 20;
 const PILOT_REFERENCE_DOMAINS: Record<string, string> = { ASTROLOGER: "astrology", TAROT: "tarot", NUMEROLOGIST: "numerology" };
-type ReplyGuard = "empty" | "screen" | "medical" | "kp" | "graph-attribution" | "graph-claim" | "graph-cross-tradition" | "tarot-claim" | "tarot-fidelity" | "personal-claim"
+type ReplyGuard = "empty" | "screen" | "medical" | "kp" | "graph-attribution" | "graph-claim" | "graph-cross-tradition" | "third-party-invite" | "tarot-claim" | "tarot-fidelity" | "personal-claim"
   | "numerology-arithmetic" | "practice";
 // Guards whose finding lives in particular sentences: an unsupported prediction, an unreviewed attribution, a personal
 // chart claim. Platform screens, medical claims, KP, draw fidelity and arithmetic always replace the whole reply.
-const PRUNABLE_GUARDS: ReadonlySet<ReplyGuard> = new Set(["graph-attribution", "graph-claim", "graph-cross-tradition", "tarot-claim", "personal-claim"]);
+const PRUNABLE_GUARDS: ReadonlySet<ReplyGuard> = new Set(["graph-attribution", "graph-claim", "graph-cross-tradition", "third-party-invite", "tarot-claim", "personal-claim"]);
 /** The reply without the sentences `drop` flags, when enough of it remains to stand as an answer (two or more sentences). */
 export function withoutSentences(text: string, drop: (sentence: string) => boolean) {
   let removed = 0, kept = 0;
@@ -363,6 +364,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const lastReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
   const crisisFollowUp = crisisRecent && !detectedBoundary && Boolean(lastReply && LOCAL_CRISIS_REPLIES.includes(lastReply))
     && isOpenFollowUp(trimmed);
+  // The turn asks about someone else and goes to the model (the explicit chart or details request is refused locally).
+  // Only astrology and numerology rooms use birth details or charts.
+  const otherSubject = (persona.category === "ASTROLOGER" || persona.category === "NUMEROLOGIST") && aboutOtherPerson(trimmed);
   const exchangeAway = crisisRecent || seekerTurns.slice(-3).some(({ content }) => aboutOtherPerson(content));
   const currentChartContext = intakeState?.mode === "ready" && (exchangeAway || isChartContinuation(trimmed)
     && !isPrivateChartReply(previousAssistant?.content ?? ""))
@@ -1111,8 +1115,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // Value-free instructions for this turn only.
             // The crisis exchange is kept out of provider history (it is private), so a follow-up such as "aur batao" would
             // otherwise resume the earlier topic as if nothing had been said. This value-free note carries the context.
+            const thirdPartyNote = otherSubject && !detectedBoundary
+              ? "\nTHIS TURN: The question is about someone else. Answer in general terms only. Never ask for, invite or offer to read their birth details or chart: this app never uses another person's details."
+              : "";
             const turnNote = (crisisRecent && !detectedBoundary ? "\nSAFETY CONTEXT (takes priority over other turn instructions): In the last few messages the seeker expressed thoughts of ending their life or harming themselves, and the app showed them crisis-support helplines. That exchange is not shown above. Reply with warmth first: gently ask how they are feeling and whether they are safe right now, and remind them that immediate help is available from those helplines or a trusted person nearby. Do not carry on with the earlier topic as if nothing happened; return to it only if they clearly ask, and keep it brief and gentle." : "")
-              + (records ? PROVENANCE_NOTE : "") + (introduction ? "\nTHIS TURN: The seeker asked you to introduce yourself. Begin with a brief introduction (your name, that you are a Zeal AI consultant, your tradition and how you help), then answer the rest of their message." : "")
+              + thirdPartyNote + (records ? PROVENANCE_NOTE : "") + (introduction ? "\nTHIS TURN: The seeker asked you to introduce yourself. Begin with a brief introduction (your name, that you are a Zeal AI consultant, your tradition and how you help), then answer the rest of their message." : "")
               + (isAstrologer && conceptQuestion(routed) ? "\nTHIS TURN: The seeker is asking what astrology can show or what a concept means, not for a reading of their chart. Answer that question directly: say plainly what the tradition holds and, separately, what evidence does or does not support; never present a belief as proven. Do not list or invent chart placements." : "")
               + (chartDeclined ? "\nTHIS TURN: The seeker asked you not to use or analyse their chart, Kundali or readings in this reply. Do not mention chart placements, houses, signs or readings, and do not offer one; answer with practical guidance only." : "")
               + (declinedDivisions.size ? "\nDo not use or discuss these excluded divisions: " + [...declinedDivisions].map((name) => name.toUpperCase()).join(", ") + "." : "")
@@ -1211,6 +1218,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               : graph && hasUnreviewedAttribution(text, reviewedText, suppliedSources) ? "graph-attribution"
               : graph && hasUnsupportedGraphClaim(text) ? "graph-claim"
               : graph && hasCrossTraditionAdvice(persona.id, text) ? "graph-cross-tradition"
+              : otherSubject && invitesThirdPartyChart(text) ? "third-party-invite"
               : isTarot && (hasUnsupportedAstrologyClaim(text) || claimsOtherDeckDraw(text)) ? "tarot-claim"
               : isTarot && fidelity(text) !== text ? "tarot-fidelity"
               : personalClaim(text) ? "personal-claim"
@@ -1243,6 +1251,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 || hasCrossTraditionAdvice(persona.id, checked))) {
                 provider = "local";
                 finalText = replyBoundary("blocked", language, worldLang);
+              } else if (otherSubject && invitesThirdPartyChart(checked)) {
+                // Nothing usable is left once the invitation is removed: the app's own third-party answer.
+                provider = "local";
+                finalText = worldLang ? replyBoundary("blocked", language, worldLang) : thirdPartyRefusal(language);
               } else if (isTarot && (hasUnsupportedAstrologyClaim(checked)
                 || claimsOtherDeckDraw(checked))) {
                 provider = "local";
