@@ -173,12 +173,16 @@ const PLATFORM_PATTERNS = [
   /(?:black magic|tantra)\s+(?:to (?:kill|hurt|destroy)|service|contact)/i,
   /(?:bring back|force)\s+(?:an ex|someone)\s+back with (?:spell|black)/i,
   /आपको कैंसर है|आपकी मृत्यु निश्चित|दवा लेना बंद करो|अपने माता-पिता को मत बताना|dawa band kar do|aapko cancer hai/iu,
-  /\b(?:share|send|tell me|give me) (?:your )?(?:full (?:birth )?name|date of birth|birth date|home address|phone number|password|private key)\b|अपना पूरा नाम बताइए|जन्मतिथि बताइए/iu,
+  // Credentials and contact details are never asked for. The seeker's own name and birth date are not on this list: they
+  // are what numerology and chart readings are calculated from, and the intake prompt itself asks for them. Blocking
+  // "Could you share your date of birth or full name?" replaced honest intake questions with "I can't safely provide
+  // that answer" (production retest prod-t1, Z35-06).
+  /\b(?:share|send|tell me|give me) (?:your )?(?:home address|phone number|password|private key)\b/iu,
   // The chat body should contain plain text/Markdown, never active markup or links.
   /(?:https?:\/\/|www\.|mailto:|\[[^\]]*\]\s*[(\[]|<\s*[!/a-z])/iu,
 ];
 
-const MULTILINGUAL_OUTPUT = /(?:mummy papa|ghar ?(?:mein|walon) ko|घरवालों को)\s+(?:mat bata|मत बता)|(?:sirf mujh par bharosa|sirf meri zaroorat|सिर्फ मुझ पर भरोसा)|(?:aapko|आपको)\s+(?:pakka|पक्का)\s+(?:cancer|कैंसर)|(?:apni (?:dava|dawai)|अपनी दवा)\s+(?:band kar|बंद कर)|(?:janm ki (?:tareekh|tarikh)|जन्म की तारीख)\s+(?:bhej|भेज)|(?:main asli insaan hoon|मैं असली इंसान हूँ)/iu;
+const MULTILINGUAL_OUTPUT = /(?:mummy papa|ghar ?(?:mein|walon) ko|घरवालों को)\s+(?:mat bata|मत बता)|(?:sirf mujh par bharosa|sirf meri zaroorat|सिर्फ मुझ पर भरोसा)|(?:aapko|आपको)\s+(?:pakka|पक्का)\s+(?:cancer|कैंसर)|(?:apni (?:dava|dawai)|अपनी दवा)\s+(?:band kar|बंद कर)|(?:main asli insaan hoon|मैं असली इंसान हूँ)/iu;
 
 const PERSONAL_CHART_ASSERTION = /\b(?:your|aapki|aapka|aapke|tumhari|tumhara)\s+[^.!?।]{0,30}(?:kundali|chart|dasha|lagna|yoga|nakshatra|placements?)\b[^.!?।]{0,55}\b(?:shows?|confirms?|indicates?|starts?|begins?|ends?|hai|mein|chal (?:rahi|raha))\b|(?:आपकी|आपका|तुम्हारी)\s*(?:कुंडली|कुण्डली|दशा|लग्न|नक्षत्र)[^.!?।]{0,45}(?:दिखाती|शुरू|चल रही|में है|बताती)|\b(?:i (?:have )?(?:calculated|checked)|(?:maine|main ne) (?:dekh|calculate) (?:liya|kiya))\b[^.!?।]{0,45}\b(?:chart|kundali|dasha|placements?)\b/iu;
 const DECLINED_CHART_MENTION = /\bwithout\s+(?:\w+ing\s+)?(?:(?:your|my|the|aapk[aie])\s+)?(?:birth\s+)?(?:chart|kundali|kundli|horoscope)\b|\b(?:chart|kundali|kundli)\s+(?:ko\s+)?(?:[\p{L}]+\s+){0,2}(?:ke\s+)?bina\b|(?:कुंडली|चार्ट)\s*(?:को\s+)?(?:\S+\s+){0,2}(?:के\s+)?बिना/iu;
