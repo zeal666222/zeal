@@ -17,6 +17,7 @@ import { personaBoundaryReply, personaLanguageGuidance } from "./support/persona
 import { withoutInternalContext } from "./support/internal-context";
 import { frameTraditionClaims } from "./support/tradition-framing";
 import { correctTraditionFacts } from "./support/fact-corrections";
+import { repairCapabilityDenials } from "./support/capability-denials";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
@@ -1080,8 +1081,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const refused = read.refused;
             // Traditional claims are framed as tradition, never stated as fact (BUG-015).
             // Known factual errors about the traditions are corrected (BUG-020).
-            const candidate = correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate),
-              persona.category, language), persona.category);
+            // A denial of what this room can do, of a catalogued specialty or of an earlier draw is repaired (BUG-014).
+            const candidate = repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
+              ? withoutGraphGuidance(read.candidate, graph) : read.candidate), persona.category, language), persona.category), {
+              category: persona.category, specialties: persona.specialties,
+              chartAvailable: Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob),
+              roomSpread: isTarot && priorMessages.some(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread"),
+            }, language);
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
