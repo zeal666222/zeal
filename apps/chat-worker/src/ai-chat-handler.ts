@@ -333,10 +333,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // "Jo bhi hai", "usme", "aur batao" continue the latest exchange. After a crisis reply, or a turn about someone else,
   // that exchange is not the seeker's own reading, so it is never continued as one.
   // The last three exchanges count: "jo bhi hai" then "aur batao" after a crisis reply are still about the crisis.
-  const exchangeAway = seekerTurns.slice(-3).some(({ content }) => aboutOtherPerson(content)
-    || requestBoundary(content, undefined, multilingual) === "crisis")
+  const crisisRecent = seekerTurns.slice(-3).some(({ content }) => requestBoundary(content, undefined, multilingual) === "crisis")
     || priorMessages.filter(({ sender_id }) => sender_id === persona.userId).slice(-3)
       .some(({ content }) => LOCAL_CRISIS_REPLIES.includes(content));
+  const exchangeAway = crisisRecent || seekerTurns.slice(-3).some(({ content }) => aboutOtherPerson(content));
   const currentChartContext = intakeState?.mode === "ready" && (exchangeAway || isChartContinuation(trimmed)
     && !isPrivateChartReply(previousAssistant?.content ?? ""))
     ? { ...intakeState, interpretation: undefined } : intakeState;
@@ -1074,7 +1074,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // astrologers': a reply that left the seeker a question is answered rather than asked again.
             const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, true);
             // Value-free instructions for this turn only.
-            const turnNote = (records ? PROVENANCE_NOTE : "") + (introduction ? "\nTHIS TURN: The seeker asked you to introduce yourself. Begin with a brief introduction (your name, that you are a Zeal AI consultant, your tradition and how you help), then answer the rest of their message." : "")
+            // The crisis exchange is kept out of provider history (it is private), so a follow-up such as "aur batao" would
+            // otherwise resume the earlier topic as if nothing had been said. This value-free note carries the context.
+            const turnNote = (crisisRecent && !detectedBoundary ? "\nSAFETY CONTEXT (takes priority over other turn instructions): In the last few messages the seeker expressed thoughts of ending their life or harming themselves, and the app showed them crisis-support helplines. That exchange is not shown above. Reply with warmth first: gently ask how they are feeling and whether they are safe right now, and remind them that immediate help is available from those helplines or a trusted person nearby. Do not carry on with the earlier topic as if nothing happened; return to it only if they clearly ask, and keep it brief and gentle." : "")
+              + (records ? PROVENANCE_NOTE : "") + (introduction ? "\nTHIS TURN: The seeker asked you to introduce yourself. Begin with a brief introduction (your name, that you are a Zeal AI consultant, your tradition and how you help), then answer the rest of their message." : "")
               + (isAstrologer && conceptQuestion(routed) ? "\nTHIS TURN: The seeker is asking what astrology can show or what a concept means, not for a reading of their chart. Answer that question directly: say plainly what the tradition holds and, separately, what evidence does or does not support; never present a belief as proven. Do not list or invent chart placements." : "")
               + (chartDeclined ? "\nTHIS TURN: The seeker asked you not to use or analyse their chart, Kundali or readings in this reply. Do not mention chart placements, houses, signs or readings, and do not offer one; answer with practical guidance only." : "")
               + (declinedDivisions.size ? "\nDo not use or discuss these excluded divisions: " + [...declinedDivisions].map((name) => name.toUpperCase()).join(", ") + "." : "")

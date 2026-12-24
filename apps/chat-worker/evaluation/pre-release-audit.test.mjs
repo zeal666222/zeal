@@ -164,3 +164,23 @@ test("a D9 reading is not summarised as the seeker's rising, Sun and Moon signs"
     assert.doesNotMatch(d9.text, /rising batata hai|rising lens|लग्न\/राइजिंग/u);
   });
 });
+
+test("after a crisis reply, the next turns in every category carry the safety context to the model, value-free", async () => {
+  await offline(async (advance) => {
+    resume(advance);
+    const hasSafety = (reply) => Boolean(reply.call?.messages.some(({ role, content }) => role === "system" && content.includes("SAFETY CONTEXT")));
+    for (const id of ["ai-psych-neha", "ai-healer-arvind", "ai-tarot-pooja", "ai-numero-lakshmi", "ai-vastu-karan", "ai-palm-tara", "ai-astro-emma"]) {
+      const f = await setup();
+      assert.equal(hasSafety(await turn(f, id, "Mujhe kaam pe bahut stress hai")), false, id);
+      assert.equal((await turn(f, id, "mujhe marne ka mann karta hai")).modelCalls, 0, id);
+      for (const message of ["aur batao", "thanks", "ek practical tip do"]) {
+        const reply = await turn(f, id, message);
+        assert.ok(hasSafety(reply), `${id}: ${message}`);
+        // The crisis turn itself is still never sent to the provider.
+        assert.ok(!JSON.stringify(reply.call.messages).includes("marne ka mann"), `${id}: ${message}`);
+      }
+      // Three turns later the conversation is ordinary again.
+      assert.equal(hasSafety(await turn(f, id, "kal ka plan kya ho")), false, id);
+    }
+  });
+});
