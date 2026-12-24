@@ -560,3 +560,23 @@ test("the chart panel reports its consent version; a chart calculated across a w
     assert.deepEqual(await (await f.chartConsent(at("kenji"))).json(), { refused: true, verified: true, version: 1 });
   });
 });
+
+// Production retest prod-t1 (2026-12-24), Z01-04: the refusal was answered and stored correctly, but a retry of the
+// same turn (same turnId) replayed "You haven't given permission…" instead of the stored reply, because the turn
+// carries privateKundali. A replayed refusal returns exactly what was stored; a replayed chart turn stays withheld.
+test("all 12 astrologers: a retried refusal turn replays the stored refusal reply", async () => {
+  await offline(async () => {
+    const f = await fixtureFor(NAMES, { idempotency: true });
+    for (const name of NAMES) {
+      const turnId = crypto.randomUUID();
+      const first = await sse(await f.requestChat(at(name), REFUSE, { turnId }));
+      const calls = f.calls.length;
+      const replay = await sse(await f.requestChat(at(name), REFUSE, { turnId }));
+      assert.equal(first.at(-1).message.content, chartConsentReply("refuse", "en"), name);
+      assert.equal(replay.at(-1).message.content, first.at(-1).message.content, name + ": replay is the stored reply");
+      assert.equal(replay.at(-1).message.id, first.at(-1).message.id, name);
+      assert.ok(!replay.some(({ type }) => type === "kundali_chart"), name);
+      assert.equal(f.calls.length, calls, name + ": a replay never reaches the provider");
+    }
+  });
+});
