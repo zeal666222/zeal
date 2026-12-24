@@ -158,10 +158,13 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
   if (chaldeanAsked && !both && !CHALDEAN.has(id)) return { text: label + pythagoreanOnly };
   // Chaldean here covers Expression and Birth Day only; a request made only of other methods is refused before consent.
   if (chaldeanAsked && !both && methods.every(([method]) => method === "life-path" || method === "personal-year" || method === "soul-urge")) {
+    // Name the Pythagorean alternative that is available, with plural agreement (human-review cases Z33-10, Z34-10).
+    const names = methods.map(([, name]) => name);
+    const list = (and: string) => names.length > 1 ? names.slice(0, -1).join(", ") + ` ${and} ` + names.at(-1) : names[0];
     return { text: label + choose(language, [
-      "Chaldean " + methods.map(([, name]) => name).join(", ") + " isn’t calculated here. The Chaldean table is used for Expression and Birth Day.",
-      "यहाँ चाल्डियन " + methods.map(([, name]) => name).join(", ") + " की गणना नहीं होती। चाल्डियन तालिका नामांक और मूलांक के लिए इस्तेमाल होती है।",
-      "Yahan Chaldean " + methods.map(([, name]) => name).join(", ") + " calculate nahi hota. Chaldean table Expression aur Birth Day ke liye use hoti hai."]) };
+      `Chaldean ${list("and")} ${names.length > 1 ? "aren’t" : "isn’t"} calculated here. The Chaldean table is used for Expression and Birth Day. You can ask for the Pythagorean ${list("and")} instead, for example “Calculate Pythagorean ${names[0]}”.`,
+      `यहाँ चाल्डियन ${list("और")} की गणना नहीं होती। चाल्डियन तालिका नामांक और मूलांक के लिए इस्तेमाल होती है। इसकी जगह आप पाइथागोरियन ${list("और")} पूछ सकते हैं, जैसे “Calculate Pythagorean ${names[0]}”।`,
+      `Yahan Chaldean ${list("aur")} calculate nahi hota. Chaldean table Expression aur Birth Day ke liye use hoti hai. Iski jagah aap Pythagorean ${list("aur")} pooch sakte hain, jaise “Calculate Pythagorean ${names[0]}”.`]) };
   }
   const conventions: ("pythagorean" | "chaldean")[] = both ? (CHALDEAN.has(id) ? ["pythagorean", "chaldean"] : ["pythagorean"])
     : chaldeanAsked ? ["chaldean"] : ["pythagorean"];
