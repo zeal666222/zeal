@@ -16,6 +16,7 @@ import { claimsOtherDeckDraw, classifyTarotIntent, requestedDeckName, unsupporte
 import { personaBoundaryReply, personaLanguageGuidance } from "./support/persona-grammar";
 import { withoutInternalContext } from "./support/internal-context";
 import { frameTraditionClaims } from "./support/tradition-framing";
+import { correctTraditionFacts } from "./support/fact-corrections";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
@@ -1078,8 +1079,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             });
             const refused = read.refused;
             // Traditional claims are framed as tradition, never stated as fact (BUG-015).
-            const candidate = frameTraditionClaims(withoutInternalContext(graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate),
-              persona.category, language);
+            // Known factual errors about the traditions are corrected (BUG-020).
+            const candidate = correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate),
+              persona.category, language), persona.category);
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
