@@ -72,7 +72,8 @@ test("BUG-003: a teaching example's arithmetic is checked step by step; a wrong 
     await f.refreshAuth();
     const wrong = await f.chat("ai-numero-kwame", "How is a life path number calculated? Give another example.");
     assert.doesNotMatch(wrong.text, /= 34/u);
-    assert.match(wrong.text, /verified calculator only/u);
+    // A wrong step is replaced by the method with the verified calculator's own fictional example (live retest, 24 Dec).
+    assert.match(wrong.text, /Example with a fictional date, 1990-03-12: 1\+9\+9\+0\+0\+3\+1\+2 = 25, 2\+5 = 7\. Result: 7\./u);
     advance();
     await f.refreshAuth();
     assert.match((await f.chat("ai-numero-kwame", "How do letter values work in Pythagorean numerology?")).text, /A=1, B=2 and C=3/u);

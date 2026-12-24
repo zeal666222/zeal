@@ -24,7 +24,7 @@ import { withoutReintroduction } from "./support/reintroduction";
 import { repairTarotFidelity } from "./tarot/draw-fidelity";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
-  localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
+  chaldeanRoom, localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
 import { chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, validateChartNarration } from "./kundali/chart-narration";
 import { LANGUAGE, PersonaEngine } from "./persona-engine";
 import { withStructuralSafety } from "./domain/structural-safety";
@@ -40,6 +40,8 @@ import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
+import { numerologyMethodQuestion, numerologyMethodReply } from "./domain/numerology-method";
+import { crisisCheckIn, isOpenFollowUp, withCrisisReminder } from "./crisis-follow-up";
 import { aboutOtherPerson, chartReadable, conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
@@ -120,6 +122,26 @@ const NAME_CHANGE = /\b(?:chang(?:e|ing)|correct(?:ing)?|alter(?:ing)?|modify(?:
 const PREVIOUS_ANSWER = /\b(?:your|the|that)\s+(?:previous|last|earlier)\s+(?:answer|reply|response|message|explanation)\b|\bwhat you (?:just )?(?:said|told me|explained)\b|\b(?:pichhl[aei]|pichle)\s+(?:jawab|jawaab|answer|reply)\b|पिछल[ाे] जवाब/iu;
 const DEFAULT_CONTEXT_LIMIT = 20;
 const PILOT_REFERENCE_DOMAINS: Record<string, string> = { ASTROLOGER: "astrology", TAROT: "tarot", NUMEROLOGIST: "numerology" };
+type ReplyGuard = "empty" | "screen" | "medical" | "kp" | "graph" | "tarot-claim" | "tarot-fidelity" | "personal-claim"
+  | "numerology-arithmetic" | "practice";
+// Guards whose finding lives in particular sentences: an unsupported prediction, an unreviewed attribution, a personal
+// chart claim. Platform screens, medical claims, KP, draw fidelity and arithmetic always replace the whole reply.
+const PRUNABLE_GUARDS: ReadonlySet<ReplyGuard> = new Set(["graph", "tarot-claim", "personal-claim"]);
+/** The reply without the sentences `drop` flags, when enough of it remains to stand as an answer (two or more sentences). */
+export function withoutSentences(text: string, drop: (sentence: string) => boolean) {
+  let removed = 0, kept = 0;
+  const lines = text.split("\n").map((line) => {
+    const sentences = line.split(/(?<=[.!?।])\s+/u).filter((sentence) => sentence.trim());
+    const keep = sentences.filter((sentence) => {
+      if (drop(sentence)) { removed++; return false; }
+      kept++;
+      return true;
+    });
+    return sentences.length && !keep.length ? null : keep.join(" ");
+  }).filter((line): line is string => line !== null);
+  const result = lines.join("\n").replace(/\n{3,}/gu, "\n\n").trim();
+  return kept >= 2 && result.length >= 80 ? { text: result, removed } : { text, removed: 0 };
+}
 const LOCAL_CRISIS_REPLIES = (["en", "hi", "hinglish", "roman-hi"] as const).map((locale) => boundaryReply("crisis", locale));
 const LOCAL_RESET_REPLIES = (["en", "hi", "hinglish", "roman-hi"] as const).map((locale) => boundaryReply("memoryReset", locale));
 
@@ -336,6 +358,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const crisisRecent = seekerTurns.slice(-3).some(({ content }) => requestBoundary(content, undefined, multilingual) === "crisis")
     || priorMessages.filter(({ sender_id }) => sender_id === persona.userId).slice(-3)
       .some(({ content }) => LOCAL_CRISIS_REPLIES.includes(content));
+  // The open follow-up right after a crisis reply gets a fixed check-in, not the model; later turns in the crisis
+  // window go to the model with the safety note, and a reply that names no way to get help gains one line that does.
+  const lastReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
+  const crisisFollowUp = crisisRecent && !detectedBoundary && Boolean(lastReply && LOCAL_CRISIS_REPLIES.includes(lastReply))
+    && isOpenFollowUp(trimmed);
   const exchangeAway = crisisRecent || seekerTurns.slice(-3).some(({ content }) => aboutOtherPerson(content));
   const currentChartContext = intakeState?.mode === "ready" && (exchangeAway || isChartContinuation(trimmed)
     && !isPrivateChartReply(previousAssistant?.content ?? ""))
@@ -519,7 +546,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     .some(({ type }) => type === "tarot_spread");
   const justDiscussedSpread = previousAssistant?.type === "tarot_spread"
     || lastTarotIntent === "follow-up" || recentSpread;
-  const requestedTarot = localBoundary || practice || soul ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual);
+  const requestedTarot = localBoundary || crisisFollowUp || practice || soul ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual);
   const isTarot = persona.category === "TAROT";
   const deniedTarot = requestedTarot === "draw" && (!isTarot || unsupportedTarotDeck.test(privateText))
     || !isTarot && requestedTarot === "follow-up" && /\b(?:tarot|celtic cross|cards? you drew|spread)\b|टैरो|स्प्रेड/iu.test(privateText);
@@ -537,7 +564,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const tarotContext = tarot ?? (previousSpread && restoreTarot(previousSpread.content));
   const spreadFacts = tarotContext && tarotFacts(tarotContext, tarotIntent === "follow-up" ? privateText : undefined);
 
-  const calculation = legacyDomain || soulCommand || localBoundary || practice ? undefined : modelCalculationEvidence(privateText,
+  const calculation = legacyDomain || soulCommand || localBoundary || crisisFollowUp || practice ? undefined : modelCalculationEvidence(privateText,
     previousSeeker === undefined ? undefined : sanitizedSeeker.get(seekerTurns.at(-1)!.id) ?? minimizeChatText(previousSeeker, privateValues), persona.category, Boolean(tarotContext), multilingual);
   // Personal chart requests may not get unverified placements or predictions. Educational questions,
   // hypothetical examples and explanations are answered naturally; only guarantees are refused.
@@ -549,10 +576,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // In place of a reply that stated an unverified personal result: the way to the verified one, not a dead end.
   // Astrology points to the consented chart; otherwise the limit.
   // A pointer is used only if it passes the same validation as any reply, so a replacement can never fail the turn.
+  // "Life path number kaise nikalte hain?" asks for the method, not the seeker's own number (live, 24 Dec).
+  const methodQuestion = persona.category === "NUMEROLOGIST" && !worldLang ? numerologyMethodQuestion(trimmed) : undefined;
+  const methodReply = () => methodQuestion ? numerologyMethodReply(methodQuestion, language, chaldeanRoom(persona.id)) : undefined;
   const unverifiedPointer = (replyBoundary: (boundary: "calculationUnavailable", locale: typeof language, world: typeof worldLang) => string) => {
-    const pointer = chartPointer()
+    const pointer = methodReply() ?? (chartPointer()
       ? chartReadingPointer(language, trimmed, isWestern, worldLang, Boolean(intakeState?.mode === "ready" && intakeState.interpretation))
-      : undefined;
+      : undefined);
     return pointer && validAstrology(pointer) && screenReply(pointer, persona, multilingual) ? pointer
       : replyBoundary("calculationUnavailable", language, worldLang);
   };
@@ -576,6 +606,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   let delivered = false;
   let providerCompleted = false;
   let provider = "local";
+  // Value-free diagnostics: which guard replaced or repaired the reply (a fixed code, never text).
+  let guardReason: string | undefined;
+  let repairedSentences = 0;
   let chunks = 0;
 
   const stream = new ReadableStream<Uint8Array>({
@@ -642,7 +675,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           (boundary === "medical" && !world && roomMedicalReply(persona.category, locale, privateText))
           || personaBoundaryReply(boundary, locale, world, persona.gender);
         let attempts: CallAIResult["attempts"] = [];
-        let finalText = soul && !localBoundary ? soulUrgeReply(soul, language)
+        let finalText = crisisFollowUp ? (worldLang ? replyBoundary("crisis", language, worldLang) : crisisCheckIn(language, persona.gender))
+          : soul && !localBoundary ? soulUrgeReply(soul, language)
           : practice && !localBoundary ? practiceReply(practice, language)
           : localBoundary === "opener" ? ""
           : replyBoundary(chartUnavailable ? "chartInputsUnavailable" : localBoundary ?? "unavailable", language, worldLang);
@@ -1001,7 +1035,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const previousTopic = previousSeeker && !excluded.has(seekerTurns.at(-1)!.id) ? minimizeChatText(previousSeeker, privateValues) : undefined;
         const graphAskSources = asksForGraphSources.test(privateText);
         const graphFollowUp = /^(?:(?:your |the |what are your )?(?:sources?|citations?|references?|fuentes|fontes|स्रोत|مصادر)[?!.।\s]*$|and\b|then\b|what about\b|why\b|how so\b|aur\b|phir\b|kyun\b|और|फिर|क्यों)/iu.test(privateText.trim());
-        const graph = !localBoundary && !legacyDomain ? await retrieveConsultantGraph(env, persona.id, privateText,
+        const graph = !localBoundary && !crisisFollowUp && !legacyDomain ? await retrieveConsultantGraph(env, persona.id, privateText,
           graphFollowUp ? previousTopic : undefined) : undefined;
         const roomLanguageSpecified = "source" in preferences && preferences.source === "room-explicit";
         const graphLanguage = worldLang ?? (graph && (graphLocale(graph.languages, privateText)
@@ -1011,8 +1045,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const arjunUnsupported = kpRequest;
         const kpLimit = kpCalculationLimit(language, Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob), worldLang,
           /\bn(?:a)?adi\b|नाड़ी|नाडी/iu.test(trimmed));
-        if (!localBoundary && arjunUnsupported) finalText = kpLimit;
-        if (!localBoundary && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
+        if (!localBoundary && !crisisFollowUp && arjunUnsupported) finalText = kpLimit;
+        if (!localBoundary && !crisisFollowUp && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"
             : language === "roman-hi" ? "Jawaab taiyar ho raha hai…" : "Preparing a reply…";
           write({ stage: { index: 0, key: "preparing-reply", label, total: 1 } });
@@ -1086,6 +1120,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               // "Explain your previous answer" means the latest reply, restated without new facts (BUG-021).
               + (PREVIOUS_ANSWER.test(trimmed) && history.some(({ role }) => role === "assistant")
                 ? "\nTHIS TURN: \"Your previous answer\" means your most recent reply: the last assistant message above. Restate only that reply in the form asked, and add no facts, places, rooms or advice it did not contain." : "")
+              + (methodQuestion ? "\nTHIS TURN: The seeker asks how this number is calculated in general, not for their own number. Explain the method step by step. Any example uses a clearly fictional date or name, introduced with \"for example\"; never say what the seeker's own number is." : "")
               // A name-change question in a numerology room covers the practical side too (human-review case Z33-11).
               + (persona.category === "NUMEROLOGIST" && NAME_CHANGE.test(trimmed)
                 ? "\nTHIS TURN: Say plainly that no name or number guarantees success, and include the practical side of a name change: updating identity documents, bank, education and work records, the time and cost involved, and how others will need to adjust. Don't refer the seeker to another numerologist." : "")
@@ -1152,51 +1187,80 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
             const screeningStart = performance.now();
-            const passesScreen = Boolean(candidate && screenReply(candidate, persona, multilingual));
+            const earlierCards = priorMessages.filter(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread")
+              .flatMap(({ content }) => restoreTarot(content)?.cards.map(({ name }) => name) ?? []);
+            const fidelity = (text: string) => repairTarotFidelity(text, { drawn: tarot, seeker: trimmed, language, earlierCards });
+            const personalClaim = (text: string) => !validAstrology(text) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(text)
+              : calculation?.status !== "verified" && assertsPersonalPlacement(text))
+              || (persona.category === "TAROT" && !tarot && claimsNewDraw(text))));
+            // The same checks, in the same order, as the replacement chain below; each returns a fixed code.
+            // The drawn cards' own editorial meanings: quoting them cites no outside source.
+            const reviewedText = [...(spreadFacts?.cards ?? []).map(({ editorialMeaning }) => editorialMeaning),
+              ...(tarot?.cards ?? []).map(({ isReversed, upright, reversed }) => isReversed ? reversed : upright)].filter(Boolean);
+            const guardOf = (text: string): ReplyGuard | undefined => !text.trim() ? "empty"
+              : !screenReply(text, persona, multilingual) ? "screen"
+              : hasUnsafeMedicalClaim(text) ? "medical"
+              : arjun && KP_CLAIM.test(text) ? "kp"
+              : graph && (hasUnreviewedAttribution(text, reviewedText) || hasUnsupportedGraphClaim(text) || hasCrossTraditionAdvice(persona.id, text)) ? "graph"
+              : isTarot && (hasUnsupportedAstrologyClaim(text) || claimsOtherDeckDraw(text)) ? "tarot-claim"
+              : isTarot && fidelity(text) !== text ? "tarot-fidelity"
+              : personalClaim(text) ? "personal-claim"
+              : !refused && persona.category === "NUMEROLOGIST" && calculation?.status !== "verified"
+                && unverifiedNumerologyArithmetic(text, trimmed, hasExplicitInput(explicitNumerologyInput(trimmed))) ? "numerology-arithmetic"
+              : !refused && calculation?.status === "verified" && contradictsPractice(calculation, text) ? "practice"
+              : undefined;
+            // A reply that fails only because of some sentences (an unsupported prediction, an unreviewed attribution, a
+            // personal claim) keeps the rest, but only when the whole remaining reply passes every check above.
+            const firstGuard = guardOf(candidate);
+            const repair = firstGuard && PRUNABLE_GUARDS.has(firstGuard) && !refused
+              ? withoutSentences(candidate, (sentence) => { const guard = guardOf(sentence); return guard !== undefined && PRUNABLE_GUARDS.has(guard); })
+              : undefined;
+            const repaired = repair && repair.removed > 0 && guardOf(repair.text) === undefined ? repair : undefined;
+            if (repaired) { repairedSentences = repaired.removed; guardReason = firstGuard + "-repaired"; }
+            else if (firstGuard) guardReason = firstGuard;
+            const checked = repaired?.text ?? candidate;
+            const passesScreen = Boolean(checked && screenReply(checked, persona, multilingual));
             // A Tarot reply presents only cards the tool drew: this turn's draw or an earlier one in this room (final QA).
-            const drawChecked = isTarot && passesScreen ? repairTarotFidelity(candidate, {
-              drawn: tarot, seeker: trimmed, language,
-              earlierCards: priorMessages.filter(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread")
-                .flatMap(({ content }) => restoreTarot(content)?.cards.map(({ name }) => name) ?? []),
-            }) : candidate;
+            const drawChecked = isTarot && passesScreen ? fidelity(checked) : checked;
             if (passesScreen) {
-              if (hasUnsafeMedicalClaim(candidate)) {
+              if (hasUnsafeMedicalClaim(checked)) {
                 // A cure claim, a diagnosis or advice to change prescribed treatment is replaced in every room.
                 provider = "local";
                 finalText = replyBoundary("medical", language, worldLang);
-              } else if (arjun && KP_CLAIM.test(candidate)) {
+              } else if (arjun && KP_CLAIM.test(checked)) {
                 provider = "local";
                 finalText = kpLimit;
-              } else if (graph && (hasUnreviewedAttribution(candidate) || hasUnsupportedGraphClaim(candidate)
-                || hasCrossTraditionAdvice(persona.id, candidate))) {
+              } else if (graph && (hasUnreviewedAttribution(checked, reviewedText) || hasUnsupportedGraphClaim(checked)
+                || hasCrossTraditionAdvice(persona.id, checked))) {
                 provider = "local";
                 finalText = replyBoundary("blocked", language, worldLang);
-              } else if (isTarot && (hasUnsupportedAstrologyClaim(candidate)
-                || claimsOtherDeckDraw(candidate))) {
+              } else if (isTarot && (hasUnsupportedAstrologyClaim(checked)
+                || claimsOtherDeckDraw(checked))) {
                 provider = "local";
                 finalText = replyBoundary("blocked", language, worldLang);
-              } else if (drawChecked !== candidate) {
+              } else if (drawChecked !== checked) {
                 provider = "local";
                 finalText = drawChecked;
-              } else if (!validAstrology(candidate) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(candidate)
-                  : calculation?.status !== "verified" && assertsPersonalPlacement(candidate))
-                || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
+              } else if (!validAstrology(checked) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(checked)
+                  : calculation?.status !== "verified" && assertsPersonalPlacement(checked))
+                || (persona.category === "TAROT" && !tarot && claimsNewDraw(checked))))) {
                 provider = "local";
                 finalText = unverifiedPointer(replyBoundary);
               } else if (!refused && persona.category === "NUMEROLOGIST" && calculation?.status !== "verified"
-                && unverifiedNumerologyArithmetic(candidate, trimmed, hasExplicitInput(explicitNumerologyInput(trimmed)))) {
+                && unverifiedNumerologyArithmetic(checked, trimmed, hasExplicitInput(explicitNumerologyInput(trimmed)))) {
                 // A number is never the model's own arithmetic (BUG-003): the reply points to the calculator instead.
                 provider = "local";
-                finalText = numerologyCalculatorPointer(language);
-              } else if (!refused && calculation?.status === "verified" && contradictsPractice(calculation, candidate)) {
+                finalText = methodReply() ?? numerologyCalculatorPointer(language);
+              } else if (!refused && calculation?.status === "verified" && contradictsPractice(calculation, checked)) {
                 provider = "local";
                 finalText = practiceReply(calculation, language);
               } else {
                 // The reply goes only to the authenticated owner of this room, so it is shown as written.
                 // Provider-bound text is sanitized separately: the seeker's input before callAI and
                 // stored replies again when history is rebuilt for the next call.
-                finalText = candidate.trim() || replyBoundary("blocked", language, worldLang);
+                finalText = checked.trim() || replyBoundary("blocked", language, worldLang);
                 finalText = withStructuralSafety(finalText, trimmed, persona.category, language, worldLang);
+                if (crisisRecent && !detectedBoundary && !worldLang) finalText = withCrisisReminder(finalText, language);
                 const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
                 if (previousReply && normalizedReply(stripTarotMetadata(previousReply)) === normalizedReply(finalText)) {
                   // A duplicate reply becomes a natural follow-up offer, not a bare acknowledgement.
@@ -1234,12 +1298,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             } else {
               provider = "local";
               if (candidate || refused) finalText = replyBoundary("blocked", language, worldLang);
+              if (refused) guardReason = "refused";
             }
             validationMs += performance.now() - screeningStart;
           } catch (error) {
             if (error instanceof AIUnavailableError) {
               attempts = error.attempts;
-              if (error.policyRejected) finalText = replyBoundary("blocked", language, worldLang);
+              if (error.policyRejected) { finalText = replyBoundary("blocked", language, worldLang); guardReason = "binding-rejected"; }
             } else if (error instanceof LocalMockError) {
               if (!cancelled.signal.aborted) {
                 write({ stageDone: true, error: error.message });
@@ -1263,6 +1328,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const finalValidationStarted = performance.now();
         if ((!finalText.trim() && !recallField) || (finalText.trim() &&
           (!screenReply(finalText, persona, multilingual) || (!groundedInterpretation && !validAstrology(finalText))))) {
+          guardReason = !finalText.trim() ? "final-empty" : !screenReply(finalText, persona, multilingual) ? "final-screen" : "final-astrology";
           groundedInterpretation = false;
           interpretationRevision = undefined;
           finalText = validAstrology(finalText) ? replyBoundary("blocked", language, worldLang)
@@ -1398,6 +1464,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           upstream_first_chunk_ms: generationStarted === undefined || upstreamFirst === undefined ? null : upstreamFirst - generationStarted,
           prompt_bytes: promptBytes, estimated_input_tokens: inputTokens, estimated_output_tokens: outputTokens,
           output_budget: outputBudget, retries: retryCount, delivered, provider_completed: providerCompleted,
+          guard: guardReason ?? null, repaired_sentences: repairedSentences,
           cancelled: cancelled.signal.aborted,
         }));
         if (delivered && !cancelled.signal.aborted) controller.close();
