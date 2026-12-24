@@ -48,6 +48,9 @@ test("Arjun's brother question: invitations are removed, or the reply becomes th
       ["mere bhaiya ka career kaisa rahega", ROOM2, /^Bhaiya ka career kaisa rahega, yeh jaanne ke liye/u],
       ["mere bhaiya ka career kaisa rahega", ROOM3, /^Bhaiya ka career ke baare mein kuchh kehna mushkil hai.*Lekin main aapko ek general guidance de sakta hoon\. Vimshottari dasha mein/su],
       ["mere bhaiya ka career kaisa rahega", ROOM5, /^Kisi aur ki birth details ya personal jaankari yahan na dekhi ja sakti hai/u],
+      // Step 7e/7g room 4 shape: the removed invitation was followed by "Jaise ki …", which goes with it.
+      ["mere bhaiya ka career kaisa rahega", "Bhaiya ke career ke liye kundli mein kuch mukhya bhav dekhe jaate hain, aur agar aap unki birth details bhejein to main unhe padh sakta hoon. Jaise ki 10va bhav, jo career ka bhav hai, aur Saturn, jo karma ka karak hai. Career mein mehnat aur skills ka bhi bada hissa hota hai. Aap unhe apni ruchi ke kshetra mein seekhte rehne ki salah de sakte hain.",
+        /^Career mein mehnat aur skills ka bhi bada hissa hota hai\. Aap unhe apni ruchi/u],
       // The seeker's own question is not a third-party turn: the same kind of sentence about their own chart stays.
       ["career ke liye kaunsa bhav dekha jaata hai?", "Career ke liye dasham bhav dekha jaata hai. Agar aap apni kundli dekhna chahte hain, to Mere baare mein batao likhiye.", /Mere baare mein batao likhiye/u],
     ]) {
@@ -63,9 +66,10 @@ test("Arjun's brother question: invitations are removed, or the reply becomes th
       const system = f.calls.at(-1)?.messages.filter(({ role }) => role === "system").map(({ content }) => content).join("\n") ?? "";
       assert.equal(system.includes("The question is about someone else"), question.includes("bhaiya"), question);
       if (question.includes("bhaiya")) assert.doesNotMatch(r.text, INVITE);
+      assert.doesNotMatch(r.text, /^Jaise ki/u);
     }
   }, (line) => logs.push(line));
   const guards = logs.map((line) => { try { return JSON.parse(line); } catch { return null; } })
     .filter((entry) => entry?.ev === "ai_call").map(({ guard }) => guard);
-  assert.deepEqual(guards, [null, "third-party-invite-repaired", "third-party-invite", null]);
+  assert.deepEqual(guards, [null, "third-party-invite-repaired", "third-party-invite", "third-party-invite-repaired", null]);
 });

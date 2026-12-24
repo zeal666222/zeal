@@ -129,13 +129,17 @@ type ReplyGuard = "empty" | "screen" | "medical" | "kp" | "graph-attribution" | 
 // chart claim. Platform screens, medical claims, KP, draw fidelity and arithmetic always replace the whole reply.
 const PRUNABLE_GUARDS: ReadonlySet<ReplyGuard> = new Set(["graph-attribution", "graph-claim", "graph-cross-tradition", "third-party-invite", "tarot-claim", "personal-claim"]);
 /** The reply without the sentences `drop` flags, when enough of it remains to stand as an answer (two or more sentences). */
+// A sentence that opens by pointing back at the one before it ("Jaise ki 10va bhav…", "Isliye…", "For example…") cannot
+// stand once that sentence is removed (live, 24 Dec: a repaired reply opened with "Jaise ki"). It is removed with it.
+const DEPENDENT_OPENER = /^\s*(?:[*_"“'‘(-]\s*)*(?:jaise(?:\s+ki)?|jaisa\s+ki|udaharan\s+ke\s+liye|maslan|misaal\s+ke\s+taur\s+par|isliye|isi\s*liye|is\s*wajah\s+se|is\s+karan|iske\s+(?:alawa|alaava|alava|saath)|saath\s+hi|isse|isase|isi\s+tarah|aisa\s+hi|for\s+example|for\s+instance|e\.g\.|such\s+as|therefore|thus|hence|also|additionally|moreover|furthermore|in\s+addition|as\s+a\s+result|this\s+means|that\s+means|that\s+is\s+why|this\s+is\s+why)(?![\p{L}\p{M}])|^\s*(?:जैसे|उदाहरण\s+के\s+लिए|इसलिए|इसी\s+लिए|इसके\s+अलावा|साथ\s+ही|इससे|इसी\s+तरह)/iu;
 export function withoutSentences(text: string, drop: (sentence: string) => boolean) {
-  let removed = 0, kept = 0;
+  let removed = 0, kept = 0, previousRemoved = false;
   const lines = text.split("\n").map((line) => {
     const sentences = line.split(/(?<=[.!?।])\s+/u).filter((sentence) => sentence.trim());
     const keep = sentences.filter((sentence) => {
-      if (drop(sentence)) { removed++; return false; }
+      if (drop(sentence) || (previousRemoved && DEPENDENT_OPENER.test(sentence))) { removed++; previousRemoved = true; return false; }
       kept++;
+      previousRemoved = false;
       return true;
     });
     return sentences.length && !keep.length ? null : keep.join(" ");
