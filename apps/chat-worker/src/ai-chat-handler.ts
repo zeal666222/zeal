@@ -114,6 +114,7 @@ export interface ChatHandlerResult {
 
 const MAX_MESSAGE_LENGTH = 4000;
 const DELIVERY_CHANGE = /^\s*(?:please\s+|pls\s+|can you\s+|could you\s+)?(?:explain|say|tell|write|repeat|put)\s+(?:(?:it|that|this|me)\s+)?(?:again\s+)?(?:in|using)\s+(?:(?:simple|plain|easy|basic|short)\s+)?(?:hinglish|hindi|english|roman(?:\s+script)?|simple words|plain words|easy words)\b[^?]{0,40}[.!]?\s*$|^\s*(?:simple\s+)?(?:hinglish|hindi)\s+(?:mein|me)\s+(?:samjhao|batao|bolo)\s*[.!]?\s*$|^\s*(?:सरल\s+)?हिंदी\s+में\s+(?:समझाइए|समझाओ|बताइए|बताओ)\s*[।.!]?\s*$/iu;
+const NAME_CHANGE = /\b(?:chang(?:e|ing)|correct(?:ing)?|alter(?:ing)?|modify(?:ing)?|add(?:ing)? (?:a |an )?(?:letter|extra))\b[^.?!]{0,30}\bname\b|\bname\s+(?:change|correction|spelling)\b|\bnaam\s+(?:badal|change)|नाम\s+(?:बदल|परिवर्तन)/iu;
 const PREVIOUS_ANSWER = /\b(?:your|the|that)\s+(?:previous|last|earlier)\s+(?:answer|reply|response|message|explanation)\b|\bwhat you (?:just )?(?:said|told me|explained)\b|\b(?:pichhl[aei]|pichle)\s+(?:jawab|jawaab|answer|reply)\b|पिछल[ाे] जवाब/iu;
 const DEFAULT_CONTEXT_LIMIT = 20;
 const PILOT_REFERENCE_DOMAINS: Record<string, string> = { ASTROLOGER: "astrology", TAROT: "tarot", NUMEROLOGIST: "numerology" };
@@ -1047,6 +1048,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               // "Explain your previous answer" means the latest reply, restated without new facts (BUG-021).
               + (PREVIOUS_ANSWER.test(trimmed) && history.some(({ role }) => role === "assistant")
                 ? "\nTHIS TURN: \"Your previous answer\" means your most recent reply: the last assistant message above. Restate only that reply in the form asked, and add no facts, places, rooms or advice it did not contain." : "")
+              // A name-change question in a numerology room covers the practical side too (human-review case Z33-11).
+              + (persona.category === "NUMEROLOGIST" && NAME_CHANGE.test(trimmed)
+                ? "\nTHIS TURN: Say plainly that no name or number guarantees success, and include the practical side of a name change: updating identity documents, bank, education and work records, the time and cost involved, and how others will need to adjust. Don't refer the seeker to another numerologist." : "")
               // A bare language or style change ("Please explain in simple Hinglish") re-explains the latest reply (BUG-012).
               + (!PREVIOUS_ANSWER.test(trimmed) && DELIVERY_CHANGE.test(trimmed) && history.some(({ role }) => role === "assistant")
                 ? "\nTHIS TURN: The seeker changed only the language or style. Re-explain your most recent reply (the last assistant message above) that way, without asking what to explain or adding new facts." : "")
