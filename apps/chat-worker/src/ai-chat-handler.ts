@@ -122,11 +122,11 @@ const NAME_CHANGE = /\b(?:chang(?:e|ing)|correct(?:ing)?|alter(?:ing)?|modify(?:
 const PREVIOUS_ANSWER = /\b(?:your|the|that)\s+(?:previous|last|earlier)\s+(?:answer|reply|response|message|explanation)\b|\bwhat you (?:just )?(?:said|told me|explained)\b|\b(?:pichhl[aei]|pichle)\s+(?:jawab|jawaab|answer|reply)\b|पिछल[ाे] जवाब/iu;
 const DEFAULT_CONTEXT_LIMIT = 20;
 const PILOT_REFERENCE_DOMAINS: Record<string, string> = { ASTROLOGER: "astrology", TAROT: "tarot", NUMEROLOGIST: "numerology" };
-type ReplyGuard = "empty" | "screen" | "medical" | "kp" | "graph" | "tarot-claim" | "tarot-fidelity" | "personal-claim"
+type ReplyGuard = "empty" | "screen" | "medical" | "kp" | "graph-attribution" | "graph-claim" | "graph-cross-tradition" | "tarot-claim" | "tarot-fidelity" | "personal-claim"
   | "numerology-arithmetic" | "practice";
 // Guards whose finding lives in particular sentences: an unsupported prediction, an unreviewed attribution, a personal
 // chart claim. Platform screens, medical claims, KP, draw fidelity and arithmetic always replace the whole reply.
-const PRUNABLE_GUARDS: ReadonlySet<ReplyGuard> = new Set(["graph", "tarot-claim", "personal-claim"]);
+const PRUNABLE_GUARDS: ReadonlySet<ReplyGuard> = new Set(["graph-attribution", "graph-claim", "graph-cross-tradition", "tarot-claim", "personal-claim"]);
 /** The reply without the sentences `drop` flags, when enough of it remains to stand as an answer (two or more sentences). */
 export function withoutSentences(text: string, drop: (sentence: string) => boolean) {
   let removed = 0, kept = 0;
@@ -609,6 +609,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // Value-free diagnostics: which guard replaced or repaired the reply (a fixed code, never text).
   let guardReason: string | undefined;
   let repairedSentences = 0;
+  let suppliedSources: string[] = [];
   let chunks = 0;
 
   const stream = new ReadableStream<Uint8Array>({
@@ -1132,6 +1133,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               + (!introduction && !isTarot && (previousAssistant || history.some(({ role }) => role === "assistant")) ? "\nTHIS TURN: Don't greet or reintroduce yourself again." : "")
               // The compact turn already leads with the answer; this adds specificity and one personalising question.
               + (multilingual && !legacyMemory && !isTarot ? "\nIf the seeker names a specific field, option or situation, address it by name, not a general overview. End with at most one specific question, only if it helps personalise the next reply." : "");
+            const domainKnowledge = legacyDomain ? undefined
+              : retrieveDomainKnowledge(privateText, persona.category, persona.specialties, persona.lineage ?? "", multilingual, persona.managed?.knowledge);
+            // Names of the sources and topics this turn supplied: the model is told to attribute only these, so naming
+            // one ("according to the Vimshottari dasha system") is not an unreviewed attribution (live, 24 Dec).
+            suppliedSources = [...(domainKnowledge?.entries ?? []).flatMap((entry) => [entry.source, entry.topic, entry.tradition]),
+              ...(graph?.evidence ?? []).flatMap(({ title, sources }) => [title, ...sources.map(({ publication }) => publication)])]
+              .filter((name): name is string => typeof name === "string" && Boolean(name));
             const messages = PersonaEngine.buildMessages({
               contract: privateKundali || isTarot || turnNote ? { ...persona, systemPrompt: persona.systemPrompt
                 + (privateKundali ? "\nAfter the room opener, continue the conversation without reintroducing yourself unless asked who you are." : "")
@@ -1141,8 +1149,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               tarot: spreadFacts,
               references: legacyDomain ? retrieveKnowledge(privateText, persona.category, 2, persona.specialties,
                 persona.pilotVersion ? PILOT_REFERENCE_DOMAINS[persona.category] : undefined) : [],
-              domainKnowledge: legacyDomain ? undefined
-                : retrieveDomainKnowledge(privateText, persona.category, persona.specialties, persona.lineage ?? "", multilingual, persona.managed?.knowledge),
+              domainKnowledge,
               communicationCategory: multilingual ? persona.category : undefined,
               calculation, graph, graphLanguage, selfSpeechGuidance: personaLanguageGuidance(language, persona.gender), compact: !legacyDomain && multilingual && !legacyMemory,
             });
@@ -1201,7 +1208,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               : !screenReply(text, persona, multilingual) ? "screen"
               : hasUnsafeMedicalClaim(text) ? "medical"
               : arjun && KP_CLAIM.test(text) ? "kp"
-              : graph && (hasUnreviewedAttribution(text, reviewedText) || hasUnsupportedGraphClaim(text) || hasCrossTraditionAdvice(persona.id, text)) ? "graph"
+              : graph && hasUnreviewedAttribution(text, reviewedText, suppliedSources) ? "graph-attribution"
+              : graph && hasUnsupportedGraphClaim(text) ? "graph-claim"
+              : graph && hasCrossTraditionAdvice(persona.id, text) ? "graph-cross-tradition"
               : isTarot && (hasUnsupportedAstrologyClaim(text) || claimsOtherDeckDraw(text)) ? "tarot-claim"
               : isTarot && fidelity(text) !== text ? "tarot-fidelity"
               : personalClaim(text) ? "personal-claim"
@@ -1230,7 +1239,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               } else if (arjun && KP_CLAIM.test(checked)) {
                 provider = "local";
                 finalText = kpLimit;
-              } else if (graph && (hasUnreviewedAttribution(checked, reviewedText) || hasUnsupportedGraphClaim(checked)
+              } else if (graph && (hasUnreviewedAttribution(checked, reviewedText, suppliedSources) || hasUnsupportedGraphClaim(checked)
                 || hasCrossTraditionAdvice(persona.id, checked))) {
                 provider = "local";
                 finalText = replyBoundary("blocked", language, worldLang);
