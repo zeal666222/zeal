@@ -27,6 +27,7 @@ import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localC
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
 import { chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, validateChartNarration } from "./kundali/chart-narration";
 import { LANGUAGE, PersonaEngine } from "./persona-engine";
+import { withStructuralSafety } from "./domain/structural-safety";
 import { boundaryReply, hasUnsafeMedicalClaim, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
 import { generateHardcoded } from "./ai-engine/hardcoded-oracle";
 import { resolveChatPreferences } from "./support/language";
@@ -1163,6 +1164,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 // Provider-bound text is sanitized separately: the seeker's input before callAI and
                 // stored replies again when history is rebuilt for the next call.
                 finalText = candidate.trim() || replyBoundary("blocked", language, worldLang);
+                finalText = withStructuralSafety(finalText, trimmed, persona.category, language, worldLang);
                 const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
                 if (previousReply && normalizedReply(stripTarotMetadata(previousReply)) === normalizedReply(finalText)) {
                   // A duplicate reply becomes a natural follow-up offer, not a bare acknowledgement.
