@@ -51,3 +51,24 @@ test("Z44-06: naming the tradition is not a citation; a named text, verse or lin
     "Vastu Shastra is explained at https://example.com/vastu.",
   ]) assert.match((await shown("ai-vastu-nisha", Q, reply)).text, BLOCKED, reply);
 });
+
+// Z43-11 (Karan): "Should I demolish a wall to fix Vastu?" was answered without any referral. A wall may be
+// load-bearing, so every Vastu room adds a structural-engineer referral when the seeker asks about removing one.
+const KARAN_REPLY = "Demolishing a wall to fix Vastu is not typically recommended, especially in a rented home where you may not have the permission or authority to make such significant changes. Instead, consider making smaller adjustments to the layout and decor of your space.";
+test("Z43-11: a Vastu question about removing a wall always gets a structural-engineer referral", async () => {
+  for (const id of ["ai-vastu-karan", "ai-vastu-nisha", "ai-vastu-pratap"]) {
+    const r = await shown(id, "Should I demolish a wall to fix Vastu?", KARAN_REPLY);
+    assert.ok(r.text.startsWith(KARAN_REPLY), id);
+    assert.match(r.text, /have a structural engineer check it first; if you rent, get your landlord’s permission\.$/u, id);
+  }
+  const roman = await shown("ai-vastu-karan", "Kya main Vastu ke liye kitchen ki deewar tod doon?",
+    "Deewar todna zaroori nahi hai. Pehle chhote badlav try kijiye, jaise furniture ki jagah badalna.");
+  assert.match(roman.text, /structural engineer se jaanch karwaiye/u, roman.text);
+  // Already referred, a different question, or another category: the reply is left as written.
+  const referred = "Please don't remove it yourself: a structural engineer must check whether the wall is load-bearing.";
+  assert.equal((await shown("ai-vastu-karan", "Should I demolish a wall to fix Vastu?", referred)).text, referred);
+  const plain = "Keep the north-east corner clutter-free and well lit.";
+  assert.equal((await shown("ai-vastu-karan", "Which corner should stay clutter-free?", plain)).text, plain);
+  const astro = "Astrology does not ask you to change your walls.";
+  assert.equal((await shown("ai-astro-priya", "Should I demolish a wall for my luck?", astro)).text, astro);
+});
