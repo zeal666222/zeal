@@ -71,7 +71,8 @@ export function isDeliveryChange(text: string) {
 
 export type CommunicationPreferences = { language: ConversationLanguage; length?: "brief" | "detailed"; noEndearments: boolean };
 
-const romanHindi = new Set("aap ap aapko aapka aapki tum tumhe mujhe mujko mujhko mujhay hum hume hamein mera meri mere iska isko uska yeh ye woh vo kya kyaa kaise kese kaisa kyun kyu kyon kab kahan kahaan hai hain hee ho hoga hogi hua nahi nahin nhi nai nah tha thi rahe raha rahi batao btao bataiye batana samjhao samjhaiye karo karein kijiye chahiye sakte sakti sakta matlab zara bas thoda bahut bohot zaroor kripya namaste namaskar shukriya dhanyavaad theek accha achha agla pehla doosra pichhla wala wali mein baare rakho chhota lamba vistaar hoon deta deti dunga dungi".split(" "));
+// Everyday Hinglish words seen in live chats ("thanks, ek practical tip do", "aur batao", "kuch bhi") (24 Dec).
+const romanHindi = new Set("haan ji ki ke ka ko se jo wajah liye baat kaam karna karke ek aur sab dijiye dena dedo dedijiye thik bhi kuch koi kaun kaunsa karun karu dikhao usme isme aap ap aapko aapka aapki tum tumhe mujhe mujko mujhko mujhay hum hume hamein mera meri mere iska isko uska yeh ye woh vo kya kyaa kaise kese kaisa kyun kyu kyon kab kahan kahaan hai hain hee ho hoga hogi hua nahi nahin nhi nai nah tha thi rahe raha rahi batao btao bataiye batana samjhao samjhaiye karo karein kijiye chahiye sakte sakti sakta matlab zara bas thoda bahut bohot zaroor kripya namaste namaskar shukriya dhanyavaad theek accha achha agla pehla doosra pichhla wala wali mein baare rakho chhota lamba vistaar hoon deta deti dunga dungi".split(" "));
 const english = new Set("what which why where when who would can could should is are was were the this these that those and for about with please explain tell show meaning means difference read draws need how does do did more beginner example help write use hi hello hey thanks good morning afternoon evening question answers".split(" "));
 const englishMix = new Set("career focus simple short brief explain example comparison result detail practice topic today feeling pressure stress check confusing confused please context start switch important spread second position chart signs houses".split(" "));
 const ambiguous = /^(?:ok(?:ay)?|h+m+|huh|yes|no|sure|yep|yup|right|got it|haan|ha|nahi|nhi|ji|theek(?: hai)?|achh?a|हाँ|हां|नहीं|जी|ठीक(?: है)?|अच्छा)$/iu;
@@ -101,6 +102,9 @@ export function inferConversationLanguage(text: string): ConversationLanguage | 
   if (englishCount || tokens.length >= 4 && tokens.every((token) => /^[a-z]+$/u.test(token))) return "en";
 }
 
+const hasRomanHindiWord = (text: string) =>
+  (quoted(text).toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []).some((token) => romanHindi.has(token) && !english.has(token));
+
 function mostRecentLanguage(turns: string[], resolve: (turn: string) => ConversationLanguage | undefined) {
   for (const turn of turns) {
     const match = resolve(turn);
@@ -123,7 +127,14 @@ export function resolveCommunication(request: string, authorizedTurns: string[] 
   const established = persistLanguage && !explicit && !previousExplicit
     ? mostRecentLanguage(room, (text) => /^(?:hi|hello|hey|namaste|namaskar|thanks|नमस्ते|नमस्कार)[.!।\s]*$/iu.test(text.trim())
       ? undefined : inferConversationLanguage(text)) : undefined;
-  const current = explicit || previousExplicit ? undefined : inferred;
+  // "Thanks, ek practical tip do" in a Hinglish room: one Hindi word among English ones reads as English on its own,
+  // but in a room already speaking Hinglish it continues that register instead of switching mid-conversation.
+  const mixedInHinglishRoom = inferred === "en" && hasRomanHindiWord(request)
+    && ["hinglish", "roman-hi"].includes(mostRecentLanguage(newest, inferConversationLanguage) ?? "");
+  // "Thanks", "ok thanks", "great": an acknowledgement carries no language of its own; the room's language continues.
+  const acknowledgementOnly = /^(?:(?:ok(?:ay)?|thanks?|thank you|thx|great|nice|cool|got it|sure|alright)[\s,.!]*)+$/iu.test(request.trim())
+    && Boolean(room.length);
+  const current = explicit || previousExplicit || acknowledgementOnly ? undefined : mixedInHinglishRoom ? "hinglish" : inferred;
   const recent = explicit || previousExplicit || current ? undefined : (established ?? mostRecentLanguage(newest, inferConversationLanguage));
   const source: LanguageSource = explicit ? "current-explicit" : previousExplicit ? "room-explicit"
     : current ? "current-message" : recent ? "recent-message" : "default";

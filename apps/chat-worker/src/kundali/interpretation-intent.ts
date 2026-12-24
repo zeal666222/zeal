@@ -48,6 +48,8 @@ export type InterpretationIntent = {
   explicitTools?: PrivateAstrologyTool[];
   transitDate?: string;
   transitSystem?: "vedic" | "western";
+  /** An open "more" follow-up: which step of the reading this turn showed (overview → placements → areas → D9). */
+  stage?: "placements" | "areas" | "navamsa";
   /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
   tradition?: "vedic" | "western" | "both";
 };
@@ -79,6 +81,8 @@ const WHOLE_CHART = {
 // Asking the consultant for help or guidance, or to introduce themselves, is conversation, not a chart reading.
 const HELP_REQUEST = /\b(?:introduce|yourself|how (?:can|could|would|will) you|help|madad|guidance|guide me|confus(?:ed|ion)|stress(?:ed)?|worried|pareshan)\b|मदद|परेशान/iu;
 const READ_VERB = /\b(?:bata(?:o|iye|ao|do)|tell me about|show|read|analy[sz]e|dekho|dekhiye|dikha(?:o|iye))\b|बताइए|बताओ|दिखाइए/iu;
+// "Aur batao", "aur kya hai", "tell me more", "more": continue past what was already shown.
+const MORE = /^(?:(?:ok(?:ay)?|theek hai|haan|achha|accha)[,\s]+)?(?:aur(?:\s+(?:batao|bataiye|kya(?:\s+hai)?|kuch|detail))+|aage(?:\s+batao)?|tell me more|more|what else|anything else|aur\??)[.!?।\s]*$|^(?:और\s+(?:बताइए|बताओ|क्या))/iu;
 const TOPIC_ASK = /\b(?:kaisa|kaisi|kaise|kya|kab tak|how(?:'s| is| will| does| about)|what about|look(?:ing)?|dekh(?:ke|kar|ker)?|check(?:\s+kar(?:ke|o|iye))?)\b|कैसा|कैसी|देखकर|देखके/iu;
 // "Dekhke batao", "check karke batao", "look at it and tell me": the seeker asks the consultant to consult something.
 const LOOK_AND_TELL = /\b(?:dekh\s*(?:ke|kar|ker)|check\s*kar\s*(?:ke|kar)|look(?:ing)? (?:at|into))\b|देखकर|देखके|देख कर/iu;
@@ -200,13 +204,35 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const everything = Boolean(previous) && EVERYTHING.test(text.trim());
   // Only a topic the room has not read yet: after a D10 reading, "tell me about career growth" is conversation about it.
   const readTopics = new Set<string>([previous?.topic ?? "", ...(previous?.topics ?? [])]);
+  // The life-areas summary touches each area in one line; a direct question about one of them gets its own reading.
+  const answeredTopics = previous?.stage === "areas" ? new Set<string>() : readTopics;
   const newTopic = (["career", "relationships", "wealth"] as const)
-    .some((name) => !readTopics.has(name) && { career: CAREER, relationships: RELATIONSHIPS, wealth: WEALTH }[name].test(text));
+    .some((name) => !answeredTopics.has(name) && { career: CAREER, relationships: RELATIONSHIPS, wealth: WEALTH }[name].test(text));
   const topicFollowUp = Boolean(previous) && newTopic && !OTHER_PERSON.test(text) && !HELP_REQUEST.test(text)
     && (personal || ACTION.test(text) || TOPIC_ASK.test(text) || text.trim().split(/\s+/u).length <= 3);
   const asksDetail = ASKS_DETAIL.test(text) || elaboration || everything || backReference && !namesTopic;
   const wholeChart = (everything || backReference) && !namesTopic && !planets.length && !includeAscendant
     && (!previous?.topic || previous.topic === "overview") && !previous?.planets?.length;
+  // A further "jo bhi hai" / "aur batao" moves the reading forward instead of repeating it: overview → every placement
+  // → the life areas not read yet → conversation. The last reading's intent is the room's record of what was shown.
+  const asksMore = Boolean(previous) && (everything || backReference || MORE.test(text.trim()))
+    && !namesTopic && !planets.length && !includeAscendant && !navamsa && !scope.only && !scope.excluded.size;
+  // A single planet's reading keeps its own elaboration ("tell me more" about Saturn) below.
+  const planetReading = Boolean(previous?.planets?.length) && previous!.planets.length < 9;
+  if (extended && asksMore && !wholeChart && !planetReading) {
+    const unread = (["career", "relationships", "wealth"] as const).filter((name) => !readTopics.has(name));
+    if (previous?.stage !== "areas" && previous?.stage !== "navamsa" && previous?.division !== 9 && unread.length) {
+      return { kind: "interpret", intent: { division: 1, tools: [isWestern ? "western" : "d1"], topic: unread[0]!,
+        ...(unread.length > 1 ? { topics: [...unread] } : {}), planets: [], degrees: false, asksDetail: true, stage: "areas" } } as const;
+    }
+    // Then the verified D9 (Vedic rooms), every placement.
+    if (!isWestern && previous?.stage !== "navamsa" && previous?.division !== 9) {
+      return { kind: "interpret", intent: { division: 9, tools: ["d9"], topic: "overview", planets: [...WHOLE_CHART.vedic],
+        includeAscendant: true, degrees: false, asksDetail: true, stage: "navamsa" } } as const;
+    }
+    // Everything has been shown: the conversation continues with the model, which knows a reading is in the room.
+    return null;
+  }
   const asksPractical = ASKS_PRACTICAL.test(text);
   const placementMeaning = Boolean(previous && (planets.length || includeAscendant)
     && /^(?:what does|what do) [^?]+ mean[?.!\s]*$/iu.test(text));
@@ -297,6 +323,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ...(/\b(?:difference|differ|compare|comparison|vs\.?|versus|between)\b|तुलना|अंतर|फ़र्क|फर्क|\b(?:farak|fark|antar)\b/iu.test(text) ? { contrast: true } : {}),
         ...(field && (topics.includes("career") || tools.includes("d10")) ? { field } : {}),
         // "Kya kya hai usme" / "jo bhi hai" after an overview: every verified placement of the chart, not the same summary.
+        ...(wholeChart ? { stage: "placements" as const } : {}),
         planets: planets.length ? planets : wholeChart ? [...WHOLE_CHART[isWestern ? "western" : "vedic"]]
           : followUp && !topics.length ? previous?.planets ?? [] : [],
         includeAscendant: includeAscendant || wholeChart || (followUp && !topics.length && !planets.length ? previous?.includeAscendant : undefined),

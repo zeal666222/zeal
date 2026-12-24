@@ -12,7 +12,7 @@ import { bundleWorker, fixture, mockWire, offline } from "./worker-fixture.mjs";
 import { loadCatalog } from "./catalog.mjs";
 import { productionVars, productionModel } from "./production-env.mjs";
 
-const { worker, ChatRoom, interpretationIntent, classifyTarotIntent } = await bundleWorker();
+const { worker, ChatRoom, interpretationIntent, classifyTarotIntent, resolveCommunication } = await bundleWorker();
 const consultants = loadCatalog().manifest.consultants;
 const ASTROLOGERS = consultants.filter(({ category }) => category === "ASTROLOGER").map(({ id }) => id);
 const TAROT = consultants.filter(({ category }) => category === "TAROT").map(({ id }) => id);
@@ -246,4 +246,83 @@ test("Tarot: the drawn cards stay in context for follow-ups after the spread; a 
     assert.equal(classifyTarotIntent(text, true, true), "follow-up", text);
     assert.equal(classifyTarotIntent(text, false, true), "none", text);
   }
+});
+
+test("all 12 astrologers: repeated open follow-ups move the reading forward and never repeat a reply", async () => {
+  await offline(async (advance) => {
+    resume(advance);
+    for (const id of ASTROLOGERS) {
+      const f = await setup();
+      const replies = [];
+      for (const message of ["Meri kundali dekho", "KYA KYA HAI USME", "JO BHI HAI", "MUJHE CAREER KE REALTED DEKHKE BATAO",
+        "aur batao", "JO BHI HAI", "aur batao"]) replies.push({ message, ...(await turn(f, id, message)) });
+      for (const [i, reply] of replies.entries()) {
+        assert.doesNotMatch(reply.text, DEAD_END, `${id}: ${reply.message}`);
+        if (i) assert.notEqual(reply.text, replies[i - 1].text, `${id}: "${reply.message}" repeats the previous reply`);
+      }
+      // overview → every placement → life areas → career (D10) → remaining areas → D9 (Vedic) → conversation.
+      assert.ok(chartOf(replies[2]) && /Bhav 10 [\s\S]*Bhav 7 [\s\S]*Bhav 2 /u.test(replies[2].text), `${id}: life areas`);
+      assert.ok(chartOf(replies[3]), `${id}: career`);
+      const texts = replies.filter((reply) => chartOf(reply)).map(({ text }) => text);
+      assert.equal(new Set(texts).size, texts.length, `${id}: every chart reply is new`);
+      assert.equal(chartOf(replies.at(-1)), undefined, `${id}: after everything was shown the conversation continues`);
+      assert.equal(replies.at(-1).modelCalls, 1, id);
+      noPrivateValuesToModel(f);
+    }
+  });
+});
+
+// Natural multi-turn conversations, one per category. The scripted model gives a distinct reply per turn, so a repeat
+// or a canned reply can only come from the app. Each turn checks context retention (the previous exchange reaches the
+// model), the reply language rule, the answer-first rule, and that no fallback, template or repetition replaces it.
+const CONVERSATIONS = [
+  ["ai-numero-lakshmi", ["Life path number kaise nikalte hain?", "aur iska career se kya connection hai?", "jo bhi hai batao", "thanks, ek practical tip do"]],
+  ["ai-palm-tara", ["Palm reading mein heart line kya batati hai?", "aur head line?", "dono mein kya fark hai?", "jo bhi hai"]],
+  ["ai-psych-neha", ["Mujhe kaam pe bahut stress ho raha hai", "haan, deadlines ki wajah se", "kya karun?", "aur batao"]],
+  ["ai-vastu-karan", ["Ghar mein study table kis disha mein rakhein?", "aur bedroom ke liye?", "jo bhi hai", "thanks"]],
+  ["ai-reiki-elena", ["Reiki kya hota hai?", "kya isse neend mein madad milti hai?", "aur batao", "ok"]],
+  ["ai-healer-arvind", ["Ayurveda mein dinacharya kya hai?", "subah ke liye kya karun?", "usme sabse zaroori kya hai?", "aur batao"]],
+  ["ai-tarot-pooja", ["career ke liye ek card nikalo", "isme career ke liye kya hai?", "aur batao", "jo bhi hai"]],
+  ["ai-astro-kenji", ["What is a rising sign?", "and the moon sign?", "how do they differ?", "tell me more"]],
+];
+test("natural multi-turn conversations in every category keep context, language and new answers", async () => {
+  await offline(async (advance) => {
+    resume(advance);
+    for (const [id, messages] of CONVERSATIONS) {
+      let n = 0;
+      const f = await setup({ script: () => `Distinct helpful reply ${++n} for ${id}.` });
+      const english = /^[A-Za-z ?.,]+$/u.test(messages[0]) && !/\b(?:kya|hai|karun|batao)\b/iu.test(messages.join(" "));
+      let previous;
+      for (const message of messages) {
+        const reply = await turn(f, id, message);
+        assert.doesNotMatch(reply.text, /Question focus|I’m responding to your question|can’t safely provide|surakshit jawaab dena mumkin nahi|verified personal result available nahi/u,
+          `${id}: ${message} → ${reply.text.slice(0, 120)}`);
+        if (previous) assert.notEqual(reply.text, previous.text, `${id}: "${message}" repeats the previous reply`);
+        if (reply.modelCalls) {
+          const system = systemOf(reply.call);
+          assert.match(system, /never with only a clarifying question|not a clarifying question/u, `${id}: answer first`);
+          assert.match(system, english ? /Use natural English\./u : /Roman-script Hindi|Hindi using Latin letters/u, `${id}: ${message} language`);
+          if (previous) {
+            const sent = JSON.stringify(reply.call.messages);
+            assert.ok(sent.includes(previous.message.replace(/[?]/gu, "")) || sent.includes(previous.message), `${id}: "${message}" keeps the previous question`);
+            if (previous.modelCalls) assert.ok(sent.includes(previous.text), `${id}: "${message}" keeps the previous answer`);
+          }
+        }
+        previous = { ...reply, message };
+      }
+    }
+  });
+});
+
+test("language: a Hinglish conversation stays Hinglish through mixed turns and acknowledgements", () => {
+  const room = ["Life path number kaise nikalte hain?", "aur iska career se kya connection hai?"];
+  for (const text of ["thanks, ek practical tip do", "thanks", "ok thanks", "haan, deadlines ki wajah se"]) {
+    assert.match(resolveCommunication(text, room).language, /^(?:hinglish|roman-hi)$/u, text);
+  }
+  // English rooms and explicit English requests are unchanged.
+  const english = ["What is a rising sign?", "and the moon sign?"];
+  for (const text of ["thanks", "give me one practical tip", "Thanks Ananya ji, one more question"]) {
+    assert.equal(resolveCommunication(text, english).language, "en", text);
+  }
+  assert.equal(resolveCommunication("Please reply in English: ek tip do", room).language, "en");
 });
