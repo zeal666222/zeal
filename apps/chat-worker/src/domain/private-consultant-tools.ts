@@ -107,7 +107,12 @@ export function localConsultantRequest(category: string, text: string, previous?
   const palmFields = /\b(?:hand|line|shape)\s*:/iu.test(text) || /(?:हाथ|रेखा|आकार)\s*:/u.test(text);
   const vastuFields = /\b(?:facing|direction|room)\s*:/iu.test(text) || /(?:दिशा|कमरा)\s*:/u.test(text);
   const previousFields = previousReply?.startsWith(SECTION) ? /\nRetained fields: ([\p{L}\p{M}:; -]{1,70})(?:\n|$)/u.exec(previousReply)?.[1] : undefined;
-  if (palmFields || palm.test(text) && requested) return { kind: category === "PALMIST" ? "palm" : "out-of-scope", text, previousFields };
+  // A question about palms ("Why do my lines differ?", "Can my palm show marriage?") is answered, not turned into the
+  // description exercise; asking to read a palm still is (BUG-016).
+  const palmQuestion = (/^\s*(?:why|can|could|does|do|will|would|is|are|what|how|should|when|kya|kyun|kaise)\b/iu.test(text)
+    || /\?\s*$|\bwhy\b|\bkyun\b|क्यों/iu.test(text))
+    && !/\b(?:read|analy[sz]e|interpret|look at|check)\b|\bpadh/iu.test(text);
+  if (palmFields || palm.test(text) && requested && !palmQuestion) return { kind: category === "PALMIST" ? "palm" : "out-of-scope", text, previousFields };
   if (vastuFields || vastu.test(text) && requested) return { kind: category === "VASTU" ? "vastu" : "out-of-scope", text, previousFields };
   if (reflection.test(text) && (requested || /^\s*(?:grounding|meditation|ध्यान|breathing exercise)[?.!\s]*$/iu.test(text))) {
     return { kind: category === "PSYCHOLOGIST" || category === "HEALER" ? "wellbeing" : "out-of-scope", text };
@@ -383,6 +388,9 @@ export function localConsultantReply(request: Exclude<LocalRequest, {kind: "nume
   const act = id === "ai-psych-alexander" || /\b(?:act|defusion)\b/iu.test(input);
   const psychology = id.startsWith("ai-psych-");
   const breath = /\b(?:breath|breathing|saans)\b|श्वास|साँस/iu.test(input);
+  // A meditation request gets a guided meditation with a time shape, not the three-step grounding drill (BUG-016).
+  const meditation = !psychology && /\bmeditat\w*|\bdhyan\b|ध्यान/iu.test(input);
+  const minutes = Number(/\b(\d{1,2})[ -]?min/iu.exec(input)?.[1] ?? (/\bfive[ -]min/iu.test(input) ? 5 : /\bten[ -]min/iu.test(input) ? 10 : 0));
   const exercise: LocalLanguage = next
     ? ["Choose one small action that fits your values. You can stop the exercise or return attention to the room if it feels uncomfortable.",
       "अपने मूल्यों के अनुरूप एक छोटा कदम चुनें। असहज लगे तो अभ्यास रोककर कमरे पर ध्यान दें।",
@@ -395,6 +403,10 @@ export function localConsultantReply(request: Exclude<LocalRequest, {kind: "nume
         : ["1. Separate what happened from what you assumed. 2. Note one piece of evidence for and against the thought. 3. Find a more balanced interpretation.",
           "1. घटना और अनुमान अलग लिखें। 2. विचार के पक्ष और विपक्ष में एक तथ्य देखें। 3. एक संतुलित व्याख्या आज़माएँ।",
           "1. Jo hua aur jo assume kiya use alag likhein. 2. Thought ke paksh aur vipaksh mein ek fact dekhein. 3. Balanced interpretation try karein."]
+      : meditation
+        ? [`A ${minutes > 1 && minutes <= 30 ? minutes + "-minute" : "five-minute"} meditation; give each step about ${minutes > 5 && minutes <= 30 ? "a fifth of the time" : "a minute"}. 1. Sit or lie comfortably and let your eyes close or rest on one spot. 2. Notice your breath as it is, without changing it. 3. Move your attention slowly from your head to your feet, letting any tension soften. 4. Listen to the sounds around you, near and far, without naming them. 5. Feel the support beneath you, take one fuller breath if that is comfortable, and open your eyes when you are ready. If your mind wanders, return gently to the step you are on.`,
+          `${minutes > 1 && minutes <= 30 ? minutes : 5} मिनट का ध्यान; हर चरण को लगभग ${minutes > 5 && minutes <= 30 ? "समय का पाँचवाँ हिस्सा" : "एक मिनट"} दें। 1. आराम से बैठें या लेटें, आँखें बंद करें या एक जगह टिकाएँ। 2. साँस को जैसी है वैसी महसूस करें, बदलें नहीं। 3. ध्यान को धीरे-धीरे सिर से पैरों तक ले जाएँ और तनाव को ढीला होने दें। 4. आसपास की पास और दूर की आवाज़ें सुनें, उन्हें नाम दिए बिना। 5. नीचे के सहारे को महसूस करें, सहज लगे तो एक गहरी साँस लें और तैयार होने पर आँखें खोलें। मन भटके तो धीरे से उसी चरण पर लौटें।`,
+          `${minutes > 1 && minutes <= 30 ? minutes : 5} minute ka meditation; har step ko lagbhag ${minutes > 5 && minutes <= 30 ? "samay ka paanchva hissa" : "ek minute"} dein. 1. Aaram se baithein ya letein, aankhen band karein ya ek jagah tikayein. 2. Saans ko jaisi hai waisi notice karein, badlein nahi. 3. Dhyan ko dheere-dheere sir se pairon tak le jaayein aur tension ko dheela hone dein. 4. Aas-paas ki paas aur door ki awaazein sunein, unhe naam diye bina. 5. Neeche ke sahare ko mehsoos karein, comfortable lage to ek gehri saans lein aur taiyar hone par aankhen kholein. Mann bhatke to aaram se usi step par lautein.`]
       : breath
         ? ["1. Sit comfortably. 2. Let your breath move at its usual pace. 3. Bring attention back to your feet. Stop if you feel dizzy or uncomfortable.",
           "1. आराम से बैठें। 2. साँस को सामान्य चलने दें। 3. पैरों पर ध्यान लौटाएँ। चक्कर या असहजता हो तो रुकें।",
