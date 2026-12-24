@@ -126,8 +126,30 @@ const squashQuote = (value: string) => value.normalize("NFKC").toLowerCase().rep
  * A citation or quoted passage the model brought in itself. A quotation of the room's own reviewed text (the drawn
  * cards' editorial meanings, passed as `reviewed`) attributes nothing new and is not counted.
  */
-export const hasUnreviewedAttribution = (text: string, reviewed: readonly string[] = []) => {
-  const unnamed = text.replace(TRADITION_NAME, "").replace(OWN_READING, "");
+// Words that only describe a named source ("the Vimshottari dasha system", "Vedic method definitions") and so are
+// allowed between the words a supplied source or topic actually uses.
+const DESCRIPTIVE = new Set(["the", "a", "an", "of", "and", "system", "systems", "method", "methods", "definition", "definitions",
+  "tradition", "traditional", "approach", "principle", "principles", "rules", "school", "astrology", "jyotish", "concept"]);
+const nameWords = (value: string) => value.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/**
+ * Removes "according to <name>" / "<name> के अनुसार" when every word of <name> comes from a source or topic this turn
+ * supplied (or only describes it), so the model may name what it was given. A name with any other word ("according
+ * to Parashara", "according to BPHS chapter 4") is still a citation.
+ */
+function withoutSuppliedAttribution(text: string, supplied: readonly string[]) {
+  const known = new Set(supplied.flatMap(nameWords).filter((word) => word.length >= 3 && !DESCRIPTIVE.has(word)));
+  if (!known.size) return text;
+  const isSupplied = (phrase: string) => {
+    const words = nameWords(phrase);
+    return words.some((word) => known.has(word)) && words.every((word) => known.has(word) || DESCRIPTIVE.has(word));
+  };
+  return text
+    .replace(/\b(?:according to|as per)\s+((?:[\p{L}\p{N}’'-]+\s+){0,4}?[\p{L}\p{N}’'-]+)(?=\s*(?:[,.;:!?।]|$|\s+(?:ke|ki|mein|me|ka|se|is|are|says|the|a|an|this|that|it|you|aap\w*|har|kisi|ek)\b))/giu,
+      (match, name: string) => isSupplied(name) ? "" : match)
+    .replace(/((?:[\p{L}\p{N}]+\s+){0,4}?[\p{L}\p{N}]+)\s+के अनुसार/gu, (match, name: string) => isSupplied(name) ? "" : match);
+}
+export const hasUnreviewedAttribution = (text: string, reviewed: readonly string[] = [], supplied: readonly string[] = []) => {
+  const unnamed = withoutSuppliedAttribution(text.replace(TRADITION_NAME, "").replace(OWN_READING, ""), supplied);
   const own = reviewed.map(squashQuote).filter((value) => value.length >= 12);
   const unquotedOwn = own.length ? text.replace(QUOTED_PASSAGE, (quote, inner: string = "") => {
     const squashed = squashQuote(inner);
