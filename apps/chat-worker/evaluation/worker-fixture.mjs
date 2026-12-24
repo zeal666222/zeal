@@ -59,6 +59,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { withoutSentences } from "./src/ai-chat-handler";
         export { hasUnreviewedAttribution } from "./src/knowledge/consultant-graph";
         export { isOpenFollowUp } from "./src/crisis-follow-up";
+        export { invitesThirdPartyChart } from "./src/kundali/third-party-invite";
         export { numerologyMethodQuestion, numerologyMethodReply } from "./src/domain/numerology-method";
         export { computeNavamsaLongitude } from "../../packages/astrology/src/vedic/navamsa";
         export { parseBirthDateTime } from "../../packages/astrology/src/vedic/rashi";
