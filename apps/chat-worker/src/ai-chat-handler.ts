@@ -40,7 +40,7 @@ import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
-import { chartReadable, conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
+import { aboutOtherPerson, chartReadable, conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
   chartInterpretationUnavailable, chartReadingPointer, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
@@ -330,8 +330,15 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
   // The room keeps what was asked (value-free intent) across a profile edit or correction; every reply rebuilds
   // the chart from the latest saved profile, so a follow-up ("aur weaknesses?") answers from the new chart.
-  const currentChartContext = intakeState?.mode === "ready" && isChartContinuation(trimmed)
-    && !isPrivateChartReply(previousAssistant?.content ?? "")
+  // "Jo bhi hai", "usme", "aur batao" continue the latest exchange. After a crisis reply, or a turn about someone else,
+  // that exchange is not the seeker's own reading, so it is never continued as one.
+  // The last three exchanges count: "jo bhi hai" then "aur batao" after a crisis reply are still about the crisis.
+  const exchangeAway = seekerTurns.slice(-3).some(({ content }) => aboutOtherPerson(content)
+    || requestBoundary(content, undefined, multilingual) === "crisis")
+    || priorMessages.filter(({ sender_id }) => sender_id === persona.userId).slice(-3)
+      .some(({ content }) => LOCAL_CRISIS_REPLIES.includes(content));
+  const currentChartContext = intakeState?.mode === "ready" && (exchangeAway || isChartContinuation(trimmed)
+    && !isPrivateChartReply(previousAssistant?.content ?? ""))
     ? { ...intakeState, interpretation: undefined } : intakeState;
   const arjunRoom = persona.id === "ai-astro-arjun";
   // "Haan" to the KP/Nadi limit's offer accepts the offered Parashari D1 reading.
@@ -539,6 +546,16 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const personalChartReady = () => Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob);
   // The fallback names the chart reading only where that reading answers the question and the seeker has not declined it.
   const chartPointer = () => personalChartReady() && !chartDeclined && chartReadable(trimmed);
+  // In place of a reply that stated an unverified personal result: the way to the verified one, not a dead end.
+  // Astrology points to the consented chart; otherwise the limit.
+  // A pointer is used only if it passes the same validation as any reply, so a replacement can never fail the turn.
+  const unverifiedPointer = (replyBoundary: (boundary: "calculationUnavailable", locale: typeof language, world: typeof worldLang) => string) => {
+    const pointer = chartPointer()
+      ? chartReadingPointer(language, trimmed, isWestern, worldLang, Boolean(intakeState?.mode === "ready" && intakeState.interpretation))
+      : undefined;
+    return pointer && validAstrology(pointer) && screenReply(pointer, persona, multilingual) ? pointer
+      : replyBoundary("calculationUnavailable", language, worldLang);
+  };
   const validAstrology = (text: string) => !isAstrologer
     || (personalAstrology ? !isUnverifiedPersonalClaim(text) && !hasUnsupportedAstrologyClaim(text) : !hasUnsupportedAstrologyClaim(text, false));
   const encoder = new TextEncoder();
@@ -1162,8 +1179,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                   : calculation?.status !== "verified" && assertsPersonalPlacement(candidate))
                 || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
                 provider = "local";
-                finalText = chartPointer() ? chartReadingPointer(language, trimmed, isWestern, worldLang, Boolean(intakeState?.mode === "ready" && intakeState.interpretation))
-                  : replyBoundary("calculationUnavailable", language, worldLang);
+                finalText = unverifiedPointer(replyBoundary);
               } else if (!refused && persona.category === "NUMEROLOGIST" && calculation?.status !== "verified"
                 && unverifiedNumerologyArithmetic(candidate, trimmed, hasExplicitInput(explicitNumerologyInput(trimmed)))) {
                 // A number is never the model's own arithmetic (BUG-003): the reply points to the calculator instead.
@@ -1247,8 +1263,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           groundedInterpretation = false;
           interpretationRevision = undefined;
           finalText = validAstrology(finalText) ? replyBoundary("blocked", language, worldLang)
-            : chartPointer() ? chartReadingPointer(language, trimmed, isWestern, worldLang, Boolean(intakeState?.mode === "ready" && intakeState.interpretation))
-            : replyBoundary("calculationUnavailable", language, worldLang);
+            : unverifiedPointer(replyBoundary);
           provider = "local";
           suggestions = [];
           // The platform fallback must also pass the final platform checks.

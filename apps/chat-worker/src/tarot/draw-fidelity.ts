@@ -10,7 +10,16 @@ import type { TarotSpreadPayload } from "./orchestrator";
 // tool made is replaced by an honest "no cards drawn yet" with a way to ask for a real draw.
 type Card = TarotSpreadPayload["cards"][number];
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-const CARD_NAMES = FULL_DECK.map(({ name }) => ({ name, pattern: new RegExp(`\\b${escape(name).replace(/^The\\s/u, "(?:The\\s+)?")}\\b`, "iu") }));
+// A one-word Major Arcana name is also an everyday word ("inner strength", "justice", "the sun is rising"): it names a
+// card when written as a proper noun ("Strength", "The Sun") or followed by "card". Every other name is unambiguous.
+const CARD_NAMES = FULL_DECK.map(({ name }) => {
+  const bare = name.replace(/^The\s+/u, "");
+  if (/\s/u.test(bare)) return { name, pattern: new RegExp(`\\b${escape(name).replace(/^The\\s/u, "(?:The\\s+)?")}\\b`, "iu") };
+  const word = escape(bare);
+  const proper = new RegExp(`(?:\\b[Tt]he\\s+)?\\b${word}\\b`, "u");
+  const card = new RegExp(`\\b${word}\\s+(?:card|कार्ड)|(?:card|कार्ड)\\s*[:\u2014-]?\\s*(?:the\\s+)?${word}\\b`, "iu");
+  return { name, pattern: { test: (text: string) => proper.test(text) || card.test(text) } };
+});
 const DRAW_CLAIM = /\bI(?:['’]ve| have)?\s+(?:just\s+)?(?:drawn|drew|pulled|picked|dealt)\b|\bI(?:['’]ll| will)\s+draw\b|\b(?:the|your)\s+(?:first\s+|second\s+|third\s+|next\s+)?card\s+(?:is|I drew|drawn)\b|\bthe cards? (?:drawn|I drew)\b|\b(?:maine|mainne)\b[^.!?।]{0,50}\b(?:nikal[ae]|draw kiy[ae]|kheench[ae]|khinch[ae])\b|\bcard hai\b|मैंने[^।!?]{0,50}(?:निकाल|खींच)/iu;
 
 export const namedCards = (text: string) => CARD_NAMES.filter(({ pattern }) => pattern.test(text)).map(({ name }) => name);

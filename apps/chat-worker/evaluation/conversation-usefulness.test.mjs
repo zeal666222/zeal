@@ -176,18 +176,18 @@ test("an invented placement in a chart-ready room points to the reading that ans
     assert.equal(guarded.modelCalls, 1);
     assert.doesNotMatch(guarded.text, /Shani dasham bhav/u);
     assert.doesNotMatch(guarded.text, DEAD_END);
-    assert.match(guarded.text, /verified kundali se iska jawab mil sakta hai\. Likhein “Meri kundali se career batao”/u);
+    assert.match(guarded.text, /Saved birth details se verified reading ke liye likhein “Meri kundali se career batao”/u);
     // The suggested request itself reads the chart.
     assert.ok(chartOf(await turn(f, ARJUN, "Meri kundali se career batao")));
     // After a reading, the fallback points back to it instead of asking for it again.
     const after = await turn(f, ARJUN, "Mujhe naukri badalni chahiye ya nahi?");
-    assert.match(after.text, /^Upar di gayi verified reading hi aapki kundali dikhati hai;/u);
+    assert.match(after.text, /^Upar di gayi verified reading saved birth details se bani hai;/u);
     // English, Hindi and Western rooms.
     const en = await setup({ script: () => "Your chart shows Saturn in the 10th house, so your career will grow slowly." });
     assert.match((await turn(en, "ai-astro-emma", "Should I change my job?")).text,
       /^I won’t state chart placements from guesswork, but your verified chart can answer this\. Ask “What does my chart say about my career\?”/u);
     const hi = await setup({ script: () => "आपकी कुंडली में शनि दसवें भाव में है।" });
-    assert.match((await turn(hi, ARJUN, "क्या मुझे नौकरी बदलनी चाहिए?")).text, /सत्यापित कुंडली से इसका जवाब मिल सकता है। लिखें “मेरी कुंडली से करियर बताइए”/u);
+    assert.match((await turn(hi, ARJUN, "क्या मुझे नौकरी बदलनी चाहिए?")).text, /सहेजी गई जन्म जानकारी से सत्यापित रीडिंग के लिए लिखें “मेरी कुंडली से करियर बताइए”/u);
     // A decline, a concept question and a calculation the tools lack keep the general limit.
     const general = await setup({ script: () => "Your composite Sun is in Libra, so your bond is balanced." });
     assert.match((await turn(general, "ai-astro-ananya", "What is my compatibility with my partner?")).text,
