@@ -9,9 +9,9 @@ const { transpileModule, ModuleKind, ScriptTarget } = require("typescript");
 function load() {
   const source = readFileSync(resolve(__dirname, "../lib/chat/private-kundali.ts"), "utf8");
   const { outputText } = transpileModule(source, { compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 } });
-  const module = { exports: {} };
-  new Function("module", "exports", "require", outputText)(module, module.exports, require);
-  return module.exports;
+  const loaded = { exports: {} };
+  new Function("module", "exports", "require", outputText)(loaded, loaded.exports, require);
+  return loaded.exports;
 }
 const { acceptConsentEvent, chartSnapshotDecision, hideWithdrawnChartReplies, isPrivateChartReplyText, legacyChartAllowed, CHART_CONSENT_WITHDRAWN_NOTICE } = load();
 const chart = { provenance: { status: "verified", method: "parashari" } };
