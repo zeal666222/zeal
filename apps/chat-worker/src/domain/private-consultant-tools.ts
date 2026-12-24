@@ -130,7 +130,9 @@ export const numerologyCalculatorPointer = (language: ConversationLanguage) => N
   "Numerology numbers are calculated with the verified calculator only, not by hand. Ask for example “Calculate Pythagorean Expression for Asha Sample” or “Calculate life path for 1995-04-15”.",
   "अंकशास्त्र के अंक केवल सत्यापित कैलकुलेटर से निकाले जाते हैं, हाथ से नहीं। उदाहरण के लिए पूछें: “Calculate Pythagorean Expression for Asha Sample” या “Calculate life path for 1995-04-15”।",
   "Numerology numbers sirf verified calculator se nikaale jaate hain, haath se nahi. Jaise poochiye: “Calculate Pythagorean Expression for Asha Sample” ya “Calculate life path for 1995-04-15”."]);
-const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-sanjay"]);
+// POLICY-2 (approved 2026-12-24): Priyanka's catalogue tradition is Cheiro-lineage Chaldean, so her room uses the same
+// verified Chaldean table as Lakshmi and Sanjay.
+const CHALDEAN = new Set(["ai-numero-lakshmi", "ai-numero-priyanka", "ai-numero-sanjay"]);
 const CONVENTION_BOTH = "Pythagorean & Chaldean";
 export function numerologyNeedsProfile(request: Extract<LocalRequest, {kind: "numerology"}>, id: string) {
   // Inputs typed in the request are calculated on their own: the saved profile is not read.

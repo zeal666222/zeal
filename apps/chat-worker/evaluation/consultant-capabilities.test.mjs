@@ -121,7 +121,7 @@ test("'name number' is the Expression number for every numerologist, behind the 
     const f = await setup();
     for (const id of NUMEROLOGISTS) {
       // Rooms without the Chaldean table refuse that convention before consent (tested below).
-      for (const message of ["What is my name number?", ...(["ai-numero-lakshmi", "ai-numero-sanjay"].includes(id) ? ["Calculate my Chaldean name number"] : [])]) {
+      for (const message of ["What is my name number?", ...(["ai-numero-lakshmi", "ai-numero-priyanka", "ai-numero-sanjay"].includes(id) ? ["Calculate my Chaldean name number"] : [])]) {
         const r = await turn(f, id, message);
         assert.equal(r.modelCalls, 0, `${id}: ${message}`);
         assert.match(r.text, /May I use your saved name or birth date[\s\S]*\nExpression$/u, `${id}: ${message}`);
@@ -207,13 +207,13 @@ test("Chaldean values come only from the Chaldean table, in the rooms that have 
     tick = advance;
     const f = await setup();
     // "Asha Fictional": Chaldean 1+3+5+1+8+1+3+4+1+7+5+1+3 = 43 → 7; Pythagorean 55 → 10 → 1.
-    for (const id of ["ai-numero-lakshmi", "ai-numero-sanjay"]) {
+    for (const id of ["ai-numero-lakshmi", "ai-numero-priyanka", "ai-numero-sanjay"]) {
       await turn(f, id, "calculate my chaldean name number");
       assert.match((await turn(f, id, CONFIRM)).text, /^\*\*Private numerology\*\*\nChaldean\n- Expression — 43 → 7\n/u, id);
       await turn(f, id, "What is my name number?");
       assert.match((await turn(f, id, CONFIRM)).text, /^\*\*Private numerology\*\*\nPythagorean\n- Expression — 55 → 10 → 1\n/u, id);
     }
-    for (const id of ["ai-numero-amara", "ai-numero-isabella", "ai-numero-kwame", "ai-numero-priyanka"]) {
+    for (const id of ["ai-numero-amara", "ai-numero-isabella", "ai-numero-kwame"]) {
       const r = await turn(f, id, "Calculate my Chaldean name number");
       assert.match(r.text, /Pythagorean table only, so a Chaldean number isn’t calculated here/u, id);
       assert.doesNotMatch(r.text, /May I use your saved/u, `${id}: no consent is requested for a calculation it won't make`);

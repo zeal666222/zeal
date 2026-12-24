@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { offline } from "./worker-fixture.mjs";
 import { CONSENT_PROMPT, NUMEROLOGISTS, chain, chal, pyth, setup } from "./p1-fixture.mjs";
 
-const CHALDEAN_ROOMS = new Set(["lakshmi", "sanjay"]);
+// POLICY-2 (2026-12-24): Priyanka joins the Chaldean rooms.
+const CHALDEAN_ROOMS = new Set(["lakshmi", "priyanka", "sanjay"]);
 
 test("Z34-11 (BUG-003) sanjay: a Pythagorean/Chaldean comparison comes from the calculator, not the model", async () => {
   await offline(async () => {
