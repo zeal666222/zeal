@@ -42,7 +42,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (!(await resourceScopeAllows(env, url))) {
-      return new Response(JSON.stringify({ error: "Isolated configuration refused: loopback host and isolated database required" }),
+      return new Response(JSON.stringify({ error: "Isolated configuration refused: its isolated database marker (and, for local configs, a loopback host) is required" }),
         { status: 503, headers: { "Content-Type": "application/json" } });
     }
     const corsHeaders = {

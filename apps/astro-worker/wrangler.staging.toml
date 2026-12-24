@@ -1,0 +1,17 @@
+# Staging Astro Worker: a stateless copy of production (no bindings, no data) for the pre-release retest.
+# Deploy only with the owner's approval: `npm run deploy:staging` (runs scripts/staging/preflight.mjs first).
+name = "zeal-astro-staging"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[build]
+command = ""
+
+[vars]
+ENVIRONMENT = "staging"
+
+[observability]
+enabled = true
+head_sampling_rate = 1

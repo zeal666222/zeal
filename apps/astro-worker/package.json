@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "deploy:staging": "node ../../scripts/staging/preflight.mjs astro && wrangler deploy --config wrangler.staging.toml"
   },
   "dependencies": {
     "@zeal/astrology": "*"

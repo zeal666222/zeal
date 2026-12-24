@@ -1,0 +1,60 @@
+# Staging Chat Worker: an isolated copy of production for the pre-release retest. Nothing here is deployed
+# until the owner approves; see apps/web/e2e/ai-consultants STAGING runbook and scripts/staging/preflight.mjs.
+#
+# Isolation, enforced in code and by evaluation/staging-scope.test.mjs:
+#  - its own Worker name, D1 database and R2 bucket; no cron;
+#  - RESOURCE_SCOPE = "staging": the Worker answers 503 unless its D1 carries the 'staging' marker
+#    (written once by `npm run db:mark:staging`), which no production database has;
+#  - no production URLs: the Astro Worker is the staging copy, and Supabase points at the staging project
+#    (SUPABASE_URL and keys are Worker secrets, set with `wrangler secret put --config wrangler.staging.toml`).
+# Model, tools and feature flags match production (wrangler.toml) so results stay comparable with run full-660.
+#
+# Fill the two REPLACE_ME values after `wrangler d1 create zeal-chat-staging-db` and after deploying the staging
+# Astro Worker; scripts/staging/preflight.mjs refuses to deploy while any remain.
+name = "zeal-chat-staging"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+ENVIRONMENT = "staging"
+RESOURCE_SCOPE = "staging"
+AI_CHAT_PRIVATE_KUNDALI = "priya-v1"
+AI_CHAT_SHARED_PROFILE = "v1"
+AI_CHAT_GEOCODER = "geonames"
+AI_CHART_INTERPRETATION_MODE = "local-v1"
+ASTRO_WORKER_URL = "https://zeal-astro-staging.REPLACE_ME_ACCOUNT_SUBDOMAIN.workers.dev"
+CF_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+AI_CHAT_APPROVED_PROVIDERS = "cfBinding:@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zeal-chat-staging-db"
+database_id = "REPLACE_ME_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "zeal-chat-staging"
+
+[ai]
+binding = "AI"
+
+[durable_objects]
+bindings = [
+  { name = "CHAT_GATE", class_name = "ChatGate" },
+  { name = "CHAT_ROOM", class_name = "ChatRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatGate"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["ChatRoom"]
+
+[observability]
+enabled = true
+head_sampling_rate = 1
