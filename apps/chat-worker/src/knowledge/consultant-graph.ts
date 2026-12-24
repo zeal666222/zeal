@@ -114,7 +114,14 @@ const modelCitation = /https?:|\bwww\.|\b(?:according to|según|de acordo com|ve
 const QUOTED_PASSAGE = /[“"«]([^”"»]{1,400})[”"»]/gu;
 const quotesPassage = (text: string) => [...text.matchAll(QUOTED_PASSAGE)]
   .some(([, inner = ""]) => inner.trim().split(/\s+/u).length >= 6);
-export const hasUnreviewedAttribution = (text: string) => modelCitation.test(text) || quotesPassage(text);
+// "According to Vastu Shastra" or "according to numerology" names the practice the room is about; it cites no source.
+// It is set aside before the citation check, so "No. According to Vastu Shastra, a layout cannot guarantee wealth" is not
+// blocked (production retest prod-t1, Z44-06). A named text, verse or link after it is still a citation.
+const TRADITION_NAME = /\b(?:according to|as per|per)\s+(?:the\s+)?(?:(?:principles|tradition|basics|rules)\s+of\s+)?(?:(?:vedic|western|chinese|kp|nadi|hellenistic)\s+)?(?:vastu(?:\s+shastra)?|numerology|astrology|jyotish|tarot|feng\s+shui|ayurveda|reiki|palmistry|(?:chaldean|pythagorean)\s+numerology|this\s+(?:tradition|practice|system)|the\s+tradition)\b(?!(?:\s+shastra)?\s+(?:texts?|scriptures?|books?|verses?|shlokas?|granth))/giu;
+export const hasUnreviewedAttribution = (text: string) => {
+  const unnamed = text.replace(TRADITION_NAME, "");
+  return modelCitation.test(unnamed) || quotesPassage(text);
+};
 const otherTradition = /\b(?:vedic|kundal[il]i?|jyotish|navamsha|nakshatra|dasha|mantra|dosha)\b|(?:कुंडली|नवांश|नक्षत्र|दशा|मंत्र|दोष)/iu;
 // Advice is a practice the seeker is told to take up. "You must know the birth time" prescribes nothing (BUG-005).
 const prescribing = /\b(?:recommend|prescribe|chant|wear|perform|recite|debes|recita|entona)\b|\b(?:you |one )?must (?:chant|wear|perform|recite|do|fast|donate|keep|offer|start)\b|(?:करें|जपें|ردد)/iu;
