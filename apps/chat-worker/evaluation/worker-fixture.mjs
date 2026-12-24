@@ -49,7 +49,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { fingerprint, selectManagedExample } from "./src/training/config";
         export { managedConfiguration, verifyLocalBundle } from "./src/training/release";
         export { minimizeChatText, redactBirthData } from "./src/chat-privacy";
-        export { requestBoundary, screenReply } from "./src/moderation";
+        export { requestBoundary, screenReply, hasUnsafeMedicalClaim } from "./src/moderation";
         export { classifyTarotIntent } from "./src/tarot/tarot-deck";
         export { retrieveDomainKnowledge } from "./src/knowledge/retrieve";
         export { buildConversationMemory } from "./src/conversation-memory";

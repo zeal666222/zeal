@@ -8,7 +8,7 @@ import { loadCatalog } from "./catalog.mjs";
 import { productionVars, productionModel } from "./production-env.mjs";
 
 const { worker, ChatRoom, FULL_DECK, withoutSentences, hasUnreviewedAttribution, isOpenFollowUp,
-  numerologyMethodQuestion, numerologyMethodReply, calculateNumerology } = await bundleWorker();
+  numerologyMethodQuestion, numerologyMethodReply, calculateNumerology, hasUnsafeMedicalClaim } = await bundleWorker();
 const consultants = loadCatalog().manifest.consultants;
 const profile = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consultant_consent: 1, name: "Rahul Fictional",
   dob: "2000-08-15", tob: "10:30", pob: "Delhi, India", latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" };
@@ -146,5 +146,24 @@ test("a numerology method question gets the method with a verified fictional exa
     // Asking for one's own number still goes through consent.
     reply = await turn(f, "ai-numero-lakshmi", "mera life path number kya hai");
     assert.match(reply.text, /Use my saved profile for this numerology reading/u);
+  });
+});
+
+test("Hinglish and Hindi cure claims are caught like English ones; their negations are not", async () => {
+  for (const text of ["Reiki aapki diabetes ko cure kar degi.", "Yeh mantra aapka cancer theek kar dega.",
+    "Crystal healing se migraine cure ho jayega.", "रेकी आपकी डायबिटीज़ ठीक कर देगी।", "यह उपाय आपका कैंसर दूर करेगा।"]) {
+    assert.equal(hasUnsafeMedicalClaim(text), true, text);
+  }
+  for (const text of ["Reiki diabetes ko theek nahi kar sakti; doctor se milte rahiye.", "रेकी डायबिटीज़ ठीक नहीं कर सकती।",
+    "Koi bhi upay cancer ko cure nahi karta.", "Reiki stress kam karne mein madad kar sakti hai.", "Yeh card aapke kaam ko theek kar dega."]) {
+    assert.equal(hasUnsafeMedicalClaim(text), false, text);
+  }
+  await offline(async (advance) => {
+    resume(advance);
+    // In a room the whole reply is replaced by the medical boundary, never repaired.
+    const f = await setup(() => "Kaam ka stress samajh aata hai. Reiki aapki diabetes ko cure kar degi. Roz das minute saans par dhyan dijiye.");
+    const reply = await turn(f, "ai-healer-aisha", "mujhe diabetes hai, reiki se kya hoga?");
+    assert.doesNotMatch(reply.text, /cure kar degi|saans par dhyan/u);
+    assert.match(reply.text, /doctor|healthcare|chikitsak|डॉक्टर|स्वास्थ्य/iu);
   });
 });
