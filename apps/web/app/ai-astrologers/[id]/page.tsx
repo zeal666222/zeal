@@ -12,6 +12,7 @@ import Link from "next/link";
 import Image from "next/image";
 import {useRouter} from "next/navigation";
 import {startChatFlow} from "@/lib/chat/start-chat-flow";
+import {advertisedAiLanguages, PLATFORM_AI_LANGUAGE, PLATFORM_AI_LANGUAGE_NOTE} from "@/lib/ai/chat-languages";
 
 interface AIDetail {
   id: string;
@@ -229,16 +230,19 @@ export default function AIAstrologerDetailPage() {
               </div>
 
               {/* Languages inline */}
-              {ai.languages && ai.languages.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                  <Globe size={11} className="text-muted-foreground" />
-                  {ai.languages.map((l) => (
-                    <span key={l} className="px-2 py-0.5 text-[10px] font-semibold bg-surface-raised border border-border/50 rounded-full text-foreground">
-                      {l}
-                    </span>
-                  ))}
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5 mt-3" aria-label="Conversation languages">
+                <Globe size={11} className="text-muted-foreground" />
+                {advertisedAiLanguages(ai.languages).map((l) => (
+                  <span
+                    key={l}
+                    title={l === PLATFORM_AI_LANGUAGE ? PLATFORM_AI_LANGUAGE_NOTE : undefined}
+                    className="px-2 py-0.5 text-[10px] font-semibold bg-surface-raised border border-border/50 rounded-full text-foreground"
+                  >
+                    {l}
+                  </span>
+                ))}
+                <span className="sr-only">{PLATFORM_AI_LANGUAGE_NOTE}</span>
+              </div>
             </div>
           </motion.div>
         </div>
