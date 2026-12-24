@@ -29,7 +29,6 @@ import { chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, val
 import { LANGUAGE, PersonaEngine } from "./persona-engine";
 import { withStructuralSafety } from "./domain/structural-safety";
 import { boundaryReply, hasUnsafeMedicalClaim, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
-import { generateHardcoded } from "./ai-engine/hardcoded-oracle";
 import { resolveChatPreferences } from "./support/language";
 import { resolveCommunication } from "./support/multilingual";
 import { minimizeChatText, redactBirthData } from "./chat-privacy";
@@ -41,10 +40,10 @@ import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
 import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
-import { conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
+import { chartReadable, conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
-  chartInterpretationUnavailable, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
+  chartInterpretationUnavailable, chartReadingPointer, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
   prepareChartInterpretation, privateChartRevision, projectVerifiedChart, renderChartSelection, topicFocus, validateChartSelection,
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
@@ -340,7 +339,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // Every consultant can tell the seeker their own saved details, read locally (never through the provider).
   const savedRecall = !privateKundali && !opener && !detailsSplit && !suppressDetails && !otherPersonRequest && !consentRefused ? savedDetailsQuestion(trimmed) : undefined;
   const requestedPrivate = privateKundali && !opener
-    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : routed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern, dualTradition) : null;
+    ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : routed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern, dualTradition,
+      Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob)) : null;
   // In a refused room a request that would read the saved profile or build a chart is answered locally instead.
   const classified = consentRefused ? null : requestedPrivate;
   const consentBlockedRequest = consentRefused && !consentChange && !otherPersonRequest
@@ -506,8 +506,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     : noPublicText && birthRedaction.disclosed ? "chartInputsUnavailable"
       : containsBirthDetails || noPublicText || (soulCommand && !soul) ? "private" : undefined);
   const lastTarotIntent = previousSeeker && classifyTarotIntent(previousSeeker, false, multilingual);
+  // A spread among the consultant's last three replies is still the subject: "kya kya hai usme", then "jo bhi hai",
+  // then "career ke related batao" all discuss it (production, 24 Dec). One plain reply no longer breaks the thread.
+  const recentSpread = priorMessages.filter(({ sender_id }) => sender_id === persona.userId).slice(-3)
+    .some(({ type }) => type === "tarot_spread");
   const justDiscussedSpread = previousAssistant?.type === "tarot_spread"
-    || lastTarotIntent === "follow-up";
+    || lastTarotIntent === "follow-up" || recentSpread;
   const requestedTarot = localBoundary || practice || soul ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual);
   const isTarot = persona.category === "TAROT";
   const deniedTarot = requestedTarot === "draw" && (!isTarot || unsupportedTarotDeck.test(privateText))
@@ -531,6 +535,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // Personal chart requests may not get unverified placements or predictions. Educational questions,
   // hypothetical examples and explanations are answered naturally; only guarantees are refused.
   const personalAstrology = isPersonalChartRequest(calculation);
+  // A verified chart this room may read: the fallback for an invented placement points to it instead of a dead end.
+  const personalChartReady = () => Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob);
+  // The fallback names the chart reading only where that reading answers the question and the seeker has not declined it.
+  const chartPointer = () => personalChartReady() && !chartDeclined && chartReadable(trimmed);
   const validAstrology = (text: string) => !isAstrologer
     || (personalAstrology ? !isUnverifiedPersonalClaim(text) && !hasUnsupportedAstrologyClaim(text) : !hasUnsupportedAstrologyClaim(text, false));
   const encoder = new TextEncoder();
@@ -1040,10 +1048,14 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel, and the app reads it for them on request; the limits on personal charts above mean only that you cannot see its values. Never ask for birth details again, invent placements, or say no personal information is available. "
                 + (intakeState?.mode === "ready" && intakeState.interpretation
                   ? " A reading from it is already in this conversation: never offer to analyse the chart again; answer the question asked."
-                  : " For a personal or chart-specific question, invite them to ask for a chart reading (for example \"Tell me about myself\" or \"Analyse my D1 for career\"); otherwise answer the question itself.")
+                  : " Answer the question itself. If it needs their chart, say in one sentence that they can ask, for example, \"What does my chart say about my career?\".")
+                // A clarifying question instead of an answer looped live chats ("D1 ya D9?", "kis kshetra mein?").
+                + " Never reply with only a clarifying question, and never ask which chart, division or life area to use; give a useful answer to what was asked."
                 : intakeState?.mode === "pending" ? "\nPRIVATE CHART STATE: The app is collecting birth details privately. Answer the seeker's actual question. Do not ask for birth details yourself; the app does that."
                   : "\nPRIVATE CHART STATE: No birth details are saved yet. For a personal reading, say the app can calculate a verified chart once they share birth date, time and place here privately; never claim to know them already.";
-            const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, isAstrologer);
+            // Short turns ("haan", "batao", "jo bhi hai") are read against the latest exchange in every room, not only
+            // astrologers': a reply that left the seeker a question is answered rather than asked again.
+            const memory = legacyMemory ? undefined : buildConversationMemory(history, privateText, tarotIntent === "follow-up", multilingual, true);
             // Value-free instructions for this turn only.
             const turnNote = (records ? PROVENANCE_NOTE : "") + (introduction ? "\nTHIS TURN: The seeker asked you to introduce yourself. Begin with a brief introduction (your name, that you are a Zeal AI consultant, your tradition and how you help), then answer the rest of their message." : "")
               + (isAstrologer && conceptQuestion(routed) ? "\nTHIS TURN: The seeker is asking what astrology can show or what a concept means, not for a reading of their chart. Answer that question directly: say plainly what the tradition holds and, separately, what evidence does or does not support; never present a belief as proven. Do not list or invent chart placements." : "")
@@ -1113,7 +1125,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const candidate = (reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
               ? withoutGraphGuidance(read.candidate, graph) : read.candidate), persona.category, language), persona.category), {
               category: persona.category, specialties: persona.specialties,
-              chartAvailable: Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob),
+              chartAvailable: personalChartReady(),
               roomSpread: isTarot && priorMessages.some(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread"),
             }, language), persona.gender, language)));
             upstreamEnded = performance.now();
@@ -1150,7 +1162,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                   : calculation?.status !== "verified" && assertsPersonalPlacement(candidate))
                 || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {
                 provider = "local";
-                finalText = replyBoundary("calculationUnavailable", language, worldLang);
+                finalText = chartPointer() ? chartReadingPointer(language, trimmed, isWestern, worldLang, Boolean(intakeState?.mode === "ready" && intakeState.interpretation))
+                  : replyBoundary("calculationUnavailable", language, worldLang);
               } else if (!refused && persona.category === "NUMEROLOGIST" && calculation?.status !== "verified"
                 && unverifiedNumerologyArithmetic(candidate, trimmed, hasExplicitInput(explicitNumerologyInput(trimmed)))) {
                 // A number is never the model's own arithmetic (BUG-003): the reply points to the calculator instead.
@@ -1179,17 +1192,11 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                           : language === "hi" || language === "mixed" ? "इस स्प्रेड का कौन सा प्रतीक ध्यान खींचता है? उसे अपने किसी व्यावहारिक चुनाव से जोड़कर देखें।"
                             : language === "en" ? "Which image or position in the existing spread stands out? We can explore how it relates to one choice within your control."
                               : "Is spread mein kaunsi tasveer ya position dhyan kheenchti hai? Use apne kisi practical choice se jodkar dekhein."
-                    : isAstrologer
-                    ? language === "hi" || language === "mixed" ? "यह मैंने ऊपर बताया है। किसी एक हिस्से को और गहराई से देखें?"
+                    // Every room repeats the same short, language-matched offer. The old oracle template quoted the
+                    // seeker's words back in English ("I’m responding to your question “JO BHI HAI”") in Hinglish chats.
+                    : language === "hi" || language === "mixed" ? "यह मैंने ऊपर बताया है। किसी एक हिस्से को और गहराई से देखें?"
                       : language === "en" ? "I've covered that above. Shall I go deeper into one part, or look at it another way?"
-                        : "Yeh maine upar bataya hai. Kisi ek hisse ko aur detail mein dekhein?"
-                    : generateHardcoded({
-                    personaName: persona.name,
-                    personaCategory: persona.category,
-                    systemPrompt: persona.systemPrompt,
-                    userMessage: privateText,
-                    locale: language === "hi" ? "hi" : language === "roman-hi" || language === "hinglish" ? "hi-en" : "en",
-                  });
+                        : "Yeh maine upar bataya hai. Kisi ek hisse ko aur detail mein dekhein?";
                   provider = "local-diversified";
                 }
                 if (!persona.pilotVersion && !refused && !/^(?:as an ai|i (?:can(?:not|['’]t)|won['’]t|am unable))/i.test(candidate)) {
@@ -1239,7 +1246,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           (!screenReply(finalText, persona, multilingual) || (!groundedInterpretation && !validAstrology(finalText))))) {
           groundedInterpretation = false;
           interpretationRevision = undefined;
-          finalText = replyBoundary(validAstrology(finalText) ? "blocked" : "calculationUnavailable", language, worldLang);
+          finalText = validAstrology(finalText) ? replyBoundary("blocked", language, worldLang)
+            : chartPointer() ? chartReadingPointer(language, trimmed, isWestern, worldLang, Boolean(intakeState?.mode === "ready" && intakeState.interpretation))
+            : replyBoundary("calculationUnavailable", language, worldLang);
           provider = "local";
           suggestions = [];
           // The platform fallback must also pass the final platform checks.

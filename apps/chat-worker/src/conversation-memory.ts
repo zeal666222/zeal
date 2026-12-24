@@ -18,6 +18,9 @@ export function shortTurnIntent(text: string) {
   if (/^(?:haan|han|ha|yes|sure|ji|हाँ|हां|जी)$/u.test(value)) return "affirmation";
   if (/^(?:nahi|nahin|nhi|no|नहीं)$/u.test(value)) return "decline";
   if (/^(?:batao|bataiye|continue|go on|haan batao|बताओ|बताइए|आगे बताइए)$/u.test(value)) return "continue";
+  // "Jo bhi hai", "sab kuch", "whatever", "aap batao": the seeker leaves the choice to the consultant. Answering it with
+  // the same clarifying question looped live chats (production, 24 Dec: "JO BHI HAI" to Arjun's "kis kshetra mein?").
+  if (/^(?:(?:ok(?:ay)?|theek hai|thik hai|haan|ha|achha|accha)[,\s]+)?(?:jo\s+bhi(?:\s+(?:hai|ho|h))?|sab(?:\s*kuch)?|sabhi|kuch\s+bhi|koi\s+bhi|everything|anything|whatever|all of it|any|aap(?:\s+hi)?\s+(?:batao|bataiye|decide karo|chuno|dekh lo)|you (?:choose|decide|pick)|up to you|जो\s*भी(?:\s*है)?|सब\s*कुछ|कुछ\s*भी|आप\s*(?:ही\s*)?बताइए)(?:\s+(?:batao|bataiye|chalega|please|pls))?$/u.test(value)) return "open";
 }
 
 const RESET = /^(?:\/?reset memory|clear (?:chat |conversation )?memory|forget (?:this|our) conversation|is chat ki memory reset karo|इस चैट की याददाश्त रीसेट करें)[.!।]?$/iu;
@@ -77,7 +80,9 @@ export function buildConversationMemory(history: MemoryMessage[], request: strin
   const shortIntent = conversational ? shortTurnIntent(request) : undefined;
   const contextual = conversational && /^(?:can you tell me (?:when|if)|when (?:will|can) i|ab batao|haan batao)\b/iu.test(request);
   const followUp = !correction && !switched && (tarotFollowUp || deliveryChange || Boolean(shortIntent) || contextual || FOLLOW.test(request)
-    || (multilingual && (FOLLOW_REFERENCE.test(request) || /^(?:usi|phir|pichhl[ae]|uska|उसका|उसी|पहले वाले)(?:[\s?।]|$)/iu.test(request))));
+    || (multilingual && (FOLLOW_REFERENCE.test(request) || /^(?:usi|phir|pichhl[ae]|uska|उसका|उसी|पहले वाले)(?:[\s?।]|$)/iu.test(request)
+      // "Kya kya hai usme", "isme aur kya hai": a pointer back at the previous answer, wherever it sits in the turn.
+      || /\b(?:usme|isme|usmein|ismein|us\s+m[ae]in|is\s+m[ae]in)\b|उसमें|इसमें/iu.test(request))));
   const requestKey = key(request);
   const query = terms(requestKey);
   const groups: MemoryMessage[][] = [];

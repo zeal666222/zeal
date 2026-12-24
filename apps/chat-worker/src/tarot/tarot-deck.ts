@@ -153,12 +153,16 @@ const FOLLOW_UP = /\b(?:existing|previous|last|this|that|these|those|second|firs
 
 const IMPLICIT_FOLLOW_UP = /^(?:(?:please )?(?:interpret|explain|read) the spread|what does (?:it|that) mean|tell me more|go deeper|how so|could you expand|aur batao|iska kya matlab|इसका क्या मतलब|और बताइए)/iu;
 
+// Right after a spread, these point back at it (production, 24 Dec): "kya kya hai usme" (what's in it), "jo bhi hai"
+// (whatever there is) answering a question, "dekhke batao" (look and tell me), or a life area asked of it
+// ("career ke related batao"). Without the spread the model has no cards to discuss and answers generically.
+const SPREAD_CONTEXT_FOLLOW_UP = /\b(?:usme|isme|usmein|ismein|us\s+m[ae]in|is\s+m[ae]in|in (?:it|that|this|them)|dekh\s*(?:ke|kar)|look(?:ing)? at (?:it|them|this)|check kar(?:ke|o))\b|उसमें|इसमें|देखकर|देखके|^(?:(?:ok(?:ay)?|theek hai|haan)[,\s]+)?(?:jo\s+bhi(?:\s+(?:hai|ho))?|sab(?:\s*kuch)?|kuch\s+bhi|everything|anything|whatever|all of it|जो\s*भी(?:\s*है)?|सब\s*कुछ)(?:\s+(?:batao|bataiye|please))?[.!?।\s]*$|\b(?:career|carrer|job|naukri|work|business|money|paisa|finance|love|relationships?|rishte?|shaadi|marriage|health|family)\b.{0,40}\b(?:bata(?:o|iye|ao)|kya (?:kehta|kehti|kahta|kahti|hai)|kaisa|kaisi|what (?:does|about)|tell me)\b/iu;
 export function classifyTarotIntent(message: string, justDiscussedSpread = false, multilingual = true): TarotIntent {
   const text = message.normalize("NFKC").trim();
   const explaining = /\b(?:how (?:do|does|should|to)|how can i|what (?:is|does)|explain)\b|कैसे|क्या मतलब|kaise|matlab/iu.test(text);
   if (!explaining && !NEGATED_DRAW.test(text) && (EXPLICIT_DRAW.test(text) || NAMED_DRAW.test(text) || READING_REQUEST.test(text) || ANY_READING_REQUEST.test(text))) return "draw";
   if (multilingual && justDiscussedSpread && EXISTING_TAROT_TERMS.test(text)) return "follow-up";
-  if (FOLLOW_UP.test(text) || (justDiscussedSpread && IMPLICIT_FOLLOW_UP.test(text))) return "follow-up";
+  if (FOLLOW_UP.test(text) || (justDiscussedSpread && (IMPLICIT_FOLLOW_UP.test(text) || SPREAD_CONTEXT_FOLLOW_UP.test(text)))) return "follow-up";
   if (!TAROT_TERMS.test(text)) return "none";
   return /\bspread\b|स्प्रेड/iu.test(text) ? "spread-explanation" : "concept";
 }
