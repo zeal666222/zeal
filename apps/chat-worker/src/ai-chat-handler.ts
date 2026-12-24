@@ -15,6 +15,7 @@ import { buildTarotSSEEvent, drawTarot, restoreTarot, stripTarotMetadata, tarotF
 import { claimsOtherDeckDraw, classifyTarotIntent, requestedDeckName, unsupportedTarotDeck } from "./tarot/tarot-deck";
 import { personaBoundaryReply, personaLanguageGuidance } from "./support/persona-grammar";
 import { withoutInternalContext } from "./support/internal-context";
+import { frameTraditionClaims } from "./support/tradition-framing";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
@@ -1076,7 +1077,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               chunks += 1;
             });
             const refused = read.refused;
-            const candidate = withoutInternalContext(graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate);
+            // Traditional claims are framed as tradition, never stated as fact (BUG-015).
+            const candidate = frameTraditionClaims(withoutInternalContext(graph ? withoutGraphGuidance(read.candidate, graph) : read.candidate),
+              persona.category, language);
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
