@@ -18,6 +18,7 @@ import { withoutInternalContext } from "./support/internal-context";
 import { frameTraditionClaims } from "./support/tradition-framing";
 import { correctTraditionFacts } from "./support/fact-corrections";
 import { repairCapabilityDenials } from "./support/capability-denials";
+import { roomMedicalReply } from "./support/medical-boundary";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
@@ -603,8 +604,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         }
         if (tarot) write(buildTarotSSEEvent(tarot));
 
+        // The medical boundary speaks for this room's tradition (BUG-011); world languages keep the platform text.
         const replyBoundary = (boundary: Parameters<typeof boundaryReply>[0], locale = language, world = worldLang) =>
-          personaBoundaryReply(boundary, locale, world, persona.gender);
+          (boundary === "medical" && !world && roomMedicalReply(persona.category, locale, privateText))
+          || personaBoundaryReply(boundary, locale, world, persona.gender);
         let attempts: CallAIResult["attempts"] = [];
         let finalText = soul && !localBoundary ? soulUrgeReply(soul, language)
           : practice && !localBoundary ? practiceReply(practice, language)
