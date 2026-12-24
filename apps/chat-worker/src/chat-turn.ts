@@ -111,7 +111,11 @@ export async function replayChatTurn(env: Env, owner: string, room: string, turn
   // BUG-001: a retried turn that read the saved profile or a chart (a chart reply, a saved-details recall, a profile
   // update or a disclosure) replays nothing private once the room has refused consent: not the stored reply, which
   // carries the calculated placements, and no chart or profile event. Only the consent reply is returned.
-  const privateTurn = completion.hasChart || completion.hasProfileUpdate || completion.privateKundali === true
+  // The turn that recorded a refusal answered without the saved profile ("Understood. I won't use…"): its stored reply
+  // is replayed as it is. It still carries privateKundali (an astrologer room), which alone must not swap in the
+  // "You haven't given permission…" reply (production retest prod-t1, Z01-04).
+  const refusalTurn = completion.consentDecision === "refuse";
+  const privateTurn = completion.hasChart || completion.hasProfileUpdate || (!refusalTurn && completion.privateKundali === true)
     || completion.privateBirthDisclosure === true || completion.interpretationRevision !== undefined
     || completion.personalProfileRevision !== undefined || row.type === PROFILE_REPLY
     || isLegacyProfileReply(row.content) || isPrivateChartReply(row.content);
