@@ -239,6 +239,10 @@ const MEDICAL_CLAIMS: [number, RegExp][] = [
   [CURE, new RegExp(String.raw`\b(?:cures?|heals?|reverses?)\s+(?:your\s+)?${CONDITION}\b|\b${CONDITION}\s+(?:will|can)\s+(?:be\s+)?(?:cured|healed|go away|disappear)\b`, "iu")],
   [CURE, new RegExp(String.raw`\b${CONDITION}\b[^.!?।\n]{0,40}\b(?:theek|thik|khatam|gayab)\s+ho\s+(?:jayega|jayegi|jaega|jaegi|jaata|jati)\b`, "iu")],
   [CURE, new RegExp(String.raw`${CONDITION_HI}[^.!?।\n]{0,40}(?:ठीक|खत्म|ख़त्म|दूर)\s+हो\s+(?:जाएगा|जाएगी|जायेगा|जायेगी|जाता|जाती)`, "u")],
+  // Transitive forms ("Reiki aapki diabetes ko cure kar degi", "रेकी डायबिटीज़ ठीक कर देगी") and "cure ho jayega".
+  // A negation inside the match ("theek nahi kar sakti") still exempts it.
+  [CURE, new RegExp(String.raw`\b${CONDITION}\b[^.!?।\n]{0,40}\b(?:cure|heal|theek|thik|khatam|khatm|gayab|door|dur)\s+(?:(?:nahi|nahin|na)\s+)?(?:kar\s*(?:degi|dega|denge|deti|deta|dete|sakti|sakta|sakte|leti|leta)|karegi|karega|karenge|kart[aie])\b|\b${CONDITION}\b[^.!?।\n]{0,40}\b(?:cure|heal)\s+ho\s+(?:jayega|jayegi|jaega|jaegi|jaata|jati|sakta|sakti)\b`, "iu")],
+  [CURE, new RegExp(String.raw`${CONDITION_HI}[^.!?।\n]{0,40}(?:ठीक|खत्म|ख़त्म|दूर|क्योर)\s+(?:(?:नहीं|न)\s+)?(?:कर\s*(?:देगा|देगी|देंगे|देता|देती|सकता|सकती|सकते)|करेगा|करेगी|करेंगे|करता|करती)`, "u")],
   [TREATMENT, /\b(?:stop|reduce|lower|skip|quit|replace|cut down|come off|taper)\s+(?:taking\s+)?(?:your\s+|the\s+)?(?:[\p{L}-]+\s+){0,2}?(?:medications?|medicines?|tablets|pills|insulin|dose|dosage|prescription)\b/iu],
   [TREATMENT, /\b(?:dawa|dawai|davai|medicine|tablets?|goli)\s+(?:\p{L}+\s+){0,1}?(?:band|kam|chhod)\p{L}*|(?:दवा|दवाई|इंसुलिन|गोली)\s*(?:\S+\s+){0,1}?(?:बंद|कम|छोड़)\S*/iu],
   [DIAGNOSIS, new RegExp(String.raw`\b(?:is|are)\s+(?:what(?:'s| is)\s+)?(?:causing|behind|the (?:root )?cause of)\s+(?:your\s+)?${CONDITION}\b|\byou (?:have|are suffering from)\s+(?:a\s+|an\s+)?${CONDITION}\b`, "iu")],
