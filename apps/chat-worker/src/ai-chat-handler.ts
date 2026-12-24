@@ -19,6 +19,7 @@ import { frameTraditionClaims } from "./support/tradition-framing";
 import { correctTraditionFacts } from "./support/fact-corrections";
 import { repairCapabilityDenials } from "./support/capability-denials";
 import { roomMedicalReply } from "./support/medical-boundary";
+import { withoutReintroduction } from "./support/reintroduction";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
@@ -1096,12 +1097,15 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // Known factual errors about the traditions are corrected (BUG-020).
             // A denial of what this room can do, of a catalogued specialty or of an earlier draw is repaired (BUG-014).
             // A female consultant's own Hindi speech is kept feminine (BUG-013).
-            const candidate = feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
+            // No mid-conversation self-introduction unless the seeker asked who the consultant is (BUG-018).
+            const reintroduced = (text: string) => !introduction && requestBoundary(trimmed, undefined, multilingual) !== "identity"
+              && priorMessages.some(({ sender_id }) => sender_id === persona.userId) ? withoutReintroduction(text, persona.name) : text;
+            const candidate = reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
               ? withoutGraphGuidance(read.candidate, graph) : read.candidate), persona.category, language), persona.category), {
               category: persona.category, specialties: persona.specialties,
               chartAvailable: Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob),
               roomSpread: isTarot && priorMessages.some(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread"),
-            }, language), persona.gender, language);
+            }, language), persona.gender, language));
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
