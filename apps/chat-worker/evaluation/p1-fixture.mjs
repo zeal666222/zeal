@@ -23,7 +23,7 @@ export async function setup(script = [], extra = {}) {
   globalThis.fetch = async () => new Response("unexpected", { status: 500 });
   return fixture(bundle.worker, consultants, { roomClass: bundle.ChatRoom, model: productionModel(), vars: productionVars(),
     serviceMirror: true, idempotency: true, profile: { ...saved }, ...extra,
-    binding: async () => new Response(mockWire.reply(script.shift() ?? `Synthetic consultant reply ${++reply}.`)).body });
+    binding: extra.binding ?? (async () => new Response(mockWire.reply(script.shift() ?? `Synthetic consultant reply ${++reply}.`)).body) });
 }
 
 export const lifePath = reference.lifePath("1995-04-15"); // 34 → 7

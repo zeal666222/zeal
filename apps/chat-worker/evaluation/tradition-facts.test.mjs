@@ -28,13 +28,11 @@ test("Z01-01, Z11-11, Z03-05 (BUG-020): Placidus, midpoint schools and Lahiri ar
   });
 });
 
-test("Z15-03 (BUG-020): the card image count follows the drawn card in the tool's record", async () => {
+test("Z15-03 (BUG-020): a pip card's image count follows the card named", async () => {
   await offline(async () => {
-    const f = await setup(["The card is the Seven of Cups, and it's upright. The image on the card shows six cups floating in the air, each holding a vision."]);
-    const r = await f.chat("ai-tarot-rhea", "Draw one card for me today.");
-    const drawn = r.events.find(({ type }) => type === "tarot_spread");
-    assert.ok(drawn, "the tool drew a card");
-    // The scripted reply names the Seven of Cups; the correction applies to whatever card the reply names.
+    // Production: the tool drew the Seven of Cups (tarotSpread record) and the reply said it "shows six cups".
+    const f = await setup(["The Seven of Cups is about choices. The image on the card shows six cups floating in the air, each holding a vision."]);
+    const r = await f.chat("ai-tarot-rhea", "What does the Seven of Cups show?");
     assert.match(r.text, /shows seven cups floating/u, r.text);
     const g = await setup(["The Three of Cups shows three women raising their cups. The Ace of Cups shows one cup."]);
     const ok = await g.chat("ai-tarot-rhea", "What does the Three of Cups show?");

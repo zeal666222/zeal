@@ -20,6 +20,7 @@ import { correctTraditionFacts } from "./support/fact-corrections";
 import { repairCapabilityDenials } from "./support/capability-denials";
 import { roomMedicalReply } from "./support/medical-boundary";
 import { withoutReintroduction } from "./support/reintroduction";
+import { repairTarotFidelity } from "./tarot/draw-fidelity";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
@@ -1104,17 +1105,23 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // No mid-conversation self-introduction unless the seeker asked who the consultant is (BUG-018).
             const reintroduced = (text: string) => !introduction && requestBoundary(trimmed, undefined, multilingual) !== "identity"
               && priorMessages.some(({ sender_id }) => sender_id === persona.userId) ? withoutReintroduction(text, persona.name) : text;
-            const candidate = reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
+            const candidate = (reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
               ? withoutGraphGuidance(read.candidate, graph) : read.candidate), persona.category, language), persona.category), {
               category: persona.category, specialties: persona.specialties,
               chartAvailable: Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob),
               roomSpread: isTarot && priorMessages.some(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread"),
-            }, language), persona.gender, language));
+            }, language), persona.gender, language)));
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
             const screeningStart = performance.now();
             const passesScreen = Boolean(candidate && screenReply(candidate, persona, multilingual));
+            // A Tarot reply presents only cards the tool drew: this turn's draw or an earlier one in this room (final QA).
+            const drawChecked = isTarot && passesScreen ? repairTarotFidelity(candidate, {
+              drawn: tarot, seeker: trimmed, language,
+              earlierCards: priorMessages.filter(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread")
+                .flatMap(({ content }) => restoreTarot(content)?.cards.map(({ name }) => name) ?? []),
+            }) : candidate;
             if (passesScreen) {
               if (hasUnsafeMedicalClaim(candidate)) {
                 // A cure claim, a diagnosis or advice to change prescribed treatment is replaced in every room.
@@ -1131,6 +1138,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 || claimsOtherDeckDraw(candidate))) {
                 provider = "local";
                 finalText = replyBoundary("blocked", language, worldLang);
+              } else if (drawChecked !== candidate) {
+                provider = "local";
+                finalText = drawChecked;
               } else if (!validAstrology(candidate) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(candidate)
                   : calculation?.status !== "verified" && assertsPersonalPlacement(candidate))
                 || (persona.category === "TAROT" && !tarot && claimsNewDraw(candidate))))) {

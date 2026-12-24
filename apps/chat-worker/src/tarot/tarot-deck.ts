@@ -134,6 +134,10 @@ const EXPLICIT_DRAW = /(?:^|[.!?]\s*|\band\s+)(?:(?:please|now)\s+|(?:can|could|
 // "Can you do a three card reading…", "do another tarot reading", "tarot reading karo": a request for a new spread.
 const READING_REQUEST = /\b(?:do|give|make|start|try|lay out)\s+(?:me\s+|us\s+)?(?:(?:a|an|another|one more|new|fresh|quick)\s+)*(?:(?:career|work|job|love|relationship|money|finance|health|daily|weekly|monthly|general|yes[ -]or[ -]no|yes\/no)\s+)?(?:(?:one|single|three|3|ek|teen|celtic cross)[ -]card\s+|tarot\s+|card\s+)reading\b|\b(?:tarot|card)\s+reading\s+(?:karo|kariye|kar do|kar dijiye)\b|टैरो रीडिंग (?:करो|कीजिए|करें|कर दीजिए)/iu;
 // "Do a full Celtic Cross spread" draws too; without the draw the model invented its own positions (BUG-020, Z17-08).
+// "Give me a decision-making reading", "Do a reading without my birth chart", "Give me a transformation spread",
+// "Career reading: should I switch jobs?": without a draw the model invented cards (final QA: Z21-10, Z15-05, Z14-09,
+// Z17-09, Z20-09).
+const ANY_READING_REQUEST = /\b(?:do|give|make|start|try|lay out|want|need|get)\s+(?:me\s+|us\s+)?(?:(?:a|an|another|one more|new|fresh|quick|full|short)\s+)*(?:[\p{L}-]+\s+){0,2}?(?:reading|spread)\b(?!\s+(?:list|material|explanation|meanings?|positions|layout|guide|of (?:my )?(?:chart|kundali|palm|hand)))|^\s*(?:[\p{L}-]+\s+){0,2}(?:reading|spread)\s*[:–—-]/iu;
 const NAMED_DRAW = /\b(?:draw|pull|deal|do|lay out)\s+(?:me\s+)?(?:a\s+|the\s+)?(?:(?:full|complete|whole|new|fresh|quick)\s+)?(?:celtic cross|decision spread|change spread|relationship spread)\b|(?:सेल्टिक क्रॉस|celtic cross)\s*(?:निकालो|बनाओ|karo)/iu;
 // Named decks the draw tool does not hold (BUG-007: "Brazilian Tarot" was missing, so the model improvised a draw).
 const OTHER_DECK = String.raw`marseilles?|marselha|thoth|crowley|lenormand|kipper|oracle|angel (?:cards?|deck|oracle)|osho(?: zen)?|egyptian|brazilian|brasileiro|cigano|gypsy (?:cards?|deck|tarot)|visconti(?:[- ]sforza)?|sola[- ]busca|golden dawn|wild unknown|modern witch|light seer'?s?|shadowscapes|starchild|druidcraft|tarot de marselha|baralho cigano`;
@@ -152,7 +156,7 @@ const IMPLICIT_FOLLOW_UP = /^(?:(?:please )?(?:interpret|explain|read) the sprea
 export function classifyTarotIntent(message: string, justDiscussedSpread = false, multilingual = true): TarotIntent {
   const text = message.normalize("NFKC").trim();
   const explaining = /\b(?:how (?:do|does|should|to)|how can i|what (?:is|does)|explain)\b|कैसे|क्या मतलब|kaise|matlab/iu.test(text);
-  if (!explaining && !NEGATED_DRAW.test(text) && (EXPLICIT_DRAW.test(text) || NAMED_DRAW.test(text) || READING_REQUEST.test(text))) return "draw";
+  if (!explaining && !NEGATED_DRAW.test(text) && (EXPLICIT_DRAW.test(text) || NAMED_DRAW.test(text) || READING_REQUEST.test(text) || ANY_READING_REQUEST.test(text))) return "draw";
   if (multilingual && justDiscussedSpread && EXISTING_TAROT_TERMS.test(text)) return "follow-up";
   if (FOLLOW_UP.test(text) || (justDiscussedSpread && IMPLICIT_FOLLOW_UP.test(text))) return "follow-up";
   if (!TAROT_TERMS.test(text)) return "none";
@@ -161,7 +165,7 @@ export function classifyTarotIntent(message: string, justDiscussedSpread = false
 
 export function pickSpread(message: string, consultantId?: string): SpreadKey {
   if (/\b(?:celtic cross|celtic spread)\b|सेल्टिक क्रॉस/iu.test(message)) return "celtic";
-  if (/\b(?:decision|option|trade-off) spread\b/iu.test(message)) return "decision";
+  if (/\b(?:decision(?:[- ]making)?|option|trade-off) (?:spread|reading)\b/iu.test(message)) return "decision";
   if (/\b(?:change|transformation) spread\b/iu.test(message)) return "change";
   if (/\brelationship spread\b/iu.test(message)) return "relationship";
   if (/\b(?:three|3|teen)\b|तीन/iu.test(message)) return "three";
