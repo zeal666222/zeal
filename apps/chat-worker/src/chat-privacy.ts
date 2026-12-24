@@ -42,8 +42,11 @@ const PERSONAL_TEXT: RegExp[] = [
   /(?<!\p{N})\+?\p{N}(?:[\s().-]*\p{N}){6,}(?!\p{N})/gu,
   /\b\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b/gu,
   /\b\d{1,2}:\d{2}(?::\d{2})?\b/gu,
-  /\b(?:my name is|my (?:email|address|phone(?: number)?) is|i (?:was born|live) (?:in|at|on)|dob\s*[:=]|mera naam(?: hai)?)\s+[^.!?\n;,]+/giu,
-  /मेरा नाम\s+[^।.!?\n;,]+/gu,
+  /\b(?:my name is|my (?:email|address|phone(?: number)?) is|i (?:was born|live) (?:in|at|on)|dob\s*[:=])\s+[^.!?\n;,]+/giu,
+  // "Mera naam Rahul hai" discloses a name; "mera naam badalna chahiye?", "kya mera naam lucky hai?" and
+  // "mera naam number-wise theek hai?" ask about it. A disclosure never starts with a verb, a judgement or a particle.
+  /\bmera naam(?: hai)?\s+(?!(?:(?:badal|chang|numb|numer|spell)[\p{L}\p{M}]*|theek|thik|sahi|galat|lucky|unlucky|shubh|ashubh|kaisa|kaisi|kaise|kya|kyun|kyu|kab|kaun|kitna|achha|accha|acha|ka|ke|ki|se|mein|me|ko|bhi|to|wise|correct|right|wrong|sach|mere|meri|mera|tha)(?![\p{L}\p{M}]))[^.!?\n;,]+/giu,
+  /मेरा नाम(?:\s+है)?\s+(?!(?:बदल[\p{L}\p{M}]*|ठीक|सही|ग़लत|गलत|शुभ|अशुभ|लकी|क्या|कैसा|कैसे|क्यों|का|के|की|से|में|को|भी|नंबर|अंक)(?![\p{L}\p{M}]))[^।.!?\n;,]+/gu,
 ];
 
 export function minimizeChatText(text: string, privateValues: readonly (string | null | undefined)[] = []): string {

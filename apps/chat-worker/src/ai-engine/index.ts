@@ -76,6 +76,7 @@ function buildProviders(env: Env): Record<ProviderName, ProviderDef> {
 const FALLBACK_CHAIN: ProviderName[] = ["cfBinding", "cloudflareAi", "groqPro", "groqFast", "zhipu"];
 const TOTAL_WALL_MS = 45_000;
 
+const TRANSIENT_BINDING_ERROR = /^\s*(?:AiError:\s*)?(?:3040|3043)\b|\bcapacity temporarily exceeded\b|^\s*(?:AiError:\s*)?internal server error\b/iu;
 export function approvedChatProviders(env: Env): Array<ProviderName | "mock"> {
   if (env.AI_PROVIDER_MODE === "mock") return ["mock"];
   return approvedChain(env, buildProviders(env));
@@ -301,7 +302,10 @@ export async function callAI(
         if (e instanceof AIUnavailableError) throw e;
         // A binding exception has no verified transport status. It may be an
         // upstream policy rejection, so do not forward the same text again.
-        if (provider.callFn && !(e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))) {
+        // Workers AI capacity and internal errors say so explicitly ("3040: Capacity temporarily exceeded",
+        // "3043: Internal server error"): those are retried like a 5xx, never reported as a policy refusal.
+        const transient = e instanceof Error && TRANSIENT_BINDING_ERROR.test(e.message);
+        if (provider.callFn && !transient && !(e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))) {
           attempts.push({ provider: key, reason: "binding-rejected" });
           throw new AIUnavailableError(attempts, true);
         }

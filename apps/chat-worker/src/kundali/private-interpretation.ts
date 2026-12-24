@@ -291,8 +291,8 @@ export function chartReadingPointer(language: ConversationLanguage, seekerText: 
     const back = "The verified reading above is the answer from your saved birth details, and I won’t add placements beyond it. Pick one point from it to go deeper, or name another area such as relationships or money.";
     if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, back);
     return [back,
-      (western ? "ऊपर दी गई सत्यापित रीडिंग आपकी सहेजी गई जन्म जानकारी से है;" : "ऊपर दी गई सत्यापित रीडिंग ही आपकी कुंडली दिखाती है;") + " उससे आगे कोई स्थिति अंदाज़े से नहीं जोड़ी जाएगी। गहराई के लिए उसका कोई एक बिंदु चुनें, या रिश्ते या धन जैसा कोई दूसरा विषय बताएँ।",
-      (western ? "Upar di gayi verified reading aapki saved birth details se hai;" : "Upar di gayi verified reading hi aapki kundali dikhati hai;") + " usse aage koi sthiti andaaze se nahi jodi jayegi. Detail ke liye usmein se ek point chunein, ya relationships ya paisa jaisa koi doosra vishay batayein.",
+      "ऊपर दी गई सत्यापित रीडिंग सहेजी गई जन्म जानकारी से बनी है;" + " उससे आगे कोई स्थिति अंदाज़े से नहीं जोड़ी जाएगी। गहराई के लिए उसका कोई एक बिंदु चुनें, या रिश्ते या धन जैसा कोई दूसरा विषय बताएँ।",
+      "Upar di gayi verified reading saved birth details se bani hai;" + " usse aage koi sthiti andaaze se nahi jodi jayegi. Detail ke liye usmein se ek point chunein, ya relationships ya paisa jaisa koi doosra vishay batayein.",
     ][localeIndex(language)]!;
   }
   const topic = POINTER_TOPICS.find(([pattern]) => pattern.test(seekerText))?.[1];
@@ -302,10 +302,10 @@ export function chartReadingPointer(language: ConversationLanguage, seekerText: 
   if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, en);
   return [
     en,
-    `${western ? "चार्ट" : "कुंडली"} की स्थितियाँ अंदाज़े से नहीं बताई जातीं, लेकिन आपकी सत्यापित ${chart[1]} से इसका जवाब मिल सकता है। लिखें “${topic
-      ? `मेरी ${chart[1]} से ${topic[1]} बताइए` : "मेरे बारे में बताइए"}”, तो यह आपकी सहेजी गई जन्म जानकारी से पढ़ी जाएगी।`,
-    `${western ? "Chart" : "Kundali"} ki sthitiyan andaaze se nahi batayi jaatin, lekin aapki verified ${chart[2]} se iska jawab mil sakta hai. Likhein “${topic
-      ? `${western ? "Mere chart" : "Meri kundali"} se ${topic[2]} batao` : "Mere baare mein batao"}”, reading aapki saved birth details se hogi.`,
+    `${western ? "चार्ट" : "कुंडली"} की स्थितियाँ अंदाज़े से नहीं बताई जातीं। सहेजी गई जन्म जानकारी से सत्यापित रीडिंग के लिए लिखें “${topic
+      ? `मेरी ${chart[1]} से ${topic[1]} बताइए` : "मेरे बारे में बताइए"}”।`,
+    `${western ? "Chart" : "Kundali"} ki sthitiyan andaaze se nahi batayi jaatin. Saved birth details se verified reading ke liye likhein “${topic
+      ? `${western ? "Mere chart" : "Meri kundali"} se ${topic[2]} batao` : "Mere baare mein batao"}”.`,
   ][localeIndex(language)]!;
 }
 

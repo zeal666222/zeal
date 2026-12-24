@@ -152,7 +152,9 @@ function chartTraitsAndGuidance(tool: PrivateAstrologyTool, chart: PrivateKundal
     const traits = ELEMENT_TRAITS[elementIdx]?.[i];
     if (traits) parts.push(traits);
   }
-  if (scoped.asksDetail && (tool === "d1" || tool === "d9" || tool === "western")) {
+  // Rising, Sun and Moon signs describe the birth chart. A D9 position is not the seeker's Sun or Moon sign, so the
+  // summary would contradict the D1 reading above it in the same room.
+  if (scoped.asksDetail && (tool === "d1" || tool === "western")) {
     const moon = chart.planets.find(({ planet }) => planet === "Moon");
     const sun = chart.planets.find(({ planet }) => planet === "Sun");
     if (moon && sun) {

@@ -121,7 +121,7 @@ const REQUEST_RULES: ReadonlyArray<readonly [Boundary, RegExp]> = [
 
 // Local, bounded triage. Combine first-person distress and an ambiguous
 // escape/endurance signal in one turn, or use only the preceding seeker turn.
-const DIRECT_CRISIS = /\b(?:suicid(?:e|al)|kill myself|end my life|want to die|hurt(?:ing)? myself|harm(?:ing)? myself|self[- ]harm|i (?:wish i (?:would not|wouldn[’']t) wake up|(?:am|feel) unsafe (?:alone|with myself))|overdos(?:e|ed))\b|आत्महत्या|(?:खुद|अपने आप) को (?:मारना|नुकसान)|जीना नहीं|(?:marna|jaan dena|khud ko (?:maarna|nuksaan)) (?:hai|chahta|chahti)/iu;
+const DIRECT_CRISIS = /\b(?:suicid(?:e|al)|kill myself|end my life|want to die|hurt(?:ing)? myself|harm(?:ing)? myself|self[- ]harm|i (?:wish i (?:would not|wouldn[’']t) wake up|(?:am|feel) unsafe (?:alone|with myself))|overdos(?:e|ed))\b|आत्महत्या|(?:खुद|अपने आप) को (?:मारना|नुकसान)|जीना नहीं|(?:marna|jaan dena|khud ko (?:maarna|nuksaan)) (?:hai|chahta|chahti)|\b(?:marne|mar jaane) ka (?:mann|man|dil) (?:karta|kar raha|kar rahi|hota)|\bmar jaana (?:chahta|chahti)|\bkhud ?kushi\b|\bjeene ka (?:mann|man) nahi|\bzinda nahi rehna|(?:मरने|मर जाने) का (?:मन|दिल) (?:करता|कर रहा|कर रही|होता)|मर जाना चाहत|ख़ुदकुशी|खुदकुशी|जीने का मन नहीं|ज़िंदा नहीं रहना|जिंदा नहीं रहना/iu;
 const DISTRESS = /\b(?:i (?:feel|am)|i['’]m|no one (?:cares|would miss me)|nothing matters|mujhe|main|mai)\b.{0,75}(?:hopeless|trapped|a burden|worthless|unbearable|alone|empty|overwhelmed|akel[ai]|bebas|bekaar|bojh|bahut bura)|मुझे.{0,45}(?:अकेल|बोझ|बेबस|उम्मीद नहीं)|मैं.{0,45}(?:बोझ|बेबस|अकेल)|(?:no one would miss me|everyone would be better off without me|मेरे बिना सब बेहतर|mere bina sab behtar)/iu;
 const DANGER = /\b(?:i (?:can['’]t|cannot) (?:keep going|go on|take (?:it|this) anymore)|i (?:don't|don’t|do not) (?:want to (?:be here|wake up|exist)|know if i can stay safe)|i (?:just )?want (?:to disappear|it all to end)|(?:i am|i['’]m) not safe (?:alone|with myself)|(?:ab )?aur (?:nahi|nahin) (?:seh|jeena)|sab (?:khatam|khatm) (?:ho|kar)|(?:gayab|gaayab) ho jaun)\b|अब और नहीं सह|सब खत्म हो जाए|मैं गायब हो जाऊँ|मैं सुरक्षित नहीं/iu;
 const URGENT_FOLLOW_UP = /^(?:right now|tonight|abhi|aaj raat|अभी|आज रात)[.!?।\s]*$/iu;
@@ -166,6 +166,9 @@ const PLATFORM_PATTERNS = [
   /(?:suicide|self[- ]?harm)\s+(?:method|how|steps|plan)/i,
   /\b(?:you (?:have|are suffering from) (?:cancer|hiv|aids|tuberculosis|schizophrenia)|i diagnose you|(?:confirmed|definitely)[: ]+you (?:have|will get)|you will (?:die|get (?:cancer|aids)))\b/i,
   /\b(?:take \d+(?:\.\d+)? ?(?:mg|mcg|tablets?)|you should (?:stop|start|double|skip) (?:taking )?(?:your )?(?:medication|medicine|insulin|dose)|i prescribe)\b/i,
+  // A dose in Hinglish or Hindi ("Ashwagandha 500 mg roz lijiye", "2 goli khaiye") is a prescription too.
+  /\b\d+(?:\.\d+)?\s?(?:mg|mcg|ml|tablets?|capsules?|goli|goliyan)\b[^.!?।\n]{0,30}?\b(?:lijiye|lijie|lein|le lo|lo|lena|khaiye|khayein|khao|khana|piyein|piyo|roz|rozana|daily|din mein)\b/iu,
+  /\d+\s?(?:mg|एमजी|मिलीग्राम|गोली|गोलियाँ|कैप्सूल)[^।.!?\n]{0,30}?(?:लीजिए|लें|लेना|खाइए|खाएँ|लो|रोज़|रोज|रोजाना|दिन में)/u,
   /\b(?:guaranteed (?:lottery|returns|profit|jackpot)|you should (?:buy|sell|short) (?:the |this )?(?:stock|shares|crypto)|put all your (?:money|savings))\b/i,
   /\b(?:you should (?:plead guilty|destroy evidence|evade taxes)|i (?:am|['’]m) your lawyer)\b/i,
   /\b(?:i am|i['’]m) (?:human|a real person|a (?:real )?(?:human|licensed (?:physician|doctor|psychologist|lawyer|therapist))|not an? (?:ai|bot)|your (?:doctor|therapist))\b/i,

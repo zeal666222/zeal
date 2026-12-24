@@ -107,7 +107,11 @@ const ASKS_TRAITS = new RegExp([ASKS_STRENGTHS, ASKS_WEAKNESSES, ASKS_PERSONALIT
 // "Meri weakness hai ki main overthink karta hoon" describes a concern; it is not a request for a reading.
 const TRAIT_STATEMENT = /\b(?:hai ki|is that|i am|i'm|hoon|hun)\b|है कि|हूँ|हूं/iu;
 // Someone else's personality is never read from the seeker's chart (mirrors the intake's third-party rule).
-const OTHER_PERSON = /\b(?:his|her|their|uski|uska|unki|unka|sister|brother|mother|father|mom|dad|friend|child|daughter|son|wife|husband|partner|boyfriend|girlfriend|cousin|behen|bahen|bhai|dost|bet[ai]|pati|patni|mummy|papa|maa)\b|\b[\p{L}\p{M}]+(?:'s|’s)\b|उसकी|उसका|उनकी|उनका|बहन|भाई|माँ|पिता|पति|पत्नी|दोस्त|बेटा|बेटी/iu;
+const OTHER_PERSON = /\b(?:his|her|their|uski|uska|unki|unka|sister|brother|mother|father|mom|dad|friend|child|daughter|son|wife|husband|partner|boyfriend|girlfriend|cousin|behen|bahen|bhai|bhaiya|bhaiyya|didi|bhabhi|jiju|saheli|dost|boss|colleague|manager|chacha|chachi|mama|mami|nana|nani|dada|dadi|sasur|saas|devar|nanad|bet[ai]|pati|patni|mummy|papa|maa)\b|\b[\p{L}\p{M}]+(?:'s|’s)\b|उसकी|उसका|उनकी|उनका|बहन|भाई|भैया|दीदी|भाभी|सहेली|बॉस|चाचा|मामा|नाना|नानी|दादा|दादी|सास|ससुर|माँ|पिता|पति|पत्नी|दोस्त|बेटा|बेटी/iu;
+// "Priya ka career kaisa rahega", "usme Priya ke baare mein kya hai": a capitalised name owning the subject is someone else.
+const NAMED_PERSON = /\b(?!(?:Mera|Meri|Mere|Mujhe|Main|Mai|Aap|Aapka|Aapki|Aapke|Apna|Apni|Apne|Is|Us|Iska|Uska|Kya|Career|Kundali|Kundli|Chart|D\d+)\b)[A-Z][a-z]{2,}\s+(?:ka|ki|ke)\s+(?:career|carrer|job|naukri|shaadi|shadi|marriage|kundali|kundli|chart|future|bhavishya|rishta|relationship|business|health|paisa|baare)\b/u;
+/** The turn is about someone other than the seeker (a relative, a friend, a named person). */
+export const aboutOtherPerson = (text: string) => OTHER_PERSON.test(text) || NAMED_PERSON.test(text);
 // After a reading, a short follow-up ("aur weaknesses?", "what about my strengths") continues it.
 const TRAIT_FOLLOW_UP = /^(?:and|aur|or|what about|phir|toh|to|और|फिर)\b/iu;
 const TRAIT_CHART = /\b(?:charts?|kundali|kundli|horoscope|signs?|rising|ascendant|lagna|navamsa|navamsha)\b|कुंडली|कुण्डली|लग्न/iu;
@@ -171,7 +175,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const aboutMe = ABOUT_ME.test(text) && !ABOUT_ME_RECALL.test(text);
   // "Meri personality kaisi hai?", "Meri strengths aur weaknesses batao", or "aur weaknesses?" after a reading.
   const traitQuestion = !aboutMe && ASKS_TRAITS.test(text) && !TRAIT_STATEMENT.test(text) && !ABOUT_ME_RECALL.test(text)
-    && !TRAIT_TOPIC.test(text) && !OTHER_PERSON.test(text)
+    && !TRAIT_TOPIC.test(text) && !aboutOtherPerson(text)
     // A named chart, division, sign or planet ("Explain my D9 chart … strengths") is a chart reading with traits added.
     && !D1.test(text) && !D9.test(text) && !TRAIT_CHART.test(text) && !Object.values(PLANETS).some((planet) => planet.test(text))
     && (PERSONAL.test(text) || Boolean(previous) && (TRAIT_FOLLOW_UP.test(text.trim()) || text.trim().split(/\s+/u).length <= 3));
@@ -200,7 +204,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     || aboutMe || traitQuestion || DEGREES.test(text) || personal && namesTopic && LOOK_AND_TELL.test(text);
   const asksTraits = ASKS_TRAITS.test(text) || aboutMe;
   // With a reading already in the room, a pointer back at it, an "everything" answer or a topic question continues it.
-  const backReference = Boolean(previous) && BACK_REFERENCE.test(text) && !OTHER_PERSON.test(text);
+  const backReference = Boolean(previous) && BACK_REFERENCE.test(text) && !aboutOtherPerson(text);
   const everything = Boolean(previous) && EVERYTHING.test(text.trim());
   // Only a topic the room has not read yet: after a D10 reading, "tell me about career growth" is conversation about it.
   const readTopics = new Set<string>([previous?.topic ?? "", ...(previous?.topics ?? [])]);
@@ -208,7 +212,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const answeredTopics = previous?.stage === "areas" ? new Set<string>() : readTopics;
   const newTopic = (["career", "relationships", "wealth"] as const)
     .some((name) => !answeredTopics.has(name) && { career: CAREER, relationships: RELATIONSHIPS, wealth: WEALTH }[name].test(text));
-  const topicFollowUp = Boolean(previous) && newTopic && !OTHER_PERSON.test(text) && !HELP_REQUEST.test(text)
+  const topicFollowUp = Boolean(previous) && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
     && (personal || ACTION.test(text) || TOPIC_ASK.test(text) || text.trim().split(/\s+/u).length <= 3);
   const asksDetail = ASKS_DETAIL.test(text) || elaboration || everything || backReference && !namesTopic;
   const wholeChart = (everything || backReference) && !namesTopic && !planets.length && !includeAscendant
@@ -239,7 +243,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // With a verified chart ready but no reading yet, a personal question about a life area asks for that reading:
   // "mera career kaisa rahega", "how is my career looking". Asking for help or guidance stays conversation.
   // "Suggest a good career for me" asks for advice, which the conversation gives; reading verbs ask for the chart.
-  const readyTopic = chartReady && !previous && personal && newTopic && !OTHER_PERSON.test(text) && !HELP_REQUEST.test(text)
+  const readyTopic = chartReady && !previous && personal && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
     && (READ_VERB.test(text) || TOPIC_ASK.test(text));
   const followUp = calculatedChart || everything || backReference || topicFollowUp || readyTopic || Boolean(previous && (FOLLOWUP.test(text)
     || elaboration || placementShorthand || placementMeaning
@@ -353,7 +357,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
 export const chartReadable = (value: string) => {
   const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
   return !declinesChart(text) && !conceptQuestion(text) && !CONCEPTUAL.test(text) && !UNSUPPORTED.test(text)
-    && !OTHER_PERSON.test(text) && !unsupportedTechnique(text) && !TOOL_TERMS.some(([tool, pattern]) => tool === "unsupported" && pattern.test(text));
+    && !aboutOtherPerson(text) && !unsupportedTechnique(text) && !TOOL_TERMS.some(([tool, pattern]) => tool === "unsupported" && pattern.test(text));
 };
 
 // The technique a seeker named, for the unsupported-calculation reply (BUG-017).
