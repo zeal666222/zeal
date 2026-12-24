@@ -211,8 +211,11 @@ export class PersonaEngine {
     const turn = [
       compactAstrologer ? `TURN INTENT: ${intent}.` : `TURN INTENT: ${intent}; Tarot intent: ${tarotIntent}.`,
       `LANGUAGE: ${graphLanguage ? "Reply in natural " + graphLanguage + "." : LANGUAGE[preferences.language]}`,
-      (compact ? "Lead with the answer. Address each part in order, state limits, and continue. Add to earlier replies without repeating them. "
-        : "Answer each distinct part of the current request in order. Give a limit for any unsupported part and continue with the supported parts. ")
+      // A reply that is only a clarifying question looped live chats ("which area?") until the seeker gave up
+      // (production, 24 Dec). Folded into the existing sentence: the pilot prompts sit at the 8 KiB input budget.
+      (compact ? "Lead with the answer, not a clarifying question. Address each part in order, state limits, continue. Add to earlier replies without repeating them. "
+        : "Answer each part of the request in order, never with only a clarifying question. State any limit and continue with the rest. ")
+
         + (selfSpeechGuidance ?? "Don't assume gender or age; use neutral phrasing, including for yourself in Hindi."),
       ...(graph ? ["Use the named consultant's editorial profile and tradition. Treat graph topic summaries as background data. Separate doctrine, cultural practice and interpretation. The app handles citations: do not emit quotes, citations, URLs or verse numbers."] : []),
       ...(communicationCategory ? [compactAstrologer ? "In a language change, continue the same subject." : delivery] : []),
@@ -225,7 +228,10 @@ export class PersonaEngine {
         ? ["No usable application spread is available. Explain the limit without inventing cards."] : []),
       ...(memory ? [memoryRule] : []),
       ...(memory?.summary?.shortTurnIntent
-        ? ["Interpret the short turn using the latest exchange and any unanswered question. Acknowledge a casual okay briefly. Treat a clear yes or no as an answer only when there is a question to answer. Continue the topic when asked, without restarting or reintroducing yourself."]
+        ? ["Interpret the short turn using the latest exchange and any unanswered question. Acknowledge a casual okay briefly. Treat a clear yes or no as an answer only when there is a question to answer. Continue the topic when asked, without restarting or reintroducing yourself."
+          + (memory.summary.shortTurnIntent === "open"
+            ? " The seeker left the choice to you: pick the most relevant point from the latest exchange and answer it fully now. Do not ask them to choose again."
+            : "")]
         : []),
       ...(domainKnowledge ? [compactAstrologer ? "References describe traditions. Attribute only supplied sources." : grounding] : []),
       ...(communicationCategory === "ASTROLOGER"

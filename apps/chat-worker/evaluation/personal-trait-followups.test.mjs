@@ -143,12 +143,16 @@ test("after a reading the model is told not to offer chart analysis again; priva
   await offline(async () => {
     const f = await setup();
     await f.chat(ARJUN, "What is Nadi astrology?");
-    assert.match(systemOf(f.calls[0]), /invite them to ask for a chart reading/u);
+    // Before a reading: answer the question itself; a chart-specific need gets a one-sentence pointer, never a
+    // clarifying question about which chart, division or life area (production, 24 Dec: Arjun asked "D1 ya D9?").
+    assert.match(systemOf(f.calls[0]), /Answer the question itself\. If it needs their chart, say in one sentence/u);
+    assert.match(systemOf(f.calls[0]), /Never reply with only a clarifying question, and never ask which chart, division or life area to use/u);
     await f.chat(ARJUN, "Mere baare mein batao");
     await f.chat(ARJUN, "Can you help me understand this better?");
     const system = systemOf(f.calls.at(-1));
     assert.match(system, /A reading from it is already in this conversation: never offer to analyse the chart again; answer the question asked\./u);
-    assert.doesNotMatch(system, /invite them to ask for a chart reading/u);
+    assert.doesNotMatch(system, /If it needs their chart, say in one sentence/u);
+    assert.match(system, /Never reply with only a clarifying question/u);
     assert.equal((await f.chat(ARJUN, PERSONALITY, { who: "outsider" })).status, 403);
     assertNoPrivateValues(f);
   });

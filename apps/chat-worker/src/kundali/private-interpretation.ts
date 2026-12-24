@@ -276,6 +276,39 @@ export function chartInterpretationUnavailable(language: ConversationLanguage, u
   ])[localeIndex(language)]!;
 }
 
+// The seeker has a verified, consented chart, but the model's reply stated placements of its own and was withheld.
+// "No verified personal result" would be untrue here, so the reply names the request that reads the verified chart,
+// for the topic the seeker asked about (production, 24 Dec: Arjun's career question). The example routes to the chart.
+const POINTER_TOPICS = [
+  [/\b(?:career|carrer|job|profession|work|business|promotion|naukri|vyapar)\b|करियर|नौकरी|व्यापार/iu, ["my career", "करियर", "career"]],
+  [/\b(?:relationships?|marriage|love|partner|shaadi|vivah|rishte?)\b|रिश्त|विवाह|शादी/iu, ["my relationships", "रिश्ते", "relationships"]],
+  [/\b(?:wealth|money|finance|income|paisa|dhan)\b|धन|पैसा/iu, ["money", "धन", "paisa"]],
+] as const;
+export function chartReadingPointer(language: ConversationLanguage, seekerText: string, western = false, worldLang?: WorldLanguage,
+  readInRoom = false) {
+  // A reading is already in this conversation: point back to it rather than asking for it again.
+  if (readInRoom) {
+    const back = "The verified reading above is the answer from your saved birth details, and I won’t add placements beyond it. Pick one point from it to go deeper, or name another area such as relationships or money.";
+    if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, back);
+    return [back,
+      (western ? "ऊपर दी गई सत्यापित रीडिंग आपकी सहेजी गई जन्म जानकारी से है;" : "ऊपर दी गई सत्यापित रीडिंग ही आपकी कुंडली दिखाती है;") + " उससे आगे कोई स्थिति अंदाज़े से नहीं जोड़ी जाएगी। गहराई के लिए उसका कोई एक बिंदु चुनें, या रिश्ते या धन जैसा कोई दूसरा विषय बताएँ।",
+      (western ? "Upar di gayi verified reading aapki saved birth details se hai;" : "Upar di gayi verified reading hi aapki kundali dikhati hai;") + " usse aage koi sthiti andaaze se nahi jodi jayegi. Detail ke liye usmein se ek point chunein, ya relationships ya paisa jaisa koi doosra vishay batayein.",
+    ][localeIndex(language)]!;
+  }
+  const topic = POINTER_TOPICS.find(([pattern]) => pattern.test(seekerText))?.[1];
+  const chart = western ? ["chart", "चार्ट", "chart"] : ["chart", "कुंडली", "kundali"];
+  const en = `I won’t state chart placements from guesswork, but your verified ${chart[0]} can answer this. Ask “${topic
+    ? `What does my ${chart[0]} say about ${topic[0]}?` : "Tell me about myself"}” and it will be read from your saved birth details.`;
+  if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, en);
+  return [
+    en,
+    `${western ? "चार्ट" : "कुंडली"} की स्थितियाँ अंदाज़े से नहीं बताई जातीं, लेकिन आपकी सत्यापित ${chart[1]} से इसका जवाब मिल सकता है। लिखें “${topic
+      ? `मेरी ${chart[1]} से ${topic[1]} बताइए` : "मेरे बारे में बताइए"}”, तो यह आपकी सहेजी गई जन्म जानकारी से पढ़ी जाएगी।`,
+    `${western ? "Chart" : "Kundali"} ki sthitiyan andaaze se nahi batayi jaatin, lekin aapki verified ${chart[2]} se iska jawab mil sakta hai. Likhein “${topic
+      ? `${western ? "Mere chart" : "Meri kundali"} se ${topic[2]} batao` : "Mere baare mein batao"}”, reading aapki saved birth details se hogi.`,
+  ][localeIndex(language)]!;
+}
+
 // This release deliberately has no live chart transport or live consent source.
 export function offlineChartInterpretationEnabled(env: Env) {
   return env.ENVIRONMENT === "development" && env.AI_PROVIDER_MODE === "mock"

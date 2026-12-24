@@ -413,7 +413,7 @@ export function correctionRequest(text: string) {
 }
 
 export function classifyPrivateIntake(text: string, state: IntakeState | null, redactedDisclosure: boolean, extended = false, isWestern = false,
-  dualTradition = false) {
+  dualTradition = false, chartReady = false) {
   const base = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
   // The redactor keeps any birth-detail phrase away from the provider. For routing, a phrase that names the saved
   // details without a value ("based on my birth details", "my birth details are saved") is not a disclosure.
@@ -474,7 +474,7 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, r
   const tradition = dualTradition ? requestedTradition(normalized) ?? state?.interpretation?.tradition ?? "western" : undefined;
   const traditionIntent = ((!hasDateOrTime && !disclosed) || asOfOnly || chart) && !labeled && !declined
     ? interpretationIntent(normalized, tradition ? intentForTradition(state?.interpretation, tradition) : state?.interpretation,
-      extended, tradition ? tradition !== "vedic" : isWestern) : null;
+      extended, tradition ? tradition !== "vedic" : isWestern, chartReady) : null;
   const interpretation = tradition && traditionIntent?.kind === "interpret"
     ? { kind: "interpret" as const, intent: { ...traditionIntent.intent, tradition } } : traditionIntent;
   if (interpretation?.kind === "private" || interpretation?.kind === "unsupported") {

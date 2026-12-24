@@ -61,10 +61,27 @@ const NAMED_D1 = /\bd\s*-?\s*1\b/iu;
 // Western natal chart. Only a named sidereal division (D1, Rashi chart) asks for the Vedic D1 these rooms do not calculate.
 const EXPLICIT_D1 = /\bd\s*-?\s*1\b|\brashi\b|राशि/iu;
 const ACTION = /\b(?:analy[sz]e|analysis|explain|interpret|meaning|mean|suggest|tell|read|check|compare|calculate|show|give|samjha(?:o|iye)|bata(?:o|iye)|vishleshan|dikha(?:o|iye)?|dekh(?:o|iye|na))\b|समझा(?:ओ|इए)|समझाइए|बताइए|बताओ|विश्लेषण|मतलब|अर्थ|दिखा|गणना/iu;
-const PERSONAL = /\b(?:my|mine|meri|mera|mere|i am|am i|you just calculated|for me|suits? me|should i|do i)\b|मेरी|मेरा|मेरे|मैं/iu;
+// "Mujhe ... batao" / "humein batao" (to me / to us) is as personal as "my" (production, 24 Dec: Arjun).
+const PERSONAL = /\b(?:my|mine|meri|mera|mere|mujhe|mujhko|mujhse|hume|humein|hamein|humko|hamko|i am|am i|you just calculated|for me|suits? me|should i|do i)\b|मेरी|मेरा|मेरे|मैं|मुझे|मुझको|हमें/iu;
 const FOLLOWUP = /\b(?:the chart|this chart|that chart|you(?: just)? calculated|that placement|what about|us kundali|uski vyakhya|phir samjhao)\b|इस कुंडली|उस कुंडली|जो कुंडली|वही कुंडली|उसका मतलब/iu;
 // A follow-up stays a chart reading only when it points at the chart, names a new life topic or asks to elaborate.
 // "Aur software engineering ke baare mein?" after a D10 reading is conversation, not a repeat of the chart.
+// In a room that already has a reading, these continue it rather than starting a conversation with the model:
+// a pointer back at the chart ("kya kya hai usme", "what's in it"), an "everything" answer to a clarifying question
+// ("jo bhi hai", "sab kuch batao"), or a life-topic question asked of it ("career ke related dekhke batao",
+// "career kaisa rahega"). Spelling slips in the topic word are common in live chats ("carrer", "carier").
+const BACK_REFERENCE = /\b(?:us\s*m[ae]i?n?|is\s*m[ae]i?n?|isme|usme|ismein|usmein|uske andar|iske andar|in (?:it|that|there)|what(?:'s| is) (?:in )?(?:it|there))\b|उसमें|इसमें|उस में|इस में/iu;
+const EVERYTHING = /^(?:(?:ok(?:ay)?|theek hai|thik hai|haan|ha|yes|accha|achha)[,\s]+)?(?:jo\s+bhi(?:\s+(?:hai|ho|h))?|sab(?:\s*kuch)?|sabhi|saara|sara|poora|pura|everything|all(?: of it)?|whatever(?: (?:is there|there is))?|anything|kuch\s+bhi|full|complete|detail(?:ed)?)(?:\s+(?:batao|bataiye|bata do|dikhao|samjhao|chahiye|please|pls|tell me|explain))?[.!?।\s]*$|^(?:जो\s*भी\s*(?:है)?|सब\s*कुछ|सब)[\s।?!]*$/iu;
+const WHOLE_CHART = {
+  vedic: ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"],
+  western: ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"],
+} as const satisfies Record<string, readonly InterpretationPlanet[]>;
+// Asking the consultant for help or guidance, or to introduce themselves, is conversation, not a chart reading.
+const HELP_REQUEST = /\b(?:introduce|yourself|how (?:can|could|would|will) you|help|madad|guidance|guide me|confus(?:ed|ion)|stress(?:ed)?|worried|pareshan)\b|मदद|परेशान/iu;
+const READ_VERB = /\b(?:bata(?:o|iye|ao|do)|tell me about|show|read|analy[sz]e|dekho|dekhiye|dikha(?:o|iye))\b|बताइए|बताओ|दिखाइए/iu;
+const TOPIC_ASK = /\b(?:kaisa|kaisi|kaise|kya|kab tak|how(?:'s| is| will| does| about)|what about|look(?:ing)?|dekh(?:ke|kar|ker)?|check(?:\s+kar(?:ke|o|iye))?)\b|कैसा|कैसी|देखकर|देखके/iu;
+// "Dekhke batao", "check karke batao", "look at it and tell me": the seeker asks the consultant to consult something.
+const LOOK_AND_TELL = /\b(?:dekh\s*(?:ke|kar|ker)|check\s*kar\s*(?:ke|kar)|look(?:ing)? (?:at|into))\b|देखकर|देखके|देख कर/iu;
 const CHART_FOLLOWUP = /\b(?:the chart|this chart|that chart|you(?: just)? calculated|that placement|us kundali|uski vyakhya|phir samjhao)\b|इस कुंडली|उस कुंडली|जो कुंडली|वही कुंडली|उसका मतलब/iu;
 // What makes a turn a chart question at all. A career, relationship or money word alone does not:
 // "give me career guidance" is conversation; "what does my chart say about my career" is a reading.
@@ -72,8 +89,8 @@ const CHART_REFERENCE = /\b(?:charts?|kundali|kundli|kundalee|horoscope|janam\s*
 // "Based on my birth details / birth time", "meri DOB ke hisaab se": the saved profile is the basis of the question.
 export const CHART_BASIS = /\b(?:using|use|with|from|based on|according to|as per|going by)\s+(?:my\s+)?(?:saved\s+)?(?:birth\s*(?:details|data|time|date|chart)|dob|date of birth|time of birth|kundali|kundli|chart|horoscope|stars|planets)\b|\b(?:meri|mere|mera)\s+(?:saved\s+)?(?:birth\s*(?:details|time|date)|dob|jan[am]+m?\s*(?:tithi|samay|kundali|details)|kundali|kundli|chart)\s+(?:ke|ki|ka)\s+(?:hisaab|hisab|anusaar|anusar|aadhar|basis)\b|(?:मेरी|मेरे)\s+(?:जन्म\s*\S+|कुंडली)\s+(?:के|की)\s+(?:हिसाब|अनुसार|आधार)/giu;
 const RELATIONSHIPS = /\b(?:relationships?|partnerships?|marriage|love(?:\s+life)?|spouse|partner|shaadi|vivah|risht[ae]|sambandh)\b|रिश्त|विवाह|शादी|संबंध|प्यार/iu;
-const CAREER = /\b(?:career|job|profession|work|business|promotion|vocation|naukri|vyapar|rozgar)\b|करियर|नौकरी|व्यापार|रोज़गार|व्यवसाय/iu;
-const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|dhan|arth)\b|धन|पैसा|आर्थिक/iu;
+const CAREER = /\b(?:career|carrer|carreer|carier|job|profession|work|business|promotion|vocation|naukri|vyapar|rozgar)\b|करियर|नौकरी|व्यापार|रोज़गार|व्यवसाय/iu;
+const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|paise|paison|dhan|arth)\b|धन|पैसा|आर्थिक/iu;
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const PLACEMENT_WORD = /\b(?:the|and|sun|moon|rising|ascendant|lagna|mars|mercury|jupiter|venus|saturn|rahu|ketu|signs?)\b/giu;
 const ELABORATE = /^(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|what does (?:it|that) mean|go deeper|tell me more|aur detail mein batao|iska kya matlab(?: hai)?|इसे विस्तार से समझाइए|इसका क्या मतलब है)[?.!।\s]*$/iu;
@@ -136,7 +153,9 @@ export const conceptQuestion = (value: string) => {
   return !readingRequest && (BELIEF_OR_EVIDENCE.test(text) || GENERAL_CONCEPT.test(text) && !/\b(?:my|mine|meri|mera|mere)\b|मेरी|मेरा|मेरे/iu.test(text));
 };
 
-export function interpretationIntent(value: string, previous?: InterpretationIntent, extended = false, isWestern = false): InterpretationResult {
+/** `chartReady`: the room may read a verified chart from complete, consented saved details. */
+export function interpretationIntent(value: string, previous?: InterpretationIntent, extended = false, isWestern = false,
+  chartReady = false): InterpretationResult {
   const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
   // "Without analysing my Kundali", "bina kundali dekhe": no chart operation this turn.
   if (declinesChart(text)) return null;
@@ -171,15 +190,32 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     return { kind: "private" } as const;
   }
   CHART_BASIS.lastIndex = 0;
+  const namesTopic = CAREER.test(text) || RELATIONSHIPS.test(text) || WEALTH.test(text);
+  // "Mujhe career ke related dekhke batao": a personal topic the seeker asks to have looked at is a reading request.
   const chartReference = CHART_REFERENCE.test(text) || CHART_BASIS.test(text) || planets.length > 0 || includeAscendant
-    || aboutMe || traitQuestion || DEGREES.test(text);
+    || aboutMe || traitQuestion || DEGREES.test(text) || personal && namesTopic && LOOK_AND_TELL.test(text);
   const asksTraits = ASKS_TRAITS.test(text) || aboutMe;
-  const asksDetail = ASKS_DETAIL.test(text) || elaboration;
+  // With a reading already in the room, a pointer back at it, an "everything" answer or a topic question continues it.
+  const backReference = Boolean(previous) && BACK_REFERENCE.test(text) && !OTHER_PERSON.test(text);
+  const everything = Boolean(previous) && EVERYTHING.test(text.trim());
+  // Only a topic the room has not read yet: after a D10 reading, "tell me about career growth" is conversation about it.
+  const readTopics = new Set<string>([previous?.topic ?? "", ...(previous?.topics ?? [])]);
+  const newTopic = (["career", "relationships", "wealth"] as const)
+    .some((name) => !readTopics.has(name) && { career: CAREER, relationships: RELATIONSHIPS, wealth: WEALTH }[name].test(text));
+  const topicFollowUp = Boolean(previous) && newTopic && !OTHER_PERSON.test(text) && !HELP_REQUEST.test(text)
+    && (personal || ACTION.test(text) || TOPIC_ASK.test(text) || text.trim().split(/\s+/u).length <= 3);
+  const asksDetail = ASKS_DETAIL.test(text) || elaboration || everything || backReference && !namesTopic;
+  const wholeChart = (everything || backReference) && !namesTopic && !planets.length && !includeAscendant
+    && (!previous?.topic || previous.topic === "overview") && !previous?.planets?.length;
   const asksPractical = ASKS_PRACTICAL.test(text);
   const placementMeaning = Boolean(previous && (planets.length || includeAscendant)
     && /^(?:what does|what do) [^?]+ mean[?.!\s]*$/iu.test(text));
-  const namesTopic = CAREER.test(text) || RELATIONSHIPS.test(text) || WEALTH.test(text);
-  const followUp = calculatedChart || Boolean(previous && (FOLLOWUP.test(text)
+  // With a verified chart ready but no reading yet, a personal question about a life area asks for that reading:
+  // "mera career kaisa rahega", "how is my career looking". Asking for help or guidance stays conversation.
+  // "Suggest a good career for me" asks for advice, which the conversation gives; reading verbs ask for the chart.
+  const readyTopic = chartReady && !previous && personal && newTopic && !OTHER_PERSON.test(text) && !HELP_REQUEST.test(text)
+    && (READ_VERB.test(text) || TOPIC_ASK.test(text));
+  const followUp = calculatedChart || everything || backReference || topicFollowUp || readyTopic || Boolean(previous && (FOLLOWUP.test(text)
     || elaboration || placementShorthand || placementMeaning
     || extended && /^(?:and\b|aur\b|और|फिर)/iu.test(text.trim()))
     && (chartReference || namesTopic || elaboration || placementMeaning || CHART_FOLLOWUP.test(text)));
@@ -199,7 +235,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       : /\b(?:vs\.?|versus|compare|better|between)\b|तुलना/iu.test(text) ? "field-comparison" : undefined)
     : undefined;
   const shorthand = /^(?:d\s*-?\s*\d+|navamsha|dashamsha|nakshatra|panchang|transits?|gochar)[?.!\s]*$/iu.test(text.trim());
-  if (!personal && !calculatedChart && !placementMeaning && !elaboration && CONCEPTUAL.test(text)) return null;
+  if (!personal && !calculatedChart && !placementMeaning && !elaboration && !backReference && !everything && CONCEPTUAL.test(text)) return null;
   if (extended && (personal || followUp || shorthand || ACTION.test(text) || scope.only)) {
     const requested = TOOL_TERMS.map(([tool, pattern]) => ({ tool, at: text.search(pattern) }))
       .filter(({ tool, at }) => at >= 0 && (tool !== "western" || !mentionsTransit(text)
@@ -260,8 +296,10 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ...(comparison ? { comparison } : {}),
         ...(/\b(?:difference|differ|compare|comparison|vs\.?|versus|between)\b|तुलना|अंतर|फ़र्क|फर्क|\b(?:farak|fark|antar)\b/iu.test(text) ? { contrast: true } : {}),
         ...(field && (topics.includes("career") || tools.includes("d10")) ? { field } : {}),
-        planets: planets.length ? planets : followUp && !topics.length ? previous?.planets ?? [] : [],
-        includeAscendant: includeAscendant || (followUp && !topics.length && !planets.length ? previous?.includeAscendant : undefined),
+        // "Kya kya hai usme" / "jo bhi hai" after an overview: every verified placement of the chart, not the same summary.
+        planets: planets.length ? planets : wholeChart ? [...WHOLE_CHART[isWestern ? "western" : "vedic"]]
+          : followUp && !topics.length ? previous?.planets ?? [] : [],
+        includeAscendant: includeAscendant || wholeChart || (followUp && !topics.length && !planets.length ? previous?.includeAscendant : undefined),
         degrees: DEGREES.test(text),
         transitDate: privateTransitDate(text) ?? (requested.includes("transit") && NON_ISO_TRANSIT_DATE.test(text)
           ? "" : followUp ? previous?.transitDate : undefined), transitSystem } satisfies InterpretationIntent } as const;
@@ -282,6 +320,14 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   };
   return { kind: "interpret", intent } as const;
 }
+
+/** A question the verified natal chart can answer: not a concept or belief question, someone else's chart, a forecast,
+ *  timing, compatibility or a technique the tools lack. Only these are pointed to the chart reading. */
+export const chartReadable = (value: string) => {
+  const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  return !declinesChart(text) && !conceptQuestion(text) && !CONCEPTUAL.test(text) && !UNSUPPORTED.test(text)
+    && !OTHER_PERSON.test(text) && !unsupportedTechnique(text) && !TOOL_TERMS.some(([tool, pattern]) => tool === "unsupported" && pattern.test(text));
+};
 
 // The technique a seeker named, for the unsupported-calculation reply (BUG-017).
 const TECHNIQUES: ReadonlyArray<readonly [RegExp, string]> = [
