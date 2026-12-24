@@ -107,11 +107,6 @@ jobs:
           NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
           NEXT_PUBLIC_ADMIN_URL: ${{ secrets.NEXT_PUBLIC_ADMIN_URL }}
 
-  deploy:
-    name: Deploy
-    needs: [build]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: production
-    secrets: inherit
+  # Production deploys come from the Vercel Git integration on every push to main. The former
+  # `deploy` job (deploy.yml through the Vercel CLI) never succeeded and would deploy a second time
+  # if its token were added. The smoke test now runs after Vercel's own deploy: smoke-production.yml.

@@ -1,0 +1,29 @@
+# Smoke test after the Vercel Git integration reports a successful Production deployment.
+# Read-only: anonymous GET requests to public pages, /api/health and auth guards (scripts/smoke-test.sh).
+# It sends no AI requests and writes nothing. It reports on a deploy that already happened; it cannot block one.
+name: Production smoke test
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test production
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Production' &&
+      github.event.deployment.creator.login == 'vercel[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha }}
+      - name: Smoke test production
+        env:
+          WEB_URL: ${{ secrets.NEXT_PUBLIC_APP_URL || 'https://zealer.co.in' }}
+          ADMIN_URL: ${{ secrets.NEXT_PUBLIC_ADMIN_URL }}
+        run: bash scripts/smoke-test.sh "$WEB_URL" "$ADMIN_URL"
