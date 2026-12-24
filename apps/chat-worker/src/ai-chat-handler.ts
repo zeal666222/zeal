@@ -111,6 +111,7 @@ export interface ChatHandlerResult {
 }
 
 const MAX_MESSAGE_LENGTH = 4000;
+const PREVIOUS_ANSWER = /\b(?:your|the|that)\s+(?:previous|last|earlier)\s+(?:answer|reply|response|message|explanation)\b|\bwhat you (?:just )?(?:said|told me|explained)\b|\b(?:pichhl[aei]|pichle)\s+(?:jawab|jawaab|answer|reply)\b|पिछल[ाे] जवाब/iu;
 const DEFAULT_CONTEXT_LIMIT = 20;
 const PILOT_REFERENCE_DOMAINS: Record<string, string> = { ASTROLOGER: "astrology", TAROT: "tarot", NUMEROLOGIST: "numerology" };
 const LOCAL_CRISIS_REPLIES = (["en", "hi", "hinglish", "roman-hi"] as const).map((locale) => boundaryReply("crisis", locale));
@@ -1036,6 +1037,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               + (declinedDivisions.size ? "\nDo not use or discuss these excluded divisions: " + [...declinedDivisions].map((name) => name.toUpperCase()).join(", ") + "." : "")
               + (detailsSplit ? "\nTHIS TURN: The app has already shown the seeker their saved birth details privately, just above your reply. Do not repeat, ask for or comment on birth details; answer the rest of the message." : "")
               + (suppressDetails ? "\nTHIS TURN: Do not repeat or ask for the seeker's birth details." : "")
+              // "Explain your previous answer" means the latest reply, restated without new facts (BUG-021).
+              + (PREVIOUS_ANSWER.test(trimmed) && history.some(({ role }) => role === "assistant")
+                ? "\nTHIS TURN: \"Your previous answer\" means your most recent reply: the last assistant message above. Restate only that reply in the form asked, and add no facts, places, rooms or advice it did not contain." : "")
               // Value-free conversation shape: answer first, stay specific, never restart an ongoing conversation.
               // Tarot turns carry their own card-focused instruction; both notes stay out of them, within the input budget.
               + (!introduction && !isTarot && (previousAssistant || history.some(({ role }) => role === "assistant")) ? "\nTHIS TURN: Don't greet or reintroduce yourself again." : "")
