@@ -22,6 +22,15 @@ function orientationMismatch(text: string, drawn: readonly Card[]) {
   });
 }
 
+// "The spread has 6 positions" after a three-card draw describes a spread the tool did not lay out (Z14-09).
+const COUNTS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+function countMismatch(text: string, drawn: number) {
+  const said = /\b(?:spread|reading|layout)\s+(?:has|uses|includes|with)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:positions|cards)\b|\b(\d{1,2}|three|four|five|six|seven|eight|nine|ten)[- ](?:position|card)\s+(?:spread|layout)\b/iu.exec(text);
+  const value = said?.[1] ?? said?.[2];
+  if (!value) return false;
+  const count = /^\d+$/u.test(value) ? Number(value) : COUNTS.indexOf(value.toLowerCase()) + 1;
+  return count !== drawn;
+}
 const ORIENTATION = { en: ["upright", "reversed"], hi: ["सीधा", "उल्टा"], roman: ["seedha", "ulta"] } as const;
 
 export function drawnCardsReply(payload: TarotSpreadPayload, language: ConversationLanguage) {
@@ -54,7 +63,9 @@ export function repairTarotFidelity(text: string, context: TarotFidelityContext)
   const allowed = new Set([...(context.drawn?.cards.map(({ name }) => name) ?? []), ...context.earlierCards, ...namedCards(context.seeker)]);
   const unknown = named.filter((name) => !allowed.has(name));
   if (context.drawn) {
-    if (unknown.length || orientationMismatch(text, context.drawn.cards)) return drawnCardsReply(context.drawn, context.language);
+    if (unknown.length || orientationMismatch(text, context.drawn.cards) || countMismatch(text, context.drawn.cards.length)) {
+      return drawnCardsReply(context.drawn, context.language);
+    }
     // The tool drew these cards; the seeker did not supply them ("the … spread you've provided", Z18-08).
     return text.replace(/\b((?:spread|cards?|reading|draw))\s+(?:that\s+)?you(?:['’]ve| have)?\s+(?:provided|shared|given|supplied)\b/giu, "$1 drawn for you");
   }

@@ -88,3 +88,15 @@ test("Z18-08: a drawn spread is not described as one the seeker provided", async
     assert.match(r.text, /^Let's reflect on the Relationship Reflection spread drawn for you\./u, r.text);
   });
 });
+
+test("Z15-08, Z14-09: a daily-card request draws; a reply describing a different spread size is replaced", async () => {
+  await offline(async () => {
+    const f = await setup(["I've drawn a card for you from the Rider-Waite-Smith deck. The card is the Knight of Wands."]);
+    const daily = await f.chat("ai-tarot-rhea", "Give me a Rider-Waite daily card.");
+    assert.equal(drawnOf(daily).cards.length, 1);
+    const g = await setup(["I'll guide you through a transformation spread. The spread has 6 positions: 1. Current Situation. 2. Challenge."]);
+    const six = await g.chat("ai-tarot-luna", "Give me a transformation spread.");
+    assert.equal(drawnOf(six).cards.length, 3);
+    assert.match(six.text, /^Here are the cards actually drawn for your Change Reflection/u, six.text);
+  });
+});
