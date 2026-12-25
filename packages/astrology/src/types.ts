@@ -321,6 +321,8 @@ export interface ApiResponse<T> {
 /** Private display facts calculated for a validated birth instant. */
 export interface PrivateChartFacts {
   ascendantSign: string;
+  /** Degree of the ascendant within its sign (0–30). */
+  ascendantDegree?: number;
   houses: { house: number; sign: string }[];
   planets: (Pick<PlanetPosition, "planet" | "signIndex" | "house" | "degree" | "isRetrograde"> & { sign: string; minute?: number; second?: number })[];
   nakshatra?: string;
@@ -342,7 +344,9 @@ export interface PrivateKundaliChart {
   divisionalCharts: (PrivateChartFacts & { division: 2 | 3 | 7 | 9 | 10 | 12 })[];
   summaries?: {
     moon?: { nakshatra: string; pada: number };
-    periods?: { date: string; mahadasha: string; antardasha: string };
+    periods?: { date: string; mahadasha: string; antardasha: string;
+      /** End of the current antardasha and the antardasha that follows it, from the same Vimshottari calculation. */
+      antardashaEnds?: string; next?: { mahadasha: string; antardasha: string; starts: string; ends: string } };
     panchang?: { tithi: string; paksha: string; yoga: string; karana: string };
     transit?: { date: string; timezone: string; planets: { planet: string; sign: string }[] };
   };

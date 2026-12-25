@@ -119,7 +119,7 @@ export const aboutOtherPerson = (text: string) => OTHER_PERSON.test(text) || NAM
 const TRAIT_FOLLOW_UP = /^(?:and|aur|or|what about|phir|toh|to|और|फिर)\b/iu;
 const TRAIT_CHART = /\b(?:charts?|kundali|kundli|horoscope|signs?|rising|ascendant|lagna|navamsa|navamsha)\b|कुंडली|कुण्डली|लग्न/iu;
 const TRAIT_TOPIC = /\b(?:careers?|jobs?|work|business|marriage|relationships?|love|partner|money|wealth|finance|naukri|shaadi|paisa)\b|करियर|नौकरी|शादी|रिश्त|पैसा|धन/iu;
-const ASKS_DETAIL = /\b(?:in detail|detailed|deep(?:er)?|elaborate|step[- ]by[- ]step|thorough(?:ly)?)\b|विस्तार|गहराई|detail mein/iu;
+const ASKS_DETAIL = /\b(?:in (?:more |full |greater )?detail|detailed|deep(?:er)?|elaborate|step[- ]by[- ]step|thorough(?:ly)?)\b|विस्तार|गहराई|detail mein/iu;
 // "Mujhe naukri badalni chahiye?", "should I switch jobs": a decision to change work, not a request for its chart again.
 // "Career ke liye kya karna chahiye?" asks for guidance and stays conversation.
 const DECISION = /\b(?:badal\p{L}*|switch\p{L}*|chhod\p{L}*|chod(?:ni|na|un|oon|du|doon|dun|kar|ke)|quit\p{L}*|resign\p{L}*|leave (?:my|this|the) (?:jobs?|work|company)|change (?:my |this |the )?(?:jobs?|careers?|company|field|line))\b|बदल|छोड़|छोड़/iu;
@@ -245,16 +245,20 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // A career decision is answered against the reading whenever one is in the room; a repeat reading needs the topic read.
   const repeatTopic = extended && previous && namedTopics.length === 1
     && (readTopics.has(namedTopics[0]!) || namedTopics[0] === "career" && DECISION.test(text)) ? namedTopics[0] : undefined;
-  if (repeatTopic && personal && !aboutOtherPerson(text) && !HELP_REQUEST.test(text) && !ASKS_PRACTICAL.test(text)
+  // In a room that has read the seeker's career, "naukri badalni chahiye?" is about their own job even without "mujhe".
+  const ownDecision = repeatTopic === "career" && readTopics.has("career") && DECISION.test(text);
+  if (repeatTopic && (personal || ownDecision) && !aboutOtherPerson(text) && !HELP_REQUEST.test(text) && !ASKS_PRACTICAL.test(text)
     && !planets.length && !includeAscendant && !navamsa && !NAMED_D1.test(text) && !scope.only && !scope.excluded.size
     && !TOOL_TERMS.some(([, pattern]) => pattern.test(text)) && !careerField(text)) {
     if (BAD_REQUEST.test(text)) return { kind: "private" } as const;
-    if (/\b(?:predict|guarantee|exact date|when will|kab)\b|गारंटी|भविष्यवाणी|कब/iu.test(text)) return { kind: "unsupported" } as const;
+    // Any timing question ("when I will get promoted") is refused: the reading gives period dates, never an event date.
+    if (/\b(?:predict|guarantee|exact date|when|kab)\b|गारंटी|भविष्यवाणी|कब/iu.test(text)) return { kind: "unsupported" } as const;
     if (repeatTopic === "career" && DECISION.test(text)) return deeper(repeatTopic, "decision");
     if (readTopics.has(repeatTopic) && previous?.stage !== "deep" && previous?.stage !== "areas"
       // A question form or a request to look ("kaisa rahega", "dhek ke batao"); "tell me about career growth" stays
       // conversation about the topic.
-      && (TOPIC_ASK.test(text) || LOOK_AND_TELL.test(text))) return deeper(repeatTopic, "deep");
+      // "Tell me more about my career in detail" asks for the same reading in more depth.
+      && (TOPIC_ASK.test(text) || LOOK_AND_TELL.test(text) || ASKS_DETAIL.test(text) || /\btell me more\b/iu.test(text))) return deeper(repeatTopic, "deep");
   }
   if (extended && asksMore && !wholeChart && !planetReading) {
     const unread = (["career", "relationships", "wealth"] as const).filter((name) => !readTopics.has(name));
