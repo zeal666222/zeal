@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireAdminAPI, logAdminAction } from "@/lib/auth/api-guard";
 import { withErrorHandler, AppError, ErrorCode } from "@/lib/errors";
 import { safeQuery } from "@/lib/infra/guards";
+import { isVapidConfigured } from "@/lib/notifications/web-push";
+import { sendPushToUser } from "@/lib/notifications/web-push-provider";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +54,18 @@ export const POST = withErrorHandler(async (req: Request) => {
   const rows = userIds.map((userId) => ({ userId, type: "system", message, actorId: adminId, read: false }));
 
   await safeQuery(admin.from("Notification").insert(rows), "broadcast.insert");
+
+  if (isVapidConfigured()) {
+    const pushPayload = { title: "Zeal Announcement", body: message, url: "/notifications", tag: "zeal-broadcast" };
+    const BATCH_SIZE = 25;
+    void (async () => {
+      for (let i = 0; i < userIds.length; i += BATCH_SIZE) {
+        await Promise.allSettled(
+          userIds.slice(i, i + BATCH_SIZE).map((userId) => sendPushToUser(admin, userId, pushPayload)),
+        );
+      }
+    })().catch(() => {});
+  }
 
   await logAdminAction(admin, {
     adminId, action: "BROADCAST", targetType: "segment", targetId: segment,

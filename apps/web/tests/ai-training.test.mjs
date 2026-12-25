@@ -93,9 +93,9 @@ test("actual API handlers authorize canonical super admins, reject impersonation
   const before = [process.env.NODE_ENV, process.env.AI_TRAINING_MODE, globalThis.trainingTestGuard];
   try {
     process.env.NODE_ENV = "production";
-    process.env.AI_TRAINING_MODE = "9l-supabase-v1";
+    process.env.AI_TRAINING_MODE = "";
     assert.equal((await run("GET")).status, 404);
-    process.env.NODE_ENV = "development";
+    process.env.AI_TRAINING_MODE = "9l-supabase-v1";
     globalThis.trainingTestGuard = { ok: false, response: { status: 401 } };
     assert.equal((await run("GET")).status, 401);
     let canonical = "ADMIN";

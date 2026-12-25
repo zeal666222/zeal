@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Loader2, Save, Globe, CreditCard, Eye, EyeOff, Upload } from "lucide-react";
+import { PushNotificationToggle } from "@/components/pwa/PushNotificationToggle";
 
 interface ServiceGroup {
   categoryId: string;
@@ -770,6 +771,8 @@ export default function ConsultantSettingsPage() {
           </div>
         </div>
       )}
+
+      <PushNotificationToggle />
 
     </div>
   );
