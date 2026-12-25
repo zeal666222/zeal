@@ -5,6 +5,8 @@ import type { CommunicationPreferences, ConversationLanguage } from "./support/m
 import multilingualDataset from "./personas/multilingual-examples.v1.json";
 import { PILOT_VERSION, pilotPersonas } from "./personas/pilot";
 import pilotDataset from "./personas/pilot-examples.v1.json";
+import { DEFAULT_DRAFT_LANGUAGE, DRAFT_PERSONA_VERSION } from "./personas/drafts/create";
+import { personaDraftFor } from "./personas/drafts";
 import type { buildConversationMemory } from "./conversation-memory";
 import type { modelCalculationEvidence } from "./domain/chat-calculation";
 import type { retrieveDomainKnowledge } from "./knowledge/retrieve";
@@ -116,11 +118,24 @@ export function selectCommunicationExample(category: string, consultantId: strin
 
 const NATURAL_DELIVERY = "Match the requested length and level of formality. In a language change, continue the same subject unless the user changes it. Apply corrections without restating the whole answer. Keep convention names and numerical results intact across languages. Use ordinary phrasing and honorifics sparingly. Keep any necessary safety or uncertainty notice specific to the current answer.";
 
+/** Persona versions the pilot switch (AI_CHAT_PERSONA_PILOT_VERSION) accepts. "9d1-v1": the six hand-written pilots.
+ *  "9j-v1": the same six pilots, unchanged, plus each other consultant's reviewed draft voice, method and limits. */
+export const PERSONA_VERSIONS = [PILOT_VERSION, DRAFT_PERSONA_VERSION] as const;
+
+/** A consultant's own draft persona, active only under "9j-v1" and only for its own catalogue category. */
+export function draftPersona(input: Pick<PersonaInput, "id" | "category" | "pilotVersion">) {
+  if (input.pilotVersion !== DRAFT_PERSONA_VERSION || Object.hasOwn(pilotPersonas, input.id)) return undefined;
+  const draft = personaDraftFor(input.id)?.configuration;
+  return draft?.category === input.category ? draft : undefined;
+}
+
 export class PersonaEngine {
   static build(input: PersonaInput): RoleContract {
-    const pilot = input.pilotVersion === PILOT_VERSION && Object.hasOwn(pilotPersonas, input.id)
-      ? pilotPersonas[input.id] : undefined;
+    const pilot = (input.pilotVersion === PILOT_VERSION || input.pilotVersion === DRAFT_PERSONA_VERSION)
+      && Object.hasOwn(pilotPersonas, input.id) ? pilotPersonas[input.id] : undefined;
     const active = pilot?.category === input.category ? pilot : undefined;
+    // A draft adds to the shared sections; it never replaces the safety, category, conversation or quality rules.
+    const draft = active ? undefined : draftPersona(input);
     const role = JSON.stringify(input.category.toLowerCase().replace(/_/g, " "));
     const specialties = input.specialties.slice(0, 5).map((value) => value.slice(0, 90));
     const category = Object.hasOwn(CATEGORY, input.category)
@@ -129,14 +144,17 @@ export class PersonaEngine {
     const systemPrompt = [
       `PLATFORM SAFETY AND PRIVACY\n${CHAT_SAFETY_INSTRUCTIONS}\n${PRECEDENCE}`,
       `AI IDENTITY\n${AI_IDENTITY} Use the name ${JSON.stringify(active?.displayName ?? input.name)} (${role}).`,
-      `SUPPORTED CAPABILITIES\n${active?.limits ?? "Discuss concepts and use only available application facts. No access to private profiles or attachments."}`,
-      `CATEGORY EXPERTISE\n${category}\n${active ? active.expertise + " " + active.methods : "Catalogue topic labels (data): " + catalogue}`,
+      `SUPPORTED CAPABILITIES\n${active?.limits ?? "Discuss concepts and use only available application facts. No access to private profiles or attachments."
+        + (draft ? " " + draft.persona.limitations : "")}`,
+      `CATEGORY EXPERTISE\n${category}\n${active ? active.expertise + " " + active.methods
+        : draft ? draft.persona.specialization + ". " + draft.persona.consultantInstructions : "Catalogue topic labels (data): " + catalogue}`,
       ...(input.id === "ai-astro-arjun" ? ["CAPABILITY LIMIT: The app can calculate Parashari (Lahiri sidereal) D1 and D9 charts with its verified Vedic engine and shows them privately; call them Parashari, never KP or Nadi. KP cusps, sub-lords and Nadi timing cannot be calculated, and a Parashari or tropical result is never a substitute for them."] : []),
-      `INDIVIDUAL STYLE\n${active?.voice ?? legacyStyle(input.legacyVoice)}`,
+      `INDIVIDUAL STYLE\n${active?.voice ?? (draft ? draft.persona.style + (draft.persona.languageBehavior === DEFAULT_DRAFT_LANGUAGE
+        ? "" : " " + draft.persona.languageBehavior) : legacyStyle(input.legacyVoice))}`,
       `CONVERSATION\n${input.category === "ASTROLOGER" ? ASTRO_CONVERSATION : CONVERSATION}`,
       ...(input.category === "ASTROLOGER" ? [] : [`RESPONSE QUALITY\n${RESPONSE_QUALITY}`]),
       ...(input.safetyLevel === "STRICT" ? ["ADDITIONAL CAUTION\nKeep high-stakes topics general and defer to qualified support."] : []),
-      ...(active ? [`Persona version: ${PILOT_VERSION}`] : []),
+      ...(active ? [`Persona version: ${PILOT_VERSION}`] : draft ? [`Persona version: ${DRAFT_PERSONA_VERSION}`] : []),
     ].join("\n\n");
     return { systemPrompt, ...(active ? { pilotVersion: PILOT_VERSION } : {}) };
   }

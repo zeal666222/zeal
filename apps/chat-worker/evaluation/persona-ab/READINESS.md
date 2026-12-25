@@ -15,6 +15,13 @@ uses a 9J draft or the development training pointer. The legacy preparation
 commands preserve the historical runs. Comparing their output with 9M.1 would
 also change runtime/context and cannot isolate a compaction effect.
 
+The pilot switch also accepts `9j-v1`: the six pilots unchanged, plus each of
+the other 38 consultants' reviewed draft voice, specialty, method and limits,
+added after the shared safety, capability and category rules. Preparing a plan
+now requires the offline hard gates to pass with pilots off, `9d1-v1` and
+`9j-v1`. This plan's arm B stays `9d1-v1`; measuring `9j-v1` needs its own plan
+and approval.
+
 The future operator API is `runApprovedCurrent`. There is no live CLI, bridge,
 endpoint discovery, or credential lookup. Review and independently attest an
 isolated, restricted native binding before supplying it. Pin the exact plan,

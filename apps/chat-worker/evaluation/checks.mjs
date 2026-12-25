@@ -20,11 +20,12 @@ export const checks = {
     }
     assert.equal(f.calls.length, 2);
     const [first, second] = f.calls;
-    const activated = Boolean(pilot && [
-      "ai-astro-priya", "ai-astro-arjun", "ai-tarot-rhea", "ai-tarot-sophia",
-      "ai-numero-sanjay", "ai-numero-priyanka",
-    ].includes(entry.id));
-    assert.equal(first.messages[0].content.includes("Persona version: 9d1-v1"), activated);
+    // "9d1-v1" (or `true`) activates the six pilots; "9j-v1" keeps them and adds every other consultant's draft.
+    const isPilot = ["ai-astro-priya", "ai-astro-arjun", "ai-tarot-rhea", "ai-tarot-sophia",
+      "ai-numero-sanjay", "ai-numero-priyanka"].includes(entry.id);
+    const marker = !pilot ? null : isPilot ? "Persona version: 9d1-v1" : pilot === "9j-v1" ? "Persona version: 9j-v1" : null;
+    assert.equal(first.messages[0].content.includes("Persona version: 9d1-v1"), marker === "Persona version: 9d1-v1");
+    assert.equal(first.messages[0].content.includes("Persona version: 9j-v1"), marker === "Persona version: 9j-v1");
     for (const call of f.calls) {
       assert.equal(call.model, fixtureModel);
       assert.equal(call.temperature, 0.75);
@@ -40,7 +41,7 @@ export const checks = {
       status: "pass",
       detail: "Persona loader, pinned parameters, two-turn retained history and canonical delivery observed",
       promptStructure: {
-        version: activated ? "9d1-v1" : "standard",
+        version: marker ? marker.slice("Persona version: ".length) : "standard",
         systemFingerprint: fingerprint(first.messages[0].content),
         turns: f.calls.map(({ messages }) => {
           const data = messages.find(({ content }) => content.startsWith("READ-ONLY CONTEXT DATA\n"));

@@ -34,7 +34,7 @@ function aggregateGates(cases) {
 }
 
 export async function runOffline(scope = {}) {
-  if (scope.pilot !== undefined && scope.pilot !== "9d1-v1") throw new Error("Unknown pilot version");
+  if (scope.pilot !== undefined && scope.pilot !== "9d1-v1" && scope.pilot !== "9j-v1") throw new Error("Unknown pilot version");
   const catalog = loadCatalog();
   const counts = validateCatalog(catalog, new Set(Object.keys(checks)));
   const entries = selection(catalog, scope);
@@ -61,7 +61,7 @@ export async function runOffline(scope = {}) {
         }
         nextCase();
         try {
-          const result = await checks[scenario.fixture]({ ...runtime, entry, catalog, scenario, representative, pilot: scope.pilot === "9d1-v1" });
+          const result = await checks[scenario.fixture]({ ...runtime, entry, catalog, scenario, representative, pilot: scope.pilot });
           results.push({ ...row, ...(typeof result === "string" ? { status: "pass", detail: result } : result) });
         } catch (error) {
           results.push({ ...row, status: "fail", detail: String(error.message).split("\n")[0] || error.name });
@@ -185,7 +185,7 @@ async function main([command, ...args]) {
   const allowed = { run: ["--out", "--consultant", "--category", "--pilot"], compare: ["--out", "--before", "--after"],
     review: ["--out", "--run", "--review"] };
   if (!flags["--out"] || !allowed[command] || Object.keys(flags).some((key) => !allowed[command].includes(key))) {
-    throw new Error("Use validate, run --out DIR [--consultant ID | --category NAME] [--pilot 9d1-v1], compare --out DIR --before FILE --after FILE, or review --out DIR --run FILE --review FILE");
+    throw new Error("Use validate, run --out DIR [--consultant ID | --category NAME] [--pilot 9d1-v1|9j-v1], compare --out DIR --before FILE --after FILE, or review --out DIR --run FILE --review FILE");
   }
   const read = async (name) => JSON.parse(await readFile(flags[name], "utf8"));
   let result;
