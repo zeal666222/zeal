@@ -38,7 +38,7 @@ import { publishToRoom } from "./realtime";
 import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirthDetails, privateOnly, unknownBirthField } from "./support/astrology-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
-import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES } from "./kundali/local-tool-reply";
+import { renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES, VARGA_NOTES } from "./kundali/local-tool-reply";
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
 import { numerologyMethodQuestion, numerologyMethodReply } from "./domain/numerology-method";
 import { invitesThirdPartyChart } from "./kundali/third-party-invite";
@@ -1019,6 +1019,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // The method and tradition notes are said once per conversation, not under every follow-up.
             const alreadySaid = (note: string) => priorMessages.some(({ sender_id, content }) => sender_id === persona.userId && content.includes(note));
             for (const note of TRADITION_NOTES) if (alreadySaid(note)) finalText = finalText.replace("\n\n" + note, "");
+            for (const note of VARGA_NOTES) if (alreadySaid(note)) finalText = finalText.replace("\n" + note, "");
             const methodNote = hasChart && !kpReading ? chartMethodNote(persona.id, language, privateChartResult?.chart.provenance.method) : undefined;
             if (methodNote && !finalText.includes(methodNote) && !alreadySaid(methodNote)) finalText += "\n\n" + methodNote;
             const newPlace = geoResolved ?? (chosenPlace && intake.kind === "fields" && "pob" in intake.patch ? intake.patch.pob : undefined);

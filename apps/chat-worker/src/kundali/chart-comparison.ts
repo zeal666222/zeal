@@ -9,7 +9,7 @@ type Chart = PrivateKundaliChart["chart"];
 type Placement = Chart["planets"][number];
 type Tri = readonly [string, string, string];
 
-const RULERS: Record<string, string> = {
+export const RULERS: Record<string, string> = {
   Aries: "Mars", Taurus: "Venus", Gemini: "Mercury", Cancer: "Moon", Leo: "Sun", Virgo: "Mercury",
   Libra: "Venus", Scorpio: "Mars", Sagittarius: "Jupiter", Capricorn: "Saturn", Aquarius: "Saturn", Pisces: "Jupiter",
 };
@@ -26,7 +26,7 @@ export function dignity(planet: string, sign: string): Dignity {
   return EXALTED[planet] === sign ? "exalted" : DEBILITATED[planet] === sign ? "debilitated"
     : RULERS[sign] === planet ? "own" : undefined;
 }
-const DIGNITY_LABEL: Record<NonNullable<Dignity>, Tri> = {
+export const DIGNITY_LABEL: Record<NonNullable<Dignity>, Tri> = {
   exalted: ["exalted", "उच्च", "uchch"],
   own: ["own sign", "स्वराशि", "swarashi"],
   debilitated: ["debilitated", "नीच", "neech"],
@@ -195,7 +195,7 @@ const HOUSE_ROLE: readonly [number[], Tri][] = [
   [[2], ["the house of resources and speech", "धन और वाणी का भाव", "dhan aur vaani ka bhav"]],
   [[8, 12], ["a hidden house, traditionally linked to research, behind-the-scenes or overseas work", "गूढ़ भाव, जिसे शोध, पर्दे के पीछे या विदेश से जुड़े काम से जोड़ा जाता है", "gupt bhav, jise research, behind-the-scenes ya videsh se jude kaam se joda jata hai"]],
 ];
-const houseRole = (house: number, i: number) => HOUSE_ROLE.find(([houses]) => houses.includes(house))?.[1][i] ?? "";
+export const houseRole = (house: number, i: number) => HOUSE_ROLE.find(([houses]) => houses.includes(house))?.[1][i] ?? "";
 const supportive = (p: Placement) => [10, 1, 4, 7, 5, 9, 3, 6, 11].includes(p.house) && dignity(p.planet, p.sign) !== "debilitated";
 
 /** How the chart's own placements line up with a named field, separating tradition from practical advice. */
