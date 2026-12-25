@@ -1,8 +1,38 @@
 // Cache only public static resources. Personalized pages always go to the network.
-const CACHE_VERSION = "zeal-sw-v4";
+const CACHE_VERSION = "zeal-sw-v5";
 const STATIC_CACHE = `zeal-static-${CACHE_VERSION}`;
 const IMAGE_CACHE = `zeal-img-${CACHE_VERSION}`;
 const MAX_IMAGE_CACHE = 100;
+
+// Shown for any page load that fails offline. Self-contained (no network, no script) and in the app's dark theme, so
+// an installed app does not flash a white page. "Try again" is a plain GET form: it reloads the same address.
+const OFFLINE_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="color-scheme" content="dark">
+<title>Offline · Zeal</title>
+<style>
+  html,body{margin:0;height:100%;background:#0a0a0a;color:#fafafa;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+  .brand{font-size:14px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#a78bfa;margin:0 0 24px}
+  h1{font-size:24px;font-weight:900;margin:0 0 8px}
+  p{font-size:14px;line-height:1.5;color:#a1a1aa;max-width:22rem;margin:0 0 32px}
+  button{font:inherit;font-size:14px;font-weight:700;color:#fff;background:#7c3aed;border:0;border-radius:16px;padding:12px 24px;cursor:pointer}
+  button:focus-visible{outline:2px solid #c4b5fd;outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Zeal</p>
+  <h1>You are offline</h1>
+  <p>This page needs an internet connection. Check your connection and try again.</p>
+  <form><button>Try again</button></form>
+</main>
+</body>
+</html>`;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -29,10 +59,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response(
-      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · Zeal</title><main><h1>You are offline</h1><p>Check your connection and try again.</p><form><button>Try again</button></form></main></html>',
-      { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
-    )));
+    event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response(OFFLINE_PAGE, {
+      status: 503,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    })));
     return;
   }
 

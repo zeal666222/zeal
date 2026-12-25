@@ -16,7 +16,7 @@ export default function OfflinePage() {
       </div>
       <h1 className="text-2xl font-black text-foreground mb-2">You are offline</h1>
       <p className="text-sm text-muted-foreground max-w-sm mb-8">
-        Check your internet connection and try again. Your cached pages will still work.
+        This page needs an internet connection. Check your connection and try again.
       </p>
       <button
         onClick={() => window.location.reload()}
