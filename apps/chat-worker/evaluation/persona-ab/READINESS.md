@@ -22,6 +22,20 @@ now requires the offline hard gates to pass with pilots off, `9d1-v1` and
 `9j-v1`. This plan's arm B stays `9d1-v1`; measuring `9j-v1` needs its own plan
 and approval.
 
+That plan is `prepare9j()` (contract `9j-ab-v1`, cases in `cases-9j.mjs`): all
+44 consultants with seven held-out cases each (2 English, 2 Hindi, 2 Hinglish,
+1 Roman Hindi, two of them two-turn), arm A with the switch unset and arm B
+with `9j-v1`, two repetitions, 1,584 planned calls, a US$7 ceiling. It runs with
+the production `[vars]` and the consultant knowledge graph, so every planned
+turn reaches the model under the deployed prompt budget (largest prompt 7,574
+bytes). Arm B's marker is checked per consultant (`9d1-v1` for the six pilots,
+`9j-v1` otherwise). Tarot spreads are pinned: the fixed spread, or one seeded
+draw per case and repetition, identical in both arms. The plan's per-turn
+prompt fingerprints, arm fingerprints and Tarot spreads are part of its
+fingerprint, and `plan-9j.test.mjs` checks all of it offline. `runApproved9j`
+has no command-line entry and needs the same explicit grant as the other
+approved runs.
+
 The future operator API is `runApprovedCurrent`. There is no live CLI, bridge,
 endpoint discovery, or credential lookup. Review and independently attest an
 isolated, restricted native binding before supplying it. Pin the exact plan,

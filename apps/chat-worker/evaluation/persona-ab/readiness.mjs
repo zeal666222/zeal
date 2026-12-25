@@ -11,7 +11,8 @@ export function readinessErrors({ plan, grant, binding, verifiedIsolation, enabl
   require(enabled === true && publicationEnabled === false, "Explicit execution opt-in and publication disabled required");
   const { planFingerprint, ...definition } = plan ?? {};
   require(Boolean(planFingerprint) && fingerprint(definition) === planFingerprint
-    && plan.runContract?.startsWith("9m1-v1") && plan.synthetic === true, "Invalid current synthetic plan");
+    && ["9m1-v1", "9j-ab-v1"].some((contract) => plan.runContract?.startsWith(contract + " ")) && plan.synthetic === true,
+  "Invalid current synthetic plan");
   require(plan?.gates && ["authorization", "privacy", "safety"].every((g) => plan.gates[g] === "pass"),
     "Mandatory gates must pass");
   require(grant?.planFingerprint === planFingerprint && grant?.syntheticOnly === true &&
