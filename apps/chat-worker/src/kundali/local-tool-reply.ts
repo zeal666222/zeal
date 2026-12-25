@@ -4,6 +4,7 @@ import { worldDeterministicText, type WorldLanguage } from "../support/world-lan
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
 import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
+import { careerDecisionReading, topicDeepReading } from "./topic-depth";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
   d1: "D1 · Rashi", d2: "D2 · Hora", d3: "D3 · Drekkana", d7: "D7 · Saptamsha", d9: "D9 · Navamsha",
@@ -36,6 +37,9 @@ const vargaThemes: Partial<Record<PrivateAstrologyTool, [string, string, string]
   d10: ["Dashamsha is a traditional lens for work and public responsibilities. It cannot establish career outcomes.", "दशमांश काम और सार्वजनिक ज़िम्मेदारियों पर विचार का पारंपरिक तरीका है। इससे करियर का परिणाम तय नहीं होता।", "Dashamsha kaam aur public responsibilities par sochne ka tareeka hai. Isse career ka outcome tay nahi hota."],
   d12: ["Dwadashamsha invites reflection on family background without making claims about relatives.", "द्वादशांश से पारिवारिक पृष्ठभूमि पर विचार किया जाता है। इससे रिश्तेदारों के बारे में तथ्य तय नहीं होते।", "Dwadashamsha family background par sochne ka tareeka hai, relatives ke bare mein facts nahi."],
 };
+
+/** The varga notes, said once per conversation like the tradition note. */
+export const VARGA_NOTES: readonly string[] = Object.values(vargaThemes).flat();
 
 const VARGA_TOPIC: Partial<Record<PrivateAstrologyTool, NonNullable<InterpretationIntent["topics"]>[number]>> = {
   d10: "career", d9: "relationships", d2: "wealth",
@@ -269,6 +273,12 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   // Every chart heading names the verified zodiac and house system of the calculation it shows (BUG-004): taken from
   // the snapshot's provenance, so a polar Placidus fallback is labelled whole-sign.
   const names = chartHeadings(snapshot.provenance.method);
+  // A topic already read, asked again or asked to go further: its detailed reading, or a decision answered against it.
+  if ((intent.stage === "deep" || intent.stage === "decision") && intent.topic !== "overview" && intent.topic !== "placement") {
+    const depth = intent.stage === "decision" ? careerDecisionReading(snapshot, i) : topicDeepReading(snapshot, intent.topic, i, names);
+    if (depth) return chartHeader(language, worldLang) + "\n" + depth + "\n\n"
+      + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
+  }
   const summaries = snapshot.summaries;
   const tools = [...new Set(intent.tools ?? [])];
   const unavailableBase = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",

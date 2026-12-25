@@ -121,7 +121,7 @@ export function validateChartSelection(candidate: string, projection: ChartProje
   }
 }
 
-const HOUSE_TOPICS = [
+export const HOUSE_TOPICS = [
   ["how you approach new situations", "नई स्थितियों से जुड़ने का तरीका", "nayi sthitiyon se judne ka tareeka"],
   ["values and communication", "मूल्य और संवाद", "moolya aur baatcheet"],
   ["learning, effort and communication", "सीखना, प्रयास और संवाद", "seekhna, koshish aur baatcheet"],
@@ -136,7 +136,7 @@ const HOUSE_TOPICS = [
   ["rest and reflection", "विश्राम और आत्मचिंतन", "aaram aur aatmchintan"],
 ];
 
-const PLANET_THEMES: Record<string, [string, string, string]> = {
+export const PLANET_THEMES: Record<string, [string, string, string]> = {
   Sun: ["purpose and confidence", "उद्देश्य और आत्मविश्वास", "uddeshya aur aatmavishwas"],
   Moon: ["emotional needs and habits", "भावनात्मक ज़रूरतें और आदतें", "jazbaati zarooratein aur aadatein"],
   Mars: ["initiative and assertiveness", "पहल और दृढ़ता", "pahal aur dridhta"],
@@ -168,6 +168,12 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
   const calculated = ["Calculated placements", "गणना से प्राप्त स्थितियाँ", "Ganana se mili sthitiyan"][index];
   const tradition = (western ? ["Western symbolic interpretation", "पाश्चात्य प्रतीकात्मक व्याख्या", "Western symbolic interpretation"]
     : ["Traditional Jyotish interpretation", "पारंपरिक ज्योतिष व्याख्या", "Paramparik Jyotish ki vyakhya"])[index];
+  // Planets that share a house are read together in one sentence below, so a separate shared-house line would repeat
+  // them ("Sun / Mercury — Leo, house 10" under three planets in house 10). A shared-house fact chosen on its own stays.
+  const listed = new Set(facts.flatMap((fact) => fact.kind === "planet" ? [fact.planet] : []));
+  const sameHouse = (fact: Fact) => fact.kind === "planet"
+    && facts.some((other) => other !== fact && other.kind === "planet" && other.house === fact.house);
+  facts = facts.filter((fact) => fact.kind !== "shared-house" || !fact.planets.every((planet) => listed.has(planet)));
   const placements = facts.map((fact) => {
     if (fact.kind === "ascendant") return (western ? ["Ascendant (Rising)", "लग्न (Rising)", "Rising / Ascendant"][index] : ["Ascendant", "लग्न", "Lagna"][index]) + " — " + fact.sign;
     const house = ["house", "भाव", "bhav"][index];
@@ -175,7 +181,28 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
       ? `${planetLabel(fact.planet)} — ${fact.sign}, ${house} ${fact.house}${fact.position === undefined ? "" : `, ${fact.position.degree}° ${fact.position.minute}′ ${fact.position.second}″`}`
       : `${fact.planets.map(planetLabel).join(" / ")} — ${fact.sign}, ${house} ${fact.house}`;
   });
+  const grouped = new Set<Fact>();
   const reflections = facts.map((fact) => {
+    if (grouped.has(fact)) return "";
+    if (fact.kind === "planet" && sameHouse(fact)) {
+      const group = facts.filter((other): other is Extract<Fact, { kind: "planet" }> => other.kind === "planet" && other.house === fact.house);
+      group.forEach((other) => grouped.add(other));
+      const and = [" and ", " और ", " aur "][index]!;
+      const named = group.map(({ planet }) => {
+        const theme = PLANET_THEMES[planet]?.[index];
+        const name = planetLabel(planet);
+        const described = theme && !explained?.has(planet) ? `${name} (${theme})` : name;
+        explained?.add(planet);
+        return described;
+      });
+      const who = named.length < 2 ? named.join("") : named.slice(0, -1).join(", ") + and + named.at(-1);
+      const topic = HOUSE_TOPICS[fact.house - 1]?.[index];
+      return [
+        `${who} share house ${fact.house}; read together, they invite reflection on ${topic}. Sharing a house does not establish a degree-based conjunction.`,
+        `${who} एक ही भाव ${fact.house} में हैं; साथ पढ़ें तो ये ${topic} पर विचार का संकेत देते हैं। एक भाव में होने से अंशों के आधार पर युति सिद्ध नहीं होती।`,
+        `${who} ek hi bhav ${fact.house} mein hain; saath padhein to yeh ${topic} par sochne ka ishara dete hain. Ek bhav mein hone se anshon par aadharit yuti tay nahi hoti.`,
+      ][index];
+    }
     if (fact.kind === "ascendant") return western ? [
       `The ${fact.sign} Rising sign sets the starting point for reading the houses in this natal chart.`,
       `${fact.sign} राइजिंग साइन इस जन्म कुंडली के भावों को पढ़ने का शुरुआती बिंदु है।`,
@@ -232,14 +259,14 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
     const reading = lordTheme && lordHouse !== house ? [
       `For ${name}, the ruler sitting in house ${lordHouse} links this theme with ${lordTheme}; that connection is worth reflecting on.`,
       `${name} के लिए, स्वामी का भाव ${lordHouse} में होना इस विषय को ${lordTheme} से जोड़ता है; इस संबंध पर विचार करें।`,
-      `${name} ke liye, swami ka bhav ${lordHouse} mein hona is vishay ko ${lordTheme} se jodta hai; is jod par sochiye.`,
+      `${name[0]!.toUpperCase() + name.slice(1)} ke liye, swami ka bhav ${lordHouse} mein hona is vishay ko ${lordTheme} se jodta hai; is jod par sochiye.`,
     ][index] : "";
     return "- " + fact + (reading ? " " + reading : "");
   });
   const focusBlock = focusLines.length
     ? `**${["For your question", "आपके प्रश्न के लिए", "Aapke sawal ke liye"][index]}**\n${focusLines.join("\n")}\n\n` : "";
   const closing = includeDisclaimer ? ` ${limit}` : "";
-  return `**${label}**\n${focusBlock}${calculated}\n${placements.map((line) => "- " + line).join("\n")}\n\n**${tradition}**\n${reflections.join(" ")}${closing}`;
+  return `**${label}**\n${focusBlock}${calculated}\n${placements.map((line) => "- " + line).join("\n")}\n\n**${tradition}**\n${reflections.filter(Boolean).join(" ")}${closing}`;
 }
 
 // The first line of every private chart reply. It reads naturally to the seeker and also marks the reply so it is

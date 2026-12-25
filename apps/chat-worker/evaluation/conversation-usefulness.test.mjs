@@ -179,9 +179,13 @@ test("an invented placement in a chart-ready room points to the reading that ans
     assert.match(guarded.text, /Saved birth details se verified reading ke liye likhein “Meri kundali se career batao”/u);
     // The suggested request itself reads the chart.
     assert.ok(chartOf(await turn(f, ARJUN, "Meri kundali se career batao")));
-    // After a reading, the fallback points back to it instead of asking for it again.
+    // After a reading, the same decision is answered against it locally (25 Dec): the reading's main link, no verdict,
+    // and what to weigh; the model, which never sees the chart, is not asked.
     const after = await turn(f, ARJUN, "Mujhe naukri badalni chahiye ya nahi?");
-    assert.match(after.text, /^Upar di gayi verified reading saved birth details se bani hai;/u);
+    assert.equal(after.modelCalls, 0);
+    assert.match(after.text, /\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*\n\nAapki reading kaam ko .+ se jodti hai: dasve bhav ke swami \w+ bhav \d+/u);
+    assert.match(after.text, /Kundali yeh faisla aapke liye nahi le sakti, aur main yeh nahi bataunga ki badlav ka nateeja kya hoga ya kab karna chahiye\./u);
+    assert.match(after.text, /Faisle se pehle teen baatein toliye:\n1\. /u);
     // English, Hindi and Western rooms.
     const en = await setup({ script: () => "Your chart shows Saturn in the 10th house, so your career will grow slowly." });
     assert.match((await turn(en, "ai-astro-emma", "Should I change my job?")).text,
@@ -255,14 +259,16 @@ test("all 12 astrologers: repeated open follow-ups move the reading forward and 
       const f = await setup();
       const replies = [];
       for (const message of ["Meri kundali dekho", "KYA KYA HAI USME", "JO BHI HAI", "MUJHE CAREER KE REALTED DEKHKE BATAO",
-        "aur batao", "JO BHI HAI", "aur batao"]) replies.push({ message, ...(await turn(f, id, message)) });
+        "aur batao", "JO BHI HAI", "aur batao", "aur batao"]) replies.push({ message, ...(await turn(f, id, message)) });
       for (const [i, reply] of replies.entries()) {
         assert.doesNotMatch(reply.text, DEAD_END, `${id}: ${reply.message}`);
         if (i) assert.notEqual(reply.text, replies[i - 1].text, `${id}: "${reply.message}" repeats the previous reply`);
       }
-      // overview → every placement → life areas → career (D10) → remaining areas → D9 (Vedic) → conversation.
+      // overview → every placement → life areas → career (D10) → career in detail → remaining areas → D9 (Vedic)
+      // → conversation.
       assert.ok(chartOf(replies[2]) && /Bhav 10 [\s\S]*Bhav 7 [\s\S]*Bhav 2 /u.test(replies[2].text), `${id}: life areas`);
       assert.ok(chartOf(replies[3]), `${id}: career`);
+      assert.ok(chartOf(replies[4]) && /\*\*Aapka career — detail mein · /u.test(replies[4].text), `${id}: career in detail`);
       const texts = replies.filter((reply) => chartOf(reply)).map(({ text }) => text);
       assert.equal(new Set(texts).size, texts.length, `${id}: every chart reply is new`);
       assert.equal(chartOf(replies.at(-1)), undefined, `${id}: after everything was shown the conversation continues`);
