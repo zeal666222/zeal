@@ -47,6 +47,9 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { matchesTerminology, normalizeTerms } from "./src/support/domain-terms";
         export { selectCommunicationExample, PersonaEngine } from "./src/persona-engine";
         export { personaDraftFor } from "./src/personas/drafts";
+        import { personaDrafts as __drafts } from "./src/personas/drafts";
+        export const personaDraftExampleTurns = () => __drafts.flatMap(({ configuration }) =>
+          configuration.examples.flatMap(({ turns }) => turns.map(({ content }) => content)));
         export { fingerprint, selectManagedExample } from "./src/training/config";
         export { managedConfiguration, verifyLocalBundle } from "./src/training/release";
         export { minimizeChatText, redactBirthData } from "./src/chat-privacy";

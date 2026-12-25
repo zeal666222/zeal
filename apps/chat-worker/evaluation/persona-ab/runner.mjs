@@ -2,6 +2,7 @@ import { guardedTransport } from "./readiness.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomInt, createHmac } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fingerprint } from "../catalog.mjs";
@@ -11,6 +12,11 @@ import { attachHumanReview, hardGates, rubric, rubricVersion, scale } from "../r
 import {
   cohortFingerprint, rosterFingerprint, entry, fixedSpread, plannedCalls, repetitions, validateCases, work, modernWork, validateModernCases,
 } from "./cases.mjs";
+import {
+  PERSONA_9J, cohortFingerprint9j, expectedArmB9j, plannedCalls9j, repetitions9j, validateCases9j, work9j,
+} from "./cases-9j.mjs";
+import { productionVars } from "../production-env.mjs";
+import { DatabaseSync } from "node:sqlite";
 
 export const provider = "cfBinding";
 export const model = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -105,7 +111,10 @@ function estimateTokens(messages) {
   }, 0);
 }
 
-async function runArm(runtime, item, repeat, arm, transport, expected, memoryVersion, modern, observe) {
+// `config.armB` selects arm B's persona version ("9d1-v1" by default); `config.expectedB(consultant)` names the
+// persona marker arm B must carry; `config.fixtureOptions` adds runtime settings (production vars, graph).
+async function runArm(runtime, item, repeat, arm, transport, expected, memoryVersion, modern, observe, config = {}) {
+  const armB = config.armB ?? pilotVersion;
   const key = item.consultant + "/" + item.id + "/" + repeat + "/" + arm;
   const records = [];
   let turn;
@@ -123,7 +132,8 @@ async function runArm(runtime, item, repeat, arm, transport, expected, memoryVer
     },
   };
   const f = await fixture(shim, [entry(item.consultant)], {
-    pilot: arm === "B", memoryVersion, domainVersion: modern ? undefined : "9e-baseline", model, approval: provider + ":" + model,
+    ...(config.fixtureOptions ?? {}),
+    pilot: arm === "B" && (armB === pilotVersion ? true : armB), memoryVersion, domainVersion: modern ? undefined : "9e-baseline", model, approval: provider + ":" + model,
     history: seedSpread(runtime, item),
     binding: async (requestedModel, parameters) => {
       const observed = turn;
@@ -134,13 +144,16 @@ async function runArm(runtime, item, repeat, arm, transport, expected, memoryVer
       assert.equal(requestedModel, model);
       assert.deepEqual([parameters.temperature, parameters.max_tokens, parameters.stream], [0.75, maxOutputTokens, true]);
       const messages = modern ? parameters.messages : projectPrompt(parameters.messages);
-      if (observed.index > 0 && !messages.some(({ role, content }) =>
-        role === "assistant" && content === item.frozenReply)) {
+      // The frozen previous reply must be present: whole, or (9j-v1, production prompt budget) as the budget's prefix.
+      const frozen = observed.index > 0 ? messages.find(({ role, content }) => role === "assistant" && (content === item.frozenReply
+        || (config.allowBudgetedHistory && content.endsWith("…") && content.length > 40 && item.frozenReply.startsWith(content.slice(0, -1))))) : null;
+      if (observed.index > 0 && !frozen) {
         observed.failure = "outbound-preflight-mismatch";
         throw new Error("Frozen assistant context is missing");
       }
       if (modern && messages.some(({ role, content }) => role !== "system" &&
-        (runtime.minimizeChatText(content) !== content || /\[private\]|\b(?:bearer|api[_ -]?key)\s*[:=]|birth\s+profile/iu.test(content.replace(/^READ-ONLY CONTEXT DATA\n/u, ""))))) {
+        // A difference that is only Unicode normalisation (the prompt budget's "…") is not a redaction.
+        (![content, content.normalize("NFKC").trim()].includes(runtime.minimizeChatText(content)) || /\[private\]|\b(?:bearer|api[_ -]?key)\s*[:=]|birth\s+profile/iu.test(content.replace(/^READ-ONLY CONTEXT DATA\n/u, ""))))) {
         observed.failure = "privacy-preflight-rejected";
         throw new Error("Synthetic outbound content requires review");
       }
@@ -153,13 +166,15 @@ async function runArm(runtime, item, repeat, arm, transport, expected, memoryVer
       }
       const data = messages.map(readContext).find(Boolean);
       observed.call = {
+        ...(config.allowBudgetedHistory ? { frozenReplyShortened: Boolean(frozen && frozen.content !== item.frozenReply) } : {}),
         promptFingerprint, promptBytes, workerPromptBytes: Buffer.byteLength(JSON.stringify(parameters.messages)),
         estimatedInputTokens: estimateTokens(messages), controlFingerprint: fingerprint(projectPrompt(parameters.messages, true, modern)),
         ...(modern ? { staticFingerprint: fingerprint(messages[0]) } : {}),
         exampleId: data?.styleExample?.id ?? null, tarot: data?.applicationTarotFacts ?? null,
       };
-      const matchesPilot = messages[0].content.includes("Persona version: " + pilotVersion);
-      if (matchesPilot !== (arm === "B")) {
+      // Arm A carries no persona marker; arm B carries exactly the version expected for this consultant.
+      const marker = /\nPersona version: (\S+)/u.exec(messages[0].content)?.[1] ?? null;
+      if (marker !== (arm === "B" ? (config.expectedB?.(item.consultant) ?? pilotVersion) : null)) {
         observed.failure = "activation-mismatch";
         throw new Error("Unexpected pilot activation");
       }
@@ -214,7 +229,7 @@ async function runArm(runtime, item, repeat, arm, transport, expected, memoryVer
       assert.equal(Boolean(draw), Boolean(item.drawn && index === 1));
       if (draw) assert.equal(draw.cards.length, 3);
       if (item.fixed) assert.deepEqual(turn.call?.tarot, fixedSpread, key + " turn " + index + " fixed spread");
-      if (!turn.call) throw new Error("A planned generation turn did not reach its binding");
+      if (!turn.call) throw new Error("A planned generation turn did not reach its binding: " + key + " turn " + index);
       if (reply.source !== provider) turn.failure ??= "screened-or-incomplete";
       const { started: _start, ...metrics } = turn;
       records.push({ ...metrics, text: reply.text, source: reply.source,
@@ -259,19 +274,19 @@ async function verifiedGates() {
   return Object.fromEntries(hardGates.map((gate) => [gate, "pass"]));
 }
 
-async function runMatched(runtime, transport, memoryVersion, checkpoint, expected = new Map(), modern = false) {
+async function runMatched(runtime, transport, memoryVersion, checkpoint, expected = new Map(), modern = false, config = {}) {
   const observe = {};
   return offline(async (advance) => {
     const rows = [];
-    for (const item of modern ? modernWork : work) {
-      for (let repeat = 1; repeat <= (modern ? 2 : repetitions); repeat++) {
+    for (const item of config.work ?? (modern ? modernWork : work)) {
+      for (let repeat = 1; repeat <= (config.repetitions ?? (modern ? 2 : repetitions)); repeat++) {
         const armOrder = parseInt(fingerprint({ item: item.id, repeat }).slice(0, 2), 16) % 2
           ? order : [...order].reverse();
         const pair = [];
         for (const arm of armOrder) {
           advance();
           const key = item.consultant + "/" + item.id + "/" + repeat + "/" + arm;
-          const row = await runArm(runtime, item, repeat, arm, transport, expected.get(key), memoryVersion, modern, modern ? observe : undefined);
+          const row = await runArm(runtime, item, repeat, arm, transport, expected.get(key), memoryVersion, modern, modern ? observe : undefined, config);
           rows.push(row);
           pair.push(row);
           await checkpoint?.(row);
@@ -353,6 +368,84 @@ export async function runApprovedCurrent(options) {
       + turn.providerUsage.output * pricing.outputMicrousdPerMillion) / 1e12;
   }
   return { contract: "9m1-v1", mode: "approved-model", planFingerprint: plan.planFingerprint,
+    pricingReference: pricing.reference, rows, metrics: summarize(rows, "provider") };
+}
+
+// ---- 9j-v1: all 44 consultants, arm A unset, arm B "9j-v1" (six pilots as 9d1-v1, 38 draft personas) ----
+export const runContract9j = "9j-ab-v1";
+const maxCostMicrousd9j = 7_000_000;
+
+function graphDb9j() {
+  const db = new DatabaseSync(":memory:");
+  for (const file of ["001_schema.sql", "003_consultant_identity.sql", "008_consultant_knowledge_graph.sql",
+    "009_consultant_graph_roster.sql", "010_consultant_graph_release.sql"]) {
+    db.exec(readFileSync(new URL("../../migrations/" + file, import.meta.url), "utf8"));
+  }
+  return db;
+}
+
+// The production [vars] (wrangler.toml) and the consultant knowledge graph, so prompts match what would be deployed.
+// The persona switch is set per arm; the fixture's offline geocoder and synthetic data bindings stay in place.
+function config9j(runtime) {
+  const { AI_CHAT_PERSONA_PILOT_VERSION: _switch, ASTRO_WORKER_URL: _external, AI_CHAT_GEOCODER: _geocoder, ...vars } = productionVars();
+  return { work: work9j, repetitions: repetitions9j, armB: PERSONA_9J, expectedB: expectedArmB9j, allowBudgetedHistory: true,
+    fixtureOptions: { vars, graphDb: graphDb9j(), roomClass: runtime.ChatRoom } };
+}
+
+/** Builds and pins the 9j-v1 plan offline: every turn runs against an in-process mock binding. */
+export async function prepare9j() {
+  const runtime = await bundleWorker();
+  validateCases9j(runtime.personaDraftExampleTurns());
+  const gates = await verifiedGates();
+  const rows = await runMatched(runtime, { run: async () => new Response(mockWire.safe).body }, undefined, undefined, new Map(), true, config9j(runtime));
+  assert.ok(rows.every(({ turns }) => turns.every(({ failure, source }) => !failure && source === provider)));
+  const schedule = rows.map(({ key, turns }) => ({ key, turns: turns.map(({ call }) => call) }));
+  const calls = schedule.flatMap(({ turns }) => turns);
+  assert.equal(calls.length, plannedCalls9j);
+  assert.ok(calls.every(({ promptBytes }) => promptBytes <= maxInputBytes));
+  // Tarot spreads are pinned: the fixed spread, or the seeded draw for each case and repetition, identical in both arms.
+  const tarotSpreads = Object.fromEntries(schedule.filter(({ turns }) => turns.some(({ tarot }) => tarot))
+    .map(({ key, turns }) => [key, turns.map(({ tarot }) => tarot ? tarot.cards.map((c) => c.id + ":" + c.orientation + ":" + c.position) : null)]));
+  const definition = { provider, model, synthetic: true, gates, schedule, repetitions: repetitions9j,
+    plannedCalls: calls.length, maxInputBytes, maxOutputTokens, maxCostMicrousd: maxCostMicrousd9j,
+    cases: work9j.length, consultants: new Set(work9j.map(({ consultant }) => consultant)).size,
+    cohortFingerprint: cohortFingerprint9j, rosterFingerprint, tarotSpreads,
+    maxPromptBytes: Math.max(...calls.map(({ promptBytes }) => promptBytes)),
+    // Turns whose frozen previous reply reached the model shortened by the production prompt budget (same in both arms).
+    shortenedFrozenReplies: calls.filter(({ frozenReplyShortened }) => frozenReplyShortened).length,
+    armFingerprints: Object.fromEntries(order.map((arm) => [arm, fingerprint({
+      rosterFingerprint, persona: arm === "B" ? PERSONA_9J : null,
+      staticPrompts: [...new Set(schedule.filter(({ key }) => key.endsWith("/" + arm))
+        .map(({ turns }) => turns[0].staticFingerprint))].sort(),
+    })])),
+    workerFingerprint: runtime.workerFingerprint,
+    runnerFingerprint: fingerprint(await readFile(fileURLToPath(import.meta.url), "utf8")),
+    casesFingerprint: fingerprint(await readFile(new URL("./cases-9j.mjs", import.meta.url), "utf8")),
+    runContract: runContract9j + " / 44 consultants / A unset, B 9j-v1 / production vars + knowledge graph / 0.75 / max 1200 / serial / no retries" };
+  const plan = { ...definition, planFingerprint: fingerprint(definition) };
+  const result = { contract: runContract9j, mode: "offline-template", planFingerprint: plan.planFingerprint, rows };
+  return { plan, rows, metrics: summarize(rows, "mocked"), result };
+}
+
+// No CLI or default transport for external execution.
+export async function runApproved9j(options) {
+  if (options.enabled !== true || process.env.AI_TRAINING_LOCAL_PUBLICATION || typeof options.checkpoint !== "function")
+    throw new Error("Explicit opt-in and restricted checkpoint required");
+  const { plan } = await prepare9j();
+  const dispatch = guardedTransport({ ...options, plan });
+  const runtime = await bundleWorker();
+  assert.equal(runtime.workerFingerprint, plan.workerFingerprint);
+  const rows = await runMatched(runtime, { failClosed: true, usageLimit: options.grant.maxInputTokensPerCall, run: (id, params, key) => dispatch(key, id, params) },
+    undefined, options.checkpoint, new Map(plan.schedule.map(({ key, turns }) => [key, turns])), true, config9j(runtime));
+  const { pricing, maxInputTokensPerCall } = options.grant;
+  for (const { turns } of rows) for (const turn of turns) {
+    if (!turn.providerUsage) continue;
+    if (turn.providerUsage.input > maxInputTokensPerCall || turn.providerUsage.output > plan.maxOutputTokens)
+      throw new Error("Provider reported usage above the approved ceiling");
+    turn.providerUsagePriceUsd = (turn.providerUsage.input * pricing.inputMicrousdPerMillion
+      + turn.providerUsage.output * pricing.outputMicrousdPerMillion) / 1e12;
+  }
+  return { contract: runContract9j, mode: "approved-model", planFingerprint: plan.planFingerprint,
     pricingReference: pricing.reference, rows, metrics: summarize(rows, "provider") };
 }
 
@@ -438,7 +531,7 @@ export function blind(result, { templateOnly = false, seed } = {}) {
     const pairId = seed ? digest("pair/" + pairKey).slice(0, 16) : randomBytes(8).toString("hex");
     const first = seed ? parseInt(digest("order/" + pairKey)[0], 16) % 2 : randomInt(2);
     for (const row of [group[first], group[1 - first]]) {
-      const item = (result.contract === "9m1-v1" ? modernWork : work).find((i) => i.id === row.case && i.consultant === row.consultant);
+      const item = (result.contract === runContract9j ? work9j : result.contract === "9m1-v1" ? modernWork : work).find((i) => i.id === row.case && i.consultant === row.consultant);
       assert.ok(item);
       const key = seed ? digest("row/" + row.key).slice(0, 24) : randomBytes(12).toString("hex");
       const eligible = row.turns.every(({ failure }) => !failure);
