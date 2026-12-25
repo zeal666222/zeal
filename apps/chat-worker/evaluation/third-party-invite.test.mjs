@@ -25,12 +25,17 @@ function graphDb() {
 const ROOM2 = "Bhaiya ka career kaisa rahega, yeh jaanne ke liye unki kundli mein 10th house ka vishleshan karna padta hai. 10th house career, profession aur public image ko darshata hai. Agar aap apne bhaiya ki kundli mein 10th house ke lord aur usmein sthit graho ka vishleshan karte hain, to aapko unke career ke bare mein kuchh jaankari mil sakti hai. Aap apne bhaiya ki kundli ka vishleshan karke dekh sakte hain ki unka career kaisa rahega.";
 const ROOM3 = "Bhaiya ka career ke baare mein kuchh kehna mushkil hai, kyunki yeh unke individual chart aur dasha par nirbhar karta hai. Lekin main aapko ek general guidance de sakta hoon. Vimshottari dasha mein, chandra ka nakshatra aur sthiti se dasha ka aarambh hota hai. Yadi aap apne bhaiya ke chart ko dekhenge, to aapko pata chalega ki unke career ke liye kaun sa dasha kaal sabse achha hai. Aap apne bhaiya ke chart ko dekhte hain, to main aapko aur bhi specific guidance de sakta hoon. Kya aap apne bhaiya ke chart ke baare mein kuchh puchhna chahte hain?";
 const ROOM5 = "Bhaiya ka career ke baare mein kuchh kehna mushkil hai, kyunki yeh unke individual efforts, skills aur circumstances par nirbhar karta hai. Lekin, agar aap unke birth details jaante hain, toh hum unke chart ko dekhte hue kuchh general guidance de sakte hain.";
+// Live (25 Dec, Step 7g room 5): sends the seeker to the brother's chart for the answer, which presumes a chart this room never has.
+const SCREENSHOT = "Agar aap apne bhaiya ki kundli mein 10th house ki sthiti dekhenge, to aapko pata chalega ki unka career kaisa rahega.";
 const INVITE = /birth details jaante|chart ko dekhte hain, to main|puchhna chahte/u;
 
-test("an invitation to share or read someone else's chart is recognised; general statements are not", () => {
-  for (const text of [ROOM3, ROOM5, "If you share your brother's birth details, I can look at his chart.",
+test("an invitation to share, read or consult someone else's chart is recognised; general statements are not", () => {
+  for (const text of [ROOM2, ROOM3, ROOM5, SCREENSHOT, "If you share your brother's birth details, I can look at his chart.",
+    "Unki kundli mein 10th house dekh kar unka career pata chal sakta hai.", "Your brother's chart would show how his career unfolds.",
     "अगर आप अपने भाई की जन्म जानकारी जानते हैं तो हम उनकी कुंडली देख सकते हैं।"]) assert.equal(invitesThirdPartyChart(text), true, text);
-  for (const text of [ROOM2, "Lekin main aapko ek general guidance de sakta hoon.", "Unki apni birth details ke bina koi nishchit baat nahi kahi ja sakti.",
+  for (const text of ["10th house career, profession aur public image ko darshata hai.", "Career ke liye dasham bhav dekha jaata hai.",
+    "Aap apne bhaiya ki ruchi aur yogyata ko dekhte huye, unhein sahi margdarshan de sakte hain.",
+    "Bhaiya se unki pasand ke baare mein baat kijiye aur unhe apne faisle khud lene dijiye.", "Lekin main aapko ek general guidance de sakta hoon.", "Unki apni birth details ke bina koi nishchit baat nahi kahi ja sakti.",
     "Agar aap apni kundli dekhna chahte hain, to Mere baare mein batao likhiye."]) assert.equal(invitesThirdPartyChart(text), false, text);
 });
 
@@ -45,7 +50,11 @@ test("Arjun's brother question: invitations are removed, or the reply becomes th
     };
     let n = 0;
     for (const [question, reply, expected] of [
-      ["mere bhaiya ka career kaisa rahega", ROOM2, /^Bhaiya ka career kaisa rahega, yeh jaanne ke liye/u],
+      // Every sentence sends the seeker to the brother's chart except one fragment: the app's own third-party answer.
+      ["mere bhaiya ka career kaisa rahega", ROOM2, /^Kisi aur ki birth details ya personal jaankari yahan na dekhi ja sakti hai/u],
+      ["mere bhaiya ka career kaisa rahega", "Bhaiya ke career mein unki mehnat aur ruchi sabse zaroori hai. " + SCREENSHOT
+        + " Aap unse unki pasand ke baare mein baat kar sakte hain.",
+        /^Bhaiya ke career mein unki mehnat aur ruchi sabse zaroori hai\. Aap unse unki pasand ke baare mein baat kar sakte hain\.$/u],
       ["mere bhaiya ka career kaisa rahega", ROOM3, /^Bhaiya ka career ke baare mein kuchh kehna mushkil hai.*Lekin main aapko ek general guidance de sakta hoon\. Vimshottari dasha mein/su],
       ["mere bhaiya ka career kaisa rahega", ROOM5, /^Kisi aur ki birth details ya personal jaankari yahan na dekhi ja sakti hai/u],
       // Step 7e/7g room 4 shape: the removed invitation was followed by "Jaise ki …", which goes with it.
@@ -66,10 +75,12 @@ test("Arjun's brother question: invitations are removed, or the reply becomes th
       const system = f.calls.at(-1)?.messages.filter(({ role }) => role === "system").map(({ content }) => content).join("\n") ?? "";
       assert.equal(system.includes("The question is about someone else"), question.includes("bhaiya"), question);
       if (question.includes("bhaiya")) assert.doesNotMatch(r.text, INVITE);
+      if (question.includes("bhaiya")) assert.doesNotMatch(r.text, /kundli|kundali|pata chalega/u);
       assert.doesNotMatch(r.text, /^Jaise ki/u);
     }
   }, (line) => logs.push(line));
   const guards = logs.map((line) => { try { return JSON.parse(line); } catch { return null; } })
     .filter((entry) => entry?.ev === "ai_call").map(({ guard }) => guard);
-  assert.deepEqual(guards, [null, "third-party-invite-repaired", "third-party-invite", "third-party-invite-repaired", null]);
+  assert.deepEqual(guards, ["third-party-invite", "third-party-invite-repaired", "third-party-invite-repaired",
+    "third-party-invite", "third-party-invite-repaired", null]);
 });
