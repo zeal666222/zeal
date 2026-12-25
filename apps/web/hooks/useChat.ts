@@ -17,6 +17,9 @@ import {useWorkerRoom} from "@/hooks/use-worker-room";
 import {useHumanChat} from "@/hooks/use-human-chat";
 import type { HumanAttachment } from "@/lib/chat/attachment-types";
 
+/** A reply stream that sends nothing for this long is treated as lost: the request is cancelled and retried. */
+export const STREAM_IDLE_MS = 30_000;
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -342,6 +345,17 @@ export function useChat({
   );
 
   // ─── sendToAI (streaming) ─────────────────────────────────────────────────
+  // Requests still streaming for this room. Closing the chat screen (or moving to another room) aborts them, so a
+  // stalled stream cannot outlive the screen that started it.
+  const inFlightRequests = useRef(new Set<AbortController>());
+  useEffect(() => {
+    const live = inFlightRequests.current;
+    return () => {
+      for (const ctrl of live) ctrl.abort();
+      live.clear();
+    };
+  }, [conversationId]);
+
   interface SendToAIHandlers {
     onDelta: (acc: string) => void;
     onFiller?: (filler: string) => void;
@@ -405,6 +419,7 @@ export function useChat({
 
       const MAX_RETRIES = 2;
       const abortCtrl = new AbortController();
+      inFlightRequests.current.add(abortCtrl);
 
       // Publish the first text immediately, then batch chunks. The timer only
       // runs while text is pending, and completion always flushes the tail.
@@ -435,18 +450,47 @@ export function useChat({
         let idempotent = false;
 
         const attempt = async (): Promise<void> => {
+          // Each attempt has its own controller, aborted when the screen closes or when nothing arrives for
+          // STREAM_IDLE_MS. A stall is reported as an ordinary network failure (no HTTP status), so it goes through
+          // the retry and transcript-reload recovery below; closing the screen stays an AbortError and ends quietly.
+          const attemptCtrl = new AbortController();
+          let idleTimer: ReturnType<typeof setTimeout> | null = null;
+          let rejectWait: ((reason: unknown) => void) | null = null;
+          const interrupted = new Promise<never>((_, reject) => { rejectWait = reject; });
+          interrupted.catch(() => {});
+          const onClose = () => {
+            attemptCtrl.abort();
+            rejectWait?.(new DOMException("The chat screen closed", "AbortError"));
+          };
+          const armIdle = () => {
+            if (idleTimer !== null) clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+              // Reject first, so the waiting race settles with the stall (retryable) and not with the AbortError
+              // that aborting the fetch raises a moment later.
+              rejectWait?.(new Error(`Chat stream stalled: no data for ${STREAM_IDLE_MS / 1000} s`));
+              attemptCtrl.abort();
+            }, STREAM_IDLE_MS);
+          };
+          if (abortCtrl.signal.aborted) throw new DOMException("The chat screen closed", "AbortError");
+          abortCtrl.signal.addEventListener("abort", onClose, { once: true });
+          const until = <T,>(pending: Promise<T>) => Promise.race([pending, interrupted]);
+          armIdle();
+          try {
           const headers: Record<string, string> = { "Content-Type": "application/json" };
 
-          const res = await fetch(`/api/chat/ai/${consultantId}`, {
+          const res = await until(fetch(`/api/chat/ai/${consultantId}`, {
             method: "POST",
             headers,
             body: JSON.stringify({ conversationId, content: trimmed, opener: isOpener, turnId,
               ...(consentVersion.current.room === conversationId && consentVersion.current.version >= 0
                 ? { consentVersion: consentVersion.current.version } : {}) }),
-            signal: abortCtrl.signal,
-          });
+            signal: attemptCtrl.signal,
+          }));
           if (!res.ok || !res.body) {
-            const body = await res.json().catch(() => ({})) as {
+            const body = await until(res.json()).catch((err: unknown) => {
+              if ((err as { name?: string }).name === "AbortError" || String((err as Error)?.message).startsWith("Chat stream stalled")) throw err;
+              return {};
+            }) as {
               error?: string; code?: string; required?: number; available?: number;
             };
             if (body?.code === "insufficient_balance" && onBilling) {
@@ -465,6 +509,7 @@ export function useChat({
           }
           idempotent = res.headers.get("X-Zeal-Turn-Idempotency") === "1";
           const reader = res.body.getReader();
+          interrupted.catch(() => { void reader.cancel().catch(() => {}); });
           const decoder = new TextDecoder();
           let buffer = "";
           let acc = "";
@@ -472,7 +517,8 @@ export function useChat({
           let gotDoneEvent = false;
           let wasTruncated = false;
           while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await until(reader.read());
+            armIdle();
             buffer += done ? decoder.decode() + "\n" : decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() ?? "";
@@ -570,6 +616,10 @@ export function useChat({
           } else if (acc) {
             setTimeout(() => setReloadKey((k) => k + 1), 500);
           }
+          } finally {
+            if (idleTimer !== null) clearTimeout(idleTimer);
+            abortCtrl.signal.removeEventListener("abort", onClose);
+          }
         };
 
         for (let attempt_num = 0; attempt_num <= MAX_RETRIES; attempt_num++) {
@@ -624,6 +674,7 @@ export function useChat({
         setError(err instanceof Error ? err.message : "AI chat failed");
       } finally {
         if (revealTimer !== null) clearTimeout(revealTimer);
+        inFlightRequests.current.delete(abortCtrl);
         setIsSending(false);
       }
     },
