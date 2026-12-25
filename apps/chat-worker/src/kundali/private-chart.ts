@@ -21,6 +21,7 @@ function chartFacts(chart: NatalChart, count: number): PrivateChartFacts | null 
       || !Number.isInteger(second) || second < 0 || second >= 60)) return null;
   return {
     ascendantSign: chart.ascendant.sign,
+    ascendantDegree: Math.round((((chart.ascendant.degree % 30) + 30) % 30) * 100) / 100,
     houses: chart.houses.map(({ house, sign }) => ({ house, sign })),
     planets: chart.planets.map(({ planet, sign, signIndex, house, degree, minute, second, isRetrograde }) =>
       ({ planet, sign, signIndex, house, degree, minute, second, isRetrograde })),
@@ -78,7 +79,14 @@ export async function buildPrivateKundali(env: Env, userId: string, row: SeekerP
         if (!boundary && mahadasha.startDate < day && day < mahadasha.endDate
           && antardasha.startDate < day && day < antardasha.endDate && Number.isFinite(remainingYears)) {
           chart.dasha = { mahadasha: mahadasha.planet, antardasha: antardasha.planet, remaining: remainingYears };
-          summaries.periods = { date: day, mahadasha: mahadasha.planet, antardasha: antardasha.planet };
+          const subs = allMahardashas.flatMap((md) => (md.subPeriods ?? []).map((ad) => ({ md: md.planet, ad })));
+          const index = subs.findIndex(({ md, ad }) => md === mahadasha.planet && ad.planet === antardasha.planet
+            && ad.startDate === antardasha.startDate);
+          const following = index >= 0 ? subs[index + 1] : undefined;
+          summaries.periods = { date: day, mahadasha: mahadasha.planet, antardasha: antardasha.planet,
+            ...(index >= 0 ? { antardashaEnds: antardasha.endDate } : {}),
+            ...(following && following.ad.startDate === antardasha.endDate ? { next: { mahadasha: following.md,
+              antardasha: following.ad.planet, starts: following.ad.startDate, ends: following.ad.endDate } } : {}) };
         }
       } catch {
         // A period calculation is independent of natal placements.

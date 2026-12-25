@@ -127,8 +127,8 @@ test("the live thread: every personal turn is read from the verified chart, deep
     assert.match(detail.text, /- Karak grah: Sun — /u);
     assert.match(detail.text, /Parashari drishti/u);
     assert.match(detail.text, /\*\*D10 · Dashamsha[^\n]*\*\*\n- Lagna: \w+/u);
-    assert.match(detail.text, /\*\*Sab saath mein\*\*\n10ve bhav ke swami \w+ bhav \d+ mein hain, isliye parampara aapke career ko /u);
-    assert.match(detail.text, /inse koi nateeja ya tareekh tay nahi hoti\. Ek practical kadam: /u);
+    assert.match(detail.text, /\*\*Sab saath mein\*\*\nAapke dasve bhav ke swami \w+ hain/u);
+    assert.match(detail.text, /inse koi nateeja ya tareekh tay nahi hoti\. Ek practical kadam, is mahine: /u);
     assert.match(decision.text, /\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*/u);
     // Every reply is new, and the notes said once in the room are not repeated.
     assert.equal(new Set(replies.map(({ text }) => text)).size, replies.length);
@@ -147,7 +147,7 @@ test("detail readings in English, Hindi, a Western room and for relationships", 
     await turn(en, ARJUN, "What does my chart say about my career?");
     const english = await turn(en, ARJUN, "Look at my career again and tell me in detail");
     assert.match(english.text, /\*\*Your career in more detail · D1 · Rashi/u);
-    assert.match(english.text, /\*\*Reading it together\*\*\nWith the 10th-house lord /u);
+    assert.match(english.text, /\*\*Reading it together\*\*\nYour 10th-house lord is \w+/u);
     const hi = await setup();
     await turn(hi, ARJUN, "मेरी कुंडली से करियर बताइए");
     const hindi = await turn(hi, ARJUN, "मेरा करियर कैसा रहेगा");
@@ -208,14 +208,14 @@ test("the detail reading follows the language of the turn that asks for it, what
       for (const marker of expected.source.split("|")) assert.match(reply.text, new RegExp(marker, "u"), `${first} → ${detail}: ${marker}`);
       for (const other of others) assert.doesNotMatch(reply.text, other, `${first} → ${detail}`);
     }
-    // A single planet in the house reads in the singular.
+    // The 10th-house occupant is named in the synthesis, in the asking turn's language.
     const hi = await setup();
     await turn(hi, ARJUN, "मेरी कुंडली से करियर बताइए");
     const hindi = await turn(hi, ARJUN, "मेरा करियर कैसा रहेगा");
-    assert.match(hindi.text, /भाव 10 में बैठा ग्रह अपना विषय जोड़ता है: Rahu/u);
+    assert.match(hindi.text, /दशम भाव में स्वयं Rahu हैं, जो काम के तरीके में /u);
     const hl = await setup();
     await turn(hl, ARJUN, "Meri kundali se career batao");
-    assert.match((await turn(hl, ARJUN, "aur batao")).text, /Bhav 10 mein baitha grah apna theme jodta hai: Rahu/u);
+    assert.match((await turn(hl, ARJUN, "aur batao")).text, /Dasve bhav mein khud Rahu baithe hain, jo kaam ke tareeke mein /u);
   });
 });
 

@@ -4,7 +4,7 @@ import { worldDeterministicText, type WorldLanguage } from "../support/world-lan
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
 import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
-import { careerDecisionReading, topicDeepReading } from "./topic-depth";
+import { careerDecisionReading, careerSummary, topicDeepReading } from "./topic-depth";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
   d1: "D1 · Rashi", d2: "D2 · Hora", d3: "D3 · Drekkana", d7: "D7 · Saptamsha", d9: "D9 · Navamsha",
@@ -379,7 +379,11 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const disclaimer = worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   const supportingSections = sections.filter((_, index) =>
     fieldTool !== "d10" || tools[index] !== "d1" || intent.explicitTools?.includes("d1") || (intent.topics?.length ?? 0) > 1);
-  const body = (chartComparison ? chartComparison + "\n\n" : "") + (fieldNote ? fieldNote + "\n\n" : "") + comparisonNote
+  // A first career reading opens with what a consultant would say first, from the same verified facts shown below.
+  const summary = !western && !worldLang && intent.topic === "career" && !(intent.topics && intent.topics.length > 1)
+    && !intent.planets.length && !intent.field && !intent.comparison && !chartComparison && !intent.traitsFocus
+    ? careerSummary(snapshot, i) : undefined;
+  const body = (summary ? summary + "\n\n" : "") + (chartComparison ? chartComparison + "\n\n" : "") + (fieldNote ? fieldNote + "\n\n" : "") + comparisonNote
     // "What is the difference between my D1 and D9?" is answered by the comparison; the two charts are already in the panel.
     + (chartComparison && intent.contrast && !fieldNote && intent.topic === "overview" ? "" : supportingSections.join("\n\n"));
   return chartHeader(language, worldLang) + "\n" + body.trimEnd() + "\n\n" + disclaimer;
