@@ -46,6 +46,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { resolveChatPreferences } from "./src/support/language";
         export { matchesTerminology, normalizeTerms } from "./src/support/domain-terms";
         export { selectCommunicationExample, PersonaEngine } from "./src/persona-engine";
+        export { personaDraftFor } from "./src/personas/drafts";
         export { fingerprint, selectManagedExample } from "./src/training/config";
         export { managedConfiguration, verifyLocalBundle } from "./src/training/release";
         export { minimizeChatText, redactBirthData } from "./src/chat-privacy";
@@ -193,7 +194,8 @@ export async function fixture(worker, entries, options = {}) {
     AI_CHAT_SHARED_PROFILE: options.sharedProfile && "v1",
     AI_CHAT_GEOCODER: options.geocoder ?? "offline",
     SUPABASE_SERVICE_ROLE_KEY: options.serviceMirror ? "synthetic-mirror-role" : undefined,
-    AI_CHAT_PERSONA_PILOT_VERSION: options.pilot === true ? "9d1-v1" : options.pilotVersion,
+    // `pilot: true` is the six-pilot "9d1-v1"; a version string ("9j-v1") selects that persona version.
+    AI_CHAT_PERSONA_PILOT_VERSION: options.pilot === true ? "9d1-v1" : typeof options.pilot === "string" ? options.pilot : options.pilotVersion,
     AI_CHAT_APPROVED_PROVIDERS: options.approval ?? "cfBinding:" + model,
     // Production-equivalent runs spread the real wrangler.toml [vars] over the defaults.
     ...(options.vars ?? {}),

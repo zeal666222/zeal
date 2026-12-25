@@ -2,6 +2,8 @@ import { draftKnowledge } from "../../knowledge/draft-library";
 import { CAPABILITIES, LANGUAGES, type Category, type ManagedExample, type TrainingConfig } from "../../training/config";
 
 export const DRAFT_PERSONA_VERSION = "9j-v1";
+/** The shared language rule; the prompt's LANGUAGE line already says it, so only a consultant's own rule is added. */
+export const DEFAULT_DRAFT_LANGUAGE = "Follow the selected language and script. Preserve established technical terms and explain them once.";
 
 const categoryMethods: Record<Category, string> = {
   ASTROLOGER: "Name the convention before interpretation. Explain missing evidence without asking for private inputs. Use supplied verified evidence only within its original method.",
@@ -33,7 +35,7 @@ export function createDrafts(category: Category, rows: readonly DraftInput[]) {
       consultantId: id, category, synthetic: true,
       persona: {
         style: voice, specialization: specialty, length: length ?? "adaptive",
-        languageBehavior: language ?? "Follow the selected language and script. Preserve established technical terms and explain them once.",
+        languageBehavior: language ?? DEFAULT_DRAFT_LANGUAGE,
         languages: [...LANGUAGES], capabilities: [CAPABILITIES[category]], limitations: limit,
         categoryInstructions: categoryMethods[category], consultantInstructions: method,
       },

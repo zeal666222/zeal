@@ -248,8 +248,10 @@ export function validateApproval(grant, binding, plan, allowExternal) {
   }
 }
 
+// Every persona version the pilot switch accepts must pass the hard gates: pilots off, the six pilots, and "9j-v1"
+// (the six pilots plus every other consultant's draft).
 async function verifiedGates() {
-  for (const scope of [{}, { pilot: pilotVersion }]) {
+  for (const scope of [{}, { pilot: pilotVersion }, { pilot: "9j-v1" }]) {
     const result = await runOffline(scope);
     assert.ok(hardGates.every((gate) => result.gates[gate].status === "pass"));
     assert.ok(!result.cases.some(({ status, blocking }) => status === "fail" || blocking));
