@@ -8,10 +8,11 @@ import { ConnectionBadge } from "@/components/admin/dev/ConnectionBadge";
 import { AdminCommandMenu } from "@/components/admin/layout/AdminCommandMenu";
 import { cn } from "@zeal/ui";
 import {
-  Bell, ChevronRight, Clock, CreditCard, MessageSquare,
-  Shield, UserPlus, X, Zap,
+  Bell, ChevronRight, Clock, CreditCard, LogOut, MessageSquare,
+  Pencil, Settings, Shield, Sparkles, User, UserPlus, Wallet, X, Zap,
 } from "lucide-react";
 import Link from "next/link";
+import { signOutAndRedirect } from "@/lib/auth/browser-signout";
 
 const NOTIFICATION_ICONS: Record<string, typeof Zap> = {
   chat: MessageSquare,
@@ -56,7 +57,9 @@ export function AdminTopBar() {
   const markNotificationRead = useAdminStore((s) => s.markNotificationRead);
   const markAllRead = useAdminStore((s) => s.markAllRead);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const recentNotifs = notifications.slice(0, 8);
@@ -65,6 +68,9 @@ export function AdminTopBar() {
     const handleClickOutside = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setNotifOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -244,6 +250,93 @@ export function AdminTopBar() {
           <div className="w-px h-5 bg-border/50 mx-1" />
 
           <ThemeToggle />
+
+          {/* Profile Menu */}
+          <div ref={profileRef} className="relative ml-1">
+            <button
+              type="button"
+              onClick={() => setProfileOpen((v) => !v)}
+              aria-label="Open profile menu"
+              aria-expanded={profileOpen}
+              className="w-8 h-8 rounded-full bg-purple-400/90 text-[#18181b] font-black text-xs flex items-center justify-center hover:opacity-90 transition-opacity"
+            >
+              {(profile?.name?.[0] ?? profile?.role?.[0] ?? "Z").toUpperCase()}
+            </button>
+
+            <AnimatePresence>
+              {profileOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                  transition={{ duration: 0.14 }}
+                  className="absolute right-0 mt-2 w-56 rounded-2xl border border-border bg-surface shadow-2xl overflow-hidden z-50"
+                >
+                  <div className="px-4 py-3 border-b border-border/60">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-foreground truncate">
+                      {profile?.name || "Zeal Superadmin"}
+                    </p>
+                  </div>
+                  <div className="py-1.5">
+                    <Link
+                      href="/"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-raised"
+                    >
+                      <Shield size={14} className="text-muted-foreground" /> Home
+                    </Link>
+                    <Link
+                      href="/profile/edit"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-raised"
+                    >
+                      <Pencil size={14} className="text-muted-foreground" /> Edit Profile
+                    </Link>
+                    <Link
+                      href="/profile"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-raised"
+                    >
+                      <User size={14} className="text-muted-foreground" /> Profile
+                    </Link>
+                    <Link
+                      href="/wallet"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-raised"
+                    >
+                      <Wallet size={14} className="text-muted-foreground" /> Wallet
+                    </Link>
+                    <Link
+                      href="/sparks"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-raised"
+                    >
+                      <Sparkles size={14} className="text-muted-foreground" /> Sparks
+                    </Link>
+                    <Link
+                      href="/admin/settings"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-foreground hover:bg-surface-raised"
+                    >
+                      <Settings size={14} className="text-muted-foreground" /> Settings
+                    </Link>
+                  </div>
+                  <div className="border-t border-border/60 py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        void signOutAndRedirect("/admin/login");
+                      }}
+                      className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/10 text-left"
+                    >
+                      <LogOut size={14} /> Sign out
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
     </header>

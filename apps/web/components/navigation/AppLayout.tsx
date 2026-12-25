@@ -3,6 +3,7 @@ import React from "react";
 import { usePathname } from "next/navigation";
 import { TopNavBar } from "./TopNavBar";
 import { BottomNavBar } from "./BottomNavBar";
+import { PwaLifecycleBanner } from "@/components/pwa/PwaLifecycleBanner";
 
 export type Profile = {
   id: string;
@@ -56,6 +57,7 @@ export function AppLayout({
   if (isAdminConsole) {
     return (
       <main id="main-content" className="min-h-screen-app bg-[var(--color-background)] w-full">
+        <PwaLifecycleBanner />
         {children}
       </main>
     );
@@ -63,6 +65,7 @@ export function AppLayout({
 
   return (
     <div className="min-h-screen-app bg-[var(--color-background)] w-full relative flex flex-col justify-between">
+      <PwaLifecycleBanner />
       <TopNavBar userId={userId} initialBalance={initialBalance} />
       <main id="main-content" className="w-full pb-32 flex-1">
         {children}

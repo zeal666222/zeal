@@ -13,6 +13,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { PushNotificationToggle } from "@/components/pwa/PushNotificationToggle";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
@@ -288,6 +289,8 @@ export default function AdminSettingsPage() {
           </motion.div>
         ))}
       </section>
+
+      <PushNotificationToggle />
     </div>
   );
 }

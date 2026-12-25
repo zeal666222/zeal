@@ -11,7 +11,7 @@ const json = (value: unknown, status = 200) => NextResponse.json(value, {
 });
 
 async function authorize(request: Request) {
-  if (process.env.NODE_ENV !== "development" || process.env.AI_TRAINING_MODE !== PERSISTENT_TRAINING_MODE)
+  if (process.env.AI_TRAINING_MODE !== PERSISTENT_TRAINING_MODE)
     throw new TrainingError(404, "Local training workspace is disabled");
   if (request.headers.has("x-act-as-user-id") || request.headers.has("x-act-as-ai-id"))
     throw new TrainingError(403, "Impersonation is unavailable here");

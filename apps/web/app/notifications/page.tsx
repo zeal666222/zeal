@@ -11,6 +11,7 @@ import {motion, AnimatePresence} from "framer-motion";
 import { Bell, Check, CheckCheck, Loader2 } from "lucide-react";
 import {formatDistanceToNow} from "date-fns";
 import {useChannel, channels, type BroadcastChange} from "@zeal/realtime";
+import { PushNotificationToggle } from "@/components/pwa/PushNotificationToggle";
 
 interface NotificationItem {
   id: string;
@@ -184,6 +185,10 @@ export default function NotificationsPage() {
             {f}
           </button>
         ))}
+      </div>
+
+      <div className="mb-6">
+        <PushNotificationToggle />
       </div>
 
       {(loadError || actionError) && (

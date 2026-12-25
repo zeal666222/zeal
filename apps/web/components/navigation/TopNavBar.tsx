@@ -50,7 +50,6 @@ export function TopNavBar({ userId, initialBalance }: Props) {
   const connection = useConnection();
   const headerRef = useRef<HTMLElement>(null);
 
-  const addNotification = useAppStore((s) => s.addNotification);
   const user = useAppStore((s) => s.user);
   const { user: authUser, isLoading: authLoading } = useAuth();
   const adminRole = useAdminRole(authLoading ? null : authUser?.id ?? null);
@@ -74,23 +73,6 @@ export function TopNavBar({ userId, initialBalance }: Props) {
       window.removeEventListener("pageshow", onScroll);
     };
   }, []);
-
-  useChannel<BroadcastChange<NotifRow>>({
-    channel: userId ? channels.userNotifications(userId) : null,
-    event: "*",
-    onMessage: (p) => {
-      const r = p?.record;
-      if (!r?.message) return;
-      addNotification({
-        id: r.id ?? `n-${Date.now()}`,
-        type: (r.type as never) ?? "system",
-        message: r.message,
-        redirectUrl: r.redirectUrl ?? null,
-        read: false,
-        actorId: "system",
-      });
-    },
-  });
 
   const handleSignOut = () => signOutAndRedirect("/login");
 
