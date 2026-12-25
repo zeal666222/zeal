@@ -25,7 +25,12 @@ export function AppLayout({
 }) {
   // Pages use native document scrolling. Chat and calls scroll inside the fixed shell.
   const pathname = usePathname();
-  const hideAppNav = pathname?.startsWith("/consultant") || pathname === "/profile/edit" || pathname === "/admin/register";
+  const hideAppNav =
+    pathname === "/consultant" ||
+    pathname?.startsWith("/consultant/") ||
+    pathname === "/admin" ||
+    pathname?.startsWith("/admin/") ||
+    pathname === "/profile/edit";
   const immersive =
     pathname?.startsWith("/chat") || pathname?.startsWith("/call");
 
@@ -41,6 +46,18 @@ export function AppLayout({
           {children}
         </main>
       </div>
+    );
+  }
+
+  const isAdminRoute = pathname === "/admin" || pathname?.startsWith("/admin/");
+  const isConsultantStudio = pathname === "/admin/consultant" || pathname?.startsWith("/admin/consultant/");
+  const isAdminConsole = isAdminRoute && !isConsultantStudio && pathname !== "/admin/login" && pathname !== "/admin/register";
+
+  if (isAdminConsole) {
+    return (
+      <main id="main-content" className="min-h-screen-app bg-[var(--color-background)] w-full">
+        {children}
+      </main>
     );
   }
 

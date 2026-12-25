@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminAPI, logAdminAction, hasAPIScope, type GuardSuccess } from "@/lib/auth/api-guard";
 import { publishWalletBalance } from "@/lib/realtime/wallet";
+import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ const DebitSchema = z.object({
   userId: z.string().uuid("userId must be the target user's uuid"),
   amount: z.number().positive().max(100_000),
   reason: z.string().trim().min(3).max(240),
-  referenceId: z.string().trim().max(120).optional(),
+  referenceId: z.string().trim().min(1, "referenceId is required for idempotency").max(120),
 });
 
 function requestMeta(req: Request) {
@@ -27,6 +28,7 @@ function requestMeta(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (isPaymentMaintenance()) return paymentMaintenanceResponse();
   const guard = await requireAdminAPI("ADMIN");
   if (!guard.ok) return guard.response;
   const g = guard as GuardSuccess;
@@ -61,7 +63,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Target user not found", code: "TARGET_NOT_FOUND" }, { status: 404 });
   }
 
-  const refId = referenceId ?? `admin-debit:${g.userId}:${Date.now()}`;
+  const refId = referenceId;
   const description = `Admin debit: ${reason}`;
 
   const { data: prior } = await g.admin

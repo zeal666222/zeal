@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createServerClientFromCookies, createAdminClient } from "@zeal/database/server";
+import { requireAdminAPI, logAdminAction } from "@/lib/auth/api-guard";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -11,15 +11,9 @@ const ProvisionSchema = z.object({
 });
 
 export async function GET() {
-  const supabase = await createServerClientFromCookies();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const admin = createAdminClient();
-  const { data: u } = await admin.from("User").select("role").eq("id", user.id).maybeSingle();
-  if (!u || !["SUPER_ADMIN", "ADMIN"].includes((u.role ?? "").toUpperCase())) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const guard = await requireAdminAPI("ADMIN");
+  if (!guard.ok) return guard.response;
+  const { admin } = guard;
 
   const { data: consultants, error } = await admin
     .from("Consultant")
@@ -50,15 +44,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const supabase = await createServerClientFromCookies();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const admin = createAdminClient();
-  const { data: u } = await admin.from("User").select("role").eq("id", user.id).maybeSingle();
-  if (!u || !["SUPER_ADMIN", "ADMIN"].includes((u.role ?? "").toUpperCase())) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const guard = await requireAdminAPI("ADMIN");
+  if (!guard.ok) return guard.response;
+  const { admin, userId: adminId } = guard;
 
   let body: unknown;
   try { body = await req.json(); } catch {
@@ -95,6 +83,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Failed to provision subdomain" }, { status: 500 });
     }
 
+    await logAdminAction(admin, {
+      adminId,
+      action: "SUBDOMAIN_PROVISIONED",
+      targetType: "consultant",
+      targetId: consultantId,
+      metadata: { subdomain, subdomainActive: true },
+    });
+
     return NextResponse.json({
       success: true,
       message: `Subdomain ${subdomain}.zealer.co.in provisioned`,
@@ -111,6 +107,14 @@ export async function POST(req: Request) {
     if (error) {
       return NextResponse.json({ error: "Failed to revoke subdomain" }, { status: 500 });
     }
+
+    await logAdminAction(admin, {
+      adminId,
+      action: "SUBDOMAIN_REVOKED",
+      targetType: "consultant",
+      targetId: consultantId,
+      metadata: { subdomain, subdomainActive: false },
+    });
 
     return NextResponse.json({ success: true, message: "Subdomain revoked" });
   }
@@ -134,6 +138,14 @@ export async function POST(req: Request) {
     if (error) {
       return NextResponse.json({ error: "Failed to toggle" }, { status: 500 });
     }
+
+    await logAdminAction(admin, {
+      adminId,
+      action: "SUBDOMAIN_TOGGLED",
+      targetType: "consultant",
+      targetId: consultantId,
+      metadata: { subdomainActive: !consultant.subdomainActive },
+    });
 
     return NextResponse.json({
       success: true,

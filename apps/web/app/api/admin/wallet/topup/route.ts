@@ -72,7 +72,7 @@ export async function POST(req: Request) {
   const refId = referenceId;
   const description = reason
     ? `Admin credit: ${reason}`
-    : `Manual wallet credit by ${adminId} (email ${admin.email ?? "?"})`;
+    : `Manual wallet credit by ${adminId} (email ${g.email ?? "?"})`;
 
   const {data, error} = await admin.rpc("credit_funds_safe", {
     p_user_id: userId,
