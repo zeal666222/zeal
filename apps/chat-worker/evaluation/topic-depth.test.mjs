@@ -56,7 +56,7 @@ test("intent: the live strings route to the chart from every reading state", () 
   }
   assert.equal(intent("mera career kaisa rahega", career)?.intent.stage, "deep");
   // "Jo bhi hai" with a detail qualifier moves the reading on: overview → every placement; a topic → its detail.
-  for (const text of ["Jo bhi hai, detail mein batao", "jo bhi hai detail me batao", "sab kuch vistar se batao", "जो भी है, विस्तार से बताइए"]) {
+  for (const text of ["Jo bhi hai, detail mein batao", "jo bhi hai detail me batao", "Jo bhi hai, full detail mein batao please", "sab kuch vistar se batao", "जो भी है, विस्तार से बताइए"]) {
     const after = intent(text, overview);
     assert.equal(after?.kind, "interpret", text);
     assert.equal(after.intent.planets.length, 9, text);
@@ -70,7 +70,7 @@ test("intent: the live strings route to the chart from every reading state", () 
     assert.equal(intent("mujhe naukri badalni chahiye?", previous)?.intent.stage, "decision");
   }
   assert.equal(intent("Mujhe naukri badalni chahiye ya nahi?", undefined), null);
-  for (const text of ["Should I change my job?", "should i switch my job", "kya mujhe naukri chhod deni chahiye", "क्या मुझे नौकरी बदलनी चाहिए?"]) {
+  for (const text of ["Should I change my job?", "should i switch my job", "Should I switch jobs?", "should I change jobs", "kya mujhe naukri chhod deni chahiye", "क्या मुझे नौकरी बदलनी चाहिए?"]) {
     assert.equal(intent(text, career)?.intent.stage, "decision", text);
   }
   // Guidance about the topic is not a decision to change it.
@@ -84,6 +84,23 @@ test("intent: the live strings route to the chart from every reading state", () 
   assert.notEqual(intent("career ke liye upay batao", career)?.intent?.stage, "deep");
   assert.equal(intent("mera career kab achha hoga", career)?.kind, "unsupported");
   assert.notEqual(intent("mera software engineering mein career kaisa rahega", career)?.intent?.stage, "deep");
+});
+
+test("intent: plural and misspelt career words are the career topic", () => {
+  const overview = { division: 1, topic: "overview", planets: [], degrees: false, tools: ["d1"] };
+  const career = { division: 1, topic: "career", planets: [], degrees: false, tools: ["d10", "d1"] };
+  const intent = (text, previous) => interpretationIntent(text, previous, true, false, true);
+  // A fresh chart-ready room and after an overview: a career reading (D10 and D1).
+  for (const text of ["meri jobs kaisi rahengi", "Mujhe jobs ke related dhek ke batao", "how are my careers looking"]) {
+    assert.equal(intent(text, undefined)?.intent?.topic, "career", text);
+    assert.deepEqual(intent(text, overview)?.intent?.tools, ["d10", "d1"], text);
+  }
+  // After the career reading: the detail; a switch is the decision.
+  assert.equal(intent("Mujhe jobs ke related dhek ke batao", career)?.intent.stage, "deep");
+  assert.equal(intent("Should I switch jobs?", career)?.intent.stage, "decision");
+  assert.equal(intent("jobs vs business, my chart kya kehta hai?", overview)?.intent?.comparison, "job-vs-business");
+  // Someone else's jobs are still never read from the seeker's chart.
+  assert.equal(intent("mere bhaiya ki jobs kaisi rahengi", career), null);
 });
 
 test("the live thread: every personal turn is read from the verified chart, deeper each time, never the model", async () => {
@@ -166,5 +183,52 @@ test("planets sharing a house are read together, without a repeated shared-house
     assert.match(all.text, /Sun \([^)]+\), Mars \([^)]+\) aur Mercury \([^)]+\) ek hi bhav 11 mein hain; saath padhein to yeh dosti aur saajhe lakshya par sochne ka ishara dete hain\. Ek bhav mein hone se anshon par aadharit yuti tay nahi hoti\./u);
     assert.doesNotMatch(all.text, / \/ /u);
     assert.doesNotMatch(all.text, /dono grah/u);
+  });
+});
+
+test("the detail reading follows the language of the turn that asks for it, whatever the room started in", async () => {
+  await offline(async (advance) => {
+    tick = advance;
+    const ENGLISH = /Reading it together|One practical step|Significators|House 10 \(|Your career in more detail/u;
+    const HINGLISH = /Sab saath mein|Ek practical kadam|Karak grah|Bhav 10 \(|Aapka career — detail mein/u;
+    const HINDI = /सब साथ में|एक व्यावहारिक कदम|कारक ग्रह|भाव 10 \(|आपका करियर — विस्तार से/u;
+    for (const [first, detail, expected, others] of [
+      ["What does my chart say about my career?", "Jo bhi hai, detail mein batao", HINGLISH, [ENGLISH, HINDI]],
+      ["मेरी कुंडली से करियर बताइए", "Jo bhi hai, detail mein batao", HINGLISH, [ENGLISH, HINDI]],
+      ["Mujhe career ke related dhek ke batao", "Jo bhi hai, full detail mein batao please", HINGLISH, [ENGLISH, HINDI]],
+      ["Meri kundali se career batao", "जो भी है, विस्तार से बताइए", HINDI, [ENGLISH, HINGLISH]],
+      ["What does my chart say about my career?", "मेरा करियर कैसा रहेगा", HINDI, [ENGLISH, HINGLISH]],
+    ]) {
+      const f = await setup();
+      await turn(f, ARJUN, first);
+      const reply = await turn(f, ARJUN, detail);
+      assert.ok(chartOf(reply), detail);
+      assert.equal(reply.modelCalls, 0, detail);
+      // Every line of the reading, the summary and the practical step are in the asking turn's language.
+      for (const marker of expected.source.split("|")) assert.match(reply.text, new RegExp(marker, "u"), `${first} → ${detail}: ${marker}`);
+      for (const other of others) assert.doesNotMatch(reply.text, other, `${first} → ${detail}`);
+    }
+    // A single planet in the house reads in the singular.
+    const hi = await setup();
+    await turn(hi, ARJUN, "मेरी कुंडली से करियर बताइए");
+    const hindi = await turn(hi, ARJUN, "मेरा करियर कैसा रहेगा");
+    assert.match(hindi.text, /भाव 10 में बैठा ग्रह अपना विषय जोड़ता है: Rahu/u);
+    const hl = await setup();
+    await turn(hl, ARJUN, "Meri kundali se career batao");
+    assert.match((await turn(hl, ARJUN, "aur batao")).text, /Bhav 10 mein baitha grah apna theme jodta hai: Rahu/u);
+  });
+});
+
+test("\"jobs\" in a live room: the career reading, then the switch answered against it", async () => {
+  await offline(async (advance) => {
+    tick = advance;
+    const f = await setup();
+    const reading = await turn(f, ARJUN, "Meri jobs kaisi rahengi, kundali dekh ke batao");
+    assert.ok(chartOf(reading));
+    assert.match(reading.text, /\*\*D10 · Dashamsha/u);
+    const decision = await turn(f, ARJUN, "Should I switch jobs?");
+    assert.equal(decision.modelCalls, 0);
+    assert.match(decision.text, /\*\*Changing jobs — read against your chart\*\*/u);
+    noPrivateValuesToModel(f);
   });
 });

@@ -74,7 +74,7 @@ const FOLLOWUP = /\b(?:the chart|this chart|that chart|you(?: just)? calculated|
 // ("jo bhi hai", "sab kuch batao"), or a life-topic question asked of it ("career ke related dekhke batao",
 // "career kaisa rahega"). Spelling slips in the topic word are common in live chats ("carrer", "carier").
 const BACK_REFERENCE = /\b(?:us\s*m[ae]i?n?|is\s*m[ae]i?n?|isme|usme|ismein|usmein|uske andar|iske andar|in (?:it|that|there)|what(?:'s| is) (?:in )?(?:it|there))\b|उसमें|इसमें|उस में|इस में/iu;
-const EVERYTHING = /^(?:(?:ok(?:ay)?|theek hai|thik hai|haan|ha|yes|accha|achha)[,\s]+)?(?:jo\s+bhi(?:\s+(?:hai|ho|h))?|sab(?:\s*kuch)?|sabhi|saara|sara|poora|pura|everything|all(?: of it)?|whatever(?: (?:is there|there is))?|anything|kuch\s+bhi|full|complete|detail(?:ed)?)(?:[,\s]+(?:(?:poori|puri|poora|pura|full|saari|sari|sab|in)\s+)?(?:detail(?:s|ed)?|vistar|vistaar)(?:\s+(?:mein|me|main|se))?)?(?:\s+(?:batao|bataiye|bata do|dikhao|samjhao|chahiye|please|pls|tell me|explain))?[.!?।\s]*$|^(?:जो\s*भी\s*(?:है)?|सब\s*कुछ|सब)(?:[,\s]*(?:विस्तार\s*से|डिटेल\s*में))?(?:\s*(?:बताइए|बताओ|बताएँ|बताएं))?[\s।?!]*$/iu;
+const EVERYTHING = /^(?:(?:ok(?:ay)?|theek hai|thik hai|haan|ha|yes|accha|achha)[,\s]+)?(?:jo\s+bhi(?:\s+(?:hai|ho|h))?|sab(?:\s*kuch)?|sabhi|saara|sara|poora|pura|everything|all(?: of it)?|whatever(?: (?:is there|there is))?|anything|kuch\s+bhi|full|complete|detail(?:ed)?)(?:[,\s]+(?:(?:poori|puri|poora|pura|full|saari|sari|sab|in)\s+)?(?:detail(?:s|ed)?|vistar|vistaar)(?:\s+(?:mein|me|main|se))?)?(?:[,\s]+(?:batao|bataiye|bata do|dikhao|samjhao|chahiye|please|pls|tell me|explain)){0,3}[.!?।\s]*$|^(?:जो\s*भी\s*(?:है)?|सब\s*कुछ|सब)(?:[,\s]*(?:विस्तार\s*से|डिटेल\s*में))?(?:\s*(?:बताइए|बताओ|बताएँ|बताएं))?[\s।?!]*$/iu;
 const WHOLE_CHART = {
   vedic: ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"],
   western: ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"],
@@ -95,7 +95,8 @@ const CHART_REFERENCE = /\b(?:charts?|kundali|kundli|kundalee|horoscope|janam\s*
 // "Based on my birth details / birth time", "meri DOB ke hisaab se": the saved profile is the basis of the question.
 export const CHART_BASIS = /\b(?:using|use|with|from|based on|according to|as per|going by)\s+(?:my\s+)?(?:saved\s+)?(?:birth\s*(?:details|data|time|date|chart)|dob|date of birth|time of birth|kundali|kundli|chart|horoscope|stars|planets)\b|\b(?:meri|mere|mera)\s+(?:saved\s+)?(?:birth\s*(?:details|time|date)|dob|jan[am]+m?\s*(?:tithi|samay|kundali|details)|kundali|kundli|chart)\s+(?:ke|ki|ka)\s+(?:hisaab|hisab|anusaar|anusar|aadhar|basis)\b|(?:मेरी|मेरे)\s+(?:जन्म\s*\S+|कुंडली)\s+(?:के|की)\s+(?:हिसाब|अनुसार|आधार)/giu;
 const RELATIONSHIPS = /\b(?:relationships?|partnerships?|marriage|love(?:\s+life)?|spouse|partner|shaadi|vivah|risht[ae]|sambandh)\b|रिश्त|विवाह|शादी|संबंध|प्यार/iu;
-const CAREER = /\b(?:career|carrer|carreer|carier|job|profession|work|business|promotion|vocation|naukri|vyapar|rozgar)\b|करियर|नौकरी|व्यापार|रोज़गार|व्यवसाय/iu;
+// Plurals count too: "should I switch jobs?", "careers in tech" (25 Dec).
+const CAREER = /\b(?:careers?|carrers?|carreers?|cariers?|jobs?|professions?|work|business|promotions?|vocations?|naukri(?:yan|yaan)?|vyapar|rozgar)\b|करियर|नौकरी|व्यापार|रोज़गार|व्यवसाय/iu;
 const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|paise|paison|dhan|arth)\b|धन|पैसा|आर्थिक/iu;
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const PLACEMENT_WORD = /\b(?:the|and|sun|moon|rising|ascendant|lagna|mars|mercury|jupiter|venus|saturn|rahu|ketu|signs?)\b/giu;
@@ -117,11 +118,11 @@ export const aboutOtherPerson = (text: string) => OTHER_PERSON.test(text) || NAM
 // After a reading, a short follow-up ("aur weaknesses?", "what about my strengths") continues it.
 const TRAIT_FOLLOW_UP = /^(?:and|aur|or|what about|phir|toh|to|और|फिर)\b/iu;
 const TRAIT_CHART = /\b(?:charts?|kundali|kundli|horoscope|signs?|rising|ascendant|lagna|navamsa|navamsha)\b|कुंडली|कुण्डली|लग्न/iu;
-const TRAIT_TOPIC = /\b(?:career|job|work|business|marriage|relationships?|love|partner|money|wealth|finance|naukri|shaadi|paisa)\b|करियर|नौकरी|शादी|रिश्त|पैसा|धन/iu;
+const TRAIT_TOPIC = /\b(?:careers?|jobs?|work|business|marriage|relationships?|love|partner|money|wealth|finance|naukri|shaadi|paisa)\b|करियर|नौकरी|शादी|रिश्त|पैसा|धन/iu;
 const ASKS_DETAIL = /\b(?:in detail|detailed|deep(?:er)?|elaborate|step[- ]by[- ]step|thorough(?:ly)?)\b|विस्तार|गहराई|detail mein/iu;
 // "Mujhe naukri badalni chahiye?", "should I switch jobs": a decision to change work, not a request for its chart again.
 // "Career ke liye kya karna chahiye?" asks for guidance and stays conversation.
-const DECISION = /\b(?:badal\p{L}*|switch\p{L}*|chhod\p{L}*|chod(?:ni|na|un|oon|du|doon|dun|kar|ke)|quit\p{L}*|resign\p{L}*|leave (?:my|this|the) (?:job|work|company)|change (?:my |this |the )?(?:job|career|company|field|line))\b|बदल|छोड़|छोड़/iu;
+const DECISION = /\b(?:badal\p{L}*|switch\p{L}*|chhod\p{L}*|chod(?:ni|na|un|oon|du|doon|dun|kar|ke)|quit\p{L}*|resign\p{L}*|leave (?:my|this|the) (?:jobs?|work|company)|change (?:my |this |the )?(?:jobs?|careers?|company|field|line))\b|बदल|छोड़|छोड़/iu;
 const ASKS_PRACTICAL = /\b(?:practical|suggestions?|advice|next steps?|what should i|how can i|upay|sujhav)\b|सुझाव|उपाय|व्यावहारिक|कदम/iu;
 // "Tell me about myself" / "mere baare mein batao": a personal reading, answered with the D1 overview.
 // Asking what the consultant knows or remembers is not a reading request.
@@ -292,7 +293,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     : placement ? "placement"
     : followUp ? previous?.topic ?? "overview" : "overview";
   const comparison: InterpretationIntent["comparison"] = topics.includes("career")
-    ? (/\b(?:job|service|employment|naukri)\b.*\b(?:business|startup|entrepreneur|self[- ]?employed|vyapar)\b|\b(?:business|startup|vyapar)\b.*\b(?:job|service|naukri)\b/iu.test(text)
+    ? (/\b(?:jobs?|service|employment|naukri)\b.*\b(?:business|startup|entrepreneur|self[- ]?employed|vyapar)\b|\b(?:business|startup|vyapar)\b.*\b(?:jobs?|service|naukri)\b/iu.test(text)
       ? "job-vs-business"
       : /\b(?:vs\.?|versus|compare|better|between)\b|तुलना/iu.test(text) ? "field-comparison" : undefined)
     : undefined;

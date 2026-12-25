@@ -200,8 +200,8 @@ export function topicDeepReading(snapshot: PrivateKundaliChart, topic: DepthTopi
     });
     if (named.length) together.push([
       `${named.length > 1 ? "The planets" : "The planet"} in house ${facts.house} itself ${named.length > 1 ? "add their" : "adds its"} own themes: ${list(named, 0)}.`,
-      `भाव ${facts.house} में बैठे ${named.length > 1 ? "ग्रह अपने विषय जोड़ते हैं" : "ग्रह अपना विषय जोड़ता है"}: ${list(named, 1)}।`,
-      `Bhav ${facts.house} mein baithe grah apne themes jodte hain: ${list(named, 2)}.`,
+      `भाव ${facts.house} में ${named.length > 1 ? "बैठे ग्रह अपने विषय जोड़ते हैं" : "बैठा ग्रह अपना विषय जोड़ता है"}: ${list(named, 1)}।`,
+      `Bhav ${facts.house} mein ${named.length > 1 ? "baithe grah apne themes jodte hain" : "baitha grah apna theme jodta hai"}: ${list(named, 2)}.`,
     ][i]!);
   }
   together.push(...strengthSentences(chart, topic, all.flatMap(({ lord }) => lord ?? []), i));

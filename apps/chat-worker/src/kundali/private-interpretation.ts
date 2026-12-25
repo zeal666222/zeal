@@ -307,7 +307,7 @@ export function chartInterpretationUnavailable(language: ConversationLanguage, u
 // "No verified personal result" would be untrue here, so the reply names the request that reads the verified chart,
 // for the topic the seeker asked about (production, 24 Dec: Arjun's career question). The example routes to the chart.
 const POINTER_TOPICS = [
-  [/\b(?:career|carrer|job|profession|work|business|promotion|naukri|vyapar)\b|करियर|नौकरी|व्यापार/iu, ["my career", "करियर", "career"]],
+  [/\b(?:careers?|carrers?|jobs?|professions?|work|business|promotions?|naukri|vyapar)\b|करियर|नौकरी|व्यापार/iu, ["my career", "करियर", "career"]],
   [/\b(?:relationships?|marriage|love|partner|shaadi|vivah|rishte?)\b|रिश्त|विवाह|शादी/iu, ["my relationships", "रिश्ते", "relationships"]],
   [/\b(?:wealth|money|finance|income|paisa|dhan)\b|धन|पैसा/iu, ["money", "धन", "paisa"]],
 ] as const;
