@@ -28,7 +28,7 @@ export function RoleRedirectGuard() {
 
         const role = (user.app_metadata?.role as string | undefined) ?? "USER";
         if (role === "CLIENT_ADMIN") {
-          window.location.href = "/consultant/dashboard";
+          window.location.href = "/admin/consultant/dashboard";
         }
       } catch {
         /* silent */

@@ -153,14 +153,12 @@ function LedgerContent() {
     mutationFn: async ({ kind, amount: value, reason: why }) => {
       const path = kind === 'credit' ? '/api/admin/wallet/topup' : '/api/admin/wallet/debit';
       const payload = { userId: targetUserId, amount: value, reason: why.trim() };
-      let referenceId: string | undefined;
-      if (kind === 'credit') {
-        const key = JSON.stringify(payload);
-        if (pendingCredit.current?.key !== key) {
-          pendingCredit.current = { key, referenceId: `admin-topup:${crypto.randomUUID()}` };
-        }
-        referenceId = pendingCredit.current.referenceId;
+      const key = JSON.stringify({ kind, ...payload });
+      if (pendingCredit.current?.key !== key) {
+        const prefix = kind === 'credit' ? 'admin-topup' : 'admin-debit';
+        pendingCredit.current = { key, referenceId: `${prefix}:${crypto.randomUUID()}` };
       }
+      const referenceId = pendingCredit.current.referenceId;
       const res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -171,7 +169,7 @@ function LedgerContent() {
       return body;
     },
     onSuccess: (data, variables) => {
-      if (variables.kind === 'credit') pendingCredit.current = null;
+      pendingCredit.current = null;
       queryClient.invalidateQueries({ queryKey: ['admin', 'wallet'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'transactions'] });
       setAmount('');

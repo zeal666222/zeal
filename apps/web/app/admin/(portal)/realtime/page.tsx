@@ -4,7 +4,7 @@
 // Super Admin — Realtime Architecture Monitor
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity, ArrowDown, ArrowUp, CheckCircle2, Circle, Clock,
@@ -88,14 +88,20 @@ function StatCard({
 }
 
 export default function RealtimeMonitorPage() {
-  const connState = useConnection();
-  const quality = useConnectionQuality();
+  const liveConnState = useConnection();
+  const liveQuality = useConnectionQuality();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const connState: ConnectionState = mounted ? liveConnState : "disconnected";
+  const quality = mounted
+    ? liveQuality
+    : { ...liveQuality, quality: "offline" as const };
   const [eventLog, setEventLog] = useState<EventLogEntry[]>([]);
+  const nextIdRef = useRef(0);
   useEffect(() => {
     let previous: ConnectionQualityStats | null = null;
-    let nextId = 0;
     function createEntry(type: EventLogEntry["type"], message: string): EventLogEntry {
-      return { type, message, id: `e-${++nextId}`, timestamp: Date.now() };
+      return { type, message, id: `e-${++nextIdRef.current}`, timestamp: Date.now() };
     }
     const unsubscribeState = onConnectionStateChange((state) => {
       const entry = createEntry("state", `Connection: ${state}`);

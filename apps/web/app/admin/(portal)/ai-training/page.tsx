@@ -134,7 +134,7 @@ export default function AITrainingPage() {
   const activeIndex = selected?.revisions.findIndex(({ version }) => version === selected.active) ?? -1;
   const rollbackOptions = activeIndex < 0 ? [] : selected?.revisions.slice(activeIndex + 1).filter(({ published }) => published) ?? [];
 
-  return <div className="mx-auto max-w-6xl space-y-5">
+  return <div className="w-full space-y-5">
     <header>
       <h1 className="flex items-center gap-2 text-2xl font-black text-foreground lg:text-3xl">
         <Bot className="size-6 text-purple-500" /> AI Consultant Training
@@ -143,7 +143,7 @@ export default function AITrainingPage() {
     </header>
     {error && <p role="alert" className="rounded-lg border border-red-500/40 p-3 text-sm text-red-500">{error}</p>}
     {status && <p role="status" className="text-sm text-purple-500">{status}</p>}
-    {view && <div className="grid gap-4 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,3fr)]">
+    {view && <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]">
       <aside className={panel}>
         <h2 className="flex items-center gap-2 font-bold"><ListFilter size={16} /> D1 seed consultants ({rows.length})</h2>
         <p className="text-xs text-muted-foreground">Seed inventory only. Deployment and active status are unverified.</p>
@@ -284,7 +284,15 @@ export default function AITrainingPage() {
         </fieldset>}
         {result != null && <details open><summary className="font-semibold">Synthetic prompt preview</summary>
           <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs">{json(result)}</pre></details>}
-      </section> : <p className="text-sm text-muted-foreground">Select a consultant to review its configuration.</p>}
+      </section> : (
+        <section className={panel + " flex min-h-[240px] flex-col items-center justify-center text-center"} aria-label="Consultant configuration empty state">
+          <Bot className="size-8 text-purple-500/70" />
+          <h2 className="text-base font-semibold text-foreground">No consultant selected</h2>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            Choose a consultant from the list to inspect its persona, examples, knowledge sources, evaluation evidence, and version history.
+          </p>
+        </section>
+      )}
     </div>}
   </div>;
 }

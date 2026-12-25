@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {useConnection, type ConnectionState} from "@zeal/realtime";
 
 const COLOR: Record<ConnectionState, string> = {
@@ -17,7 +18,10 @@ const LABEL: Record<ConnectionState, string> = {
 };
 
 export function ConnectionBadge() {
-  const state = useConnection();
+  const liveState = useConnection();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const state: ConnectionState = mounted ? liveState : "disconnected";
   return (
     <span
       className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
