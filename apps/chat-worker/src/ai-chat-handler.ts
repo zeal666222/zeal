@@ -26,7 +26,7 @@ import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderPro
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   chaldeanRoom, localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
 import { chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, validateChartNarration } from "./kundali/chart-narration";
-import { LANGUAGE, PersonaEngine } from "./persona-engine";
+import { INPUT_TARGET_BYTES, LANGUAGE, PersonaEngine } from "./persona-engine";
 import { withStructuralSafety } from "./domain/structural-safety";
 import { boundaryReply, hasUnsafeMedicalClaim, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
 import { resolveChatPreferences } from "./support/language";
@@ -1164,6 +1164,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               domainKnowledge,
               communicationCategory: multilingual ? persona.category : undefined,
               calculation, graph, graphLanguage, selfSpeechGuidance: personaLanguageGuidance(language, persona.gender), compact: !legacyDomain && multilingual && !legacyMemory,
+              // Every turn is fitted below the input ceiling with a margin; older history and background give way first.
+              maxInputBytes: INPUT_TARGET_BYTES,
             });
 
             contextMs += performance.now() - t0;

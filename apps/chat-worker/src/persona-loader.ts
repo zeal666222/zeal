@@ -41,6 +41,7 @@ export interface PersonaContext {
   bannedPatterns: string[];
   managed?: TrainingConfig;
   pilotVersion?: ReturnType<typeof PersonaEngine.build>["pilotVersion"];
+  personaBytes?: number;
   location: string | null;
   country: string | null;
   religion: string | null;
@@ -110,6 +111,7 @@ export async function loadPersona(
     safetyLevel: (row.safety_level ?? "STANDARD") as PersonaContext["safetyLevel"],
     bannedPatterns,
     pilotVersion: contract.pilotVersion,
+    personaBytes: contract.personaBytes,
     managed,
     location: row.location,
     country: row.country,
