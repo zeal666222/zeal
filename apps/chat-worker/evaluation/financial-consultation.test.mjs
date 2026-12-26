@@ -48,21 +48,27 @@ const FORMAL = /\b(?:kripya|krupya|charcha|vishleshan|paramparik|sthiti(?:yan)?|
 const PRODUCT = /mutual fund|\bSIP\b|\bFDs?\b|fixed deposit|stock|shares?\b|equity|gold|sona|crypto|bitcoin|real estate|retirement fund|credit score|म्यूचुअल|शेयर|सोना|गारंटी|guarantee|pakka|पक्का|zaroor milega|definitely|will (?:earn|get rich|become)|%/iu;
 // What each turn must be about.
 const ABOUT = [
-  /11th house|ग्यारहवें घर|2nd house|दूसरे घर/u,
-  /work house \(10th\)|10th house|दसवें/u,
-  /spending house \(12th\)|12th house|बारहवाँ|बारहवें/u,
-  /dasha|दशा/iu,
-  /first step|pehla step|पहला कदम/iu,
+  /kamai|कमाई|earning/u,
+  /kaam|काम|work/u,
+  /kharch|ख़र्च|spending/u,
+  /daur|दौर|period|dasha|दशा/iu,
+  /pehla step|पहला कदम|first step/iu,
 ];
-// Spending and income conclusions are astrology's reading, offered to check against real life, never a statement of fact.
-const CERTAIN = /zyadatar [^.]*nikalta hai|kharch aksar [^.]*hota hai|theek baithta hai|astrology kehti hai ki paisa|stability teen baaton par tikti|mostly goes|tends to go on|what fits best|ज़्यादातर [^।]*निकलता है|ख़र्च अक्सर [^।]*होता है|ठीक बैठता है/u;
+// Spending and income conclusions are the chart's reading, offered to check against real life, never a statement of fact.
+const CERTAIN = /zyadatar [^.]*nikalta hai|kharch aksar [^.]*hota hai|theek baithta hai|kehti hai ki paisa|mostly goes|tends to go on|ज़्यादातर [^।]*निकलता है|ख़र्च अक्सर [^।]*होता है|ठीक बैठता है/u;
 const DATE = /\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर) 20\d\d/gu;
-const footerOf = (text) => text.split(/\n\*\*(?:Chart details|चार्ट की जानकारी)\*\*\n/u)[1]?.split(/\n\n/u)[0] ?? "";
+// Feedback after the first release (26 Dec 2026): technical blocks, "astrology" and house numbers in every reply.
+const DETAILS_BLOCK = /\*\*(?:Chart details|चार्ट की जानकारी)\*\*/u;
+const METHOD = /^(?:Method|तरीका):/mu;
+const DISCLAIMER = /astrology ise aise padhti|ज्योतिष इसे ऐसे पढ़ता|how astrology reads it/u;
+const HOUSE_NUMBER = /\b\d{1,2}(?:st|nd|rd|th) house|घर \d|ghar \d|house \d/u;
+// Paid work or a money action is never suggested without the seeker's situation.
+const PAID = /\bpaid\b|पेड|paisa lagaiye|\binvest (?:in|your|some)\b/iu;
 const RULERS = { Aries: "Mars", Taurus: "Venus", Gemini: "Mercury", Cancer: "Moon", Leo: "Sun", Virgo: "Mercury", Libra: "Venus",
   Scorpio: "Mars", Sagittarius: "Jupiter", Capricorn: "Saturn", Aquarius: "Saturn", Pisces: "Jupiter" };
-const bodyOf = (text) => text.split(/\n\*\*(?:Chart details|चार्ट की जानकारी)\*\*/u)[0];
-const paragraphs = (text) => bodyOf(text).split(/\n\n+/u).map((p) => p.trim())
-  .filter((p) => p && !/^\*\*/u.test(p) && !/^(?:Method|तरीका|Yeh aapke chart|यह आपके चार्ट|This is what your chart)/u.test(p));
+const bodyOf = (text) => text.replace(/^\*\*[^\n]+\*\*\n/u, "");
+const paragraphs = (text) => bodyOf(text).split(/\n\n+/u).map((p) => p.trim()).filter(Boolean);
+const sentences = (text) => bodyOf(text).split(/(?<=[.?!।])\s+/u).filter(Boolean);
 
 const originalFetch = globalThis.fetch;
 async function conversation(consultant, messages) {
@@ -98,26 +104,27 @@ const lordOf = (chart, house) => {
 
 function checkConversation(replies, lang, western = false) {
   const seen = new Map();
-  for (const [index, reply] of replies.entries()) {
+  for (const [index, reply] of replies.slice(0, 5).entries()) {
     const label = `${lang} turn ${index + 1}: ${reply.message}`;
+    const body = bodyOf(reply.text);
     assert.equal(reply.modelCalls, 0, `${label}: answered from the verified chart, not by the model that cannot see it`);
     assert.doesNotMatch(reply.text, DUMP, `${label}: no chart dump\n${reply.text}`);
-    assert.doesNotMatch(bodyOf(reply.text), FORMAL, `${label}: everyday words\n${reply.text}`);
-    assert.doesNotMatch(bodyOf(reply.text), PRODUCT, `${label}: no product, amount or promised gain\n${reply.text}`);
-    assert.match(bodyOf(reply.text), ABOUT[index], `${label}: answers what was asked\n${reply.text}`);
-    assert.ok((bodyOf(reply.text).match(/[?？]/gu) ?? []).length <= 1, `${label}: one question at most`);
-    assert.ok(bodyOf(reply.text).length < 1200, `${label}: concise (${bodyOf(reply.text).length} chars)`);
-    assert.doesNotMatch(bodyOf(reply.text), CERTAIN, `${label}: no conclusion stated as certain\n${reply.text}`);
-    // Chart details are brief: at most three short lines, with the chart named once.
-    const footer = footerOf(reply.text).split("\n").filter(Boolean);
-    assert.ok(footer.length <= 3 && footer.every((line) => line.length <= 110), `${label}: brief chart details\n${footer.join("\n")}`);
-    assert.ok((footer.join("\n").match(/D1 · Rashi|Western natal/gu) ?? []).length <= 1, `${label}: chart named once`);
-    // The method note, when shown, is short.
-    const method = reply.text.match(/^(?:Method|तरीका):.*$/mu)?.[0];
-    if (method) assert.ok(method.length <= 140, `${label}: short method note: ${method}`);
+    assert.doesNotMatch(body, FORMAL, `${label}: everyday words\n${reply.text}`);
+    assert.doesNotMatch(body, PRODUCT, `${label}: no product, amount or promised gain\n${reply.text}`);
+    assert.doesNotMatch(body, PAID, `${label}: no paid work or money action without the seeker's situation\n${reply.text}`);
+    assert.match(body, ABOUT[index], `${label}: answers what was asked\n${reply.text}`);
+    assert.ok((body.match(/[?？]/gu) ?? []).length <= 1, `${label}: one question at most`);
+    assert.ok(body.length < 800, `${label}: short (${body.length} chars)\n${reply.text}`);
+    assert.doesNotMatch(body, CERTAIN, `${label}: no conclusion stated as certain\n${reply.text}`);
+    // No technical blocks unless asked: no chart-details block, method note or disclaimer; no house numbers.
+    assert.doesNotMatch(reply.text, DETAILS_BLOCK, `${label}: no chart-details block unless asked\n${reply.text}`);
+    assert.doesNotMatch(reply.text, METHOD, `${label}: no method note unless asked\n${reply.text}`);
+    assert.doesNotMatch(reply.text, DISCLAIMER, `${label}: no repeated disclaimer\n${reply.text}`);
+    assert.doesNotMatch(body, HOUSE_NUMBER, `${label}: houses named by meaning, not number\n${reply.text}`);
+    assert.ok((body.match(/astrology|ज्योतिष|jyotish/giu) ?? []).length === 0, `${label}: "astrology" is not repeated\n${reply.text}`);
     if (lang === "hi") {
-      const latin = (bodyOf(reply.text).match(/[A-Za-z]/gu) ?? []).length;
-      const devanagari = (bodyOf(reply.text).match(/\p{Script=Devanagari}/gu) ?? []).length;
+      const latin = (body.match(/[A-Za-z]/gu) ?? []).length;
+      const devanagari = (body.match(/\p{Script=Devanagari}/gu) ?? []).length;
       assert.ok(devanagari > latin * 3, `${label}: Hindi in Devanagari`);
     }
     // Follow-ups build on earlier answers instead of repeating them.
@@ -126,53 +133,73 @@ function checkConversation(replies, lang, western = false) {
       seen.set(paragraph, index + 1);
     }
   }
-  // The first answer leads with a plain summary of income and savings.
+  // The first answer leads with a plain reading of income and savings, then asks the seeker's situation.
   assert.match(replies[0].text, /^\*\*[^\n]+\*\*\n(?:Seedhi baat|सीधी बात|Put simply):/u);
-  // The last one gives one step, in simple words, and connects to the earlier work advice.
+  assert.match(replies[0].text, /naukri karte hain|नौकरी करते हैं|working a job/u);
+  // Without the seeker's situation, the work advice covers both cases instead of assuming one.
+  assert.match(replies[1].text, /Naukri mein hain to|नौकरी में हैं तो|If you're in a job/u);
+  assert.match(replies[1].text, /apna kaam hai to|अपना काम है तो|if you run your own/u);
+  // "Simple words" is genuinely short: at most three sentences, one step, no earlier advice brought back.
   assert.match(replies[4].text, /^\*\*[^\n]+\*\*\n(?:Simple words mein|आसान शब्दों में|In simple words):/u);
-  assert.match(replies[4].text, /baat hui thi|बात हुई थी|we talked about/u);
+  assert.ok(sentences(replies[4].text).length <= 3 && bodyOf(replies[4].text).length < 260, `simple words is short\n${replies[4].text}`);
+  assert.doesNotMatch(replies[4].text, /naukri|नौकरी|job|client|zimmedari|ज़िम्मेदारी|alag rakhiye|अलग रखिए|set a small part aside/iu);
   // Stability names no product and leaves where to invest to a registered adviser.
   assert.match(replies[3].text, /registered financial adviser|रजिस्टर्ड फ़ाइनेंशियल एडवाइज़र/u);
-  // The spending reading is offered for the seeker to check, and the first step's summary is hedged the same way.
+  // The spending reading is offered for the seeker to check, and the first step's summary is hedged.
   assert.match(bodyOf(replies[2].text), /mel khata hai ya nahi|मेल खाता है या नहीं|matches your actual spending/u);
-  assert.match(bodyOf(replies[4].text), /ho sakta hai|हो सकता है|may go on/u);
-  // The dasha footer lists exactly the periods and dates the answer gives.
-  if (!western) {
-    const answerDates = bodyOf(replies[3].text).match(DATE);
-    assert.ok(answerDates?.length >= 1);
-    assert.deepEqual(footerOf(replies[3].text).match(DATE), answerDates, "the dasha footer matches the answer's dates");
+  assert.match(bodyOf(replies[4].text), /sakta hai|सकता है|may/u);
+  if (western) {
+    assert.match(replies[3].text, /no dasha periods|दशा नहीं होती|dasha nahi hoti/u);
+    assert.doesNotMatch(replies[3].text, DATE);
+  } else {
+    // The outlook is a possibility from the periods, with the engine's dates, never a promise.
+    assert.ok((bodyOf(replies[3].text).match(DATE) ?? []).length >= 1);
+    assert.match(replies[3].text, /ho sakta hai|हो सकता है|may be/u);
+    assert.match(replies[3].text, /vaade nahi|वादा नहीं|not promises/u);
   }
-  if (western) assert.match(replies[3].text, /no dasha periods|दशा नहीं होती|dasha nahi hoti/u);
 }
 
-test("the production money conversation (Hinglish) is answered from the verified chart, plainly and without repeats", async () => {
-  const replies = await conversation("ai-astro-arjun", CONVERSATION.hinglish);
+test("the production money conversation (Hinglish) is short, plain, fitted to the seeker and answered from the verified chart", async () => {
+  const replies = await conversation("ai-astro-arjun", [...CONVERSATION.hinglish, "Main naukri karta hoon",
+    "Yeh kis basis par bata rahe ho? Chart details dikhao"]);
   checkConversation(replies, "hinglish");
   const chart = chartOf(replies)?.chart;
   assert.ok(chart, "the verified chart is attached");
-  // Every fact is the engine's: the income, savings, spending and work rulers and their houses.
+  // Every fact is the engine's: the income, savings, spending and work rulers.
   const [income, savings, spending, work] = [11, 2, 12, 10].map((house) => lordOf(chart, house));
-  assert.match(replies[0].text, new RegExp(`kamai wale ghar ka malik ${income.planet} aapke ${income.house}th house`, "u"));
-  assert.match(replies[0].text, new RegExp(`Bachat wale ghar ka malik ${savings.planet} aapke ${savings.house}th house`, "u"));
-  assert.match(replies[1].text, new RegExp(`aapki kundali mein yeh ${work.planet} hai, jo aapke ${work.house}th house mein hai`, "u"));
-  assert.match(replies[2].text, new RegExp(`uska malik ${spending.planet} aapke ${spending.house}th house`, "u"));
-  // The period dates are the engine's Vimshottari dates for this profile.
-  assert.match(replies[3].text, /abhi Jupiter ka bada daur hai, aur usmein Saturn ka chhota daur 20 Jun 2027 tak, phir Mercury ka chhota daur 24 Sep 2029 tak/u);
-  assert.match(replies[3].text, /- Dasha: Jupiter–Saturn 20 Jun 2027 tak, phir Jupiter–Mercury 24 Sep 2029 tak$/mu);
-  assert.match(replies[3].text, /inse kisi fayde ya nuksaan ka vaada nahi hota/u);
+  assert.match(replies[0].text, new RegExp(`kamai wale ghar ka malik ${income.planet} padhai aur salah wale ghar mein hai`, "u"));
+  assert.match(replies[0].text, new RegExp(`bachat wale ghar ka malik ${savings.planet} kharch wale ghar mein hai`, "u"));
+  assert.match(replies[1].text, new RegExp(`career wale ghar ka malik ${work.planet} seedhe kamai wale ghar mein hai`, "u"));
+  // The overview already read the savings ruler: the savings answer moves on to spending instead of repeating it.
+  assert.doesNotMatch(replies[2].text, /bachat wale ghar ka malik/u);
+  // The period dates are the engine's Vimshottari dates for this profile, each with what its ruler governs here.
+  assert.match(replies[3].text, /20 Jun 2027 tak Jupiter–Saturn ka daur hai; aapki kundali mein Saturn /u);
+  assert.match(replies[3].text, /Uske baad 24 Sep 2029 tak Jupiter–Mercury ka daur aata hai: aapki kundali mein Mercury career/u);
+  // Told the situation, the advice is for a job, with no question and nothing read before repeated.
+  const [context, details] = replies.slice(5);
+  assert.equal(context.modelCalls, 0);
+  assert.match(context.text, /Naukri mein woh zimmedari maangiye/u);
+  assert.doesNotMatch(context.text, /\?|apna kaam hai to|kharch|Seedhi baat/u);
+  // Asked for the basis, the chart facts, the period dates of the answer and the method note are shown.
+  assert.equal(details.modelCalls, 0);
+  assert.match(details.text, /\*\*Chart details\*\* \(D1 · Rashi\)/u);
+  assert.match(details.text, new RegExp(`- Kamai, 11th house: Cancer; malik ${income.planet}, ${income.house}th house; ismein Sun, Mars aur Mercury`, "u"));
+  assert.match(details.text, new RegExp(`- Kharch, 12th house: Leo; malik ${spending.planet}, ${spending.house}th house`, "u"));
+  assert.deepEqual(details.text.match(DATE), replies[3].text.match(DATE), "the details give the answer's period dates");
+  assert.match(details.text, /^Method: .*KP aur Nadi yahan calculate nahi hote\.$/mu);
 });
 
 test("the same money conversation in Hindi and in English", async () => {
   checkConversation(await conversation("ai-astro-arjun", CONVERSATION.hi), "hi");
   const english = await conversation("ai-astro-priya", CONVERSATION.en);
   checkConversation(english, "en");
-  assert.match(english[3].text, /Saturn's sub-period until 20 Jun 2027, then Mercury's sub-period until 24 Sep 2029/u);
+  assert.match(english[3].text, /Until 20 Jun 2027 you are in the Jupiter–Saturn period; .* After that, until 24 Sep 2029, comes Jupiter–Mercury/u);
 });
 
 test("a Western room answers the money conversation from the Western chart, with no dasha dates", async () => {
   const replies = await conversation("ai-astro-ananya", CONVERSATION.en);
   checkConversation(replies, "en", true);
-  assert.doesNotMatch(replies.map(({ text }) => text).join("\n"), /\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) 20\d\d/u);
+  assert.doesNotMatch(replies.map(({ text }) => text).join("\n"), DATE);
 });
 
 test("in a money room, a date or a product question keeps its boundary and a language change is not a reading", async () => {

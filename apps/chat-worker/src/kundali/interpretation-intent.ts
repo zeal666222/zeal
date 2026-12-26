@@ -2,7 +2,7 @@ import { careerField, type CareerField } from "./chart-comparison";
 import { isDeliveryChange } from "../support/multilingual";
 import { declinesChart, divisionScope } from "./turn-intent";
 import { type LifeArea, lifeArea } from "./life-area-intent";
-import type { MoneyFacet } from "./money-consultation";
+import type { MoneyContext, MoneyFacet } from "./money-consultation";
 
 const PLANETS = {
   Sun: /\b(?:sun|surya|sooraj)\b|सूर्य|सूरज/iu,
@@ -59,6 +59,12 @@ export type InterpretationIntent = {
    *  the money answers the room gave before this one, so each reply adds to them instead of repeating. */
   money?: MoneyFacet;
   moneyAsked?: MoneyFacet[];
+  /** The seeker's situation (job, own work, studying, not working) as they said it in a money room. */
+  moneyContext?: MoneyContext;
+  /** The seeker asked which chart facts an answer comes from: only then are chart details shown. */
+  showDetails?: boolean;
+  /** "Aane wale do saal kaise rahenge?": the dated outlook from the verified periods. */
+  outlook?: boolean;
   /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
   tradition?: "vedic" | "western" | "both";
 };
@@ -141,6 +147,17 @@ const MONEY_FOLLOW_UPS: readonly [MoneyFacet, RegExp][] = [
   ["savings", /\b(?:savings?|save|saving|bachat|bachana|bachaun|bachaoon|kharch\p{L}*|expenses?|spending|spend|budget)\b|बचत|बचा|ख़र्च|खर्च/iu],
   ["income", /\b(?:income|kamai|kamaai|kamaee|kamana|kamaana|earn|earning|earnings|aamdani|salary)\b|कमाई|आमदनी|आय/iu],
 ];
+// "Chart details?", "kis basis par?", "kaunse ghar se?": the facts behind the answers, shown only when asked.
+const ASKS_CHART_DETAILS = /\b(?:chart details?|details? (?:of|from) (?:the |my )?chart|kis (?:basis|aadhar|aadhaar)|kaun(?:se|sa|si) ghar|which (?:houses?|placements?|planets?)|show (?:the |me )?(?:calculation|details|placements)|kaise pata|how (?:do|did) you (?:know|get|work) (?:this|that)|basis)\b|किस आधार|कौन से घर|कौन सा घर|चार्ट की जानकारी/iu;
+// The seeker's situation, said in a money room: advice about work and money is fitted to it.
+const MONEY_CONTEXTS: readonly [MoneyContext, RegExp][] = [
+  ["none", /\b(?:unemployed|berozgar|no job|without (?:a )?job|(?:naukri|job|kaam) nahi (?:hai|hain|he|mili)|looking for (?:a )?(?:job|work))\b|बेरोज़गार|नौकरी नहीं/iu],
+  ["student", /\b(?:student|studying|college|university|padh(?:ai|ta|ti|rahi|raha)\p{L}*)\b|पढ़ाई|पढ़ रह|छात्र|कॉलेज/iu],
+  ["self", /\b(?:apna (?:kaam|business|dhandha)|my own (?:business|work)|self[- ]employed|freelanc\p{L}*|business (?:karta|karti|hai)|dukaan|shop)\b|अपना काम|अपना बिज़नेस|व्यापार करत|दुकान/iu],
+  ["job", /\b(?:naukri (?:karta|karti|mein|hai)|job (?:karta|karti|mein|hai)|i (?:have|work) (?:a |in a )?job|employed|salaried|office|company mein)\b|नौकरी करत|नौकरी में/iu],
+];
+// "Aane wale do saal kaise rahenge?", "what might the next two years look like?": the dated outlook from the periods.
+const OUTLOOK = /\b(?:aane wal[ae] (?:(?:do|2|teen|3|kuch|ek[- ]do) )?(?:saal|varsh|mahine|samay)|agle (?:(?:do|2|teen|3|kuch|ek[- ]do) )?(?:saal|varsh|mahine)|next (?:(?:two|2|three|3|few|couple of) )?(?:years?|months)|coming (?:years?|months)|years? ahead|(?:mera|my) future|future (?:kaisa|kaise|look))\b|आने वाले (?:(?:दो|कुछ|एक-दो) )?(?:साल|वर्ष|समय)|अगले (?:(?:दो|कुछ) )?साल|मेरा भविष्य/iu;
 // A product or a date is never answered from the chart: those stay with the boundaries that already handle them.
 const MONEY_PRODUCT = /\b(?:invest\p{L}*|stocks?|shares?|mutual funds?|sip|crypto\p{L}*|bitcoin|fd|fixed deposits?|gold|sona|trading|lottery|satta)\b|निवेश|शेयर|सोना|लॉटरी/iu;
 const ASKS_PRACTICAL = /\b(?:practical|suggestions?|advice|next steps?|what should i|how can i|upay|sujhav)\b|सुझाव|उपाय|व्यावहारिक|कदम/iu;
@@ -222,13 +239,26 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // checklist). A product, a third person or a named planet or chart is left to the paths that handle it.
   const moneyRoom = extended && previous && (previous.money || previous.topic === "wealth" && !previous.stage
     && !(previous.topics && previous.topics.length > 1) && !previous.planets?.length);
-  const moneyFacet = moneyRoom ? MONEY_FOLLOW_UPS.find(([, pattern]) => pattern.test(text))?.[0] : undefined;
+  const moneyContext = moneyRoom ? MONEY_CONTEXTS.find(([, pattern]) => pattern.test(text))?.[0] : undefined;
+  const moneyFacet: MoneyFacet | undefined = !moneyRoom ? undefined : ASKS_CHART_DETAILS.test(text) ? "details"
+    : MONEY_FOLLOW_UPS.find(([, pattern]) => pattern.test(text))?.[0] ?? (moneyContext ? "context" : undefined);
   if (moneyFacet && previous && !planets.length && !includeAscendant && !navamsa && !scope.only && !aboutOtherPerson(text)
     && !MONEY_PRODUCT.test(text) && !BAD_REQUEST.test(text)) {
     if (/\b(?:kab|when|guarantee|exact date)\b|कब|गारंटी/iu.test(text)) return { kind: "unsupported" } as const;
     const asked = [...new Set([...(previous.moneyAsked ?? []), previous.money ?? "overview"])];
-    return { kind: "interpret", intent: { division: 1, tools: [isWestern ? "western" : "d1"], topic: "wealth", planets: [],
-      degrees: false, asksDetail: false, money: moneyFacet, moneyAsked: asked } satisfies InterpretationIntent } as const;
+    const situation = moneyContext ?? previous.moneyContext;
+    const intent: InterpretationIntent = { division: 1, tools: [isWestern ? "western" : "d1"], topic: "wealth", planets: [],
+      degrees: false, asksDetail: false, money: moneyFacet, moneyAsked: asked, ...(situation ? { moneyContext: situation } : {}) };
+    return { kind: "interpret", intent } as const;
+  }
+  // The outlook alone: no life topic, planet, technique, third person or exact-date request in the turn.
+  if (extended && (chartReady || previous) && OUTLOOK.test(text) && !CAREER.test(text) && !RELATIONSHIPS.test(text)
+    && !WEALTH.test(text) && !planets.length && !includeAscendant && !navamsa && !scope.only && !aboutOtherPerson(text)
+    && !BAD_REQUEST.test(text) && !TOOL_TERMS.some(([, pattern]) => pattern.test(text))
+    && !/\b(?:kab|when|exact date|guarantee)\b|कब|गारंटी/iu.test(text)) {
+    const intent: InterpretationIntent = { division: 1, tools: [isWestern ? "western" : "d1"], topic: "overview", planets: [],
+      degrees: false, asksDetail: false, outlook: true };
+    return { kind: "interpret", intent } as const;
   }
   const deliveryOnly = Boolean(extended && previous && isDeliveryChange(text));
   if (deliveryOnly && previous) return { kind: "interpret", intent: previous } as const;
