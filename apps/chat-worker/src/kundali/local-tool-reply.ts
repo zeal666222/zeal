@@ -3,6 +3,8 @@ import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
 import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
+import { relationshipConsultation } from "./relationship-consultation";
+import { generalOutlook } from "./period-outlook";
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 import { careerDecisionReading, topicDeepReading } from "./topic-depth";
 import { careerConsultation } from "./career-consultation";
@@ -267,6 +269,17 @@ Aapka lagna ${asc} aur Moon ${moon.sign} mein hai; yeh roz ke faislon ko samajhn
   return "";
 }
 
+const plainTopicReading = (intent: InterpretationIntent, topic: InterpretationIntent["topic"]) => !intent.stage
+  && intent.topic === topic && !(intent.topics && intent.topics.length > 1) && !intent.planets.length && !intent.field
+  && !intent.comparison && !intent.traitsFocus && !intent.includeAscendant && !intent.degrees && !intent.contrast
+  && !intent.explicitTools?.length && !intent.area;
+const moneyReading = (intent: InterpretationIntent) => Boolean(intent.money) || plainTopicReading(intent, "wealth");
+const firstRelationshipReading = (intent: InterpretationIntent) => plainTopicReading(intent, "relationships") && !intent.outlook;
+/** A short consultation (money, relationships, outlook) that carries no method note, chart-details block or disclaimer
+ *  unless the seeker asked for the chart facts. */
+export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
+  && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook));
+
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, worldLang?: WorldLanguage, consultantId?: string) {
   const explained = new Set<string>();
@@ -294,16 +307,24 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   }
+  // A first relationship question: one short consultation that reads the combinations, not a house list.
+  if (!worldLang && firstRelationshipReading(intent) && tools.some((tool) => tool === "d1" || tool === "d9" || tool === "western")) {
+    const reading = relationshipConsultation(snapshot, i);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
+  // "Aane wale do saal kaise rahenge?": the outlook from the verified periods (a Western room says it has none).
+  if (!worldLang && intent.outlook) {
+    const reading = generalOutlook(snapshot, i, western ? names.western : names.d1, intent.showDetails);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
   // A money question is answered as one short consultation from the D1 (or Western) chart, not as D2 and D1 placement
   // lists; its follow-ups (income, savings, stability, a first step) each add what the earlier answers did not say.
   // A named chart, planet, degrees or a comparison keeps the placement reading.
-  if (!worldLang && (intent.money || !intent.stage && intent.topic === "wealth" && !(intent.topics && intent.topics.length > 1)
-    && !intent.planets.length && !intent.field && !intent.comparison && !intent.traitsFocus && !intent.includeAscendant
-    && !intent.degrees && !intent.contrast && !intent.explicitTools?.length && !intent.area)
-    && tools.some((tool) => tool === "d1" || tool === "d2" || tool === "western")) {
-    const reading = moneyConsultation(snapshot, intent.money ?? "overview", i, western ? names.western : names.d1, intent.moneyAsked);
-    if (reading) return chartHeader(language, worldLang) + "\n" + reading + "\n\n"
-      + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
+  if (!worldLang && moneyReading(intent) && tools.some((tool) => tool === "d1" || tool === "d2" || tool === "western")) {
+    // A short consultant's answer: no chart-details block or disclaimer unless the seeker asks for the chart facts.
+    const reading = moneyConsultation(snapshot, intent.money ?? "overview", i, western ? names.western : names.d1, intent.moneyAsked,
+      intent.moneyContext, intent.showDetails);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }
   // Health, the mind, a parent, home, children or studies: that area's own reading, not the general overview.
   if (!worldLang && !intent.stage && intent.area && !intent.planets.length && !intent.traitsFocus && !intent.includeAscendant

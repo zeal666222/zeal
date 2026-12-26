@@ -48,9 +48,9 @@ test("a withheld invented placement in a Hinglish or Hindi room gets the pointer
     // Before: the Hinglish/Hindi pointer itself read as a personal chart claim, so final validation threw and the seeker
     // got "Chat turn unavailable" with no reply.
     for (const [script, message, expected] of [
-      [INVENTED, "my future kaisa hai yaar batao na", /^Kundali ki baatein andaaze se nahi batayi jaatin\./u],
+      [INVENTED, "mujhe kya karna chahiye yaar batao na", /^Kundali ki baatein andaaze se nahi batayi jaatin\./u],
       [INVENTED, "naukri badlu kya?", /^Kundali ki baatein andaaze se nahi batayi jaatin\./u],
-      ["आपकी कुंडली में शनि दसवें भाव में है।", "मेरा भविष्य कैसा है?", /^कुंडली की बातें अंदाज़े से नहीं बताई जातीं।/u],
+      ["आपकी कुंडली में शनि दसवें भाव में है।", "मुझे क्या करना चाहिए?", /^कुंडली की बातें अंदाज़े से नहीं बताई जातीं।/u],
     ]) {
       const f = await setup({ script: () => script });
       const reply = await turn(f, ARJUN, message);
@@ -60,8 +60,12 @@ test("a withheld invented placement in a Hinglish or Hindi room gets the pointer
     // With a reading in the room, the back-pointer in every Indian locale passes too.
     const f = await setup({ script: () => INVENTED });
     await turn(f, ARJUN, "Meri kundali dekho");
-    assert.match((await turn(f, ARJUN, "my future kaisa hai yaar batao na")).text, /^Upar wali reading aapki saved birth details se bani hai;/u);
-    assert.match((await turn(f, ARJUN, "मेरा भविष्य कैसा है?")).text, /^ऊपर वाली रीडिंग आपकी सेव की हुई जन्म जानकारी से बनी है;/u);
+    assert.match((await turn(f, ARJUN, "mujhe kya karna chahiye yaar batao na")).text, /^Upar wali reading aapki saved birth details se bani hai;/u);
+    assert.match((await turn(f, ARJUN, "मुझे क्या करना चाहिए?")).text, /^ऊपर वाली रीडिंग आपकी सेव की हुई जन्म जानकारी से बनी है;/u);
+    // "My future kaisa hai?" is now read from the verified periods (26 Dec 2026): a dated possibility, no model call.
+    const future = await turn(f, ARJUN, "my future kaisa hai yaar batao na");
+    assert.equal(future.modelCalls, 0);
+    assert.match(future.text, /20 Jun 2027 tak Jupiter–Saturn ka daur hai; .*Inhe ishaare maaniye, vaade nahi\./u);
   });
 });
 
