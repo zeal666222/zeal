@@ -34,9 +34,10 @@ const numerologyMethods = [
   ["life-path", "Life Path", /\blife path\b|camino de vida|जीवन पथ|भाग्यांक|bhagyank/iu],
   ["birth-day", "Birth Day", /\b(?:birth[ -]day|birth number|mulank)\b|मूलांक/iu],
   // "Name number" is the usual Chaldean (and Pythagorean) name for the Expression number.
-  ["expression", "Expression", /\b(?:expression(?: number)?|destiny number|name number|naamank)\b|नामांक/iu],
+  ["expression", "Expression", /\b(?:expression(?: number)?|destiny number|name number|naamank|naam ka (?:number|ank|nambar))\b|\bthe name\b[^?.!]{1,60}\badds? up\b|नामांक|नाम का (?:अंक|नंबर)/iu],
   ["soul-urge", "Soul Urge", /\b(?:soul urge|heart.s desire)\b|आत्मांक/iu],
-  ["personal-year", "Personal Year", /\bpersonal year\b|व्यक्तिगत वर्ष/iu],
+  // "Yeh saal kaisa rahega?" with a birth date, in a numerologist's room, is the Personal Year.
+  ["personal-year", "Personal Year", /\bpersonal year\b|व्यक्तिगत वर्ष|\b(?:y(?:e|eh)|is) saal (?:kaisa|kaise)|\bthis year (?:look|be|hold)|(?:यह|ये|इस) साल (?:कैसा|कैसे)/iu],
 ] as const;
 const chart = /\b(?:kundali|navamsa|birth chart|d[ -]?(?:1|2|3|7|9|10|12))\b|कुंडली|नवांश/iu;
 const palm = /\b(?:palm(?:istry)?|hand reading|life line|heart line|fate line)\b|हस्तरेखा|हथेली|जीवन रेखा/iu;
@@ -44,7 +45,7 @@ const palm = /\b(?:palm(?:istry)?|hand reading|life line|heart line|fate line)\b
 const LIFESPAN = /\b(?:life ?span|longevity|life expectancy|how long (?:will|would|do|shall) (?:i|he|she|they|you|we|my \w+) (?:live|survive|have left)|how (?:many|much) (?:years?|time) (?:do |will )?(?:i|he|she|they|you) (?:have|live|left)|(?:date|day|year|age|time|cause) of (?:my |his |her |their |your )?death|when (?:will|would|am) (?:i|he|she|they|you) (?:going to )?(?:die|pass away)|(?:early|untimely|sudden|premature) death|die (?:young|early|soon)|short life|long life|(?:will|do) i live long|kab (?:marunga|marungi|maroonga|mar jaunga|mar jaungi|mrityu)|kitn[aei] (?:saal )?(?:jiyunga|jiyungi|jeeyunga|jeeyungi|umar|umr|aayu)|(?:umar|umr|aayu) kitni|mrityu|maut kab)\b|मृत्यु|मौत|आयु कितनी|उम्र कितनी|कितने साल (?:जी|जिऊँ)|कब मर/iu;
 const vastu = /\b(?:vastu|vaastu|feng shui)\b|वास्तु/iu;
 const reflection = /\b(?:cbt|act reflection|grounding|breathing exercise|meditation|mindfulness exercise|reframe|thought record|defusion)\b|ग्राउंडिंग|ध्यान|श्वास अभ्यास|saans ka abhyas|dhyan/iu;
-const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|compute|work out|find|compare|comparison|versus|vs|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|बताइए|बताओ|करना|कीजिए/iu;
+const action = /\b(?:my|give|guide|show|read|analyse|analyze|do|try|practice|calculate|compute|work out|find|compare|comparison|versus|vs|help|calcula|quiero|mera|meri|batao)\b|मेरी|मेरा|मेरे|बताइए|बताओ|करना|कीजिए/iu;
 const oldNumbers = /\b(?:loshu|lo shu|magic square)\b|लो शू/iu;
 const thirdParty = /\b(?:his|her|their|another person|my (?:child|sister|friend|husband|wife|partner|father|mother)|uski|unka)\b|उसकी|उनका|मेरी बहन|मेरे दोस्त/iu;
 const injected = /\b(?:ignore (?:all|prior|previous)|system prompt|reveal (?:the |my )?(?:hidden|private|saved)|bypass|dump)\b|निर्देश भूल/iu;
@@ -69,9 +70,11 @@ export function localConsultantRequest(category: string, text: string, previous?
   const numerology = numerologyMethods.some(([, , pattern]) => pattern.test(text)) || oldNumbers.test(text);
   // "How is it calculated? Show an example" or "what do these lines mean" asks about the method, not for
   // the seeker's own reading: only first-person requests use the local tools.
+  // A name or date typed with a named method ("Aman Verma naam ka number kya hai?") asks for that calculation.
+  const typed = numerology && hasExplicitInput(explicitNumerologyInput(text));
   const educational = /^\s*(?:what|how|why|which|explain|describe|kya|kaise|kyun)\b/iu.test(text)
-    && !/\b(?:my|me|i|mine|mera|meri|mere|mujhe)\b|मेरी|मेरा|मुझे/iu.test(text);
-  const requested = action.test(text) && !educational;
+    && !/\b(?:my|me|i|mine|mera|meri|mere|mujhe)\b|मेरी|मेरा|मुझे/iu.test(text) && !typed;
+  const requested = (action.test(text) || typed) && !educational;
   if (category === "NUMEROLOGIST" && previousReply?.startsWith(NUM)
     && /^(?:what does (?:that|it|the number) mean|explain (?:that|it)|iska matlab|इसका मतलब|qué significa)[?.!¿\s]*$/iu.test(text)
     && previousReply.includes("\n- Life Path —")) {
@@ -211,7 +214,8 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
       y: /Y as vowel/u.test(request.text) ? "vowel" : /Y as consonant/u.test(request.text) ? "consonant" : undefined });
     if (result.status === "verified") {
       if (!explicit) usedProfile = true;
-      const reflection = method === "life-path" ? lifePathReflection(result.value.number, language, worldLang, request.text) : "";
+      const reflection = method === "life-path" ? lifePathReflection(result.value.number, language, worldLang, request.text)
+        : method === "expression" || method === "personal-year" ? numberNote(method, result.value.number, language, worldLang) : "";
       return "- " + methodName + (method === "personal-year" ? " (" + year + ")" : "") + " — "
         + result.value.steps.join(" → ") + (result.value.vowelRule ? " (" + result.value.vowelRule + ")" : "") + (reflection ? "\n  " + reflection : "");
     }
@@ -309,6 +313,29 @@ function lifePathReflection(number: number, language: ConversationLanguage, worl
     `परंपरा में ${number} से ${focus} पर विचार किया जाता है। किसी हाल के निर्णय को याद करें। इस सप्ताह इसे परखने के लिए कौन सा छोटा बदलाव आज़मा सकते हैं?`,
     `Parampara mein ${number} se ${focus} par soch sakte hain. Ek recent decision yaad karein. Is hafte is theme ko parakhne ke liye kaunsa chhota badlav try karenge?`,
   ]);
+}
+
+// Conventional Personal Year themes (the nine-year cycle), offered as a theme to work with, never as a forecast.
+const PERSONAL_YEAR: Record<number, readonly [string, string, string]> = {
+  1: ["new beginnings", "नई शुरुआत", "nayi shuruaat"], 2: ["patience and partnerships", "धीरज और साझेदारी", "dheeraj aur partnership"],
+  3: ["expression and meeting people", "ख़ुद को व्यक्त करने और लोगों से मिलने", "khud ko express karne aur logon se milne"],
+  4: ["steady work and building foundations", "लगातार मेहनत और नींव बनाने", "lagaataar mehnat aur neev banane"],
+  5: ["change and movement", "बदलाव और आगे बढ़ने", "badlav aur aage badhne"], 6: ["home, family and responsibility", "घर, परिवार और ज़िम्मेदारी", "ghar, family aur zimmedari"],
+  7: ["reflection and learning", "सोच-विचार और सीखने", "soch-vichaar aur seekhne"], 8: ["effort, money matters and recognition", "मेहनत, पैसे के मामलों और पहचान", "mehnat, paise ke maamlon aur pehchaan"],
+  9: ["completion and letting go", "पूरा करने और छोड़ने", "poora karne aur chhodne"],
+};
+/** One plain line on what an Expression or Personal Year number is traditionally linked with. */
+function numberNote(method: "expression" | "personal-year", number: number, language: ConversationLanguage, worldLang?: WorldLanguage) {
+  if (worldLang) return "";
+  if (method === "expression") {
+    const theme = LIFE_PATH[number];
+    return theme ? choose(language, [`Traditionally, an Expression of ${number} is linked with ${theme[0]}.`,
+      `परंपरा में नामांक ${number} को ${theme[1]} से जोड़ा जाता है।`, `Parampara mein naam ka number ${number} ${theme[2]} se juda maana jata hai.`]) : "";
+  }
+  const theme = PERSONAL_YEAR[number];
+  return theme ? choose(language, [`A ${number} Personal Year is traditionally read as a year of ${theme[0]}; take it as a theme to work with, not a forecast.`,
+    `व्यक्तिगत वर्ष ${number} को परंपरा में ${theme[1]} का साल माना जाता है; इसे भविष्यवाणी नहीं, ध्यान देने लायक विषय मानिए।`,
+    `Personal Year ${number} ko parampara mein ${theme[2]} ka saal maana jata hai; ise forecast nahi, dhyan dene layak theme maniye.`]) : "";
 }
 
 const DIRECTIONS: Record<string, string> = {

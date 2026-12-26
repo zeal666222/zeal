@@ -42,6 +42,11 @@ function nameFrom(text: string): string | undefined {
   const labelled = /\b(?:name is|named|called|name\s*:)\s+([A-Za-z][A-Za-z'’.-]*(?:\s+[A-Za-z][A-Za-z'’.-]*){0,4})/iu.exec(text);
   if (labelled) candidates.push(labelled[1]!);
   for (const match of text.matchAll(new RegExp(String.raw`\b(?:for|of)\s+(${NAME_WORD}(?:\s+${NAME_WORD}){0,4})`, "gu"))) candidates.push(match[1]!);
+  // "The name Asha Sample adds up to…", "Asha Sample naam ka number".
+  const theName = new RegExp(String.raw`\b[Tt]he name\s+(${NAME_WORD}(?:\s+${NAME_WORD}){0,4})`, "u").exec(text);
+  if (theName) candidates.push(theName[1]!);
+  const naam = new RegExp(String.raw`(?:^|[\s,:])(${NAME_WORD}(?:\s+${NAME_WORD}){0,4})\s+(?:naam|name)\s+(?:ka|ki|ke)\b`, "u").exec(text);
+  if (naam) candidates.push(naam[1]!);
   // A name typed in another script ("for अनु") is still the seeker's input: the calculator asks for its Latin spelling.
   const otherScript = /(?:^|\s)(?:for|of|name is|named)\s+([\p{L}\p{M}]*[^\p{Script=Latin}\s\d\p{P}\p{S}][\p{L}\p{M}]*(?:\s+[\p{L}\p{M}]+){0,3})/u.exec(text);
   if (otherScript && !monthOf(otherScript[1]!.split(/\s+/u)[0]!)) candidates.push(otherScript[1]!);
