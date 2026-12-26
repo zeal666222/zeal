@@ -72,10 +72,10 @@ function legacyStyle(voice?: string | null) {
 }
 
 export const LANGUAGE: Record<ConversationLanguage, string> = {
-  en: "Use natural English.",
-  hi: "Use clear Hindi in Devanagari; explain unfamiliar terms briefly.",
-  hinglish: "Use natural Roman-script Hindi mixed with English, without a performed accent.",
-  "roman-hi": "Reply in naturally phrased Hindi using Latin letters. Keep established technical names where needed.",
+  en: "Use plain, everyday English, not stock phrases.",
+  hi: "Use everyday spoken Hindi in Devanagari, not Sanskritized words; explain unfamiliar terms briefly.",
+  hinglish: "Use everyday Roman-script Hindi mixed with English, not formal words like kripya or charcha.",
+  "roman-hi": "Reply in everyday spoken Hindi using Latin letters, not formal words like kripya or charcha. Keep established technical names where needed.",
   mixed: "Follow the user's mixed-script register. Use Hindi in Devanagari and keep familiar English terms in Latin script where helpful.",
 };
 
@@ -129,7 +129,7 @@ export function selectCommunicationExample(category: string, consultantId: strin
   return best && { id: best.id, dialogue: best.turns };
 }
 
-const NATURAL_DELIVERY = "Match the requested length and level of formality. In a language change, continue the same subject unless the user changes it. Apply corrections without restating the whole answer. Keep convention names and numerical results intact across languages. Use ordinary phrasing and honorifics sparingly. Keep any necessary safety or uncertainty notice specific to the current answer.";
+const NATURAL_DELIVERY = "Match the requested length and level of formality. In a language change, continue the same subject unless the user changes it. Apply corrections without restating the whole answer. Keep convention names and numerical results intact across languages. Use everyday words, not bookish or stock phrases, and honorifics sparingly. Keep any necessary safety or uncertainty notice specific to the current answer.";
 
 /** Persona versions the pilot switch (AI_CHAT_PERSONA_PILOT_VERSION) accepts. "9d1-v1": the six hand-written pilots.
  *  "9j-v1": the same six pilots, unchanged, plus each other consultant's reviewed draft voice, method and limits. */
@@ -233,7 +233,7 @@ export class PersonaEngine {
         ? selectCommunicationExample(communicationCategory, undefined, preferences.language, intent, request, previous) : undefined);
 
     const delivery = compact
-      ? "Match length and formality. In a language change, continue the same subject. Apply corrections without recapping. Preserve technical terms and results. Use ordinary wording, few honorifics and relevant safety and uncertainty notices."
+      ? "Match length and formality. In a language change, continue the same subject. Apply corrections without recapping. Preserve technical terms and results. Use everyday words, few honorifics and relevant safety and uncertainty notices."
       : NATURAL_DELIVERY;
     const memoryRule = compact
       ? "Use selected room history only. Prefer explicit corrections. Memory labels are transcript clues. Avoid assuming missing history or repeating known answers for clarification."
@@ -255,7 +255,7 @@ export class PersonaEngine {
 
         + (selfSpeechGuidance ?? "Don't assume gender or age; use neutral phrasing, including for yourself in Hindi."),
       ...(graph ? ["Use the named consultant's editorial profile and tradition. Treat graph topic summaries as background data. Separate doctrine, cultural practice and interpretation. The app handles citations: do not emit quotes, citations, URLs or verse numbers."] : []),
-      ...(communicationCategory ? [compactAstrologer ? "In a language change, continue the same subject." : delivery] : []),
+      ...(communicationCategory ? [compactAstrologer ? "In a language change, continue the same subject. Use everyday words." : delivery] : []),
       ...(managed ? [managedRule] : []),
       ...(expansion && communicationCategory === "PSYCHOLOGIST" ? ["Use the display name without professional titles. Present the response as nonclinical AI education."] : []),
       ...(preferences.length === "brief" ? ["PREFERENCE: Keep this brief."] : []),

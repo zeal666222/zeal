@@ -80,10 +80,10 @@ test("follow-up, repeat suppression, correction, topic changes and explicit pref
     await f.chat(priya.id, "New topic: tell me about a simple journaling habit.");
     assert.equal(memory(f.calls[6]).topicChanged, true);
     assert.doesNotMatch(text(f.calls[6]), /amber label/u);
-    assert.match(text(f.calls[6]), /LANGUAGE: Use natural English/u);
+    assert.match(text(f.calls[6]), /LANGUAGE: Use plain, everyday English/u);
     assert.match(text(f.calls[6]), /PREFERENCE: Keep this brief/u);
     await f.chat(priya.id, "हिंदी में जवाब दीजिए।");
-    assert.match(text(f.calls[7]), /LANGUAGE: Use clear Hindi/u);
+    assert.match(text(f.calls[7]), /LANGUAGE: Use everyday spoken Hindi/u);
   });
 });
 

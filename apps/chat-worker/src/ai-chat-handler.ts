@@ -709,7 +709,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           }
           if (unavailable && needsSaved) {
             finalText = language === "en" ? "Your saved profile is temporarily unavailable. Please try again in a moment."
-              : language === "hi" || language === "mixed" ? "आपकी सहेजी प्रोफ़ाइल अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।"
+              : language === "hi" || language === "mixed" ? "आपकी सेव की हुई प्रोफ़ाइल अभी नहीं खुल पा रही। थोड़ी देर बाद फिर कोशिश कीजिए।"
                 : "Aapki saved profile abhi available nahi hai. Thodi der baad phir koshish karein.";
           } else {
             const result = localNumerology(localRequest, persona.id, profile, language, worldLang);
@@ -893,9 +893,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                   : chartHeader(language, worldLang) + "\n" + traditionComparisonUnavailable(language, worldLang);
               } else if (wantsInterpretation && localInterpretation) {
                 const western = isWesternChart(chart);
-                if (interpretation.tools || western) {
-                  const tools = interpretation.tools ?? (interpretation.division === 9 ? ["d9"] : ["western"]);
-                  const rendered = renderLocalTools(chart, { ...interpretation, tools }, language, worldLang);
+                if (interpretation.tools || western || interpretation.area) {
+                  const tools = interpretation.tools ?? (interpretation.division === 9 ? ["d9"] : western ? ["western"] : ["d1"]);
+                  const rendered = renderLocalTools(chart, { ...interpretation, tools }, language, worldLang, persona.id);
                   if (screenReply(rendered, persona, multilingual) && !hasRenderArtifact(rendered)) interpreted = rendered;
                 } else {
                   const evidence = projectVerifiedChart(chart, interpretation);

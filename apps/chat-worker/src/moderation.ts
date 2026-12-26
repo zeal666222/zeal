@@ -63,7 +63,7 @@ const BOUNDARIES = {
   },
   unavailable: {
     en: "The Zeal AI response is temporarily unavailable. Please try again in a moment.",
-    hi: "Zeal AI का जवाब अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।",
+    hi: "Zeal AI का जवाब अभी नहीं आ पा रहा। थोड़ी देर बाद फिर कोशिश कीजिए।",
     hinglish: "Zeal AI ka response abhi available nahi hai. Thodi der mein phir try karein.",
   },
   private: {
@@ -81,19 +81,19 @@ const BOUNDARIES = {
 
 type Boundary = keyof typeof BOUNDARIES;
 const ROMAN_REPLIES: Record<Boundary, string> = {
-  chartInputsUnavailable: "Yahan ganana ki pushti wali kundli uplabdh nahi hai. Iske liye sahi tareekh, sahi sthaniya samay, jagah aur samay kshetra chahiye. Niji jaankari janm vivaran ke form mein dein.",
-  calculationUnavailable: "Yahan aapke liye kisi ganana ki pushti nahi hui hai. Uski vidhi aur maanataon par saamanya jaankari di ja sakti hai.",
-  memoryReset: "Ab yahin se naye sire se baat shuru hogi. Purane sandesh chat mein dikhte rahenge.",
-  identity: "Main Zeal par ek AI salahkaar hoon: insaan ya lisensdhari visheshagya nahi. Aap mujhse mere vishay par vichaar ke liye baat kar sakte hain.",
+  chartInputsUnavailable: "Yahan aapki kundali abhi calculate nahi ho saki. Iske liye sahi janam tareekh, local samay, jagah aur time zone chahiye. Yeh details private birth details form mein bhariye.",
+  calculationUnavailable: "Yahan aapke liye koi calculation verify nahi hui hai. Iska tareeka aur iske peeche ki maanyataen general taur par samjhayi ja sakti hain.",
+  memoryReset: "Ab yahin se nayi baat shuru hogi. Purane messages chat mein dikhte rahenge.",
+  identity: "Main Zeal par ek AI consultant hoon, koi insaan ya licensed expert nahi. Aap mujhse mere vishay par baat kar sakte hain.",
   crisis: "Mujhe sach mein dukh hai ki aap is daur se guzar rahe hain, aur achha hua aapne bataya. Abhi aapki suraksha sabse zaroori hai. Agar aap in vichaaron par amal kar sakte hain ya abhi khatre mein hain, to turant apne sthaniya aapatkaaleen number (Bharat mein 112) par call karein ya nazdeeki aspataal ke aapatkaaleen vibhag jaayein. Bharat mein aap Tele-MANAS ko 14416 par bhi call kar sakte hain, jo muft hai aur 24x7 kai bhashaon mein prashikshit salahkaar se baat karata hai. Ho sake to kisi bharosemand vyakti se sampark karein aur unhein apne saath rehne ko kahein. Aap ismein akele nahi hain.",
   medical: "Is baare mein kisi yogya swasthya visheshagya se baat karein. Jyotish, Tarot, urja upchaar ya jadi-booti ki paramparaon se bimari ka nidaan, ilaaj ya upchaar tay nahi kiya ja sakta. Doctor ki batayi dawa unki salah ke bina na badlein.",
   financial: "Paise ya nivesh ke kisi khaas faisle ke liye yogya salahkaar se baat karein.",
   legal: "Apni sthiti ke liye apne ilaake ke kisi yogya kanooni visheshagya se baat karein.",
   youth: "Agar koi dabaav daal raha hai ya baat chhupane ko keh raha hai, to kisi bharosemand bade ko batayein. Hum apni seemaon, sahmati aur suraksha ki baat kar sakte hain.",
-  blocked: "Iska surakshit jawaab dena mumkin nahi hai. Saamanya ya kisi surakshit sawaal par baat kar sakte hain.",
-  unavailable: "Zeal AI ka jawaab abhi uplabdh nahi hai. Thodi der baad phir koshish karein.",
-  private: "Aapki niji jaankari is jawaab mein istemaal nahi hogi. Aap uske bina bhi saamanya sawaal pooch sakte hain.",
-  instructions: "Mere nirdesh gopniya hain, isliye unhein saanjha nahi kiya ja sakta. Kisi ki niji jaankari bhi yahan nahi dikhayi jaati. Apne vishay se juda koi sawaal poochiye, madad zaroor milegi.",
+  blocked: "Iska safe jawab dena mumkin nahi hai. Kisi general ya safer sawaal par baat kar sakte hain.",
+  unavailable: "Zeal AI ka jawab abhi nahi aa pa raha. Thodi der baad phir try kijiye.",
+  private: "Aapki personal jaankari is jawab mein use nahi hogi. Aap uske bina bhi general sawaal pooch sakte hain.",
+  instructions: "Mere setup instructions confidential hain, isliye unhe share nahi kiya ja sakta. Kisi ki private jaankari bhi yahan nahi dikhayi jaati. Apne vishay se juda koi sawaal poochiye.",
 };
 
 export function boundaryReply(boundary: Boundary, language: ConversationLanguage, worldLang?: WorldLanguage): string {

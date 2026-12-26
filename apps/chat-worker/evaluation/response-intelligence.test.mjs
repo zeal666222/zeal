@@ -48,7 +48,7 @@ test("an explicit Arabic session survives an English connective and accepts a su
     assert.match(JSON.stringify(f.calls.at(-1).messages), /LANGUAGE: Reply in natural Arabic/u);
     assert.ok(follow.suggestions.length > 0 && follow.suggestions.every(({ label }) => /\p{Script=Arabic}/u.test(label)));
     await f.chat(id, "Reply in English. Explain the same idea.");
-    assert.match(JSON.stringify(f.calls.at(-1).messages), /LANGUAGE: Use natural English/u);
+    assert.match(JSON.stringify(f.calls.at(-1).messages), /LANGUAGE: Use plain, everyday English/u);
   });
 });
 
@@ -65,8 +65,8 @@ test("local Western synthesis and Dashamsha guidance use the displayed calculati
     const priya = "ai-astro-priya";
     const b = await setup(priya);
     const career = await b.chat(priya, "Analyze my D10 career strengths in Hinglish.");
-    const lord = /Bhav 10 .*?swami (\w+)/u.exec(career.text)?.[1];
-    assert.ok(lord && career.text.includes(`D10 ke dasve bhav ke swami ${lord}`), career.text);
+    const lord = /House 10 .*?iska malik (\w+)/u.exec(career.text)?.[1];
+    assert.ok(lord && career.text.includes(`Career chart (D10) mein 10th house ka malik ${lord}`), career.text);
     assert.match(career.text, /chhote project/u);
     const overview = await b.chat(priya, "Interpret my D1 and D9 charts. Reply in English.");
     assert.match(overview.text, /D1 lagna[\s\S]*Navamsha lagna/u);
@@ -171,9 +171,9 @@ test("planetary follow-ups keep the verified division and switch language withou
     const mars = d9.planets.find(({ planet }) => planet === "Mars");
     const hindi = await f.chat(id, "हिंदी में जवाब दीजिए।");
     assert.match(hindi.text, /^\*\*आपका चार्ट\*\*/u);
-    assert.ok(hindi.text.includes(`Mars — ${mars.sign}, भाव ${mars.house}`));
+    assert.ok(hindi.text.includes(`Mars — ${mars.sign}, घर ${mars.house}`));
     const more = await f.chat(id, "इसका क्या मतलब है?");
-    assert.ok(more.text.includes(`भाव ${mars.house} बताता है`));
+    assert.ok(more.text.includes(`यह घर ${mars.house} में है, इसलिए इसका असर`));
     assert.doesNotMatch(more.text, /D1 · Rashi/u);
 
     const fresh = await f.chat(id, "Where is my Jupiter? Reply in English.");
@@ -197,8 +197,8 @@ test("relationship and career guidance use the actual requested divisions", asyn
     const chart = relationship.events.find(({ type }) => type === "kundali_chart");
     const d9 = chart.divisionalCharts.find(({ division }) => division === 9);
     const venus = d9.planets.find(({ planet }) => planet === "Venus");
-    assert.ok(relationship.text.includes(`Venus in ${venus.sign} adds a different angle`));
-    assert.match(relationship.text, /D9 seventh-house ruler/);
+    assert.ok(relationship.text.includes(`Venus in ${venus.sign} suggests`));
+    assert.match(relationship.text, /In your D9, the ruler of the 7th house \(the house of partners\)/);
     assert.doesNotMatch(relationship.text, /D1 · Rashi|Vimshottari/u);
     const career = await f.chat(id, "Compare job and business using my D10 in English.");
     const d10 = chart.divisionalCharts.find(({ division }) => division === 10);

@@ -75,7 +75,7 @@ test("Kenji reads the Western and the Vedic chart, each from the engine its trad
     const vedic = await turn(f, KENJI, "Show my Vedic chart");
     const [vedicChart] = chartsOf(vedic);
     assert.equal(vedicChart.provenance.method, VEDIC_METHOD);
-    assert.match(vedic.text, /\*\*D1\*\*[\s\S]*Ascendant — Virgo[\s\S]*Traditional Jyotish interpretation/u);
+    assert.match(vedic.text, /\*\*D1\*\*[\s\S]*Ascendant — Virgo[\s\S]*What this means/u);
     assert.doesNotMatch(vedic.text, /Tropical|Western natal|Method:/u, "the method note is said once per conversation");
     // Kenji's Parashari reading uses D1 and D9 only.
     assert.deepEqual(vedicChart.divisionalCharts.map(({ division }) => division), [9]);
@@ -154,7 +154,7 @@ test("follow-ups keep the tradition in use until the seeker names another", asyn
     const vedic = chartsOf(await turn(f, KENJI, "Show my Vedic chart"))[0].chart;
     const moon = await turn(f, KENJI, "What about my Moon?");
     assert.equal(chartsOf(moon)[0].provenance.method, VEDIC_METHOD);
-    assert.match(moon.text, new RegExp(`D1 · Rashi · Sidereal \\(Lahiri\\) · Whole-sign houses\\*\\*\\nCalculated placements\\n- Moon — ${placement(vedic, "Moon").sign}, house ${placement(vedic, "Moon").house}\\b`, "u"));
+    assert.match(moon.text, new RegExp(`D1 · Rashi · Sidereal \\(Lahiri\\) · Whole-sign houses\\*\\*\\nYour placements\\n- Moon — ${placement(vedic, "Moon").sign}, house ${placement(vedic, "Moon").house}\\b`, "u"));
     const nakshatra = await turn(f, KENJI, "What is my nakshatra?");
     assert.match(nakshatra.text, /Moon Nakshatra \/ Pada\*\*\n\p{L}+ · Pada [1-4] \(D1 Moon\)/u);
     const d9 = await turn(f, KENJI, "Explain my D9");
@@ -164,7 +164,7 @@ test("follow-ups keep the tradition in use until the seeker names another", asyn
     const westernMoon = await turn(f, KENJI, "What is my Western Moon sign?");
     const western = chartsOf(westernMoon)[0];
     assert.equal(western.provenance.method, WESTERN_METHOD);
-    assert.match(westernMoon.text, new RegExp(`Western natal · Tropical · Placidus houses\\*\\*\\nCalculated placements\\n- Moon — ${placement(western.chart, "Moon").sign}`, "u"));
+    assert.match(westernMoon.text, new RegExp(`Western natal · Tropical · Placidus houses\\*\\*\\nYour placements\\n- Moon — ${placement(western.chart, "Moon").sign}`, "u"));
     assert.doesNotMatch(westernMoon.text, /Nakshatra|D9|Navamsha/u);
     const venus = await turn(f, KENJI, "And my Venus?");
     assert.equal(chartsOf(venus)[0].provenance.method, WESTERN_METHOD);
@@ -192,7 +192,7 @@ test("Kenji's charts need a saved profile and consent in either tradition", asyn
         const d = await turn(denied, KENJI, question);
         assert.equal(chartsOf(d).length, 0, `${question} consent=${consent}`);
         assert.equal(d.modelCalls, 0, `${question} consent=${consent}`);
-        assert.doesNotMatch(d.text, /Calculated placements|Side by side/u, `${question} consent=${consent}`);
+        assert.doesNotMatch(d.text, /Your placements|Side by side/u, `${question} consent=${consent}`);
         const view = await panel(denied, KENJI, "?tradition=vedic");
         assert.equal(view.chart, null, `panel consent=${consent}`);
         noPrivateValuesToModel(denied);
@@ -304,7 +304,7 @@ test("a high-latitude birth gets Swiss-Ephemeris Placidus houses; beyond 66° no
       const f = await setup(polar);
       const r = await turn(f, id, "Read my kundli");
       assert.equal(chartsOf(r).length, 0, id);
-      assert.doesNotMatch(r.text, /Calculated placements|Placidus/u, id);
+      assert.doesNotMatch(r.text, /Your placements|Placidus/u, id);
       assert.equal((await panel(f, id)).chart, null, id);
     }
   });
@@ -341,7 +341,7 @@ test("stored replies replay a chart only from the same method and Western calcul
       tick(); await f.refreshAuth();
       const text = await (await f.requestChat(id, message, { turnId })).text();
       if (replays) assert.match(text, /"type":"kundali_chart"/u, label);
-      else assert.doesNotMatch(text, /"type":"kundali_chart"|Calculated placements/u, label);
+      else assert.doesNotMatch(text, /"type":"kundali_chart"|Your placements/u, label);
     }
   });
 });

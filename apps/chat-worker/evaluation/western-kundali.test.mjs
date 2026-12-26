@@ -59,8 +59,8 @@ test("Ananya reads the verified Western natal chart for 'kundli' in English, Hin
       // Every stated placement is the calculated one.
       const sun = event.chart.planets.find(({ planet }) => planet === "Sun");
       const moon = event.chart.planets.find(({ planet }) => planet === "Moon");
-      assert.match(reply.text, new RegExp(`Sun — ${sun.sign}, (?:house|bhav|भाव) ${sun.house}`, "u"), message);
-      assert.match(reply.text, new RegExp(`Moon — ${moon.sign}, (?:house|bhav|भाव) ${moon.house}`, "u"), message);
+      assert.match(reply.text, new RegExp(`Sun — ${sun.sign}, (?:house|घर) ${sun.house}`, "u"), message);
+      assert.match(reply.text, new RegExp(`Moon — ${moon.sign}, (?:house|घर) ${moon.house}`, "u"), message);
       assert.ok(reply.text.includes(event.chart.ascendantSign), message);
       assert.equal(reply.modelCalls, 0, "the reading is local");
     }
@@ -82,7 +82,7 @@ test("every Western room reads 'kundli' as its natal chart; named sidereal divis
     assert.match((await turn(f, ANANYA, "Show my D9")).text, /D9 · Navamsha\*\*\n.*verified tools/u);
     // Priya's room is Vedic: "kundli" is still her sidereal D1.
     const priya = await turn(f, "ai-astro-priya", "Read my kundli");
-    assert.match(priya.text, /D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*\nCalculated placements/u);
+    assert.match(priya.text, /D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*\nYour placements/u);
     assert.ok(!(chartOf(priya).chart.provenance?.method ?? chartOf(priya).provenance?.method).startsWith("western-"));
   });
 });
@@ -97,7 +97,7 @@ test("follow-ups after Ananya's kundli reading stay on the Western natal chart",
     assert.match(moon.text, /Western natal · Tropical/u);
     assert.ok(moon.text.includes(`Moon — ${placement.sign}, house ${placement.house}`), moon.text);
     const career = await turn(f, ANANYA, "Kundli mein mera career kaisa hai?");
-    assert.match(career.text, /Western natal · Tropical[\s\S]*Bhav 10/u);
+    assert.match(career.text, /- Western natal · Tropical[^\n]*: 10th house ka malik \w+, house \d{1,2}/u);
     assert.doesNotMatch(career.text, UNAVAILABLE);
     assert.equal(moon.modelCalls + career.modelCalls, 0);
     noPrivateValuesToModel(f);

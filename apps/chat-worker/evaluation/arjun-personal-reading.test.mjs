@@ -51,7 +51,7 @@ test("exact messages, saved profile: Nadi request gets a labelled Parashari read
 
     const followUp = await f.chat(ARJUN, ABOUT_ME);
     assert.ok(hasChart(followUp), followUp.text);
-    assert.match(followUp.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — Pisces[\s\S]*Paramparik Jyotish ki vyakhya/u);
+    assert.match(followUp.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — Pisces[\s\S]*Iska matlab/u);
     assert.match(followUp.text, /Method: yeh verified Vedic engine se bani Parashari \(Lahiri sidereal\)/u);
     assert.doesNotMatch(followUp.text, NO_INFO);
     assert.equal(f.calls.length, 0, "personal readings come from the verified chart, not the model");
@@ -78,10 +78,10 @@ test("English, Hindi and Hinglish personal-reading requests use the same verifie
   await offline(async () => {
     const f = await setup(savedProfile());
     const cases = [
-      ["Tell me about myself", /Calculated placements[\s\S]*Ascendant — Pisces[\s\S]*Traditional Jyotish interpretation/u],
-      ["मेरे बारे में बताइए", /गणना से प्राप्त स्थितियाँ[\s\S]*लग्न — Pisces[\s\S]*पारंपरिक ज्योतिष व्याख्या/u],
-      ["Mere baare mein aur batao", /Ganana se mili sthitiyan[\s\S]*Lagna — Pisces/u],
-      ["Describe my personality from my chart", /Calculated placements[\s\S]*Ascendant — Pisces/u],
+      ["Tell me about myself", /Your placements[\s\S]*Ascendant — Pisces[\s\S]*What this means/u],
+      ["मेरे बारे में बताइए", /आपके चार्ट में ग्रह[\s\S]*लग्न — Pisces[\s\S]*इसका मतलब/u],
+      ["Mere baare mein aur batao", /Aapke chart mein grah[\s\S]*Lagna — Pisces/u],
+      ["Describe my personality from my chart", /Your placements[\s\S]*Ascendant — Pisces/u],
     ];
     const replies = [];
     for (const [message, template] of cases) {
@@ -90,10 +90,10 @@ test("English, Hindi and Hinglish personal-reading requests use the same verifie
       assert.match(reply.text, template, message);
       replies.push(reply.text);
     }
-    assert.match(replies[1], /पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी \(लाहिरी निरयन\)/u,
+    assert.match(replies[1], /तरीका: यह Zeal के जाँचे हुए वैदिक इंजन से बनी पाराशरी \(लाहिरी निरयन\)/u,
       "Lahiri is sidereal (निरयन), never सायन (tropical)");
     // The method note is said once per conversation, not under every reply.
-    assert.doesNotMatch((await f.chat(ARJUN, "मेरे बारे में बताइए")).text, /पद्धति:/u);
+    assert.doesNotMatch((await f.chat(ARJUN, "मेरे बारे में बताइए")).text, /तरीका:/u);
     assert.equal(f.calls.length, 0);
   });
 });

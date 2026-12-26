@@ -59,14 +59,15 @@ test("UAT: a kundali career question answers D10 and D1 with question-specific v
     const f = await setup();
     await f.chat(at("priya"), "", { opener: true });
     const reply = await f.chat(at("priya"), "Analyse my kundali for career");
-    assert.match(reply.text, /D10 · Dashamsha[\s\S]*D1 · Rashi/u);
-    assert.match(reply.text, /For your question[\s\S]*House 10 \(work and public responsibilities\) — \w+; ruler \w+/u);
+    // One consultation: the 10th lord read in plain words, with the D1 and D10 facts under their own labels.
+    assert.match(reply.text, /\n\w+ rules your 10th house, the house of career[^\n]*\. It sits in your \d{1,2}(?:st|nd|rd|th) house/u);
+    assert.match(reply.text, /- D1 · Rashi[^\n]*: 10th-house ruler \w+, house \d{1,2} \(\w+[\s\S]*- D10 · Dashamsha[^\n]*: rising sign \w+; 10th-house ruler \w+, house \d{1,2}/u);
     const multi = await f.chat(at("priya"), "Analyse my kundali for career and marriage");
     assert.match(multi.text, /D10 · Dashamsha[\s\S]*D9 · Navamsha[\s\S]*D1 · Rashi/u);
     assert.match(multi.text, /House 7 \(partnership and reciprocity\)/u);
     // A planet's symbolism is explained once, not repeated in every division.
     for (const planet of ["Saturn", "Sun", "Mercury", "Venus"]) {
-      assert.ok((multi.text.match(new RegExp(`${planet} is read as a symbol`, "gu")) ?? []).length <= 1, planet);
+      assert.ok((multi.text.match(new RegExp(`${planet} stands for`, "gu")) ?? []).length <= 1, planet);
     }
     assert.equal(f.calls.length, 0, "no chart-derived provider egress");
   });

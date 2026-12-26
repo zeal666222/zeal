@@ -36,7 +36,7 @@ test("saved chart opens and answers six verified Vedic divisions, Moon, Panchang
       assert.match(reply.text, pattern, request);
       assert.equal(reply.source, "local");
     }
-    assert.doesNotMatch(JSON.stringify(f.calls), /Prayagraj|2000-02-16|Calculated placements/u);
+    assert.doesNotMatch(JSON.stringify(f.calls), /Prayagraj|2000-02-16|Your placements/u);
     assert.equal(f.calls.length, 0);
   });
 });
@@ -52,14 +52,14 @@ test("Western and Vedic rooms keep chart systems and tool grants separate after 
       assert.deepEqual(chart.divisionalCharts, []);
     }
     for (const name of ["rohan", "devika", "swati"]) {
-      assert.match((await f.chat(at(name), "Show my D10 chart")).text, /Calculated placements/u, name);
+      assert.match((await f.chat(at(name), "Show my D10 chart")).text, /Your placements/u, name);
     }
     // Arjun's verified chart is Parashari (sidereal), never a Western natal chart.
     const arjun = (await (await f.privateChart(at("arjun"))).json()).chart;
     assert.ok(!arjun.provenance.method.startsWith("western-"));
     assert.ok(arjun.divisionalCharts.some(({ division }) => division === 9));
     const western = await f.chat(at("ananya"), "Show my Western natal chart and nakshatra");
-    assert.match(western.text, /Western natal · Tropical[\s\S]*Calculated placements[\s\S]*Unavailable/u);
+    assert.match(western.text, /Western natal · Tropical[\s\S]*Your placements[\s\S]*Unavailable/u);
     assert.match((await f.chat(at("ananya"), "Calculate my Western transits")).text, /Tropical ·/u);
     assert.doesNotMatch((await f.chat(at("ananya"), "Show my Vedic transits")).text, /Tropical ·/u);
     const revised = await f.editPrivateChart(at("ananya"), { expectedRevision: 4, tob: "13:03" });

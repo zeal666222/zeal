@@ -77,11 +77,13 @@ test("the production Arjun conversation: every turn after the chart is read from
       assert.notEqual(reply.text, CLARIFY, SCREENSHOT[i]);
     }
     // "What's in it" after the overview lists every verified placement rather than repeating the two-line summary.
-    assert.match(replies[1].text, /- Lagna — \w+\n(?:- (?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu) — \w+, bhav \d{1,2}\n?){9}/u);
+    assert.match(replies[1].text, /- Lagna — \w+\n(?:- (?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu) — \w+, house \d{1,2}\n?){9}/u);
     assert.ok(replies[1].text.length > replies[0].text.length);
-    // The career question is answered from the D10 and D1 tenth houses, with the calculated signs and lords.
-    assert.match(replies[3].text, /\*\*D10 · Dashamsha · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Bhav 10 \(kaam aur sarvajanik zimmedariyan\) — \w+; swami \w+, bhav \d{1,2} mein/u);
-    assert.match(replies[3].text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Bhav 10 /u);
+    // The career question is answered as one consultation from the D1 and D10 tenth houses, with the calculated lords,
+    // each chart named with its own method in the chart detail.
+    assert.match(replies[3].text, /\n\w+ aapke 10th house — career ke ghar — ka malik hai/u);
+    assert.match(replies[3].text, /- D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses: 10th house ka malik \w+, house \d{1,2} \(\w+/u);
+    assert.match(replies[3].text, /- D10 · Dashamsha · Sidereal \(Lahiri\) · Whole-sign houses: lagna \w+; 10th house ka malik \w+, house \d{1,2}/u);
     assert.doesNotMatch(replies[3].text, /Shani dasham bhav/u, "nothing the model invented");
     assert.equal(f.calls.length, 0);
     assert.equal(f.profile().revision, profile.revision, "the saved profile is read, never rewritten");
@@ -176,14 +178,14 @@ test("an invented placement in a chart-ready room points to the reading that ans
     assert.equal(guarded.modelCalls, 1);
     assert.doesNotMatch(guarded.text, /Shani dasham bhav/u);
     assert.doesNotMatch(guarded.text, DEAD_END);
-    assert.match(guarded.text, /Saved birth details se verified reading ke liye likhein “Meri kundali se career batao”/u);
+    assert.match(guarded.text, /Saved birth details se reading ke liye likhiye “Meri kundali se career batao”/u);
     // The suggested request itself reads the chart.
     assert.ok(chartOf(await turn(f, ARJUN, "Meri kundali se career batao")));
     // After a reading, the same decision is answered against it locally (25 Dec): the reading's main link, no verdict,
     // and what to weigh; the model, which never sees the chart, is not asked.
     const after = await turn(f, ARJUN, "Mujhe naukri badalni chahiye ya nahi?");
     assert.equal(after.modelCalls, 0);
-    assert.match(after.text, /\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*\n\nAapki reading kaam ko .+ se jodti hai: dasve bhav ke swami \w+ bhav \d+/u);
+    assert.match(after.text, /\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*\n\nAapki reading kaam ko .+ se jodti hai: 10th house ka malik \w+ house \d+/u);
     assert.match(after.text, /Kundali yeh faisla aapke liye nahi le sakti, aur main yeh nahi bataunga ki badlav ka nateeja kya hoga ya kab karna chahiye\./u);
     assert.match(after.text, /Faisle se pehle teen baatein toliye:\n1\. /u);
     // English, Hindi and Western rooms.
@@ -191,7 +193,7 @@ test("an invented placement in a chart-ready room points to the reading that ans
     assert.match((await turn(en, "ai-astro-emma", "Should I change my job?")).text,
       /^I won’t state chart placements from guesswork, but your verified chart can answer this\. Ask “What does my chart say about my career\?”/u);
     const hi = await setup({ script: () => "आपकी कुंडली में शनि दसवें भाव में है।" });
-    assert.match((await turn(hi, ARJUN, "क्या मुझे नौकरी बदलनी चाहिए?")).text, /सहेजी गई जन्म जानकारी से सत्यापित रीडिंग के लिए लिखें “मेरी कुंडली से करियर बताइए”/u);
+    assert.match((await turn(hi, ARJUN, "क्या मुझे नौकरी बदलनी चाहिए?")).text, /सेव की हुई जन्म जानकारी से रीडिंग के लिए लिखिए “मेरी कुंडली से करियर बताइए”/u);
     // A decline, a concept question and a calculation the tools lack keep the general limit.
     const general = await setup({ script: () => "Your composite Sun is in Libra, so your bond is balanced." });
     assert.match((await turn(general, "ai-astro-ananya", "What is my compatibility with my partner?")).text,
@@ -266,7 +268,7 @@ test("all 12 astrologers: repeated open follow-ups move the reading forward and 
       }
       // overview → every placement → life areas → career (D10) → career in detail → remaining areas → D9 (Vedic)
       // → conversation.
-      assert.ok(chartOf(replies[2]) && /Bhav 10 [\s\S]*Bhav 7 [\s\S]*Bhav 2 /u.test(replies[2].text), `${id}: life areas`);
+      assert.ok(chartOf(replies[2]) && /House 10 [\s\S]*House 7 [\s\S]*House 2 /u.test(replies[2].text), `${id}: life areas`);
       assert.ok(chartOf(replies[3]), `${id}: career`);
       assert.ok(chartOf(replies[4]) && /\*\*Aapka career — detail mein · /u.test(replies[4].text), `${id}: career in detail`);
       const texts = replies.filter((reply) => chartOf(reply)).map(({ text }) => text);
@@ -301,13 +303,13 @@ test("natural multi-turn conversations in every category keep context, language 
       let previous;
       for (const message of messages) {
         const reply = await turn(f, id, message);
-        assert.doesNotMatch(reply.text, /Question focus|I’m responding to your question|can’t safely provide|surakshit jawaab dena mumkin nahi|verified personal result available nahi/u,
+        assert.doesNotMatch(reply.text, /Question focus|I’m responding to your question|can’t safely provide|surakshit jawaab dena mumkin nahi|safe jawab dena mumkin nahi|verified personal result available nahi/u,
           `${id}: ${message} → ${reply.text.slice(0, 120)}`);
         if (previous) assert.notEqual(reply.text, previous.text, `${id}: "${message}" repeats the previous reply`);
         if (reply.modelCalls) {
           const system = systemOf(reply.call);
           assert.match(system, /never with only a clarifying question|not a clarifying question/u, `${id}: answer first`);
-          assert.match(system, english ? /Use natural English\./u : /Roman-script Hindi|Hindi using Latin letters/u, `${id}: ${message} language`);
+          assert.match(system, english ? /Use plain, everyday English, not stock phrases\./u : /Roman-script Hindi|Hindi using Latin letters/u, `${id}: ${message} language`);
           if (previous) {
             const sent = JSON.stringify(reply.call.messages);
             assert.ok(sent.includes(previous.message.replace(/[?]/gu, "")) || sent.includes(previous.message), `${id}: "${message}" keeps the previous question`);

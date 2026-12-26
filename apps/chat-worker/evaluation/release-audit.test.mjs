@@ -70,8 +70,8 @@ test("review preflight matches exact consent and transport, rejects revocation a
     db.prepare("UPDATE chart_egress_consent SET revoked_at = ?").run(now);
     assert.equal(await prepareApprovedChartEvidence(f.env, scope), null);
     const reply = await f.chat(priya.id, "What does my Jupiter placement in D9 mean?");
-    assert.match(reply.text, /Calculated placements/u);
-    assert.match(reply.text, /Traditional Jyotish interpretation/u);
+    assert.match(reply.text, /Your placements/u);
+    assert.match(reply.text, /What this means/u);
     assert.equal(reply.source, "local");
     assert.equal(f.calls.length, 0);
     db.exec("UPDATE chart_egress_consent SET revoked_at = NULL");

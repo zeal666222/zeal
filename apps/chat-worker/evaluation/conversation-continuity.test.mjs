@@ -26,7 +26,7 @@ test("Z03-12 (BUG-008) priya: a follow-up on the D10 reading knows the reading w
 
 const REFUSE = "I do not consent to using my saved birth details.";
 const GRANT = "You can use my saved birth details";
-const PLACEMENT = /\b(?:house|bhav) \d+|\b(?:Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|Calculated placements|Ganana se mili/u;
+const PLACEMENT = /\b(?:house|bhav) \d+|\b(?:Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|Your placements|Ganana se mili/u;
 const next = async (f, advance) => { advance(); await f.refreshAuth(); };
 // The conversation sent to the model, without the system prompt (which describes each consultant's charts).
 const conversationSent = (calls) => JSON.stringify(calls.map(({ messages }) => messages.filter(({ role }) => role !== "system")));

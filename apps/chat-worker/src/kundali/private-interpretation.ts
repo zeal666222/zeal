@@ -122,36 +122,36 @@ export function validateChartSelection(candidate: string, projection: ChartProje
 }
 
 export const HOUSE_TOPICS = [
-  ["how you approach new situations", "नई स्थितियों से जुड़ने का तरीका", "nayi sthitiyon se judne ka tareeka"],
-  ["values and communication", "मूल्य और संवाद", "moolya aur baatcheet"],
-  ["learning, effort and communication", "सीखना, प्रयास और संवाद", "seekhna, koshish aur baatcheet"],
-  ["home and emotional support", "घर और भावनात्मक सहारा", "ghar aur bhavnaatmak sahara"],
-  ["creativity and enjoyment", "रचनात्मकता और आनंद", "rachna aur anand"],
-  ["routines and dealing with challenges", "दिनचर्या और चुनौतियों का सामना", "dincharya aur chunautiyon ka saamna"],
-  ["partnership and reciprocity", "साझेदारी और पारस्परिकता", "saajhedaari aur ek-doosre ka saath"],
-  ["trust and shared responsibilities", "विश्वास और साझा ज़िम्मेदारियाँ", "bharosa aur saajhi zimmedariyan"],
-  ["beliefs and learning from others", "मान्यताएँ और दूसरों से सीखना", "maanyata aur doosron se seekhna"],
-  ["work and public responsibilities", "काम और सार्वजनिक ज़िम्मेदारियाँ", "kaam aur sarvajanik zimmedariyan"],
-  ["friendships and shared goals", "मित्रता और साझा लक्ष्य", "dosti aur saajhe lakshya"],
-  ["rest and reflection", "विश्राम और आत्मचिंतन", "aaram aur aatmchintan"],
+  ["how you approach new situations", "आप ख़ुद और नई शुरुआत", "aap khud aur nayi shuruaat"],
+  ["values and communication", "आपकी पसंद-नापसंद और बातचीत", "aapki values aur baatcheet"],
+  ["learning, effort and communication", "सीखना, मेहनत और बातचीत", "seekhna, mehnat aur baatcheet"],
+  ["home and emotional support", "घर और दिल का सुकून", "ghar aur dil ka sukoon"],
+  ["creativity and enjoyment", "क्रिएटिव काम और ख़ुशी", "creative kaam aur khushi"],
+  ["routines and dealing with challenges", "रोज़ का रूटीन और मुश्किलों से निपटना", "roz ka routine aur mushkilon se nipatna"],
+  ["partnership and reciprocity", "साझेदारी और एक-दूसरे का साथ", "saajhedaari aur ek-doosre ka saath"],
+  ["trust and shared responsibilities", "भरोसा और मिली-जुली ज़िम्मेदारियाँ", "bharosa aur saajhi zimmedariyan"],
+  ["beliefs and learning from others", "आपके विश्वास और दूसरों से सीखना", "aapke vishwas aur doosron se seekhna"],
+  ["work and public responsibilities", "काम और बाहर की ज़िम्मेदारियाँ", "kaam aur bahar ki zimmedariyan"],
+  ["friendships and shared goals", "दोस्ती और मिलकर पाने वाले लक्ष्य", "dosti aur milkar paane wale goals"],
+  ["rest and reflection", "आराम और ख़ुद के बारे में सोचना", "aaram aur khud ke baare mein sochna"],
 ];
 
 export const PLANET_THEMES: Record<string, [string, string, string]> = {
-  Sun: ["purpose and confidence", "उद्देश्य और आत्मविश्वास", "uddeshya aur aatmavishwas"],
-  Moon: ["emotional needs and habits", "भावनात्मक ज़रूरतें और आदतें", "jazbaati zarooratein aur aadatein"],
-  Mars: ["initiative and assertiveness", "पहल और दृढ़ता", "pahal aur dridhta"],
-  Mercury: ["communication and curiosity", "संवाद और जिज्ञासा", "baatcheet aur jigyasa"],
-  Jupiter: ["learning and judgment", "सीखना और विवेक", "seekhna aur vivek"],
-  Venus: ["connection and shared values", "जुड़ाव और साझा मूल्य", "judav aur saajhe moolya"],
-  Saturn: ["patience and responsibility", "धैर्य और ज़िम्मेदारी", "dhairya aur zimmedari"],
-  Rahu: ["desire and unfamiliar experiences", "इच्छा और नए अनुभव", "ichchha aur naye anubhav"],
-  Ketu: ["detachment and reflection", "विरक्ति और आत्मचिंतन", "virakti aur manan"],
+  Sun: ["purpose and confidence", "मक़सद और ख़ुद पर भरोसा", "maqsad aur khud par bharosa"],
+  Moon: ["emotional needs and habits", "मन की ज़रूरतें और आदतें", "mann ki zarooratein aur aadatein"],
+  Mars: ["initiative and assertiveness", "पहल और हिम्मत", "pehal aur himmat"],
+  Mercury: ["communication and curiosity", "बातचीत और जानने की चाह", "baatcheet aur jaanne ki chah"],
+  Jupiter: ["learning and judgment", "सीखना और सही समझ", "seekhna aur sahi samajh"],
+  Venus: ["connection and shared values", "अपनापन और साझी पसंद", "apnapan aur saajhi pasand"],
+  Saturn: ["patience and responsibility", "सब्र और ज़िम्मेदारी", "sabr aur zimmedari"],
+  Rahu: ["desire and unfamiliar experiences", "चाहत और नए अनुभव", "chahat aur naye anubhav"],
+  Ketu: ["detachment and reflection", "दूरी बनाना और अपने अंदर झाँकना", "doori banana aur apne andar jhaankna"],
   // Western charts also carry the outer planets and the lunar nodes.
   Uranus: ["change and independence", "बदलाव और स्वतंत्रता", "badlav aur azaadi"],
-  Neptune: ["imagination and ideals", "कल्पना और आदर्श", "kalpana aur aadarsh"],
-  Pluto: ["transformation and inner strength", "रूपांतरण और आंतरिक शक्ति", "parivartan aur andaruni taqat"],
-  NorthNode: ["growth and new direction", "विकास और नई दिशा", "vikas aur nayi disha"],
-  SouthNode: ["familiar patterns and past habits", "परिचित ढर्रे और पुरानी आदतें", "jaane-pehchane dharre aur purani aadatein"],
+  Neptune: ["imagination and ideals", "कल्पना और सपने", "kalpana aur sapne"],
+  Pluto: ["transformation and inner strength", "बड़ा बदलाव और अंदर की ताक़त", "bada badlav aur andar ki taqat"],
+  NorthNode: ["growth and new direction", "आगे बढ़ना और नई दिशा", "aage badhna aur nayi disha"],
+  SouthNode: ["familiar patterns and past habits", "पुराने ढर्रे और पुरानी आदतें", "purane dharre aur purani aadatein"],
 };
 const PLANET_LABELS: Record<string, string> = { NorthNode: "North Node", SouthNode: "South Node" };
 /** The display name of a calculated body ("NorthNode" → "North Node"). */
@@ -165,9 +165,8 @@ function localeIndex(language: ConversationLanguage) {
 export function renderChartSelection(projection: ChartProjection, facts: Fact[], language: ConversationLanguage,
   label = `D${projection.division}`, western = false, focus: TopicFocus[] = [], explained?: Set<string>, includeDisclaimer = true) {
   const index = localeIndex(language);
-  const calculated = ["Calculated placements", "गणना से प्राप्त स्थितियाँ", "Ganana se mili sthitiyan"][index];
-  const tradition = (western ? ["Western symbolic interpretation", "पाश्चात्य प्रतीकात्मक व्याख्या", "Western symbolic interpretation"]
-    : ["Traditional Jyotish interpretation", "पारंपरिक ज्योतिष व्याख्या", "Paramparik Jyotish ki vyakhya"])[index];
+  const calculated = ["Your placements", "आपके चार्ट में ग्रह", "Aapke chart mein grah"][index];
+  const tradition = ["What this means", "इसका मतलब", "Iska matlab"][index];
   // Planets that share a house are read together in one sentence below, so a separate shared-house line would repeat
   // them ("Sun / Mercury — Leo, house 10" under three planets in house 10). A shared-house fact chosen on its own stays.
   const listed = new Set(facts.flatMap((fact) => fact.kind === "planet" ? [fact.planet] : []));
@@ -176,7 +175,7 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
   facts = facts.filter((fact) => fact.kind !== "shared-house" || !fact.planets.every((planet) => listed.has(planet)));
   const placements = facts.map((fact) => {
     if (fact.kind === "ascendant") return (western ? ["Ascendant (Rising)", "लग्न (Rising)", "Rising / Ascendant"][index] : ["Ascendant", "लग्न", "Lagna"][index]) + " — " + fact.sign;
-    const house = ["house", "भाव", "bhav"][index];
+    const house = ["house", "घर", "house"][index];
     return fact.kind === "planet"
       ? `${planetLabel(fact.planet)} — ${fact.sign}, ${house} ${fact.house}${fact.position === undefined ? "" : `, ${fact.position.degree}° ${fact.position.minute}′ ${fact.position.second}″`}`
       : `${fact.planets.map(planetLabel).join(" / ")} — ${fact.sign}, ${house} ${fact.house}`;
@@ -198,53 +197,53 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
       const who = named.length < 2 ? named.join("") : named.slice(0, -1).join(", ") + and + named.at(-1);
       const topic = HOUSE_TOPICS[fact.house - 1]?.[index];
       return [
-        `${who} share house ${fact.house}; read together, they invite reflection on ${topic}. Sharing a house does not establish a degree-based conjunction.`,
-        `${who} एक ही भाव ${fact.house} में हैं; साथ पढ़ें तो ये ${topic} पर विचार का संकेत देते हैं। एक भाव में होने से अंशों के आधार पर युति सिद्ध नहीं होती।`,
-        `${who} ek hi bhav ${fact.house} mein hain; saath padhein to yeh ${topic} par sochne ka ishara dete hain. Ek bhav mein hone se anshon par aadharit yuti tay nahi hoti.`,
+        `${who} sit together in house ${fact.house}, the part of the chart about ${topic}. Being in the same house doesn't mean they are close by degree.`,
+        `${who} एक ही घर ${fact.house} में हैं, जो ${topic} का घर है। एक घर में होने का मतलब यह नहीं कि ये डिग्री में भी पास हैं।`,
+        `${who} ek hi house ${fact.house} mein hain, jo ${topic} ka ghar hai. Ek house mein hone ka matlab yeh nahi ki yeh degree mein bhi paas hain.`,
       ][index];
     }
     if (fact.kind === "ascendant") return western ? [
-      `The ${fact.sign} Rising sign sets the starting point for reading the houses in this natal chart.`,
-      `${fact.sign} राइजिंग साइन इस जन्म कुंडली के भावों को पढ़ने का शुरुआती बिंदु है।`,
-      `${fact.sign} Rising sign is natal chart ke houses padhne ki shuruaat hai.`,
+      `Your Rising sign is ${fact.sign}; the houses of your chart are counted from it.`,
+      `आपकी राइजिंग साइन (जन्म के समय उगती राशि) ${fact.sign} है; चार्ट के घर इसी से गिने जाते हैं।`,
+      `Aapka Rising sign ${fact.sign} hai; chart ke houses isi se gine jaate hain.`,
     ][index] : [
-      `The ${fact.sign} ascendant is the starting point for reading the houses in this division.`,
-      `${fact.sign} लग्न इस वर्ग के भावों को पढ़ने का शुरुआती बिंदु है।`,
-      `${fact.sign} lagna se is varga ke bhav padhne ki shuruaat hoti hai.`,
+      `Your ascendant (lagna, the sign rising at birth) here is ${fact.sign}; the houses of this chart are counted from it.`,
+      `यहाँ आपका लग्न (जन्म के समय उगती राशि) ${fact.sign} है; इस चार्ट के घर इसी से गिने जाते हैं।`,
+      `Yahan aapka lagna (janam ke waqt ugti rashi) ${fact.sign} hai; is chart ke houses isi se gine jaate hain.`,
     ][index];
     const topic = HOUSE_TOPICS[fact.house - 1]?.[index];
     if (fact.kind === "shared-house") return [
-      `A shared house groups both planets under themes of ${topic}. This does not establish a degree-based conjunction.`,
-      `एक भाव में दोनों ग्रह ${topic} के विषयों से जुड़ते हैं। इससे अंशों के आधार पर युति सिद्ध नहीं होती।`,
-      `Ek bhav mein dono grah ${topic} se judte hain. Isse anshon par aadharit yuti tay nahi hoti.`,
+      `Both planets sit in the house of ${topic}. That doesn't mean they are close by degree.`,
+      `दोनों ग्रह ${topic} वाले घर में हैं। इसका मतलब यह नहीं कि ये डिग्री में भी पास हैं।`,
+      `Dono grah ${topic} wale house mein hain. Iska matlab yeh nahi ki yeh degree mein bhi paas hain.`,
     ][index];
     const theme = PLANET_THEMES[fact.planet]?.[index];
     const name = planetLabel(fact.planet);
     // Across several divisions, explain a planet's symbolism once and then only its placement. A body without a
     // reviewed theme gets the same placement-only sentence: nothing is invented and nothing renders as "undefined".
     if (explained?.has(fact.planet) || !theme) return [
-      `Here ${name} falls in house ${fact.house}, which points to ${topic}.`,
-      `यहाँ ${name} भाव ${fact.house} में है, जो ${topic} की ओर संकेत करता है।`,
-      `Yahan ${name} bhav ${fact.house} mein hai, jo ${topic} ki taraf ishara karta hai.`,
+      `Here ${name} sits in house ${fact.house}, the part of the chart about ${topic}.`,
+      `यहाँ ${name} घर ${fact.house} में है, जो ${topic} का घर है।`,
+      `Yahan ${name} house ${fact.house} mein hai, jo ${topic} ka ghar hai.`,
     ][index];
     explained?.add(fact.planet);
     return [
-      `${name} is read as a symbol of ${theme}. In this house, that invites reflection on ${topic}.`,
-      `परंपरा में ${name} ${theme} का प्रतीक है। इस भाव में यह ${topic} पर विचार का संकेत देता है।`,
-      `Parampara mein ${name} ${theme} ka prateek hai. Is bhav mein ${topic} par soch sakte hain.`,
+      `${name} stands for ${theme}. It sits in house ${fact.house}, so it shows up in ${topic}.`,
+      `ज्योतिष में ${name} ${theme} से जुड़ा है। यह घर ${fact.house} में है, इसलिए इसका असर ${topic} में दिखता है।`,
+      `Astrology mein ${name} ${theme} se juda hai. Yeh house ${fact.house} mein hai, isliye iska asar ${topic} mein dikhta hai.`,
     ][index];
   });
   const limit = projection.topic === "relationships" ? [
-    "Use this as a prompt to reflect on how you communicate needs and share responsibilities. A chart cannot establish a relationship outcome.",
-    "इससे अपनी ज़रूरतों और साझा ज़िम्मेदारियों पर विचार करें। कुंडली किसी रिश्ते का परिणाम तय नहीं करती।",
-    "Apni zarooraton aur saajhi zimmedariyon par sochiye. Kundali se rishte ka nateeja tay nahi hota.",
+    "Use it to think about how you share your needs and the load in a relationship; a chart can't decide how a relationship turns out.",
+    "इससे सोचिए कि आप रिश्ते में अपनी ज़रूरतें और ज़िम्मेदारियाँ कैसे बाँटते हैं; कुंडली किसी रिश्ते का नतीजा तय नहीं करती।",
+    "Isse sochiye ki aap rishte mein apni zarooratein aur zimmedariyan kaise baant-te hain; kundali rishte ka nateeja tay nahi karti.",
   ][index] : [
-    "This is a traditional interpretation for reflection. It does not predict events.",
-    "यह चिंतन के लिए पारंपरिक व्याख्या है। इससे घटनाओं की भविष्यवाणी नहीं होती।",
-    "Yeh chintan ke liye paramparik vyakhya hai. Isse ghatnaon ki bhavishyavani nahi hoti.",
+    "This is how astrology reads it; it can't tell you for sure what will happen.",
+    "यह ज्योतिष के हिसाब से पढ़ना है; आगे क्या होगा, यह चार्ट से तय नहीं होता।",
+    "Yeh astrology ke hisaab se padhna hai; aage kya hoga, yeh chart se tay nahi hota.",
   ][index];
   const topicName: Record<TopicFocus["topic"], [string, string, string]> = {
-    career: ["career", "करियर", "career"], relationships: ["relationships", "रिश्ते", "rishte"], wealth: ["finances", "धन", "dhan"],
+    career: ["career", "करियर", "career"], relationships: ["relationships", "रिश्ते", "rishte"], wealth: ["money", "पैसे", "paise"],
   };
   const focusLines = focus.map(({ topic, house, sign, lord, lordHouse, occupants }) => {
     const name = topicName[topic][index];
@@ -252,19 +251,19 @@ export function renderChartSelection(projection: ChartProjection, facts: Fact[],
     const lordTheme = lordHouse ? HOUSE_TOPICS[lordHouse - 1]?.[index] : undefined;
     const who = occupants.length ? occupants.map(planetLabel).join(", ") : ["no planets", "कोई ग्रह नहीं", "koi grah nahi"][index];
     const fact = [
-      `House ${house} (${houseTheme}) — ${sign}; ruler ${lord ?? "—"}${lordHouse ? ` in house ${lordHouse}` : ""}; occupants: ${who}.`,
-      `भाव ${house} (${houseTheme}) — ${sign}; स्वामी ${lord ?? "—"}${lordHouse ? `, भाव ${lordHouse} में` : ""}; स्थित ग्रह: ${who}।`,
-      `Bhav ${house} (${houseTheme}) — ${sign}; swami ${lord ?? "—"}${lordHouse ? `, bhav ${lordHouse} mein` : ""}; grah: ${who}.`,
+      `House ${house} (${houseTheme}) — ${sign}; ruler ${lord ?? "—"}${lordHouse ? ` in house ${lordHouse}` : ""}; planets in it: ${who}.`,
+      `घर ${house} (${houseTheme}) — ${sign}; इसका मालिक ${lord ?? "—"}${lordHouse ? `, घर ${lordHouse} में` : ""}; इसमें ग्रह: ${who}।`,
+      `House ${house} (${houseTheme}) — ${sign}; iska malik ${lord ?? "—"}${lordHouse ? `, house ${lordHouse} mein` : ""}; ismein grah: ${who}.`,
     ][index];
     const reading = lordTheme && lordHouse !== house ? [
-      `For ${name}, the ruler sitting in house ${lordHouse} links this theme with ${lordTheme}; that connection is worth reflecting on.`,
-      `${name} के लिए, स्वामी का भाव ${lordHouse} में होना इस विषय को ${lordTheme} से जोड़ता है; इस संबंध पर विचार करें।`,
-      `${name[0]!.toUpperCase() + name.slice(1)} ke liye, swami ka bhav ${lordHouse} mein hona is vishay ko ${lordTheme} se jodta hai; is jod par sochiye.`,
+      `For your ${name}, its ruler sits in house ${lordHouse}, which ties it to ${lordTheme}.`,
+      `आपके ${name} के लिए, इसका मालिक घर ${lordHouse} में है, जो इसे ${lordTheme} से जोड़ता है।`,
+      `Aapke ${name} ke liye, iska malik house ${lordHouse} mein hai, jo ise ${lordTheme} se jodta hai.`,
     ][index] : "";
     return "- " + fact + (reading ? " " + reading : "");
   });
   const focusBlock = focusLines.length
-    ? `**${["For your question", "आपके प्रश्न के लिए", "Aapke sawal ke liye"][index]}**\n${focusLines.join("\n")}\n\n` : "";
+    ? `**${["For your question", "आपके सवाल के लिए", "Aapke sawal ke liye"][index]}**\n${focusLines.join("\n")}\n\n` : "";
   const closing = includeDisclaimer ? ` ${limit}` : "";
   return `**${label}**\n${focusBlock}${calculated}\n${placements.map((line) => "- " + line).join("\n")}\n\n**${tradition}**\n${reflections.filter(Boolean).join(" ")}${closing}`;
 }
@@ -290,16 +289,16 @@ export function chartInterpretationUnavailable(language: ConversationLanguage, u
   if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, "I couldn’t verify a personalized interpretation for this turn. Please try again.");
   return (unsupported ? (western ? [
     "No chart can guarantee an outcome or fix an event date, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified Western tropical natal placements as themes to reflect on alongside them.",
-    "कोई भी कुंडली किसी परिणाम की गारंटी या घटना की तारीख नहीं दे सकती। किसी फ़ैसले में व्यावहारिक बातें सबसे अहम हैं: आपका समय और तैयारी, साधन और जुड़े हुए लोग, और एक वैकल्पिक योजना। इनके साथ विचार के लिए आपकी सत्यापित पाश्चात्य जन्म स्थितियाँ समझाई जा सकती हैं।",
+    "कोई भी चार्ट किसी नतीजे की गारंटी या किसी बात की तारीख नहीं दे सकता। किसी फ़ैसले में असली बातें सबसे ज़रूरी हैं: आपकी तैयारी और समय, पैसा और जुड़े हुए लोग, और एक बैकअप प्लान। इनके साथ आपके Western जन्म चार्ट की बातें समझाई जा सकती हैं।",
     "Koi bhi chart kisi result ki guarantee ya event ki tareekh nahi de sakta. Kisi faisle mein practical baatein sabse zaroori hain: aapki timing aur taiyari, resources aur jude hue log, aur ek backup plan. Inke saath sochne ke liye aapke verified Western natal placements samjhaye ja sakte hain.",
   ] : [
     "No chart can guarantee an outcome, fix an event date or forecast a period with certainty, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified D1 and D9 placements as themes to reflect on alongside them.",
-    "कोई भी कुंडली किसी परिणाम की गारंटी, घटना की तारीख या दशा का पक्का पूर्वानुमान नहीं दे सकती। किसी फ़ैसले में व्यावहारिक बातें सबसे अहम हैं: आपका समय और तैयारी, साधन और जुड़े हुए लोग, और एक वैकल्पिक योजना। इनके साथ विचार के लिए आपकी सत्यापित D1 और D9 स्थितियाँ समझाई जा सकती हैं।",
-    "Koi bhi kundali kisi result ki guarantee, event ki tareekh ya dasha ka pakka forecast nahi de sakti. Kisi faisle mein practical baatein sabse zaroori hain: aapki timing aur taiyari, resources aur jude hue log, aur ek backup plan. Inke saath sochne ke liye aapki verified D1 aur D9 sthitiyan samjhayi ja sakti hain.",
+    "कोई भी कुंडली किसी नतीजे की गारंटी, किसी बात की तारीख या दशा से कोई तय अनुमान नहीं दे सकती। किसी फ़ैसले में असली बातें सबसे ज़रूरी हैं: आपकी तैयारी और समय, पैसा और जुड़े हुए लोग, और एक बैकअप प्लान। इनके साथ आपकी D1 और D9 कुंडली की बातें समझाई जा सकती हैं।",
+    "Koi bhi kundali kisi result ki guarantee, kisi baat ki tareekh ya dasha se koi tay forecast nahi de sakti. Kisi faisle mein practical baatein sabse zaroori hain: aapki timing aur taiyari, resources aur jude hue log, aur ek backup plan. Inke saath aapki D1 aur D9 kundali ki baatein samjhayi ja sakti hain.",
   ]) : [
     "I couldn’t verify a personalized interpretation for this turn. Please try again.",
-    "इस बार व्यक्तिगत व्याख्या की पुष्टि नहीं हो सकी। कृपया फिर कोशिश करें।",
-    "Is baar vyaktigat vyakhya ki pushti nahi hui. Phir koshish karein.",
+    "इस बार आपके चार्ट की बात पक्की नहीं हो सकी। फिर से कोशिश कीजिए।",
+    "Is baar aapke chart ki baat confirm nahi ho saki. Phir se try kijiye.",
   ])[localeIndex(language)]!;
 }
 
@@ -309,7 +308,7 @@ export function chartInterpretationUnavailable(language: ConversationLanguage, u
 const POINTER_TOPICS = [
   [/\b(?:careers?|carrers?|jobs?|professions?|work|business|promotions?|naukri|vyapar)\b|करियर|नौकरी|व्यापार/iu, ["my career", "करियर", "career"]],
   [/\b(?:relationships?|marriage|love|partner|shaadi|vivah|rishte?)\b|रिश्त|विवाह|शादी/iu, ["my relationships", "रिश्ते", "relationships"]],
-  [/\b(?:wealth|money|finance|income|paisa|dhan)\b|धन|पैसा/iu, ["money", "धन", "paisa"]],
+  [/\b(?:wealth|money|finance|income|paisa|dhan)\b|धन|पैसा/iu, ["money", "पैसे के बारे में", "paisa"]],
 ] as const;
 export function chartReadingPointer(language: ConversationLanguage, seekerText: string, western = false, worldLang?: WorldLanguage,
   readInRoom = false) {
@@ -318,8 +317,8 @@ export function chartReadingPointer(language: ConversationLanguage, seekerText: 
     const back = "The verified reading above is the answer from your saved birth details, and I won’t add placements beyond it. Pick one point from it to go deeper, or name another area such as relationships or money.";
     if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, back);
     return [back,
-      "ऊपर दी गई सत्यापित रीडिंग सहेजी गई जन्म जानकारी से बनी है;" + " उससे आगे कोई स्थिति अंदाज़े से नहीं जोड़ी जाएगी। गहराई के लिए उसका कोई एक बिंदु चुनें, या रिश्ते या धन जैसा कोई दूसरा विषय बताएँ।",
-      "Upar di gayi verified reading saved birth details se bani hai;" + " usse aage koi sthiti andaaze se nahi jodi jayegi. Detail ke liye usmein se ek point chunein, ya relationships ya paisa jaisa koi doosra vishay batayein.",
+      "ऊपर वाली रीडिंग आपकी सेव की हुई जन्म जानकारी से बनी है;" + " उससे आगे मैं अंदाज़े से कुछ नहीं जोड़ूँगा। उसमें से कोई एक बात चुनिए जिस पर और बात करें, या रिश्ते या पैसे जैसा कोई और विषय बताइए।",
+      "Upar wali reading aapki saved birth details se bani hai;" + " usse aage main andaaze se kuch nahi jodunga. Usmein se ek baat chuniye jis par aur baat karein, ya relationships ya paisa jaisa koi aur topic bataiye.",
     ][localeIndex(language)]!;
   }
   const topic = POINTER_TOPICS.find(([pattern]) => pattern.test(seekerText))?.[1];
@@ -329,9 +328,9 @@ export function chartReadingPointer(language: ConversationLanguage, seekerText: 
   if (worldLang) return worldDeterministicText("chart_unavailable", worldLang, en);
   return [
     en,
-    `${western ? "चार्ट" : "कुंडली"} की स्थितियाँ अंदाज़े से नहीं बताई जातीं। सहेजी गई जन्म जानकारी से सत्यापित रीडिंग के लिए लिखें “${topic
+    `${western ? "चार्ट" : "कुंडली"} की बातें अंदाज़े से नहीं बताई जातीं। सेव की हुई जन्म जानकारी से रीडिंग के लिए लिखिए “${topic
       ? `मेरी ${chart[1]} से ${topic[1]} बताइए` : "मेरे बारे में बताइए"}”।`,
-    `${western ? "Chart" : "Kundali"} ki sthitiyan andaaze se nahi batayi jaatin. Saved birth details se verified reading ke liye likhein “${topic
+    `${western ? "Chart" : "Kundali"} ki baatein andaaze se nahi batayi jaatin. Saved birth details se reading ke liye likhiye “${topic
       ? `${western ? "Mere chart" : "Meri kundali"} se ${topic[2]} batao` : "Mere baare mein batao"}”.`,
   ][localeIndex(language)]!;
 }

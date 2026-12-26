@@ -33,8 +33,8 @@ const setup = (profile = savedProfile()) => fixture(worker, consultants, { roomC
 const hasChart = (reply) => reply.events.some(({ type }) => type === "kundali_chart");
 const systemOf = (call) => call.messages.filter(({ role }) => role === "system").map(({ content }) => content).join("\n");
 // Markers of the full D1 overview, which a trait question must not repeat.
-const OVERVIEW = /Ganana se mili sthitiyan|Calculated placements|गणना से प्राप्त स्थितियाँ|Paramparik Jyotish ki vyakhya|roz ke decisions par sochiye/u;
-const HINGLISH_PERSONALITY = /Aapki D1 kundali mein Pisces lagna jazbaati signals pehchanne wale swabhav ki taraf ishara karta hai, aur bhav 4 mein Gemini Moon batata hai ki feelings aksar baat karke aur soch-vichar se suljhti hain\./u;
+const OVERVIEW = /Aapke chart mein grah|Your placements|आपके चार्ट में ग्रह|Iska matlab|roz ke decisions par sochiye/u;
+const HINGLISH_PERSONALITY = /Aapki D1 kundali mein Pisces lagna mann ki baatein pehchanne wale swabhav ki taraf ishara karta hai, aur house 4 mein Gemini Moon batata hai ki feelings aksar baat karke aur soch-vichar se suljhti hain\./u;
 const HINGLISH_STRENGTHS = /Khoobiyan: sensitivity, emotional samajh aur situations ki bariki pehchanna\./u;
 const HINGLISH_GROWTH = /Sudhar ke area: clear personal boundaries rakhna aur temporary moods mein long-term decisions na badalna\./u;
 const assertNoPrivateValues = (f) => {
@@ -63,7 +63,7 @@ test("exact live sequence: after the D1 overview, each trait question gets its o
     for (const reply of [personality, traits]) {
       assert.doesNotMatch(reply.text, /analy[sz]e (?:your|my) (?:D1|chart)|chart reading|Analyse my D1/iu, "no repeated offer to analyse");
       // The method label was given with the overview; follow-ups do not repeat it or the disclaimer.
-      assert.doesNotMatch(reply.text, /Method: yeh verified Vedic engine|Inse events predict nahi hote/u, "no repeated footer");
+      assert.doesNotMatch(reply.text, /Method: yeh verified Vedic engine|aage kya hoga, yeh chart se tay nahi hota/u, "no repeated footer");
     }
     assert.equal(f.calls.length, 0, "answered from the verified chart, never by the model");
     assert.equal(f.profile().revision, 2);
@@ -108,7 +108,7 @@ test("English, Hindi, Hinglish and spelling variants get the focused answer in t
     const cases = [
       ["What are my strengths and weaknesses?", /Read from your Pisces lagna in the D1:\nStrengths: empathy[^\n]+\nGrowth areas: setting clear personal boundaries/u],
       ["What is my personality like?", /In your D1, the Pisces lagna points to a temperament built around noticing emotional signals, and the Gemini Moon in house 4 suggests feelings are often processed by talking/u],
-      ["मेरा स्वभाव कैसा है?", /आपकी D1 कुंडली में Pisces लग्न भावनात्मक संकेत पहचानने वाले स्वभाव की ओर संकेत करता है/u],
+      ["मेरा स्वभाव कैसा है?", /आपकी D1 कुंडली में Pisces लग्न मन की बातें पहचानने वाले स्वभाव की ओर इशारा करता है/u],
       ["मेरी कमज़ोरियाँ क्या हैं?", /आपकी D1 कुंडली के Pisces लग्न के आधार पर:\nसुधार के क्षेत्र:/u],
       ["Meri personaliti kesi he", HINGLISH_PERSONALITY],
       ["meri kamjoriyan batao", /ke hisaab se:\nSudhar ke area:/u],

@@ -119,21 +119,21 @@ test("the live thread: every personal turn is read from the verified chart, deep
     }
     const [, everything, career, detail, decision] = replies;
     assert.match(everything.text, /- Ketu — /u);
-    assert.match(career.text, /\*\*D10 · Dashamsha/u);
+    assert.match(career.text, /\*\*Chart details\*\*\n[\s\S]*- D10 · Dashamsha/u);
     // The detail cites the 10th house, its lord and dignity, the significators, aspects, the D10 and a synthesis.
     assert.match(detail.text, /\*\*Aapka career — detail mein · D1 · Rashi/u);
-    assert.match(detail.text, /- Bhav 10 \(kaam aur sarvajanik zimmedariyan\): \w+; /u);
-    assert.match(detail.text, /- Iske swami \w+: \w+(?:, (?:uchch|swarashi|neech))?, bhav \d+ — /u);
-    assert.match(detail.text, /- Karak grah: Sun — /u);
-    assert.match(detail.text, /Parashari drishti/u);
+    assert.match(detail.text, /- House 10 \(kaam aur bahar ki zimmedariyan\): \w+; /u);
+    assert.match(detail.text, /- Iska malik \w+: \w+(?:, [^,\n]+)?, house \d+ — /u);
+    assert.match(detail.text, /- Is vishay se jude grah: Sun — /u);
+    assert.match(detail.text, /poori nazar \(drishti\)/u);
     assert.match(detail.text, /\*\*D10 · Dashamsha[^\n]*\*\*\n- Lagna: \w+/u);
-    assert.match(detail.text, /\*\*Sab saath mein\*\*\nAapke dasve bhav ke swami \w+ hain/u);
-    assert.match(detail.text, /inse koi nateeja ya tareekh tay nahi hoti\. Ek practical kadam, is mahine: /u);
+    assert.match(detail.text, /\*\*Sab saath mein dekhein to\*\*\n\w+, jo [^\n]+ se juda grah hai, house \d{1,2} mein hai/u);
+    assert.match(detail.text, /inse koi nateeja ya tareekh tay nahi hoti\. Isse ek chhota kadam: /u);
     assert.match(decision.text, /\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*/u);
     // Every reply is new, and the notes said once in the room are not repeated.
     assert.equal(new Set(replies.map(({ text }) => text)).size, replies.length);
     const all = replies.map(({ text }) => text).join("\n");
-    for (const note of ["Yeh ganana ya parampara ke results hain.", "Isse career ka outcome tay nahi hota.", "Method: yeh verified Vedic"]) {
+    for (const note of ["Yeh aapke chart ki baat hai aur astrology ise aise padhti hai;", "Yeh tareekhein chart ke calculation se hain, kisi nateeje ka vaada nahi.", "Method: yeh verified Vedic"]) {
       assert.equal(all.split(note).length - 1, 1, note);
     }
     noPrivateValuesToModel(f);
@@ -147,7 +147,7 @@ test("detail readings in English, Hindi, a Western room and for relationships", 
     await turn(en, ARJUN, "What does my chart say about my career?");
     const english = await turn(en, ARJUN, "Look at my career again and tell me in detail");
     assert.match(english.text, /\*\*Your career in more detail · D1 · Rashi/u);
-    assert.match(english.text, /\*\*Reading it together\*\*\nYour 10th-house lord is \w+/u);
+    assert.match(english.text, /\*\*Putting it together\*\*\n\w+, a planet linked with /u);
     const hi = await setup();
     await turn(hi, ARJUN, "मेरी कुंडली से करियर बताइए");
     const hindi = await turn(hi, ARJUN, "मेरा करियर कैसा रहेगा");
@@ -163,7 +163,7 @@ test("detail readings in English, Hindi, a Western room and for relationships", 
     await turn(love, ARJUN, "Meri kundali se relationships batao");
     const relationships = await turn(love, ARJUN, "aur batao");
     assert.match(relationships.text, /\*\*Aapke rishte — detail mein · D1/u);
-    assert.match(relationships.text, /- Bhav 7 /u);
+    assert.match(relationships.text, /- House 7 /u);
     assert.match(relationships.text, /\*\*D9 · Navamsha/u);
     for (const reply of [english, hindi, natal, relationships]) {
       assert.ok(chartOf(reply));
@@ -180,7 +180,7 @@ test("planets sharing a house are read together, without a repeated shared-house
     await turn(f, ARJUN, "Meri Kundali mein kya important hai?");
     const all = await turn(f, ARJUN, "Jo bhi hai, detail mein batao");
     // The fixture chart has Sun, Mars and Mercury in house 11.
-    assert.match(all.text, /Sun \([^)]+\), Mars \([^)]+\) aur Mercury \([^)]+\) ek hi bhav 11 mein hain; saath padhein to yeh dosti aur saajhe lakshya par sochne ka ishara dete hain\. Ek bhav mein hone se anshon par aadharit yuti tay nahi hoti\./u);
+    assert.match(all.text, /Sun \([^)]+\), Mars \([^)]+\) aur Mercury \([^)]+\) ek hi house 11 mein hain, jo dosti aur milkar paane wale goals ka ghar hai\. Ek house mein hone ka matlab yeh nahi ki yeh degree mein bhi paas hain\./u);
     assert.doesNotMatch(all.text, / \/ /u);
     assert.doesNotMatch(all.text, /dono grah/u);
   });
@@ -189,9 +189,9 @@ test("planets sharing a house are read together, without a repeated shared-house
 test("the detail reading follows the language of the turn that asks for it, whatever the room started in", async () => {
   await offline(async (advance) => {
     tick = advance;
-    const ENGLISH = /Reading it together|One practical step|Significators|House 10 \(|Your career in more detail/u;
-    const HINGLISH = /Sab saath mein|Ek practical kadam|Karak grah|Bhav 10 \(|Aapka career — detail mein/u;
-    const HINDI = /सब साथ में|एक व्यावहारिक कदम|कारक ग्रह|भाव 10 \(|आपका करियर — विस्तार से/u;
+    const ENGLISH = /Putting it together|One small step|Planets linked with this|House 10 \(work|Your career in more detail/u;
+    const HINGLISH = /Sab saath mein dekhein to|ek chhota kadam|Is vishay se jude grah|House 10 \(kaam|Aapka career — detail mein/u;
+    const HINDI = /सब साथ में देखें तो|एक छोटा कदम|इस विषय से जुड़े ग्रह|घर 10 \(|आपका करियर — विस्तार से/u;
     for (const [first, detail, expected, others] of [
       ["What does my chart say about my career?", "Jo bhi hai, detail mein batao", HINGLISH, [ENGLISH, HINDI]],
       ["मेरी कुंडली से करियर बताइए", "Jo bhi hai, detail mein batao", HINGLISH, [ENGLISH, HINDI]],
@@ -208,14 +208,14 @@ test("the detail reading follows the language of the turn that asks for it, what
       for (const marker of expected.source.split("|")) assert.match(reply.text, new RegExp(marker, "u"), `${first} → ${detail}: ${marker}`);
       for (const other of others) assert.doesNotMatch(reply.text, other, `${first} → ${detail}`);
     }
-    // The 10th-house occupant is named in the synthesis, in the asking turn's language.
+    // The deeper layer (the D1 10th lord's D10 house) is read in the asking turn's language.
     const hi = await setup();
     await turn(hi, ARJUN, "मेरी कुंडली से करियर बताइए");
     const hindi = await turn(hi, ARJUN, "मेरा करियर कैसा रहेगा");
-    assert.match(hindi.text, /दशम भाव में स्वयं Rahu हैं, जो काम के तरीके में /u);
+    assert.match(hindi.text, /करियर चार्ट \(D10\) में \w+ \(D1 में 10वें घर का मालिक\) घर \d{1,2} /u);
     const hl = await setup();
     await turn(hl, ARJUN, "Meri kundali se career batao");
-    assert.match((await turn(hl, ARJUN, "aur batao")).text, /Dasve bhav mein khud Rahu baithe hain, jo kaam ke tareeke mein /u);
+    assert.match((await turn(hl, ARJUN, "aur batao")).text, /Career chart \(D10\) mein \w+ \(D1 mein 10th house ka malik\) house \d{1,2} /u);
   });
 });
 
@@ -225,7 +225,7 @@ test("\"jobs\" in a live room: the career reading, then the switch answered agai
     const f = await setup();
     const reading = await turn(f, ARJUN, "Meri jobs kaisi rahengi, kundali dekh ke batao");
     assert.ok(chartOf(reading));
-    assert.match(reading.text, /\*\*D10 · Dashamsha/u);
+    assert.match(reading.text, /\*\*Chart details\*\*\n[\s\S]*- D10 · Dashamsha/u);
     const decision = await turn(f, ARJUN, "Should I switch jobs?");
     assert.equal(decision.modelCalls, 0);
     assert.match(decision.text, /\*\*Changing jobs — read against your chart\*\*/u);
