@@ -6,6 +6,7 @@ import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comp
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 import { careerDecisionReading, topicDeepReading } from "./topic-depth";
 import { careerConsultation } from "./career-consultation";
+import { moneyConsultation } from "./money-consultation";
 import { lifeAreaReading } from "./life-area";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
@@ -291,6 +292,17 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     && tools.some((tool) => tool === "d10" || tool === "d1" || tool === "western")) {
     const consultation = careerConsultation(snapshot, i, consultantId, names);
     if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
+      + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
+  }
+  // A money question is answered as one short consultation from the D1 (or Western) chart, not as D2 and D1 placement
+  // lists; its follow-ups (income, savings, stability, a first step) each add what the earlier answers did not say.
+  // A named chart, planet, degrees or a comparison keeps the placement reading.
+  if (!worldLang && (intent.money || !intent.stage && intent.topic === "wealth" && !(intent.topics && intent.topics.length > 1)
+    && !intent.planets.length && !intent.field && !intent.comparison && !intent.traitsFocus && !intent.includeAscendant
+    && !intent.degrees && !intent.contrast && !intent.explicitTools?.length && !intent.area)
+    && tools.some((tool) => tool === "d1" || tool === "d2" || tool === "western")) {
+    const reading = moneyConsultation(snapshot, intent.money ?? "overview", i, western ? names.western : names.d1, intent.moneyAsked);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   }
   // Health, the mind, a parent, home, children or studies: that area's own reading, not the general overview.
