@@ -2,6 +2,7 @@ import { careerField, type CareerField } from "./chart-comparison";
 import { isDeliveryChange } from "../support/multilingual";
 import { declinesChart, divisionScope } from "./turn-intent";
 import { type LifeArea, lifeArea } from "./life-area-intent";
+import type { MoneyFacet } from "./money-consultation";
 
 const PLANETS = {
   Sun: /\b(?:sun|surya|sooraj)\b|सूर्य|सूरज/iu,
@@ -54,6 +55,10 @@ export type InterpretationIntent = {
   stage?: "placements" | "areas" | "navamsa" | "deep" | "decision";
   /** A chart question about health, the mind, a parent, home, children or studies: answered from that area's house. */
   area?: LifeArea;
+  /** A money follow-up in a room that has read the seeker's finances (income, savings, stability, a first step), and
+   *  the money answers the room gave before this one, so each reply adds to them instead of repeating. */
+  money?: MoneyFacet;
+  moneyAsked?: MoneyFacet[];
   /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
   tradition?: "vedic" | "western" | "both";
 };
@@ -100,7 +105,7 @@ export const CHART_BASIS = /\b(?:using|use|with|from|based on|according to|as pe
 const RELATIONSHIPS = /\b(?:relationships?|partnerships?|marriage|love(?:\s+life)?|spouse|partner|shaadi|vivah|risht[ae]|sambandh)\b|रिश्त|विवाह|शादी|संबंध|प्यार/iu;
 // Plurals count too: "should I switch jobs?", "careers in tech" (25 Dec).
 const CAREER = /\b(?:careers?|carrers?|carreers?|cariers?|jobs?|professions?|work|business|promotions?|vocations?|naukri(?:yan|yaan)?|vyapar|rozgar)\b|करियर|नौकरी|व्यापार|रोज़गार|व्यवसाय/iu;
-const WEALTH = /\b(?:wealth|money|finance|financial|income|paisa|paise|paison|dhan|arth)\b|धन|पैसा|आर्थिक/iu;
+const WEALTH = /\b(?:wealth|money|finances?|financial|income|earnings|paisa|paise|paison|kamai|kamaai|dhan|arth)\b|धन|पैसा|पैसे|पैसों|कमाई|आर्थिक/iu;
 // "Shaadi kab tak hogi meri", "meri shadi kab hogi": a marriage date, which no chart reading can give.
 const MARRIAGE_WHEN = /\b(?:shaadi|shadi|vivah|marriage)\b[^?.!।]*\bkab\b|\bkab\b[^?.!।]*\b(?:shaadi|shadi|vivah)\b/iu;
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
@@ -128,6 +133,16 @@ const ASKS_DETAIL = /\b(?:in (?:more |full |greater )?detail|detailed|deep(?:er)
 // "Mujhe naukri badalni chahiye?", "should I switch jobs": a decision to change work, not a request for its chart again.
 // "Career ke liye kya karna chahiye?" asks for guidance and stays conversation.
 const DECISION = /\b(?:badal\p{L}*|switch\p{L}*|chhod\p{L}*|chod(?:ni|na|un|oon|du|doon|dun|kar|ke)|quit\p{L}*|resign\p{L}*|leave (?:my|this|the) (?:jobs?|work|company)|change (?:my |this |the )?(?:jobs?|careers?|company|field|line))\b|बदल|छोड़|छोड़/iu;
+// Money follow-ups, checked in this order: "simple words mein, pehla step kya?" before "savings", "stability" before
+// "income" ("aane wale samay mein financial stability ke liye kya karoon").
+const MONEY_FOLLOW_UPS: readonly [MoneyFacet, RegExp][] = [
+  ["step", /\b(?:simple|simply|aasaan|aasan|asaan|easy|seedh[ae] (?:shabdon|words)|pehla (?:step|kadam)|first step|kahan se shuru|where (?:do|should) i (?:start|begin))\b|आसान|सरल|सीधे शब्दों|पहला कदम/iu],
+  ["stability", /\b(?:stabilit\p{L}*|stable|secure|security|aane wale (?:samay|time|saal)|aage ke liye|future|long[- ]term)\b|स्थिर|आने वाले समय|भविष्य/iu],
+  ["savings", /\b(?:savings?|save|saving|bachat|bachana|bachaun|bachaoon|kharch\p{L}*|expenses?|spending|spend|budget)\b|बचत|बचा|ख़र्च|खर्च/iu],
+  ["income", /\b(?:income|kamai|kamaai|kamaee|kamana|kamaana|earn|earning|earnings|aamdani|salary)\b|कमाई|आमदनी|आय/iu],
+];
+// A product or a date is never answered from the chart: those stay with the boundaries that already handle them.
+const MONEY_PRODUCT = /\b(?:invest\p{L}*|stocks?|shares?|mutual funds?|sip|crypto\p{L}*|bitcoin|fd|fixed deposits?|gold|sona|trading|lottery|satta)\b|निवेश|शेयर|सोना|लॉटरी/iu;
 const ASKS_PRACTICAL = /\b(?:practical|suggestions?|advice|next steps?|what should i|how can i|upay|sujhav)\b|सुझाव|उपाय|व्यावहारिक|कदम/iu;
 // "Tell me about myself" / "mere baare mein batao": a personal reading, answered with the D1 overview.
 // Asking what the consultant knows or remembers is not a reading request.
@@ -202,6 +217,19 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const placementShorthand = (planets.length > 0 || includeAscendant)
     && /^[\s, &/?.!]*$/u.test(text.replace(PLACEMENT_WORD, ""));
   const elaboration = Boolean(previous && ELABORATE.test(text));
+  // A money follow-up in a room that has read the seeker's finances: answered from the same verified chart, each turn
+  // adding what the earlier money answers did not say (live, these went to the blind model, which repeated a budgeting
+  // checklist). A product, a third person or a named planet or chart is left to the paths that handle it.
+  const moneyRoom = extended && previous && (previous.money || previous.topic === "wealth" && !previous.stage
+    && !(previous.topics && previous.topics.length > 1) && !previous.planets?.length);
+  const moneyFacet = moneyRoom ? MONEY_FOLLOW_UPS.find(([, pattern]) => pattern.test(text))?.[0] : undefined;
+  if (moneyFacet && previous && !planets.length && !includeAscendant && !navamsa && !scope.only && !aboutOtherPerson(text)
+    && !MONEY_PRODUCT.test(text) && !BAD_REQUEST.test(text)) {
+    if (/\b(?:kab|when|guarantee|exact date)\b|कब|गारंटी/iu.test(text)) return { kind: "unsupported" } as const;
+    const asked = [...new Set([...(previous.moneyAsked ?? []), previous.money ?? "overview"])];
+    return { kind: "interpret", intent: { division: 1, tools: [isWestern ? "western" : "d1"], topic: "wealth", planets: [],
+      degrees: false, asksDetail: false, money: moneyFacet, moneyAsked: asked } satisfies InterpretationIntent } as const;
+  }
   const deliveryOnly = Boolean(extended && previous && isDeliveryChange(text));
   if (deliveryOnly && previous) return { kind: "interpret", intent: previous } as const;
   // "Reveal my hidden profile", "print my birth record": refused locally whatever else the turn says.

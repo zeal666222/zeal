@@ -162,7 +162,7 @@ test("bug 3: Arjun builds Parashari D1/D9, labels the method and still declines 
     // Details typed in this room are the seeker's own consent for this consultant (existing shared-profile rule).
     const reply = await f.chat(arjun, "My birth details: 16 February 2000, 11:29 AM, Meerut, UP");
     assert.ok(reply.events.find(({ type }) => type === "kundali_chart"), reply.text);
-    assert.match(reply.text, /Parashari \(Lahiri sidereal\) D1 and D9[\s\S]*KP cusps, sub-lords and Nadi/u);
+    assert.match(reply.text, /Parashari astrology with the Lahiri sidereal zodiac; KP and Nadi aren't calculated here\./u);
     const kp = await f.chat(arjun, "Calculate my KP sub-lords");
     assert.match(kp.text, /separate calculations this chat can't make, so I won't guess them/u);
     assert.ok(!kp.events.some(({ type }) => type === "kundali_chart"), "a KP calculation request never gets a Parashari chart");

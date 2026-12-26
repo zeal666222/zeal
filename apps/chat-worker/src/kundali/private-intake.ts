@@ -700,9 +700,9 @@ export function intakeNudgeReply(language: ConversationLanguage, profile?: Seeke
 
 const METHOD_NOTES: Record<string, [string, string, string]> = {
   "ai-astro-arjun": [
-    "Method: the verified Vedic engine uses Parashari astrology with the Lahiri sidereal zodiac. It supports Parashari (Lahiri sidereal) D1 and D9 readings. KP cusps, sub-lords and Nadi readings are separate systems this chat cannot calculate.",
-    "तरीका: यह Zeal के जाँचे हुए वैदिक इंजन से बनी पाराशरी (लाहिरी निरयन) कुंडली है। D1 और D9 इसी तरीके से पढ़े जाते हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग तरीके हैं, जिन्हें यह चैट नहीं निकाल सकती।",
-    "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) kundali hai. D1 aur D9 isi tareeke se padhe jaate hain. KP cusps, sub-lords aur Nadi alag systems hain, jo yeh chat calculate nahi kar sakti.",
+    "Method: the verified Vedic engine uses Parashari astrology with the Lahiri sidereal zodiac; KP and Nadi aren't calculated here.",
+    "तरीका: यह Zeal के जाँचे हुए वैदिक इंजन से बनी पाराशरी (लाहिरी निरयन) कुंडली है; KP और नाड़ी यहाँ नहीं निकाले जाते।",
+    "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) kundali hai; KP aur Nadi yahan calculate nahi hote.",
   ],
   "ai-astro-hans": [
     "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Midpoints and 90-degree dial results are not calculated here.",
