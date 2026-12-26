@@ -9,7 +9,7 @@ import { offline } from "./worker-fixture.mjs";
 import { reference } from "./numerology-reference.mjs";
 import { chain, chal, consultants, graphDb, pyth, setup, setupWithGraph } from "./p1-fixture.mjs";
 
-const ROMAN_HINDI = /LANGUAGE: Use natural Roman-script Hindi/u;
+const ROMAN_HINDI = /LANGUAGE: Use everyday Roman-script Hindi/u;
 const systemText = (call) => call.messages.filter(({ role }) => role === "system").map(({ content }) => content).join("\n");
 
 test("POLICY-1: all 44 active conversation-language notes offer Hinglish", () => {
@@ -53,7 +53,7 @@ test("POLICY-1: an explicit Hinglish request is honoured in every one of the 44 
       if (!(languages ?? []).some((l) => /hindi/iu.test(l))) {
         const g = await setupWithGraph(["Here is a short answer."]);
         await g.chat(id, "What does your practice usually look at first?");
-        if (g.calls.length) assert.match(systemText(g.calls.at(-1)), /LANGUAGE: Use natural English\./u, `${id}: default stays English`);
+        if (g.calls.length) assert.match(systemText(g.calls.at(-1)), /LANGUAGE: Use plain, everyday English, not stock phrases\./u, `${id}: default stays English`);
       }
     }
   });

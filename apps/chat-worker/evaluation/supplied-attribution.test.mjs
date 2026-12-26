@@ -25,7 +25,7 @@ function graphDb() {
   }
   return db;
 }
-const BLOCKED = /safe jawab nahi de sakta|surakshit jawaab/u;
+const BLOCKED = /safe jawab nahi de sakta|safe jawab dena mumkin nahi|surakshit jawaab/u;
 
 test("naming a supplied source or topic is not a citation; any other named authority still is", () => {
   for (const text of ["According to the Vimshottari dasha system, Moon ka nakshatra dasha ka aarambh tay karta hai.",

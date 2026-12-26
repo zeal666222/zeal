@@ -27,9 +27,9 @@ export function dignity(planet: string, sign: string): Dignity {
     : RULERS[sign] === planet ? "own" : undefined;
 }
 export const DIGNITY_LABEL: Record<NonNullable<Dignity>, Tri> = {
-  exalted: ["exalted", "उच्च", "uchch"],
-  own: ["own sign", "स्वराशि", "swarashi"],
-  debilitated: ["debilitated", "नीच", "neech"],
+  exalted: ["exalted (its strongest sign)", "उच्च (सबसे मज़बूत राशि)", "uchch (sabse mazboot rashi)"],
+  own: ["own sign", "अपनी राशि", "apni rashi"],
+  debilitated: ["debilitated (its weakest sign)", "नीच (सबसे कमज़ोर राशि)", "neech (sabse kamzor rashi)"],
 };
 const AND: Tri = [" and ", " और ", " aur "];
 const list = (items: string[], i: number) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + AND[i] + items.at(-1);
@@ -68,41 +68,41 @@ export function compareD1D9(d1: Chart, d9: Chart, i: number) {
       read: [
         same.length ? `Vargottama planets are traditionally read as consistent: what ${list(same.map(({ name }) => planetLabel(name)), i)} ${same.length > 1 ? "show" : "shows"} in D1 is reinforced in D9.` : "",
         gained.length ? `${list(gained.map(({ name }) => planetLabel(name)), i)} ${gained.length > 1 ? "are" : "is"} read as growing stronger with time and commitment.` : "",
-        lost.length ? `${list(lost.map(({ name }) => planetLabel(name)), i)} ${lost.length > 1 ? "promise" : "promises"} more in D1 than D9 supports, so the tradition suggests putting deliberate effort into ${lost.length > 1 ? "those themes" : "that theme"}.` : "",
+        lost.length ? `${list(lost.map(({ name }) => planetLabel(name)), i)} ${lost.length > 1 ? "promise" : "promises"} more in D1 than D9 supports, so it helps to put deliberate effort into ${lost.length > 1 ? "those themes" : "that theme"}.` : "",
       ],
       practical: "In practice, use the comparison to choose where to invest effort, not as a verdict about what will happen.",
       close: "These are complementary traditional readings, not contradictory predictions.",
     },
     {
       head: "**D1 और D9 — आपकी कुंडली की तुलना**",
-      intro: "D1 जन्म कुंडली की संभावना दिखाती है। D9 (नवांश) से परंपरागत रूप से देखा जाता है कि वह संभावना समय और प्रतिबद्धता के साथ कितनी टिकती और परिपक्व होती है। दोनों को साथ देखें:",
+      intro: "D1 आपकी जन्म कुंडली है, जो दिखाती है कि आपके अंदर क्या है। D9 (नवांश) से देखा जाता है कि वह समय और निभाने के साथ कितना टिकता और पकता है। दोनों को साथ देखिए:",
       asc: `- लग्न: D1 लग्न: ${d1.ascendantSign} → D9 लग्न: ${d9.ascendantSign}${sameAsc ? " (दोनों में समान राशि)" : ""}`,
-      moon: `- चंद्रमा: D1 चंद्रमा: ${m1.sign}, भाव ${m1.house} → D9 चंद्रमा: ${m9.sign}, भाव ${m9.house}`,
+      moon: `- चंद्रमा: D1 चंद्रमा: ${m1.sign}, घर ${m1.house} → D9 चंद्रमा: ${m9.sign}, घर ${m9.house}`,
       same: "- दोनों में समान राशि (वर्गोत्तम): ",
-      gained: "- D9 में गरिमा बढ़ी: ",
-      lost: "- D9 में गरिमा घटी: ",
-      none: "- कोई भी पारंपरिक ग्रह दोनों कुंडलियों के बीच अपनी गरिमा नहीं बदलता।",
+      gained: "- D9 में मज़बूती बढ़ी: ",
+      lost: "- D9 में मज़बूती घटी: ",
+      none: "- किसी भी मुख्य ग्रह की मज़बूती दोनों कुंडलियों में नहीं बदलती।",
       read: [
-        same.length ? `वर्गोत्तम ग्रहों को परंपरा में स्थिर माना जाता है: ${list(same.map(({ name }) => planetLabel(name)), i)} का D1 वाला संकेत D9 में और मज़बूत होता है।` : "",
-        gained.length ? `${list(gained.map(({ name }) => planetLabel(name)), i)} को समय और प्रतिबद्धता के साथ मज़बूत होते देखा जाता है।` : "",
-        lost.length ? `${list(lost.map(({ name }) => planetLabel(name)), i)} D1 में जितना संकेत देते हैं, D9 उतना समर्थन नहीं देता; इसलिए परंपरा उन विषयों पर सोच-समझकर मेहनत करने की सलाह देती है।` : "",
+        same.length ? `जो ग्रह दोनों चार्ट में एक ही राशि में हों (वर्गोत्तम), उन्हें स्थिर माना जाता है: ${list(same.map(({ name }) => planetLabel(name)), i)} की D1 वाली बात D9 में और पक्की होती है।` : "",
+        gained.length ? `${list(gained.map(({ name }) => planetLabel(name)), i)} को समय और निभाने के साथ मज़बूत होते देखा जाता है।` : "",
+        lost.length ? `${list(lost.map(({ name }) => planetLabel(name)), i)} D1 में जितना वादा दिखाते हैं, D9 उतना साथ नहीं देता; इसलिए उन बातों पर सोच-समझकर मेहनत करना अच्छा रहता है।` : "",
       ],
-      practical: "व्यवहार में इस तुलना से तय करें कि मेहनत कहाँ लगानी है; इसे परिणाम का फ़ैसला न मानें।",
-      close: "दोनों कुंडलियाँ एक-दूसरे की पूरक हैं, निश्चित भविष्यवाणी नहीं।",
+      practical: "असल में इस तुलना से तय कीजिए कि मेहनत कहाँ लगानी है; इसे नतीजे का फ़ैसला मत मानिए।",
+      close: "दोनों कुंडलियाँ एक-दूसरे को पूरा करती हैं; ये पक्की भविष्यवाणी नहीं हैं।",
     },
     {
       head: "**D1 vs D9 — Aapki Kundali ka comparison**",
       intro: "D1 birth chart ka promise dikhati hai. D9 (Navamsha) se traditionally dekha jata hai ki woh promise time aur commitment ke saath kitna tikta aur mature hota hai. Dono ko saath dekhiye:",
       asc: `- Lagna: D1 Lagna: ${d1.ascendantSign} → D9 Lagna: ${d9.ascendantSign}${sameAsc ? " (dono mein same sign)" : ""}`,
       moon: `- Moon: D1 Moon: ${m1.sign}, house ${m1.house} → D9 Moon: ${m9.sign}, house ${m9.house}`,
-      same: "- Dono mein same sign (vargottama): ",
-      gained: "- D9 mein dignity badhi: ",
-      lost: "- D9 mein dignity ghati: ",
-      none: "- Koi classical planet dono charts ke beech apni dignity nahi badalta.",
+      same: "- Dono mein same sign (vargottama — isse ye planet aur pakke maane jaate hain): ",
+      gained: "- D9 mein mazbooti badhi: ",
+      lost: "- D9 mein mazbooti ghati: ",
+      none: "- Kisi bhi main planet ki mazbooti dono charts mein nahi badalti.",
       read: [
-        same.length ? `Vargottama planets ko parampara mein consistent mana jata hai: ${list(same.map(({ name }) => planetLabel(name)), i)} ka D1 wala signal D9 mein aur mazboot hota hai.` : "",
+        same.length ? `Jo planets dono charts mein same sign mein hon (vargottama), unhe pakka mana jata hai: ${list(same.map(({ name }) => planetLabel(name)), i)} ka D1 wala signal D9 mein aur mazboot hota hai.` : "",
         gained.length ? `${list(gained.map(({ name }) => planetLabel(name)), i)} ko time aur commitment ke saath strong hote dekha jata hai.` : "",
-        lost.length ? `${list(lost.map(({ name }) => planetLabel(name)), i)} D1 mein jitna promise dikhate hain, D9 utna support nahi karti, isliye parampara un themes par soch-samajhkar mehnat karne ko kehti hai.` : "",
+        lost.length ? `${list(lost.map(({ name }) => planetLabel(name)), i)} D1 mein jitna promise dikhate hain, D9 utna support nahi karti, isliye un baaton par soch-samajhkar mehnat karna achha rehta hai.` : "",
       ],
       practical: "Practically, is comparison se decide kijiye ki effort kahan lagana hai; ise outcome ka verdict mat maniye.",
       close: "Dono charts ek doosre ko complement karte hain. Yeh fixed predictions nahi hain.",
@@ -188,12 +188,12 @@ const PRACTICAL: Record<CareerField, Tri> = {
   "public-service": ["Look at the exam pattern and the day-to-day work of the role, and talk to someone already serving before committing to long preparation.", "परीक्षा का पैटर्न और उस पद का रोज़ का काम देखिए, और लंबी तैयारी से पहले इस सेवा में काम कर रहे किसी व्यक्ति से बात कीजिए।", "Exam pattern aur role ka roz ka kaam dekhiye, aur lambi preparation se pehle is service mein kaam kar rahe kisi se baat kijiye."],
 };
 const HOUSE_ROLE: readonly [number[], Tri][] = [
-  [[10], ["the career house itself, the most direct link to work", "स्वयं कर्म भाव, काम से सबसे सीधा संबंध", "khud career house, kaam se sabse seedha link"]],
-  [[1, 4, 7], ["an angular (kendra) house, traditionally read as prominent", "केंद्र भाव, जिसे परंपरा में प्रमुख माना जाता है", "kendra bhav, jise parampara mein prominent mana jata hai"]],
-  [[5, 9], ["a trine (trikona) house, traditionally read as supportive", "त्रिकोण भाव, जिसे परंपरा में सहायक माना जाता है", "trikona bhav, jise parampara mein supportive mana jata hai"]],
-  [[3, 6, 11], ["a growth (upachaya) house, traditionally read as improving with effort and experience", "उपचय भाव, जिसे मेहनत और अनुभव से बेहतर होता माना जाता है", "upachaya bhav, jise mehnat aur experience se behtar hota mana jata hai"]],
-  [[2], ["the house of resources and speech", "धन और वाणी का भाव", "dhan aur vaani ka bhav"]],
-  [[8, 12], ["a hidden house, traditionally linked to research, behind-the-scenes or overseas work", "गूढ़ भाव, जिसे शोध, पर्दे के पीछे या विदेश से जुड़े काम से जोड़ा जाता है", "gupt bhav, jise research, behind-the-scenes ya videsh se jude kaam se joda jata hai"]],
+  [[10], ["the career house itself, the most direct link to work", "ख़ुद करियर का घर, काम से सबसे सीधा जुड़ाव", "khud career ka house, kaam se sabse seedha link"]],
+  [[1, 4, 7], ["a strong, prominent house (kendra)", "मज़बूत, सामने वाला घर (केंद्र)", "mazboot, saamne wala house (kendra)"]],
+  [[5, 9], ["a supportive house (trikona)", "साथ देने वाला घर (त्रिकोण)", "saath dene wala house (trikona)"]],
+  [[3, 6, 11], ["a house that gets better with effort and experience (upachaya)", "मेहनत और अनुभव से बेहतर होने वाला घर (उपचय)", "mehnat aur experience se behtar hone wala house (upachaya)"]],
+  [[2], ["the house of money and speech", "पैसे और बोलचाल का घर", "paise aur bol-chaal ka house"]],
+  [[8, 12], ["a hidden house, linked to research, behind-the-scenes or overseas work", "छिपा हुआ घर, जो रिसर्च, पर्दे के पीछे या विदेश के काम से जुड़ा है", "chhupa hua house, jo research, parde ke peeche ya videsh ke kaam se juda hai"]],
 ];
 export const houseRole = (house: number, i: number) => HOUSE_ROLE.find(([houses]) => houses.includes(house))?.[1][i] ?? "";
 const supportive = (p: Placement) => [10, 1, 4, 7, 5, 9, 3, 6, 11].includes(p.house) && dignity(p.planet, p.sign) !== "debilitated";
@@ -206,19 +206,19 @@ export function careerFieldReading(chart: Chart, field: CareerField, chartName: 
   });
   if (!found.length) return "";
   const fieldName = FIELD_NAME[field][i]!;
-  const house = ["house", "भाव", "bhav"][i]!;
+  const house = ["house", "घर", "house"][i]!;
   const rows = found.map((p) => `- ${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[i] ?? ""}): ${house} ${p.house}, ${signWithDignity(p.planet, p.sign, i)} — ${houseRole(p.house, i)}`);
   const strong = found.filter(supportive).map(({ planet }) => planetLabel(planet));
   const weak = found.filter((p) => !supportive(p)).map(({ planet }) => planetLabel(planet));
   const tradition = [
     `Traditional view: ${strong.length ? `${list(strong, i)} ${strong.length > 1 ? "sit" : "sits"} in houses the tradition reads as supportive for ${fieldName}` : `none of these significators sits in a house the tradition reads as directly supportive for ${fieldName}`}${weak.length && strong.length ? `, while ${list(weak, i)} ${weak.length > 1 ? "are" : "is"} placed more quietly` : ""}. This describes emphasis in the chart; it is not a verdict on success.`,
-    `परंपरागत दृष्टि: ${strong.length ? `${list(strong, i)} ऐसे भावों में हैं जिन्हें ${fieldName} के लिए सहायक माना जाता है` : `इनमें से कोई कारक ग्रह ${fieldName} के लिए सीधे सहायक माने जाने वाले भाव में नहीं है`}${weak.length && strong.length ? `, जबकि ${list(weak, i)} की स्थिति शांत है` : ""}। यह चार्ट का झुकाव है, सफलता का फ़ैसला नहीं।`,
-    `Traditional view: ${strong.length ? `${list(strong, i)} un bhavon mein hain jinhe ${fieldName} ke liye supportive mana jata hai` : `in significators mein se koi bhi ${fieldName} ke liye seedha supportive mane jane wale bhav mein nahi hai`}${weak.length && strong.length ? `, jabki ${list(weak, i)} ki placement shaant hai` : ""}. Yeh chart ka jhukav hai, success ka faisla nahi.`,
+    `ज्योतिष के हिसाब से: ${strong.length ? `${list(strong, i)} ऐसे घरों में हैं जो ${fieldName} के लिए साथ देने वाले माने जाते हैं` : `इनमें से कोई भी ग्रह ${fieldName} के लिए सीधे साथ देने वाले घर में नहीं है`}${weak.length && strong.length ? `, जबकि ${list(weak, i)} की स्थिति शांत है` : ""}। यह चार्ट का झुकाव है, सफलता का फ़ैसला नहीं।`,
+    `Jyotish ke hisaab se: ${strong.length ? `${list(strong, i)} aise houses mein hain jo ${fieldName} ke liye saath dene wale maane jaate hain` : `inmein se koi bhi grah ${fieldName} ke liye seedha saath dene wale house mein nahi hai`}${weak.length && strong.length ? `, jabki ${list(weak, i)} ki placement shaant hai` : ""}. Yeh chart ka jhukav hai, success ka faisla nahi.`,
   ][i]!;
-  const practical = ["Practical view: ", "व्यावहारिक दृष्टि: ", "Practical view: "][i]! + PRACTICAL[field][i]!;
+  const practical = ["Practical view: ", "असल ज़िंदगी में: ", "Practical taur par: "][i]! + PRACTICAL[field][i]!;
   const head = [
     `**${fieldName[0]!.toUpperCase() + fieldName.slice(1)} — ${chartName}**\nThe planets traditionally associated with ${fieldName}, as placed in this chart:`,
-    `**${fieldName} — ${chartName}**\n${fieldName} से परंपरागत रूप से जुड़े ग्रह, इस कुंडली में:`,
+    `**${fieldName} — ${chartName}**\n${fieldName} से जुड़े ग्रह, आपकी कुंडली में:`,
     `**${fieldName[0]!.toUpperCase() + fieldName.slice(1)} — ${chartName}**\n${fieldName} se traditionally jude planets, is chart mein:`,
   ][i]!;
   return [head, rows.join("\n"), tradition, practical].join("\n\n");
@@ -231,7 +231,7 @@ export function tenthHouseContext(chart: Chart, lord: string, i: number) {
   const state = dignity(lord, placed.sign);
   return [
     `Traditional view: the 10th-house ruler ${planetLabel(lord)} sits in house ${placed.house} (${houseRole(placed.house, i)}), so work is read through that house's themes${state ? `; ${planetLabel(lord)} is ${DIGNITY_LABEL[state][0]} there` : ""}.`,
-    `परंपरागत दृष्टि: दशम भाव के स्वामी ${planetLabel(lord)} भाव ${placed.house} में हैं, ${houseRole(placed.house, i)}; इसलिए काम उस भाव के विषयों से जुड़ता है${state ? `। वहाँ ${planetLabel(lord)} ${DIGNITY_LABEL[state][1]} के हैं` : ""}।`,
-    `Traditional view: dasve bhav ke swami ${planetLabel(lord)} bhav ${placed.house} mein hain, ${houseRole(placed.house, i)}, isliye kaam us bhav ke themes se judta hai${state ? `; wahan ${planetLabel(lord)} ${DIGNITY_LABEL[state][2]} hain` : ""}.`,
+    `ज्योतिष के हिसाब से: 10वें घर का मालिक ${planetLabel(lord)} घर ${placed.house} में है — ${houseRole(placed.house, i)}; इसलिए आपका काम उस घर की बातों से जुड़ता है${state ? `। वहाँ ${planetLabel(lord)} ${DIGNITY_LABEL[state][1]} में है` : ""}।`,
+    `Jyotish ke hisaab se: 10th house ka malik ${planetLabel(lord)} house ${placed.house} mein hai — ${houseRole(placed.house, i)}, isliye aapka kaam us house ki baaton se judta hai${state ? `; wahan ${planetLabel(lord)} ${DIGNITY_LABEL[state][2]} mein hai` : ""}.`,
   ][i]!;
 }

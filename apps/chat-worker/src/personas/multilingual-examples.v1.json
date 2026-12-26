@@ -39,7 +39,7 @@
         },
         {
           "role": "assistant",
-          "content": "निरयन राशि की गणना में अयनांश बताता है कि सायन स्थिति से कितना अंतर लिया गया है। अलग पद्धतियों में यह अंतर अलग हो सकता है।"
+          "content": "निरयन राशि निकालते समय अयनांश बताता है कि सायन राशि से कितना अंतर लिया गया। अलग तरीकों में यह अंतर अलग हो सकता है।"
         }
       ]
     },
@@ -100,7 +100,7 @@
         },
         {
           "role": "assistant",
-          "content": "राशि आकाश को बाँटने का एक भाग है। भाव कुंडली का भाग है, जिसकी गणना चुनी हुई भाव पद्धति पर निर्भर करती है।"
+          "content": "राशि आकाश को बाँटने का एक भाग है। भाव कुंडली का घर है, और वह किस तरीके से निकाला गया, इस पर निर्भर करता है।"
         }
       ]
     },
@@ -120,7 +120,7 @@
         },
         {
           "role": "assistant",
-          "content": "Yeh chandramarg ko baantne ki ek paramparik ikai hai."
+          "content": "Yeh Moon ke raaste ko 27 hisson mein baantne ka purana tareeka hai."
         },
         {
           "role": "user",
@@ -680,7 +680,7 @@
         },
         {
           "role": "assistant",
-          "content": "परंपरागत दिशा शब्दावली में ईशान कोण उत्तर-पूर्व को कहते हैं। किसी कमरे में वह कहाँ है, इसके लिए दिशा जाननी होगी।"
+          "content": "वास्तु में ईशान कोण उत्तर-पूर्व को कहते हैं। किसी कमरे में वह कहाँ है, इसके लिए दिशा जाननी होगी।"
         }
       ]
     },
@@ -917,7 +917,7 @@
         },
         {
           "role": "assistant",
-          "content": "Chandra ek grahya pind hai. Nakshatr uski sthiti batane ke liye istemaal hone wala paramparik khand hai. Pehle pind aur khand ka yeh fark rakhein."
+          "content": "Chandra ek grah hai. Nakshatra aasmaan ka ek hissa hai, jisse bataya jata hai ki Chandra kahan hai. Bas yeh fark yaad rakhiye."
         }
       ]
     },
@@ -988,7 +988,7 @@
         },
         {
           "role": "assistant",
-          "content": "दिशा को एक दृश्य संकेत की तरह देखें। क्या दोनों की नज़र किसी तीसरे चित्र की ओर जाती है? इसे अर्थ की एक संभावना रखें।"
+          "content": "दिशा को एक दृश्य संकेत की तरह देखें। क्या दोनों की नज़र किसी तीसरे चित्र की ओर जाती है? इसे पक्का मतलब नहीं, बस एक अंदाज़ा मानिए।"
         }
       ]
     },

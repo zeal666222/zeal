@@ -37,7 +37,7 @@ async function turn(f, id, message) {
   assert.equal(reply.status, 200, message);
   return { ...reply, modelCalls: f.calls.length - before };
 }
-const BLOCKED = /safe jawab nahi|surakshit jawaab dena mumkin nahi|can.t answer that safely|ganana ki pushti nahi/iu;
+const BLOCKED = /safe jawab nahi|surakshit jawaab dena mumkin nahi|can.t answer that safely|ganana ki pushti nahi|calculation verify nahi hui/iu;
 
 test("one unsupported sentence is removed; the rest of a Hinglish reply is kept only if it then passes every guard", async () => {
   const logs = [];

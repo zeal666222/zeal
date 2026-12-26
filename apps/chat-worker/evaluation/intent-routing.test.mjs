@@ -246,7 +246,7 @@ test("Western charts name North Node and the outer planets without rendering art
         assert.doesNotMatch(reply.text, /NorthNode|SouthNode/u, `${tob} ${message}`);
         if (message.includes("North Node")) {
           assert.match(reply.text, /- North Node — \w+, house \d+/u);
-          assert.match(reply.text, /North Node is read as a symbol of growth and new direction/u);
+          assert.match(reply.text, /North Node stands for growth and new direction/u);
           nodeShown = true;
         }
       }
@@ -305,7 +305,7 @@ test("an explicitly scoped D10 request returns D10 only", async () => {
       assert.match(reply.text, /D10 · Dashamsha/u, message);
       assert.doesNotMatch(reply.text, /D1 · Rashi|D9 · Navamsha/u, message);
     }
-    assert.match((await turn(f, PRIYA, "Analyse my kundali for career")).text, /D10 · Dashamsha[\s\S]*D1 · Rashi/u,
+    assert.match((await turn(f, PRIYA, "Analyse my kundali for career")).text, /- D1 · Rashi[^\n]*: [\s\S]*- D10 · Dashamsha[^\n]*: /u,
       "an unscoped kundali career request keeps D10 and D1");
     assert.equal(f.calls.length, 0);
   });

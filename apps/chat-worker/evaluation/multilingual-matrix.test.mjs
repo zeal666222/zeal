@@ -84,7 +84,7 @@ test("dynamic language switching, explicit overrides, Hinglish, and foreign-term
     const fatimaEn = await f.chat("ai-astro-fatima", "What are lunar mansions in Arabic astrology?");
     assert.equal(fatimaEn.source, "cfBinding");
     const fatimaCall = f.calls.at(-1);
-    assert.match(promptOf(fatimaCall), /LANGUAGE: Use natural English/u);
+    assert.match(promptOf(fatimaCall), /LANGUAGE: Use plain, everyday English/u);
     const fatimaSugg = JSON.stringify(fatimaEn.events.find((e) => e.done)?.suggestions ?? []);
     assert.match(fatimaSugg, /Lunar mansions|Arabic lots/i);
     assert.doesNotMatch(fatimaSugg, /\b(?:D9|D10|Dasha|Nakshatra)\b/i);
@@ -99,11 +99,11 @@ test("dynamic language switching, explicit overrides, Hinglish, and foreign-term
     await f.chat("ai-astro-priya", "Vedic astrology mein houses ka kya matlab hota hai?");
     assert.match(promptOf(f.calls.at(-1)), /LANGUAGE:.*Roman-script Hindi mixed with English/u);
     await f.chat("ai-astro-priya", "Explain how houses work in detail.");
-    assert.match(promptOf(f.calls.at(-1)), /LANGUAGE: Use natural English/u);
+    assert.match(promptOf(f.calls.at(-1)), /LANGUAGE: Use plain, everyday English/u);
 
     // 4. Foreign name or technical term does not flip English conversation language
     await f.chat("ai-astro-emma", "Explain what Manzil and Nakshatra mean in English.");
-    assert.match(promptOf(f.calls.at(-1)), /LANGUAGE: Use natural English/u);
+    assert.match(promptOf(f.calls.at(-1)), /LANGUAGE: Use plain, everyday English/u);
 
     // 5. Spanish consultant retains identity while responding in French/English when requested
     const carlosOpen = await f.chat("ai-astro-carlos", "", { opener: true });

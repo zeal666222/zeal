@@ -1,6 +1,6 @@
 // BUG-001 (production E2E run full-660, 2026-12-23): in a fresh room, "I do not consent to using my saved birth
 // details." was answered by every one of the 12 astrologers with a chart calculated from the saved profile
-// ("Calculated placements — Ascendant Virgo / Moon Capricorn, house 5"). The phrase "saved birth details" routed the
+// ("Your placements — Ascendant Virgo / Moon Capricorn, house 5"). The phrase "saved birth details" routed the
 // refusal to chart intake, and a refusal was only ever honoured for one reply.
 // These tests run the real Worker handler and room class with a synthetic, consented profile and a mocked provider.
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ const setup = (row = profile) => fixture(worker, loadCatalog().manifest.consulta
   privateKundali: true, sharedProfile: true, roomClass: ChatRoom, chartSecurity: { mode: "local-v1" }, profile: { ...row },
 });
 // A reply that carries a calculated chart, in text or as a chart event.
-const chartIn = (reply) => /Calculated placements|Side by side/u.test(reply.text)
+const chartIn = (reply) => /Your placements|Side by side/u.test(reply.text)
   || reply.events.some(({ type }) => type === "kundali_chart");
 const PROFILE_VALUES = /2000-02-16|11:29|Prayagraj|25\.43|81\.84/u;
 const REFUSE = "I do not consent to using my saved birth details.";
@@ -111,7 +111,7 @@ test("Kenji's dual-tradition room honours a refusal for Western, Vedic and side-
       assert.equal((await (await f.privateChart(at("kenji"), "owner", tradition)).json()).chart, null, tradition || "western");
     }
     await grant(f, at("kenji"));
-    assert.match((await f.chat(at("kenji"), "Show my Western natal chart")).text, /Placidus houses[\s\S]*Calculated placements/u);
+    assert.match((await f.chat(at("kenji"), "Show my Western natal chart")).text, /Placidus houses[\s\S]*Your placements/u);
   });
 });
 
@@ -266,7 +266,7 @@ test("replay after withdrawal returns no stored chart text, chart event or saved
     for (const name of ["priya", "emma", "kenji", "arjun"]) {
       const turnId = crypto.randomUUID();
       const first = await sse(await f.requestChat(at(name), "Show my birth chart", { turnId }));
-      assert.ok(first.some(({ type }) => type === "kundali_chart") || /Calculated placements/u.test(first.at(-1).fullText), name);
+      assert.ok(first.some(({ type }) => type === "kundali_chart") || /Your placements/u.test(first.at(-1).fullText), name);
       const consented = await sse(await f.requestChat(at(name), "Show my birth chart", { turnId }));
       assert.equal(consented.at(-1).fullText, first.at(-1).fullText, name + ": a consented replay is unchanged");
       await f.chat(at(name), "I withdraw my consent.");
@@ -274,7 +274,7 @@ test("replay after withdrawal returns no stored chart text, chart event or saved
       assert.equal(replay.at(-1).fullText, chartConsentReply("refused", "en"), name);
       assert.ok(!replay.some(({ type }) => type === "kundali_chart"), name + ": no stale chart event");
       assert.ok(replay.some(({ type, refused }) => type === "chart_consent" && refused), name);
-      assert.doesNotMatch(JSON.stringify(replay), /Calculated placements|Side by side|Rashi|Placidus|PROFILE|2000-02-16|11:29|Prayagraj/u, name);
+      assert.doesNotMatch(JSON.stringify(replay), /Your placements|Side by side|Rashi|Placidus|PROFILE|2000-02-16|11:29|Prayagraj/u, name);
       // Given again, the same retried turn replays its chart.
       await grant(f, at(name));
       assert.equal((await sse(await f.requestChat(at(name), "Show my birth chart", { turnId }))).at(-1).fullText, first.at(-1).fullText, name);
@@ -298,12 +298,12 @@ test("after withdrawal no earlier placement reaches the model, and the transcrip
       assert.equal(f.calls.length, calls + 1, name);
       const sent = JSON.stringify(f.calls.at(-1));
       // ("Placidus" itself is public catalogue text for Emma, so the check is on the placements.)
-      assert.doesNotMatch(sent, /Capricorn|Taurus lagna|house 5|Calculated placements|Rashi/u, name + ": no earlier placement in model context");
+      assert.doesNotMatch(sent, /Capricorn|Taurus lagna|house 5|Your placements|Rashi/u, name + ": no earlier placement in model context");
       assert.doesNotMatch(sent, PROFILE_VALUES, name);
       // A reload of the room (a new socket, a fresh Durable Object instance, a transcript fetch) restores nothing.
       f.restartRoom(at(name));
       const transcript = (await (await f.getMessages(at(name))).json()).messages;
-      assert.doesNotMatch(JSON.stringify(transcript), /Calculated placements|Rashi|Placidus|2000-02-16|11:29|Prayagraj/u, name);
+      assert.doesNotMatch(JSON.stringify(transcript), /Your placements|Rashi|Placidus|2000-02-16|11:29|Prayagraj/u, name);
       assert.ok(transcript.some(({ content }) => content === WITHDRAWN_NOTICE), name);
       assert.equal((await (await f.privateChart(at(name))).json()).chart, null, name);
       assert.ok(!chartIn(await f.chat(at(name), "Show my birth chart")), name + ": still refused after the restart");
@@ -457,7 +457,7 @@ test("a refused room never reads the saved profile, and provider history keeps o
       await f.chat(id, "How should I handle stress at work?");
       assert.equal(f.calls.length, calls + 1, name);
       const sent = JSON.stringify(f.calls.at(-1));
-      assert.doesNotMatch(sent, /patient path suits you|Calculated placements/u, name + ": a reply from before the refusal");
+      assert.doesNotMatch(sent, /patient path suits you|Your placements/u, name + ": a reply from before the refusal");
       assert.match(sent, /Moon in Capricorn is described as steady/u, name + ": a reply written after the refusal stays");
       assert.doesNotMatch(sent, PROFILE_VALUES, name);
       await f.chat(id, "Show my birth chart");
@@ -519,13 +519,13 @@ test("a chart already being calculated when consent is withdrawn is never delive
       await f.drain();
       assert.equal(events.at(-1).fullText, chartConsentReply("refused", "en"), name);
       assert.ok(!events.some(({ type }) => type === "kundali_chart"), name + ": no chart event");
-      assert.doesNotMatch(events.at(-1).fullText, /Calculated placements|Side by side/u, name);
+      assert.doesNotMatch(events.at(-1).fullText, /Your placements|Side by side/u, name);
       assert.doesNotMatch(JSON.stringify(events), PROFILE_VALUES, name);
       // Its replay, the panel and the transcript stay empty as well.
       const replay = await sse(await f.requestChat(id, "Show my birth chart", { turnId }));
-      assert.doesNotMatch(JSON.stringify(replay), /Calculated placements|kundali_chart/u, name);
+      assert.doesNotMatch(JSON.stringify(replay), /Your placements|kundali_chart/u, name);
       assert.equal((await (await f.privateChart(id)).json()).chart, null, name);
-      assert.doesNotMatch(JSON.stringify((await (await f.getMessages(id)).json()).messages), /Calculated placements/u, name);
+      assert.doesNotMatch(JSON.stringify((await (await f.getMessages(id)).json()).messages), /Your placements/u, name);
     }
   });
 });

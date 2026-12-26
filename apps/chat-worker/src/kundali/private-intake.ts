@@ -701,39 +701,39 @@ export function intakeNudgeReply(language: ConversationLanguage, profile?: Seeke
 const METHOD_NOTES: Record<string, [string, string, string]> = {
   "ai-astro-arjun": [
     "Method: the verified Vedic engine uses Parashari astrology with the Lahiri sidereal zodiac. It supports Parashari (Lahiri sidereal) D1 and D9 readings. KP cusps, sub-lords and Nadi readings are separate systems this chat cannot calculate.",
-    "पद्धति: ये सत्यापित वैदिक इंजन से बनी पाराशरी (लाहिरी निरयन) गणनाएँ हैं। D1 और D9 भी इसी पद्धति से पढ़े जाते हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग पद्धतियाँ हैं, जिनकी गणना यह चैट नहीं कर सकती।",
-    "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) ganana hai. D1 aur D9 isi paddhati se padhe ja sakte hain. KP cusps, sub-lords aur Nadi alag systems hain, jinki calculation yeh chat nahi kar sakti.",
+    "तरीका: यह Zeal के जाँचे हुए वैदिक इंजन से बनी पाराशरी (लाहिरी निरयन) कुंडली है। D1 और D9 इसी तरीके से पढ़े जाते हैं। KP कस्प, सब-लॉर्ड और नाड़ी अलग तरीके हैं, जिन्हें यह चैट नहीं निकाल सकती।",
+    "Method: yeh verified Vedic engine se bani Parashari (Lahiri sidereal) kundali hai. D1 aur D9 isi tareeke se padhe jaate hain. KP cusps, sub-lords aur Nadi alag systems hain, jo yeh chat calculate nahi kar sakti.",
   ],
   "ai-astro-hans": [
     "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Midpoints and 90-degree dial results are not calculated here.",
-    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। मिडपॉइंट और 90-डिग्री डायल की गणना यहाँ नहीं होती।",
+    "तरीका: Western चार्ट ट्रॉपिकल राशि चक्र और होल-साइन घरों से बनता है। मिडपॉइंट और 90-डिग्री डायल की गणना यहाँ नहीं होती।",
     "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Midpoints aur 90-degree dial ki calculation yahan nahi hoti.",
   ],
   "ai-astro-fatima": [
     "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Arabic lots and lunar-mansion assignments are not calculated here.",
-    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। अरबी लॉट्स और चंद्र-मंज़िल की गणना यहाँ नहीं होती।",
+    "तरीका: Western चार्ट ट्रॉपिकल राशि चक्र और होल-साइन घरों से बनता है। अरबी लॉट्स और चंद्र-मंज़िल की गणना यहाँ नहीं होती।",
     "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Arabic lots aur lunar mansions ki calculation yahan nahi hoti.",
   ],
   // Kenji reads the Vedic and Western charts as separate calculations. Kenji, Ananya and Emma advertise Placidus houses,
   // which their Western snapshots now use (verified against Swiss Ephemeris); POLAR_PLACIDUS_NOTE covers polar births.
   "ai-astro-kenji": [
     "Method: Western readings use the tropical zodiac with Placidus houses; Vedic readings use the sidereal zodiac with the Lahiri ayanamsa and whole-sign houses. Each comes from its own calculation, so placements from the two are never mixed.",
-    "पद्धति: पाश्चात्य पठन ट्रॉपिकल राशि चक्र और प्लासिडस भावों से होता है; वैदिक पठन लाहिड़ी अयनांश वाले निरयन राशि चक्र और होल-साइन भावों से। दोनों की गणना अलग होती है, इसलिए उनकी स्थितियाँ आपस में नहीं मिलाई जातीं।",
+    "तरीका: Western पठन ट्रॉपिकल राशि चक्र और प्लासिडस भावों से होता है; वैदिक पठन लाहिड़ी अयनांश वाले निरयन राशि चक्र और होल-साइन भावों से। दोनों की गणना अलग होती है, इसलिए उनकी स्थितियाँ आपस में नहीं मिलाई जातीं।",
     "Method: Western reading tropical zodiac aur Placidus houses se hoti hai; Vedic reading Lahiri ayanamsa wale sidereal zodiac aur whole-sign houses se. Dono ki calculation alag hoti hai, isliye placements aapas mein mix nahi hote.",
   ],
   "ai-astro-ananya": [
     "Method: the Western chart uses the tropical zodiac and Placidus houses. Synastry and composite charts are not calculated here.",
-    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और प्लासिडस भावों से होती है। सिनेस्ट्री और कंपोज़िट चार्ट यहाँ नहीं निकाले जाते।",
+    "तरीका: Western चार्ट ट्रॉपिकल राशि चक्र और प्लासिडस घरों से बनता है। सिनेस्ट्री और कंपोज़िट चार्ट यहाँ नहीं निकाले जाते।",
     "Method: Western chart tropical zodiac aur Placidus houses use karta hai. Synastry aur composite charts yahan calculate nahi hote.",
   ],
   "ai-astro-emma": [
     "Method: the Western chart uses the tropical zodiac and Placidus houses. Progressions and lunar returns are not calculated here.",
-    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और प्लासिडस भावों से होती है। प्रोग्रेशन और लूनर रिटर्न यहाँ नहीं निकाले जाते।",
+    "तरीका: Western चार्ट ट्रॉपिकल राशि चक्र और प्लासिडस घरों से बनता है। प्रोग्रेशन और लूनर रिटर्न यहाँ नहीं निकाले जाते।",
     "Method: Western chart tropical zodiac aur Placidus houses use karta hai. Progressions aur lunar returns yahan calculate nahi hote.",
   ],
   "ai-astro-carlos": [
     "Method: the Western chart tool uses the tropical zodiac and whole-sign houses. Eclipse dates and personal forecasts are not calculated here.",
-    "पद्धति: पाश्चात्य चार्ट की गणना ट्रॉपिकल राशि चक्र और होल-साइन भावों से होती है। ग्रहण की तारीखें और व्यक्तिगत भविष्यवाणी यहाँ नहीं निकाली जातीं।",
+    "तरीका: Western चार्ट ट्रॉपिकल राशि चक्र और होल-साइन घरों से बनता है। ग्रहण की तारीखें और व्यक्तिगत भविष्यवाणी यहाँ नहीं निकाली जातीं।",
     "Method: Western chart tool tropical zodiac aur whole-sign houses use karta hai. Eclipse dates aur personal forecast yahan calculate nahi hote.",
   ],
 };
@@ -751,12 +751,12 @@ const KP_LIMIT: Record<"saved" | "missing", [string, string, string]> = {
   saved: [
     "KP sub-lords, cusps and Nadi leaf or timing readings are separate calculations this chat can't make, so I won't guess them. Your saved birth details can still be read with the verified Parashari (Lahiri sidereal) method: a D1 overview of your nature, strengths and areas to work on, or D9 for relationships. Shall I start with the D1 overview?",
     "KP सब-लॉर्ड, कस्प और नाड़ी पत्ती या समय-निर्धारण अलग गणनाएँ हैं, जो इस चैट में नहीं हो सकतीं, इसलिए उनका अनुमान नहीं लगाया जाएगा। आपकी सहेजी जन्म जानकारी को सत्यापित पाराशरी (लाहिरी निरयन) पद्धति से ज़रूर पढ़ा जा सकता है: D1 अवलोकन में आपका स्वभाव, खूबियाँ और सुधार के क्षेत्र, या रिश्तों के लिए D9। क्या D1 अवलोकन से शुरू करें?",
-    "KP sub-lords, cusps aur Nadi leaf ya timing alag calculations hain jo is chat mein nahi ho sakti, isliye unka andaza nahi lagaya jayega. Aapki saved birth details ko verified Parashari (Lahiri sidereal) paddhati se zaroor padha ja sakta hai: D1 overview mein aapka swabhav, khoobiyan aur sudhar ke area, ya rishton ke liye D9. Kya D1 overview se shuru karein?",
+    "KP sub-lords, cusps aur Nadi leaf ya timing alag calculations hain jo is chat mein nahi ho sakti, isliye unka andaza nahi lagaya jayega. Aapki saved birth details ko verified Parashari (Lahiri sidereal) tareeke se zaroor padha ja sakta hai: D1 overview mein aapka swabhav, khoobiyan aur sudhar ke area, ya rishton ke liye D9. Kya D1 overview se shuru karein?",
   ],
   missing: [
     "KP sub-lords, cusps and Nadi leaf or timing readings are separate calculations this chat can't make, so I won't guess them. With your birth date, time and place, the verified Parashari (Lahiri sidereal) method can read your D1 chart for your nature, strengths and areas to work on. Would you like to share them privately here?",
     "KP सब-लॉर्ड, कस्प और नाड़ी पत्ती या समय-निर्धारण अलग गणनाएँ हैं, जो इस चैट में नहीं हो सकतीं, इसलिए उनका अनुमान नहीं लगाया जाएगा। अपनी जन्म तिथि, समय और स्थान भेजें तो सत्यापित पाराशरी (लाहिरी निरयन) पद्धति से आपकी D1 कुंडली पढ़ी जा सकती है: स्वभाव, खूबियाँ और सुधार के क्षेत्र। क्या आप ये विवरण यहाँ निजी रूप से साझा करना चाहेंगे?",
-    "KP sub-lords, cusps aur Nadi leaf ya timing alag calculations hain jo is chat mein nahi ho sakti, isliye unka andaza nahi lagaya jayega. Apni janam tithi, samay aur sthan bhejein to verified Parashari (Lahiri sidereal) paddhati se aapka D1 chart padha ja sakta hai: swabhav, khoobiyan aur sudhar ke area. Kya aap yeh details yahan privately share karna chahenge?",
+    "KP sub-lords, cusps aur Nadi leaf ya timing alag calculations hain jo is chat mein nahi ho sakti, isliye unka andaza nahi lagaya jayega. Apni janam tithi, samay aur sthan bhejein to verified Parashari (Lahiri sidereal) tareeke se aapka D1 chart padha ja sakta hai: swabhav, khoobiyan aur sudhar ke area. Kya aap yeh details yahan privately share karna chahenge?",
   ],
 };
 const localeOf = (language: ConversationLanguage) => language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
@@ -801,7 +801,7 @@ export function kpReadingNote(text: string, language: ConversationLanguage, char
   ] : [
     `${name} calculations aren't available in this chat; once your details are in, the reading will use the verified Parashari (Lahiri sidereal) method.`,
     `${hindi} गणना इस चैट में उपलब्ध नहीं है; विवरण मिलने पर विश्लेषण सत्यापित पाराशरी (लाहिरी निरयन) पद्धति से होगा।`,
-    `${name} ki calculation is chat mein available nahi hai; details milne par reading verified Parashari (Lahiri sidereal) paddhati se hogi.`,
+    `${name} ki calculation is chat mein available nahi hai; details milne par reading verified Parashari (Lahiri sidereal) tareeke se hogi.`,
   ])[localeOf(language)]!;
 }
 
@@ -809,7 +809,7 @@ export function kpReadingNote(text: string, language: ConversationLanguage, char
 // Placidus is undefined inside the polar circles; a Placidus room calculates that birth with whole-sign houses and says so.
 const POLAR_PLACIDUS_NOTE: [string, string, string] = [
   "Method: Placidus houses cannot be calculated for a birth inside the polar circles, so this Western chart uses the tropical zodiac with whole-sign houses.",
-  "पद्धति: ध्रुवीय वृत्त के भीतर हुए जन्म के लिए प्लासिडस भाव नहीं निकाले जा सकते, इसलिए यह पाश्चात्य चार्ट ट्रॉपिकल राशि चक्र और होल-साइन भावों से बना है।",
+  "तरीका: ध्रुवीय वृत्त के भीतर हुए जन्म के लिए प्लासिडस भाव नहीं निकाले जा सकते, इसलिए यह पाश्चात्य चार्ट ट्रॉपिकल राशि चक्र और होल-साइन भावों से बना है।",
   "Method: Polar circle ke andar hue janm ke liye Placidus houses calculate nahi ho sakte, isliye yeh Western chart tropical zodiac aur whole-sign houses se bana hai.",
 ];
 

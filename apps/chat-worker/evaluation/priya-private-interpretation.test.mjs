@@ -42,7 +42,7 @@ test("verified D9 and D1 calculations ground distinct interpretations and only s
     const f = await setup();
     const d9 = await f.chat(priya.id, "Analyze my D9 chart");
     assert.equal(d9.source, "mock");
-    assert.match(d9.text, /\*\*D9\*\*[\s\S]*Calculated placements[\s\S]*Traditional Jyotish interpretation/);
+    assert.match(d9.text, /\*\*D9\*\*[\s\S]*Your placements[\s\S]*What this means/);
     assert.ok(d9.text.includes(chartOf(d9).divisionalCharts[0].ascendantSign));
     const first = projectionOf(prompts);
     assert.equal(first.division, 9);
@@ -67,7 +67,7 @@ test("verified D9 and D1 calculations ground distinct interpretations and only s
     assert.ok(projectionOf(prompts).facts[0].position);
     assert.doesNotMatch(JSON.stringify(prompts), privateInputs);
     await f.chat(priya.id, "What do houses mean in traditional astrology?");
-    assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /Calculated placements|Traditional Jyotish interpretation|Synthetic seeker/);
+    assert.doesNotMatch(JSON.stringify(prompts.at(-1)), /Your placements|What this means|Synthetic seeker/);
     assert.equal(f.calls.length, 0, "No real or binding transport");
   });
 });
@@ -79,7 +79,7 @@ test("a pending D9 relationship request resumes after a complete private disclos
     assert.match((await f.chat(priya.id, "What does my D9 chart suggest about relationships?")).text, /birth date/i);
     assert.equal(prompts.length, 0);
     const reply = await f.chat(priya.id, "16 February 2000, 11.29 AM, Prayagraj");
-    assert.match(reply.text, /\*\*D9\*\*.*relationship outcome/s);
+    assert.match(reply.text, /\*\*D9\*\*.*a chart can't decide how a relationship turns out/s);
     assert.equal(projectionOf(prompts).topic, "relationships");
     assert.ok(projectionOf(prompts).facts.every(({ kind, planet, house }) => kind === "shared-house" || planet === "Venus" || house === 7));
     assert.doesNotMatch(JSON.stringify(prompts), privateInputs);
@@ -90,10 +90,10 @@ test("Hindi, Roman Hindi, Hinglish and English interpretation keep the requested
   await offline(async () => {
     const prompts = observeMock(t);
     for (const [request, division, expected] of [
-      ["मेरी नवांश कुंडली समझाइए", 9, /पारंपरिक ज्योतिष व्याख्या/],
-      ["Meri kundali samjhao", 1, /Paramparik Jyotish/],
-      ["Mere D9 chart ka analysis karo", 9, /Paramparik Jyotish/],
-      ["Explain my Navamsa chart", 9, /Traditional Jyotish/],
+      ["मेरी नवांश कुंडली समझाइए", 9, /इसका मतलब/],
+      ["Meri kundali samjhao", 1, /Iska matlab/],
+      ["Mere D9 chart ka analysis karo", 9, /Iska matlab/],
+      ["Explain my Navamsa chart", 9, /What this means/],
     ]) {
       const f = await setup();
       const reply = await f.chat(priya.id, request);
@@ -181,7 +181,7 @@ test("profile edits during generation and before idempotent replay invalidate ol
     const stale = await racing.chat(priya.id, "Analyze my D9 chart");
     assert.equal(stale.source, "local");
     assert.equal(chartOf(stale), undefined);
-    assert.doesNotMatch(stale.text, /Calculated placements/);
+    assert.doesNotMatch(stale.text, /Your placements/);
 
     changeAtMock = false;
     const f = await setup({ idempotency: true });
@@ -192,9 +192,9 @@ test("profile edits during generation and before idempotent replay invalidate ol
     const replay = await f.requestChat(priya.id, "Analyze my D9 chart", { turnId: clientTurn });
     const replayWire = await replay.text();
     await f.drain();
-    assert.doesNotMatch(replayWire, /Calculated placements|kundali_chart/);
+    assert.doesNotMatch(replayWire, /Your placements|kundali_chart/);
     const latest = await f.chat(priya.id, "Explain the chart you just calculated");
-    assert.match(latest.text, /Calculated placements/);
+    assert.match(latest.text, /Your placements/);
     assert.equal(chartOf(latest).birth.tob, "14:00");
   });
 });
@@ -246,7 +246,7 @@ test("explicit chart follow-up after the opener and established shared-house rel
     const second = planets.find((b) => b.planet !== first.planet && b.house === first.house && b.sign === first.sign);
     pickRelationship = true;
     const reply = await f.chat(priya.id, `Explain my ${first.planet} and ${second.planet} placements in D9`);
-    assert.match(reply.text, /shared house.*does not establish a degree-based conjunction/);
+    assert.match(reply.text, /Both planets sit in the house of .*That doesn't mean they are close by degree/s);
     const fact = projectionOf(prompts).facts.find(({ kind }) => kind === "shared-house");
     assert.deepEqual(new Set(fact.planets), new Set([first.planet, second.planet]));
     assert.equal(fact.house, first.house);

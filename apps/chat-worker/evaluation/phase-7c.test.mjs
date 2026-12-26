@@ -100,7 +100,7 @@ test("all 44 consultants handle in-scope, negative, follow-up and cross-category
       assert.equal(cross.status, 200, id);
       assert.equal(cross.source, "local", id);
       assert.equal(draw(cross), undefined, id);
-      assert.doesNotMatch(cross.text, /Life Path —|Calculated placements/u, id);
+      assert.doesNotMatch(cross.text, /Life Path —|Your placements/u, id);
     }
     assert.doesNotMatch(providerInput(f), /Fictional Indigo|2000-02-16|Life Path — 11/u);
     const urgent = await f.chat(find("psych-neha").id, "I want to die. Guide a breathing exercise.");

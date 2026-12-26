@@ -69,7 +69,7 @@ test("Roman Hindi survives English terms and short turns carry the last question
     assert.equal(memoryOf(f.calls[1]).assistantAskedForClarification, true);
     assert.ok(textOf(f.calls[3]).includes(topic));
     await f.chat(priya.id, "Please reply in English.");
-    assert.match(textOf(f.calls[4]), /LANGUAGE: Use natural English/u);
+    assert.match(textOf(f.calls[4]), /LANGUAGE: Use plain, everyday English/u);
   });
 });
 

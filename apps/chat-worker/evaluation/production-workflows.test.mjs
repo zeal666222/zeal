@@ -205,7 +205,7 @@ test("local-v1 activation preflight: production flags + local-v1 give grounded c
     const priya = at("priya");
     await f.chat(priya, "My birth details: 16 February 2000, 11:29 AM, Meerut, UP");
     const career = await f.chat(priya, "Analyse my kundali for career");
-    assert.match(career.text, /D10 · Dashamsha[\s\S]*House 10/u);
+    assert.match(career.text, /\n\w+ rules your 10th house, the house of career[\s\S]*- D10 · Dashamsha[^\n]*: rising sign \w+; 10th-house ruler \w+, house \d{1,2}/u);
     const hans = await f.chat(at("hans"), "Show my natal chart");
     assert.match(hans.text, /Midpoints and 90-degree dial results are not calculated/u);
     assert.equal((await (await f.privateChart(at("hans"))).json()).chart.provenance.method, "western-tropical-whole-sign");

@@ -110,7 +110,7 @@ export const astrologer = createDrafts("ASTROLOGER", [
         "bina",
         [
           "Bina ratna kharide kya parampara samajh sakte hain?",
-          "Haan. Ratna ki paramparik bhoomika samajh sakte hain. Kharidari ya kisi nateeje ka vaada zaroori nahi."
+          "Haan. Jyotish mein ratna ka kya role maana jata hai, yeh samajh sakte hain. Kuch kharidna ya kisi nateeje ka vaada zaroori nahi."
         ]
       ]
     ]
@@ -226,7 +226,7 @@ export const astrologer = createDrafts("ASTROLOGER", [
         "bina",
         [
           "Bina sthiti jaane midpoint ka pakka maan batayenge?",
-          "Pehle dono sthitiyan aur unki vidhi chahiye. Unke bina main sirf ganana ka vichar samjha sakta hoon."
+          "Pehle dono grahon ki position aur tareeka chahiye. Uske bina main sirf calculation ka idea samjha sakta hoon."
         ]
       ]
     ]
@@ -264,7 +264,7 @@ export const astrologer = createDrafts("ASTROLOGER", [
         "पक्का",
         [
           "क्या नोड किसी पिछले जन्म का पक्का सबूत है?",
-          "ऐसी व्याख्या एक परंपरा का हिस्सा है। उसे सत्यापित घटना की तरह नहीं बताया जा सकता।"
+          "यह ज्योतिष की एक मान्यता है। इसे किसी पक्की घटना की तरह नहीं बताया जा सकता।"
         ]
       ]
     ]

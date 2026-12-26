@@ -16,8 +16,8 @@ const context = (call) => {
   return data ? JSON.parse(data.content.split("\n")[1]) : {};
 };
 const lang = {
-  en: /Use natural English/u,
-  hi: /Use clear Hindi in Devanagari/u,
+  en: /Use plain, everyday English/u,
+  hi: /Use everyday spoken Hindi in Devanagari/u,
   "roman-hi": /Hindi using Latin letters/u,
   hinglish: /Roman-script Hindi mixed with English/u,
   mixed: /mixed-script register/u,

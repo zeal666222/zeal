@@ -20,11 +20,11 @@ test("Synthetic rooms combine multilingual, grounded, private and screened gener
   const { worker } = await bundleWorker();
   const cases = [
     ["ASTROLOGER", find("ai-astro-priya"), "Vaidik ganana mein mahadasha kaise nikalte hain?", "Roman-script Hindi|Hindi using Latin letters", "astro-vedic"],
-    ["TAROT", find("ai-tarot-rhea"), "What does a position in a spread mean?", "Use natural English", "tarot-position"],
+    ["TAROT", find("ai-tarot-rhea"), "What does a position in a spread mean?", "Use plain, everyday English", "tarot-position"],
     ["NUMEROLOGIST", find("ai-numero-sanjay"), "Use Hinglish. Paithagoras ke rule mein master ank ko kaise handle karein?", "mixed with English", "number-pyth"],
     ["HEALER", byCategory("HEALER"), "Saans par dhyan kaise rakhein?", "Hindi using Latin letters", "wellness-mindfulness"],
     ["PSYCHOLOGIST", byCategory("PSYCHOLOGIST"), "पढ़ाई का दबाव कम करने के लिए काम कैसे बाँटें?", "Hindi in Devanagari", "psych-coping"],
-    ["VASTU", byCategory("VASTU"), "Tell me what ishan kon means in a layout.", "Use natural English", "vastu-layout"],
+    ["VASTU", byCategory("VASTU"), "Tell me what ishan kon means in a layout.", "Use plain, everyday English", "vastu-layout"],
     ["PALMIST", byCategory("PALMIST"), "Jeevan rekha ko kaise pehchanein?", "Hindi using Latin letters", "palm-lines"],
   ];
   await offline(async (advance) => {

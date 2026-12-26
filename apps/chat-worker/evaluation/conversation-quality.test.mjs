@@ -103,12 +103,12 @@ test("D1 and D9 are compared planet by planet from the supplied placements only"
   const d9 = { ascendantSign: "Leo", planets: planets([["Sun", "Gemini", 11], ["Moon", "Leo", 1], ["Mars", "Cancer", 12],
     ["Mercury", "Aries", 9], ["Jupiter", "Cancer", 12], ["Venus", "Libra", 3], ["Saturn", "Aquarius", 7]]) };
   for (const [i, same, gained, lost] of [[0, "Same sign in both (vargottama)", "Stronger by dignity in D9", "Weaker by dignity in D9"],
-    [1, "दोनों में समान राशि (वर्गोत्तम)", "D9 में गरिमा बढ़ी", "D9 में गरिमा घटी"], [2, "Dono mein same sign (vargottama)", "D9 mein dignity badhi", "D9 mein dignity ghati"]]) {
+    [1, "दोनों में समान राशि (वर्गोत्तम)", "D9 में मज़बूती बढ़ी", "D9 में मज़बूती घटी"], [2, "Dono mein same sign (vargottama — isse ye planet aur pakke maane jaate hain)", "D9 mein mazbooti badhi", "D9 mein mazbooti ghati"]]) {
     const text = compareD1D9(d1, d9, i);
     const row = (label) => text.split("\n").find((line) => line.startsWith("- " + label + ": ")) ?? "";
-    assert.match(row(same), /: Venus \(Libra, [^)]+\), Saturn \(Aquarius, [^)]+\)$/u, text);
-    assert.match(row(gained), /: Jupiter \(Gemini → Cancer, [^)]+\)$/u, text);
-    assert.match(row(lost), /Mars \(Capricorn, [^)]+ → Cancer, [^)]+\)$/u, text);
+    assert.match(row(same), /: Venus \(Libra, .+\), Saturn \(Aquarius, .+\)$/u, text);
+    assert.match(row(gained), /: Jupiter \(Gemini → Cancer, .+\)$/u, text);
+    assert.match(row(lost), /Mars \(Capricorn, .+ → Cancer, .+\)$/u, text);
     assert.doesNotMatch(row(lost), /Venus|Saturn|Jupiter/u, "a planet sits in one row only");
     assert.doesNotMatch(text, GUARANTEE);
   }
@@ -141,7 +141,7 @@ test("a D1 vs D9 question is answered by a direct comparison of the verified cha
           assert.ok(reply.text.includes(`${planet} (${sign}`) && reply.text.includes(`→ ${other.sign}`), planet + " dignity change");
         }
       }
-      assert.doesNotMatch(reply.text, /Calculated placements|गणना से प्राप्त स्थितियाँ|Calculated placements/u, "no per-chart dump");
+      assert.doesNotMatch(reply.text, /Your placements|आपके चार्ट में ग्रह|Your placements/u, "no per-chart dump");
       assert.doesNotMatch(reply.text, GUARANTEE);
       assert.equal(f.calls.length, 0, "comparison is rendered locally");
     }
@@ -153,8 +153,8 @@ test("a named career field gets a D10 reading tied to its actual placements, tra
     tick = advance;
     for (const [message, field, labels] of [
       ["Does my D10 support software engineering? Reply in English.", ["Mercury", "Saturn", "Rahu"], ["Traditional view:", "Practical view:", "house"]],
-      ["Meri kundali ke hisaab se kya software engineering mere liye sahi hai?", ["Mercury", "Saturn", "Rahu"], ["Traditional view:", "Practical view:", "bhav"]],
-      ["मेरी कुंडली के अनुसार क्या डॉक्टर बनना ठीक रहेगा?", ["Sun", "Mars", "Jupiter"], ["परंपरागत दृष्टि:", "व्यावहारिक दृष्टि:", "भाव"]],
+      ["Meri kundali ke hisaab se kya software engineering mere liye sahi hai?", ["Mercury", "Saturn", "Rahu"], ["Jyotish ke hisaab se:", "Practical taur par:", "house"]],
+      ["मेरी कुंडली के अनुसार क्या डॉक्टर बनना ठीक रहेगा?", ["Sun", "Mars", "Jupiter"], ["ज्योतिष के हिसाब से:", "असल ज़िंदगी में:", "घर"]],
     ]) {
       const f = await setup();
       const reply = await turn(f, PRIYA, message);
@@ -196,7 +196,7 @@ test("a chart reading, a contextual follow-up and a general follow-up form one p
     assert.match(systemOf(call), /A reading from it is already in this conversation/u);
     const history = JSON.stringify(call.messages.filter(({ role }) => role !== "system"));
     // The reply itself never enters provider history; a value-free record of it does (BUG-008).
-    assert.doesNotMatch(history, /Traditional view|Calculated placements|\bbhav \d|\bhouse \d/u, "chart replies never enter provider history");
+    assert.doesNotMatch(history, /Traditional view|Your placements|\bbhav \d|\bhouse \d/u, "chart replies never enter provider history");
     assert.match(history, /\[Earlier reply in this conversation: the app's verified chart tool showed the seeker a D10 · Dashamsha reading about software and technology\./u);
     noPrivateValuesToModel(f);
     // Declining the chart keeps the next answer practical and chart-free.
@@ -252,7 +252,7 @@ test("all 44 consultants keep identity, language, continuity and a clean stream 
         modelSecond++;
         const call = f.calls.at(-1);
         const system = systemOf(call);
-        assert.match(system, /LANGUAGE: (?:Reply in natural|Use natural Roman-script|Reply in naturally phrased Hindi using Latin letters)/u, label + ": Roman Hindi follow-up");
+        assert.match(system, /LANGUAGE: (?:Reply in natural|Use natural Roman-script|Reply in everyday spoken Hindi using Latin letters)/u, label + ": Roman Hindi follow-up");
         if (first.modelCalls) {
           assert.ok(call.messages.some(({ role, content }) => role === "assistant" && content === first.text), label + ": continuity");
           if (consultant.category !== "TAROT") assert.match(system, /Don't greet or reintroduce yourself again/u, label);

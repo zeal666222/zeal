@@ -47,8 +47,8 @@ export function drawnCardsReply(payload: TarotSpreadPayload, language: Conversat
   const lines = payload.cards.map(({ position, name, isReversed, upright, reversed }) =>
     `- ${position}: ${name} (${ORIENTATION[locale][isReversed ? 1 : 0]}): ${isReversed ? reversed : upright}`);
   if (locale === "en") return `Here are the cards actually drawn for your ${payload.spreadName} (Rider–Waite–Smith deck):\n${lines.join("\n")}\n\nThese are traditional meanings for reflection, not predictions. Which card would you like to explore first?`;
-  if (locale === "hi") return `आपके ${payload.spreadName} के लिए असल में निकाले गए कार्ड (Rider–Waite–Smith डेक):\n${lines.join("\n")}\n\nये पारंपरिक अर्थ सोचने के लिए हैं, भविष्यवाणी नहीं। पहले किस कार्ड पर बात करें?`;
-  return `Aapke ${payload.spreadName} ke liye asal mein nikaale gaye cards (Rider–Waite–Smith deck):\n${lines.join("\n")}\n\nYeh paramparik arth sochne ke liye hain, bhavishyavani nahi. Pehle kis card par baat karein?`;
+  if (locale === "hi") return `आपके ${payload.spreadName} के लिए असल में निकाले गए कार्ड (Rider–Waite–Smith डेक):\n${lines.join("\n")}\n\nये कार्डों के आम मतलब हैं, सोचने के लिए, भविष्यवाणी नहीं। पहले किस कार्ड पर बात करें?`;
+  return `Aapke ${payload.spreadName} ke liye asal mein nikaale gaye cards (Rider–Waite–Smith deck):\n${lines.join("\n")}\n\nYeh cards ke aam matlab hain, sochne ke liye, bhavishyavani nahi. Pehle kis card par baat karein?`;
 }
 
 export function noDrawReply(language: ConversationLanguage) {

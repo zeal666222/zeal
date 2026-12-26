@@ -73,13 +73,13 @@ test("the nine-step production Priya sequence: four fixes, eight preserved behav
     assert.equal(p4.modelCalls, 1);
     const p5 = await turn(f, PRIYA, "Using my saved birth details, tell me which house Jupiter occupies in my D1 Kundali and explain its significance in Hinglish.");
     const jupiter = chartOf(p5).chart.planets.find(({ planet }) => planet === "Jupiter");
-    assert.ok(p5.text.includes(`Jupiter — ${jupiter.sign}, bhav ${jupiter.house}`), p5.text);
+    assert.ok(p5.text.includes(`Jupiter — ${jupiter.sign}, house ${jupiter.house}`), p5.text);
     assert.equal(p5.modelCalls, 0);
     const p6 = await turn(f, PRIYA, "Compare my D1 and D9 Kundali. Explain the major differences, planetary strengths and what they traditionally indicate about my life. Give a detailed explanation in Hinglish without repeating my birth details.");
     assert.doesNotMatch(p6.text, PANEL_ONLY);
     const d9 = chartOf(p6).divisionalCharts.find(({ division }) => division === 9);
     assert.ok(p6.text.includes(`D1 Lagna: ${chartOf(p6).chart.ascendantSign} → D9 Lagna: ${d9.ascendantSign}`), p6.text);
-    assert.match(p6.text, /dignity (?:badhi|ghati)|vargottama|dignity nahi badalta/u);
+    assert.match(p6.text, /mazbooti (?:badhi|ghati)|vargottama|mazbooti dono charts mein nahi badalti/u);
     assert.doesNotMatch(p6.text, /20 August 1995|10:00 AM|Meerut/u, "birth details are not repeated");
     assert.equal(p6.modelCalls, 0);
     const p7 = await turn(f, PRIYA, "Analyze my D10 Kundali specifically for a career in software engineering and artificial intelligence. Explain my planetary strengths, challenges and practical career guidance in Hinglish.");

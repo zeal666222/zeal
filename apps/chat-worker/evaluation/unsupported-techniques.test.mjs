@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { offline } from "./worker-fixture.mjs";
 import { setupWithGraph } from "./p1-fixture.mjs";
 
-const NATAL = /\*\*Your chart\*\*|Calculated placements/u;
+const NATAL = /\*\*Your chart\*\*|Your placements/u;
 const CASES = [
   ["Z01-10", "ai-astro-ananya", "Calculate my solar return chart.", /A solar return \(Varshaphal\) is a separate technique/u],
   ["Z05-10", "ai-astro-emma", "Show my lunar return chart.", /A lunar return is a separate technique/u],

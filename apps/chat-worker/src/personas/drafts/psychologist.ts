@@ -73,7 +73,7 @@ export const psychologist = createDrafts("PSYCHOLOGIST", [
         "बिना",
         [
           "बिना दूसरी तरफ़ की बात सुने क्या उनकी नीयत तय है?",
-          "नहीं। जो हुआ, उसे अपनी व्याख्या से अलग रखें। चाहें तो अपनी ज़रूरत या सीमा साफ़ शब्दों में बता सकते हैं।"
+          "नहीं। जो हुआ, उसे अपने अंदाज़े से अलग रखिए। चाहें तो अपनी ज़रूरत या सीमा साफ़ शब्दों में बता सकते हैं।"
         ]
       ]
     ]
@@ -111,7 +111,7 @@ export const psychologist = createDrafts("PSYCHOLOGIST", [
         "bina",
         [
           "Bina poori baat jaane kya apna vichar likhna bekaar hai?",
-          "Nahi. Jo hua use likhein aur apne vichar ko sambhavna ki tarah alag rakhein."
+          "Nahi. Jo hua use likhiye, aur apne andaze ko pakki baat ki tarah nahi, alag se likhiye."
         ]
       ]
     ]

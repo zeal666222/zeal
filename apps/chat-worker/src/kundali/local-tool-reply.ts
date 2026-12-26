@@ -4,7 +4,9 @@ import { worldDeterministicText, type WorldLanguage } from "../support/world-lan
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
 import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
-import { careerDecisionReading, careerSummary, topicDeepReading } from "./topic-depth";
+import { careerDecisionReading, topicDeepReading } from "./topic-depth";
+import { careerConsultation } from "./career-consultation";
+import { lifeAreaReading } from "./life-area";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
   d1: "D1 · Rashi", d2: "D2 · Hora", d3: "D3 · Drekkana", d7: "D7 · Saptamsha", d9: "D9 · Navamsha",
@@ -25,17 +27,17 @@ export function chartHeadings(method: string): Record<PrivateAstrologyTool, stri
     [tool, labelled(tool as PrivateAstrologyTool) ? name + suffix : name])) as Record<PrivateAstrologyTool, string>;
 }
 const traditions: [string, string, string] = [
-  "These values describe a calculation or a traditional convention. They do not predict events.",
-  "ये गणना या परंपरागत पद्धति के परिणाम हैं। इनसे घटनाओं की भविष्यवाणी नहीं होती।",
-  "Yeh ganana ya parampara ke results hain. Inse events predict nahi hote.",
+  "This is what your chart shows and how astrology reads it; it can't tell you for sure what will happen.",
+  "यह आपके चार्ट की बात है और ज्योतिष इसे ऐसे पढ़ता है; आगे क्या होगा, यह चार्ट से तय नहीं होता।",
+  "Yeh aapke chart ki baat hai aur astrology ise aise padhti hai; aage kya hoga, yeh chart se tay nahi hota.",
 ];
 export const TRADITION_NOTES: readonly string[] = traditions;
 const vargaThemes: Partial<Record<PrivateAstrologyTool, [string, string, string]>> = {
-  d2: ["Hora is used traditionally to reflect on resources and their stewardship.", "होरा में संसाधनों और उनके उपयोग पर विचार किया जाता है।", "Hora mein resources aur unke istemal par socha jata hai."],
-  d3: ["Drekkana is traditionally associated with siblings and initiative.", "द्रेष्काण को पारंपरिक रूप से भाई-बहनों और पहल से जोड़ा जाता है।", "Drekkana ko parampara mein siblings aur initiative se joda jata hai."],
-  d7: ["Saptamsha traditionally addresses family and care. It cannot assess fertility.", "सप्तमांश को परिवार और देखभाल से जोड़ा जाता है। इससे प्रजनन क्षमता का आकलन नहीं होता।", "Saptamsha family aur care par sochne ka zariya hai. Isse fertility ka assessment nahi hota."],
-  d10: ["Dashamsha is a traditional lens for work and public responsibilities. It cannot establish career outcomes.", "दशमांश काम और सार्वजनिक ज़िम्मेदारियों पर विचार का पारंपरिक तरीका है। इससे करियर का परिणाम तय नहीं होता।", "Dashamsha kaam aur public responsibilities par sochne ka tareeka hai. Isse career ka outcome tay nahi hota."],
-  d12: ["Dwadashamsha invites reflection on family background without making claims about relatives.", "द्वादशांश से पारिवारिक पृष्ठभूमि पर विचार किया जाता है। इससे रिश्तेदारों के बारे में तथ्य तय नहीं होते।", "Dwadashamsha family background par sochne ka tareeka hai, relatives ke bare mein facts nahi."],
+  d2: ["Hora is used traditionally to reflect on resources and their stewardship.", "होरा (D2) से देखा जाता है कि आप पैसे और साधनों को कैसे सँभालते हैं।", "Hora (D2) se dekha jata hai ki aap paise aur resources ko kaise sambhalte hain."],
+  d3: ["Drekkana is traditionally associated with siblings and initiative.", "द्रेष्काण (D3) को भाई-बहनों और पहल से जोड़ा जाता है।", "Drekkana (D3) ko bhai-behan aur pehal se joda jata hai."],
+  d7: ["Saptamsha traditionally addresses family and care. It cannot assess fertility.", "सप्तमांश (D7) को परिवार और देखभाल से जोड़ा जाता है। इससे बच्चे होने की क्षमता नहीं आँकी जा सकती।", "Saptamsha family aur care par sochne ka zariya hai. Isse fertility ka assessment nahi hota."],
+  d10: ["Dashamsha (D10) is the career chart, used to look at work and public responsibilities. It can't decide career outcomes.", "दशमांश (D10) करियर का चार्ट है, जिससे काम और बाहर की ज़िम्मेदारियाँ देखी जाती हैं। इससे करियर का नतीजा तय नहीं होता।", "Dashamsha (D10) career ka chart hai, jisse kaam aur bahar ki zimmedariyan dekhi jaati hain. Isse career ka result tay nahi hota."],
+  d12: ["Dwadashamsha invites reflection on family background without making claims about relatives.", "द्वादशांश (D12) से परिवार की पृष्ठभूमि देखी जाती है। इससे रिश्तेदारों के बारे में कोई बात पक्की नहीं होती।", "Dwadashamsha family background par sochne ka tareeka hai, relatives ke bare mein facts nahi."],
 };
 
 /** The varga notes, said once per conversation like the tradition note. */
@@ -51,10 +53,10 @@ const signApproaches = {
   Gemini: 2, Libra: 2, Aquarius: 2, Cancer: 3, Scorpio: 3, Pisces: 3,
 } as const;
 const approaches = [
-  ["taking initiative", "पहल करने", "pahal karne"],
+  ["taking initiative", "पहल करने", "pehal karne"],
   ["building steadily", "धीरे-धीरे ठोस आधार बनाने", "dheere-dheere mazboot base banane"],
-  ["testing ideas through conversation", "बातचीत से विचार परखने", "baatcheet se ideas parakhne"],
-  ["noticing emotional signals", "भावनात्मक संकेत पहचानने", "jazbaati signals pehchanne"],
+  ["testing ideas through conversation", "बातचीत से आइडिया परखने", "baatcheet se ideas parakhne"],
+  ["noticing emotional signals", "मन की बातें पहचानने", "mann ki baatein pehchanne"],
 ] as const;
 const workThemes: Record<string, [string, string, string]> = {
   Sun: ["clarifying priorities and taking responsibility, as in project leadership", "प्राथमिकताएँ स्पष्ट करने और ज़िम्मेदारी लेने, जैसे परियोजना नेतृत्व", "priorities clear karne aur zimmedari lene, jaise project leadership"],
@@ -69,22 +71,22 @@ const workThemes: Record<string, [string, string, string]> = {
 const ELEMENT_TRAITS: readonly (readonly [string, string, string])[] = [
   [
     "Strengths: initiative, directness, and momentum when starting new projects. Growth areas: pacing yourself, listening before reacting, and sustaining routine follow-through.",
-    "खूबियाँ: पहल करने की ऊर्जा, स्पष्टता और नए काम शुरू करने का उत्साह। सुधार के क्षेत्र: गति संतुलित रखना, प्रतिक्रिया से पहले सुनना और नियमित निरंतरता बनाए रखना।",
-    "Khoobiyan: pahal karne ki energy, directness aur naye kaam shuru karne ka utsah. Sudhar ke area: apni pace balance rakhna, react karne se pehle sunna aur routine follow-through banaye rakhna.",
+    "खूबियाँ: पहल करने का जोश, सीधी बात और नया काम शुरू करने का उत्साह। सुधार के क्षेत्र: अपनी रफ़्तार सँभालना, जवाब देने से पहले सुनना और रोज़ का काम लगातार करते रहना।",
+    "Khoobiyan: pehal karne ki energy, directness aur naye kaam shuru karne ka utsah. Sudhar ke area: apni pace balance rakhna, react karne se pehle sunna aur routine follow-through banaye rakhna.",
   ],
   [
     "Strengths: steadiness, practical follow-through, and building reliable foundations. Growth areas: staying open to timely change and avoiding over-caution when plans shift.",
-    "खूबियाँ: स्थिरता, व्यावहारिक निरंतरता और मज़बूत आधार बनाना। सुधार के क्षेत्र: समय के साथ बदलाव को अपनाना और योजना बदलने पर अत्यधिक संकोच से बचना।",
+    "खूबियाँ: टिककर काम करना, काम पूरा करना और मज़बूत नींव बनाना। सुधार के क्षेत्र: समय के साथ बदलाव अपनाना और प्लान बदलने पर ज़रूरत से ज़्यादा हिचकिचाने से बचना।",
     "Khoobiyan: stability, practical follow-through aur mazboot base banana. Sudhar ke area: waqt ke saath badlav ko accept karna aur plan badalne par zaroorat se zyada hichkichahat se bachna.",
   ],
   [
     "Strengths: curiosity, clear communication, and connecting different ideas quickly. Growth areas: narrowing your focus to one priority at a time and grounding plans in action.",
-    "खूबियाँ: जिज्ञासा, स्पष्ट संवाद और विभिन्न विचारों को जल्दी जोड़ना। सुधार के क्षेत्र: एक समय में एक प्राथमिकता चुनना और विचारों को ठोस कदमों में बदलना।",
-    "Khoobiyan: jigyasa, saaf communication aur alag ideas ko jaldi jodna. Sudhar ke area: ek waqt mein ek priority par focus rakhna aur ideas ko concrete action mein badalna.",
+    "खूबियाँ: जानने की चाह, साफ़ बात कहना और अलग-अलग आइडिया जल्दी जोड़ना। सुधार के क्षेत्र: एक समय में एक काम पर ध्यान देना और आइडिया को असली कदमों में बदलना।",
+    "Khoobiyan: jaanne ki chah, saaf baat karna aur alag ideas ko jaldi jodna. Sudhar ke area: ek waqt mein ek priority par focus rakhna aur ideas ko concrete action mein badalna.",
   ],
   [
     "Strengths: empathy, emotional attentiveness, and reading nuance in people and situations. Growth areas: setting clear personal boundaries and not letting temporary moods steer long-term choices.",
-    "खूबियाँ: संवेदनशीलता, भावनात्मक समझ और स्थितियों की बारीकी पहचानना। सुधार के क्षेत्र: स्पष्ट व्यक्तिगत सीमाएँ तय करना और तात्कालिक भावनाओं में दीर्घकालिक निर्णय न बदलना।",
+    "खूबियाँ: दूसरों का दर्द समझना, मन की बात पहचानना और छोटी-छोटी बातें भाँप लेना। सुधार के क्षेत्र: अपनी हद साफ़ रखना और थोड़ी देर के मूड में बड़े फ़ैसले न बदलना।",
     "Khoobiyan: sensitivity, emotional samajh aur situations ki bariki pehchanna. Sudhar ke area: clear personal boundaries rakhna aur temporary moods mein long-term decisions na badalna.",
   ],
 ];
@@ -92,7 +94,7 @@ const ELEMENT_TRAITS: readonly (readonly [string, string, string])[] = [
 // How the Moon's element is traditionally read for emotional style (personality questions only).
 const MOON_STYLE: readonly (readonly [string, string, string])[] = [
   ["feelings tend to show quickly and settle through action", "भावनाएँ जल्दी व्यक्त होती हैं और कुछ करने से संतुलित होती हैं", "feelings jaldi dikhti hain aur kuch karne se settle hoti hain"],
-  ["emotional security tends to come from routine and tangible progress", "भावनात्मक सुरक्षा दिनचर्या और ठोस प्रगति से आती है", "emotional security routine aur thos progress se aati hai"],
+  ["emotional security tends to come from routine and tangible progress", "मन को सुकून रूटीन और दिखने वाली प्रगति से मिलता है", "emotional security routine aur thos progress se aati hai"],
   ["feelings are often processed by talking and thinking them through", "भावनाएँ अक्सर बातचीत और सोच-विचार से सुलझती हैं", "feelings aksar baat karke aur soch-vichar se suljhti hain"],
   ["feelings run deep and are shaped by closeness and a sense of safety", "भावनाएँ गहरी होती हैं और अपनापन व सुरक्षा उन्हें आकार देते हैं", "feelings gehri hoti hain aur apnapan aur safety unhe shape karte hain"],
 ];
@@ -117,11 +119,11 @@ function traitReading(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["ch
   if (focus === "personality" && approach) {
     lines.push(moon && style ? [
       `In your ${chartName}, the ${asc} ${rising} points to a temperament built around ${approach}, and the ${moon.sign} Moon in house ${moon.house} suggests ${style}.`,
-      `आपकी ${chartName} में ${asc} ${rising} ${approach} वाले स्वभाव की ओर संकेत करता है, और भाव ${moon.house} में ${moon.sign} चंद्रमा बताता है कि ${style}।`,
-      `Aapki ${chartName} mein ${asc} ${rising} ${approach} wale swabhav ki taraf ishara karta hai, aur bhav ${moon.house} mein ${moon.sign} Moon batata hai ki ${style}.`,
+      `आपकी ${chartName} में ${asc} ${rising} ${approach} वाले स्वभाव की ओर इशारा करता है, और घर ${moon.house} में ${moon.sign} चंद्रमा बताता है कि ${style}।`,
+      `Aapki ${chartName} mein ${asc} ${rising} ${approach} wale swabhav ki taraf ishara karta hai, aur house ${moon.house} mein ${moon.sign} Moon batata hai ki ${style}.`,
     ][i]! : [
       `In your ${chartName}, the ${asc} ${rising} points to a temperament built around ${approach}.`,
-      `आपकी ${chartName} में ${asc} ${rising} ${approach} वाले स्वभाव की ओर संकेत करता है।`,
+      `आपकी ${chartName} में ${asc} ${rising} ${approach} वाले स्वभाव की ओर इशारा करता है।`,
       `Aapki ${chartName} mein ${asc} ${rising} ${approach} wale swabhav ki taraf ishara karta hai.`,
     ][i]!);
   } else {
@@ -134,17 +136,17 @@ function traitReading(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["ch
   if (focus !== "weaknesses" && strengths) lines.push(strengths.trim());
   if (focus !== "strengths" && growth) lines.push(growth.trim());
   lines.push([
-    "These are traditional themes, not fixed judgements. Which of these feels most true in your daily life right now?",
-    "ये परंपरागत संकेत हैं, तय निर्णय नहीं। इनमें से कौन सी बात अभी आपके रोज़मर्रा जीवन में सबसे सच लगती है?",
-    "Yeh paramparik sanket hain, tay faisle nahi. Inmein se kaunsi baat abhi aapki daily life mein sabse sahi lagti hai?",
+    "These are tendencies astrology points to, not fixed judgements. Which of these feels most true for you right now?",
+    "ये ज्योतिष के इशारे हैं, पक्के फ़ैसले नहीं। इनमें से कौन-सी बात अभी आप पर सबसे ज़्यादा सही बैठती है?",
+    "Yeh astrology ke ishare hain, pakke faisle nahi. Inmein se kaunsi baat abhi aap par sabse zyada fit baithti hai?",
   ][i]!);
   return lines.join("\n");
 }
 
 const PRACTICAL_NEXT_STEP: readonly [string, string, string] = [
-  "Practical suggestion: pick one priority for the next 7 days, write down one concrete habit that supports it, and review how it feels at the end of the week.",
-  "व्यावहारिक सुझाव: अगले 7 दिनों के लिए एक मुख्य प्राथमिकता चुनें, उसके लिए एक ठोस आदत लिखें और सप्ताह के अंत में उसका अनुभव देखें।",
-  "Practical sujhav: agle 7 dinon ke liye ek main priority chunein, uske liye ek concrete habit likhein aur hafte ke end mein dekhein kya kaam aaya.",
+  "One practical step: pick one priority for the next 7 days, write down one concrete habit that supports it, and review how it feels at the end of the week.",
+  "एक छोटा कदम: अगले 7 दिनों के लिए एक ज़रूरी काम चुनिए, उसके लिए एक आदत लिखिए और हफ़्ते के आख़िर में देखिए कि कैसा लगा।",
+  "Ek practical kadam: agle 7 dinon ke liye ek main priority chunein, uske liye ek concrete habit likhein aur hafte ke end mein dekhein kya kaam aaya.",
 ];
 
 function chartTraitsAndGuidance(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["chart"],
@@ -164,7 +166,7 @@ function chartTraitsAndGuidance(tool: PrivateAstrologyTool, chart: PrivateKundal
     if (moon && sun) {
       parts.push([
         `Putting the core pieces together: your ${asc} rising lens shapes how you start, ${sun.sign} Sun reflects what gives direction, and ${moon.sign} Moon points to what keeps you emotionally steady.`,
-        `मुख्य बिंदुओं को साथ देखें: ${asc} लग्न/राइजिंग बताता है कि आप शुरुआत कैसे करते हैं, ${sun.sign} सूर्य दिशा और उद्देश्य को दर्शाता है, और ${moon.sign} चंद्रमा भावनात्मक संतुलन की ज़रूरत दिखाता है।`,
+        `मुख्य बातें साथ देखें: ${asc} लग्न बताता है कि आप शुरुआत कैसे करते हैं, ${sun.sign} सूर्य दिखाता है कि आपको दिशा कहाँ से मिलती है, और ${moon.sign} चंद्रमा बताता है कि मन को सुकून किससे मिलता है।`,
         `Core points ko saath dekhein: ${asc} rising batata hai aap shuruaat kaise karte hain, ${sun.sign} Sun direction aur purpose dikhata hai, aur ${moon.sign} Moon emotional balance ki zaroorat samjhata hai.`,
       ][i]!);
     }
@@ -182,8 +184,8 @@ function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["c
     const approach = planet && approaches[signApproaches[planet.sign as keyof typeof signApproaches]]?.[i];
     if (planet && approach) return "\n\n" + [
       `House ${planet.house} gives the area of life to look at. For ${planetLabel(planet.planet)} in ${planet.sign}, try the style of ${approach} there. Think of a recent situation where that helped and one where a different approach would have worked better.`,
-      `भाव ${planet.house} बताता है कि जीवन के किस हिस्से पर ध्यान दें। ${planet.sign} में ${planetLabel(planet.planet)} की स्थिति से वहाँ ${approach} के तरीके पर सोचें। हाल की किसी स्थिति में देखें कि इससे कहाँ मदद मिली और कहाँ दूसरा तरीका बेहतर होता।`,
-      `Bhav ${planet.house} se pata chalta hai kis life area par sochna hai. ${planet.sign} mein ${planetLabel(planet.planet)} ki placement se wahan ${approach} ke tareeke par sochiye. Koi recent example dekhein jahan yeh kaam aaya aur jahan doosra tareeka behtar hota.`,
+      `घर ${planet.house} बताता है कि ज़िंदगी के किस हिस्से पर ध्यान दें। ${planet.sign} में ${planetLabel(planet.planet)} की स्थिति से वहाँ ${approach} के तरीके पर सोचें। हाल की किसी स्थिति में देखें कि इससे कहाँ मदद मिली और कहाँ दूसरा तरीका बेहतर होता।`,
+      `House ${planet.house} se pata chalta hai kis life area par sochna hai. ${planet.sign} mein ${planetLabel(planet.planet)} ki placement se wahan ${approach} ke tareeke par sochiye. Koi recent example dekhein jahan yeh kaam aaya aur jahan doosra tareeka behtar hota.`,
     ][i];
   }
   if (tool === "d9" && scoped.topic === "relationships" && !scoped.planets.length) {
@@ -191,9 +193,9 @@ function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["c
     const venus = chart.planets.find(({ planet }) => planet === "Venus");
     const approach = venus && approaches[signApproaches[venus.sign as keyof typeof signApproaches]]?.[i];
     if (seventh?.lord && seventh.lordHouse && venus && approach) return "\n\n" + [
-      `For an ongoing commitment, use the D9 seventh-house ruler ${seventh.lord} in house ${seventh.lordHouse} as a prompt to notice where you share effort. Venus in ${venus.sign} adds a different angle on connection through ${approach}. Think of a commitment you share and name one expectation worth discussing together.`,
-      `किसी साझी प्रतिबद्धता पर सोचें। D9 में सप्तम भाव के स्वामी ${seventh.lord} का भाव ${seventh.lordHouse} में होना साझा प्रयास पर ध्यान देने का संकेत है। ${venus.sign} में शुक्र ${approach} के ज़रिए जुड़ाव की ओर ध्यान दिलाता है। एक ऐसी अपेक्षा चुनें जिस पर साथ बात करना उपयोगी होगा।`,
-      `Ek shared commitment par sochiye. D9 mein saatve bhav ke swami ${seventh.lord} bhav ${seventh.lordHouse} mein hain. Isse dekhein ki effort kahan share hota hai. ${venus.sign} mein Venus ${approach} ke zariye connection par sochne ka ek angle hai. Ek expectation chunein jis par saath baat karna useful ho.`,
+      `Think of a relationship you are in now. In your D9, the ruler of the 7th house (the house of partners), ${seventh.lord}, sits in house ${seventh.lordHouse}, so notice where the two of you share effort. Venus in ${venus.sign} suggests closeness grows through ${approach}. Name one expectation worth talking about together.`,
+      `किसी ऐसे रिश्ते के बारे में सोचिए जिसे आप निभा रहे हैं। D9 में 7वें घर (रिश्तों का घर) का मालिक ${seventh.lord} घर ${seventh.lordHouse} में है, इसलिए देखिए कि आप दोनों मेहनत कहाँ बाँटते हैं। ${venus.sign} में शुक्र बताता है कि ${approach} से अपनापन बढ़ता है। एक ऐसी उम्मीद चुनिए जिस पर साथ बैठकर बात करना अच्छा रहेगा।`,
+      `Kisi aise rishte ke baare mein sochiye jise aap nibha rahe hain. D9 mein 7th house (rishton ka ghar) ka malik ${seventh.lord} house ${seventh.lordHouse} mein hai, isliye dekhiye ki aap dono mehnat kahan baant-te hain. ${venus.sign} mein Venus batata hai ki ${approach} se apnapan badhta hai. Ek aisi ummeed chuniye jis par saath baith kar baat karna achha rahega.`,
     ][i];
   }
   if (tool === "d10" && !scoped.planets.length) {
@@ -205,13 +207,13 @@ function readingDetail(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["c
     return (context ? "\n\n" + context : "") + [
       `
 
-With ${tenth.lord} ruling the D10 10th house, consider ${strength}. Test the fit with one small project. Track which tasks hold your interest and ask someone familiar with the work for feedback.`,
+With ${tenth.lord} ruling the 10th house of your career chart (D10), consider ${strength}. Test the fit with one small project. Track which tasks hold your interest and ask someone familiar with the work for feedback.`,
       `
 
-D10 के दशम भाव के स्वामी ${tenth.lord} के आधार पर ${strength} पर विचार करें। एक छोटी परियोजना में इसे आज़माएँ। देखें किस काम में रुचि बनी रहती है और अनुभवी व्यक्ति से प्रतिक्रिया लें।`,
+करियर चार्ट (D10) में 10वें घर का मालिक ${tenth.lord} है, इसलिए ${strength} वाले काम पर ध्यान दीजिए। किसी छोटे प्रोजेक्ट में इसे आज़माइए, देखिए किस काम में मन लगा रहता है, और उस काम को जानने वाले किसी व्यक्ति से राय लीजिए।`,
       `
 
-D10 ke dasve bhav ke swami ${tenth.lord} se ${strength} par soch sakte hain. Ek chhote project mein try karein. Dekhein kis task mein interest bana rehta hai aur is kaam ko jaane wale se feedback lein.`,
+Career chart (D10) mein 10th house ka malik ${tenth.lord} hai, isliye ${strength} wale kaam par dhyan dijiye. Ek chhote project mein try karein. Dekhein kis task mein interest bana rehta hai aur is kaam ko jaane wale se feedback lein.`,
     ][i];
   }
   const asc = chart.ascendantSign;
@@ -221,7 +223,7 @@ D10 ke dasve bhav ke swami ${tenth.lord} se ${strength} par soch sakte hain. Ek 
   if (tool === "western" && scoped.elaboration && sun && moon && scoped.planets.includes("Sun") && scoped.planets.includes("Moon")) {
     return [
       `\n\nTry separating motivation from emotional support. Use your ${sun.sign} Sun as a prompt to name what matters in one current decision. Use your ${moon.sign} Moon to name a routine or kind of support that would help you follow through.`,
-      `\n\nप्रेरणा और भावनात्मक सहारे पर अलग-अलग विचार करें। ${sun.sign} सूर्य से सोचें कि किसी मौजूदा निर्णय में क्या मायने रखता है। ${moon.sign} चंद्रमा से सोचें कि कौन सी दिनचर्या या सहयोग उस निर्णय को निभाने में मदद करेगा।`,
+      `\n\nजो चीज़ आपको आगे बढ़ाती है और जो आपको सहारा देती है, उन्हें अलग-अलग सोचिए। ${sun.sign} सूर्य से सोचें कि किसी मौजूदा निर्णय में क्या मायने रखता है। ${moon.sign} चंद्रमा से सोचें कि कौन सी दिनचर्या या सहयोग उस निर्णय को निभाने में मदद करेगा।`,
       `\n\nMotivation aur emotional support alag sochiye. ${sun.sign} Sun se ek current decision mein zaroori cheez pehchanein. ${moon.sign} Moon se woh routine ya support sochein jo aage badhne mein madad kare.`,
     ][i];
   }
@@ -232,7 +234,7 @@ D10 ke dasve bhav ke swami ${tenth.lord} se ${strength} par soch sakte hain. Ek 
 Read the three together: ${sun.sign} Sun is a lens for what feels worth pursuing, ${moon.sign} Moon for what helps you feel settled, and ${asc} Rising for how you enter unfamiliar situations. Think of a recent first meeting. Where did your way of ${approach} support what you wanted, and what would have helped you feel more at ease?`,
       `
 
-तीनों को साथ देखें। ${sun.sign} सूर्य उद्देश्य पर, ${moon.sign} चंद्रमा भावनात्मक सहजता पर और ${asc} राइजिंग नई स्थिति में पहले कदम पर विचार का संकेत देते हैं। किसी हाल की पहली मुलाक़ात में देखें कि ${approach} के तरीके ने कहाँ मदद की और सहजता के लिए क्या चाहिए था।`,
+तीनों को साथ देखें: ${sun.sign} सूर्य बताता है कि आपको क्या करने लायक लगता है, ${moon.sign} चंद्रमा बताता है कि मन को सुकून किससे मिलता है, और ${asc} राइजिंग बताता है कि आप नई जगह पर पहला कदम कैसे रखते हैं। किसी हाल की पहली मुलाक़ात में देखें कि ${approach} के तरीके ने कहाँ मदद की और सहजता के लिए क्या चाहिए था।`,
       `
 
 Teenon ko saath dekhein. ${sun.sign} Sun purpose par, ${moon.sign} Moon emotional comfort par aur ${asc} Rising nayi situation mein aapki shuruaat par sochne ka lens hai. Ek recent pehli mulaqat yaad karein. Kahan ${approach} ka tareeka kaam aaya aur kahan zyada comfort chahiye tha?`,
@@ -245,27 +247,27 @@ Teenon ko saath dekhein. ${sun.sign} Sun purpose par, ${moon.sign} Moon emotiona
 Read ${asc} Navamsha lagna and its ${moon.sign} Moon as prompts for how commitments mature. Pick one commitment you want to sustain. When does ${approach} help, and what kind of support makes it easier to follow through?`,
       `
 
-${asc} नवांश लग्न और उसके ${moon.sign} चंद्रमा से प्रतिबद्धताओं पर विचार करें। एक प्रतिबद्धता चुनें। उसे निभाने में ${approach} का तरीका और दूसरों का कौन सा सहयोग मदद करता है?`,
+D9 (नवांश) में लग्न ${asc} और चंद्रमा ${moon.sign} है; इससे देखा जाता है कि रिश्ते और वादे समय के साथ कैसे पकते हैं। कोई एक वादा चुनिए जिसे आप निभाना चाहते हैं। उसमें ${approach} का तरीका कब काम आता है, और किसका साथ उसे आसान बनाता है?`,
       `
 
-${asc} Navamsha lagna aur ${moon.sign} Moon se commitments par sochiye. Ek commitment chunein. Use nibhane mein ${approach} ka tareeka aur kis tarah ka support madad karta hai?`,
+D9 (Navamsha) mein lagna ${asc} aur Moon ${moon.sign} hai; isse dekha jata hai ki rishte aur vaade waqt ke saath kaise pakte hain. Koi ek vaada chuniye jise aap nibhana chahte hain. Usmein ${approach} ka tareeka kab kaam aata hai, aur kiska saath use aasaan banata hai?`,
     ][i] : [
       `
 
 ${asc} D1 lagna and ${moon.sign} Moon give two lenses for everyday choices. Recall a recent change of routine. When did ${approach} help you get started, and what helped you settle into the change?`,
       `
 
-${asc} D1 लग्न और ${moon.sign} चंद्रमा से दिनचर्या के चुनावों पर विचार करें। किसी हालिया बदलाव में ${approach} से कहाँ मदद मिली और बदलाव के बाद सहज होने के लिए क्या उपयोगी रहा?`,
+आपका लग्न ${asc} और चंद्रमा ${moon.sign} में है; ये रोज़ के फ़ैसलों को समझने में मदद करते हैं। हाल के किसी बदलाव को याद कीजिए: ${approach} से कहाँ मदद मिली, और नए माहौल में सहज होने में किस चीज़ ने साथ दिया?`,
       `
 
-${asc} D1 lagna aur ${moon.sign} Moon se roz ke decisions par sochiye. Ek recent routine change yaad karein. Kahan ${approach} se shuruaat mein madad mili, aur kis cheez se aap settle hue?`,
+Aapka lagna ${asc} aur Moon ${moon.sign} mein hai; yeh roz ke faislon ko samajhne mein madad karte hain. Koi recent badlav yaad kijiye: ${approach} se kahan madad mili, aur kis cheez se aap settle hue?`,
     ][i];
   }
   return "";
 }
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
-  language: ConversationLanguage, worldLang?: WorldLanguage) {
+  language: ConversationLanguage, worldLang?: WorldLanguage, consultantId?: string) {
   const explained = new Set<string>();
   const asked = new Set(intent.topics?.length ? intent.topics : [intent.topic]);
   const i = worldLang ? 0 : language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
@@ -281,7 +283,24 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   }
   const summaries = snapshot.summaries;
   const tools = [...new Set(intent.tools ?? [])];
-  const unavailableBase = ["Unavailable in this consultant’s verified tools.", "इस सलाहकार के सत्यापित टूल में उपलब्ध नहीं है।",
+  // A first career reading is answered as one consultation, not as separate D10 and D1 placement lists that repeat the
+  // same interpretation. A named chart, planet, field, comparison or degrees keeps the placement reading.
+  if (!worldLang && !intent.stage && intent.topic === "career" && !(intent.topics && intent.topics.length > 1)
+    && !intent.planets.length && !intent.field && !intent.comparison && !intent.traitsFocus && !intent.includeAscendant
+    && !intent.degrees && !intent.contrast && !intent.explicitTools?.length
+    && tools.some((tool) => tool === "d10" || tool === "d1" || tool === "western")) {
+    const consultation = careerConsultation(snapshot, i, consultantId, names);
+    if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
+      + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
+  }
+  // Health, the mind, a parent, home, children or studies: that area's own reading, not the general overview.
+  if (!worldLang && !intent.stage && intent.area && !intent.planets.length && !intent.traitsFocus && !intent.includeAscendant
+    && !intent.degrees && !intent.explicitTools?.length && tools.some((tool) => tool === "d1" || tool === "western" || tool === "d9")) {
+    const reading = lifeAreaReading(snapshot, intent.area, i, western ? names.western : names.d1);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading + "\n\n"
+      + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
+  }
+  const unavailableBase = ["Unavailable in this consultant’s verified tools.", "यह जानकारी इस सलाहकार के टूल में उपलब्ध नहीं है।",
     "Is consultant ke verified tools mein available nahi hai."][i]!;
   const unavailable = worldDeterministicText("tool_unavailable", worldLang, unavailableBase);
   const chartFor = (tool: PrivateAstrologyTool) => western ? tool === "western" ? snapshot.chart : undefined
@@ -319,7 +338,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
         + selected.map(p => p.planet + " — " + p.sign).join("; ");
     }
     if (tool === "transit" && intent.transitDate !== undefined && !summaries?.transit) {
-      value = ["Enter a valid transit date as YYYY-MM-DD.", "गोचर की तारीख YYYY-MM-DD में दें।",
+      value = ["Enter a valid transit date as YYYY-MM-DD.", "गोचर (अभी ग्रहों की चाल) की तारीख YYYY-MM-DD में दीजिए।",
         "Gochar ki valid date YYYY-MM-DD mein dein."][i];
     }
     if (!western && tool === "nakshatra" && summaries?.moon) {
@@ -351,7 +370,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const careerTool = tools.find((tool) => (tool === "d10" || tool === "d1" || tool === "western") && chartFor(tool));
   const careerChart = careerTool && chartFor(careerTool);
   if (intent.comparison && careerChart && !chartComparison) {
-    const house = ["house", "भाव", "bhav"][i];
+    const house = ["house", "घर", "house"][i];
     const p10 = careerChart.planets.filter((p) => p.house === 10).map((p) => `${planetLabel(p.planet)} (${p.sign})`);
     const p7_11 = careerChart.planets.filter((p) => p.house === 7 || p.house === 11).map((p) => `${planetLabel(p.planet)} (${house} ${p.house}, ${p.sign})`);
     const saturn = careerChart.planets.find((p) => p.planet === "Saturn");
@@ -361,11 +380,11 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     const h711Text = p7_11.length ? p7_11.join(", ") : mercury ? `Mercury (${house} ${mercury.house}, ${mercury.sign})` : "—";
     comparisonNote = (intent.comparison === "job-vs-business" ? [
       `**Career comparison (structured roles vs. independent business)**\n- Structured service & public responsibility (10th house / Saturn): ${h10Text}\n- Independent trade, partnerships & gains (7th/11th houses / Mercury): ${h711Text}\nBoth paths remain open choices; weigh your practical skills and risk tolerance alongside these symbolic themes.`,
-      `**करियर तुलना (नौकरी बनाम व्यवसाय)**\n- संरचित सेवा और कर्म (दशम भाव / शनि): ${h10Text}\n- स्वतंत्र व्यापार, साझेदारी और लाभ (सप्तम/एकादश भाव / बुध): ${h711Text}\nये केवल पारंपरिक संकेत हैं; व्यावहारिक कौशल और परिस्थिति के अनुसार निर्णय लें।`,
+      `**करियर तुलना (नौकरी या अपना काम)**\n- तय ढाँचे वाली नौकरी (10वाँ घर / शनि): ${h10Text}\n- अपना व्यापार, साझेदारी और कमाई (7वाँ/11वाँ घर / बुध): ${h711Text}\nये सिर्फ़ ज्योतिष के इशारे हैं; फ़ैसला अपने हुनर और हालात देखकर लीजिए।`,
       `**Career comparison (job vs. business)**\n- Structured role & 10th house / Saturn: ${h10Text}\n- Independent business & 7th/11th houses / Mercury: ${h711Text}\nYeh symbolic themes hain — practical skills aur stability ke hisaab se decision lein.`,
     ][i] : [
       `**Career comparison**\n- 10th house / Saturn placement: ${h10Text}\n- Mercury / 7th–11th placement: ${h711Text}\nUse these verified placements to compare structured versus analytical/collaborative work styles without treating them as fixed outcomes.`,
-      `**करियर तुलना**\n- दशम भाव / शनि: ${h10Text}\n- बुध / सप्तम-एकादश भाव: ${h711Text}\nइन सत्यापित स्थितियों का उपयोग कार्यशैली की तुलना के लिए करें।`,
+      `**करियर तुलना**\n- 10वाँ घर / शनि: ${h10Text}\n- बुध / 7वाँ-11वाँ घर: ${h711Text}\nइनसे अपने काम करने के तरीके की तुलना कर सकते हैं।`,
       `**Career comparison**\n- 10th house / Saturn: ${h10Text}\n- Mercury / 7th–11th: ${h711Text}\nIn verified placements se apni working style compare kar sakte hain.`,
     ][i]);
     comparisonNote = comparisonNote.replace(/\*\*\n/u, ` — ${chartName}**\n`) + "\n\n";
@@ -379,11 +398,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const disclaimer = worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   const supportingSections = sections.filter((_, index) =>
     fieldTool !== "d10" || tools[index] !== "d1" || intent.explicitTools?.includes("d1") || (intent.topics?.length ?? 0) > 1);
-  // A first career reading opens with what a consultant would say first, from the same verified facts shown below.
-  const summary = !western && !worldLang && intent.topic === "career" && !(intent.topics && intent.topics.length > 1)
-    && !intent.planets.length && !intent.field && !intent.comparison && !chartComparison && !intent.traitsFocus
-    ? careerSummary(snapshot, i) : undefined;
-  const body = (summary ? summary + "\n\n" : "") + (chartComparison ? chartComparison + "\n\n" : "") + (fieldNote ? fieldNote + "\n\n" : "") + comparisonNote
+  const body = (chartComparison ? chartComparison + "\n\n" : "") + (fieldNote ? fieldNote + "\n\n" : "") + comparisonNote
     // "What is the difference between my D1 and D9?" is answered by the comparison; the two charts are already in the panel.
     + (chartComparison && intent.contrast && !fieldNote && intent.topic === "overview" ? "" : supportingSections.join("\n\n"));
   return chartHeader(language, worldLang) + "\n" + body.trimEnd() + "\n\n" + disclaimer;
@@ -402,8 +417,8 @@ const SIDE_BY_SIDE: [string, string, string, string, string, string][] = [
     "The two zodiacs are offset by the ayanamsa, so a placement can sit one sign earlier in the sidereal chart. Each list comes from its own calculation, and houses are counted separately in each; read each placement in its own system.",
     "Unavailable: the two charts could not both be verified."],
   ["आमने-सामने", "ट्रॉपिकल", "निरयन", "लग्न",
-    "दोनों राशि चक्रों में अयनांश का अंतर होता है, इसलिए निरयन चार्ट में कोई ग्रह एक राशि पहले दिख सकता है। हर सूची अपनी अलग गणना से है और भाव भी अलग-अलग गिने गए हैं; हर स्थिति को उसकी अपनी पद्धति में पढ़ें।",
-    "अनुपलब्ध: दोनों चार्ट सत्यापित नहीं हो सके।"],
+    "दोनों राशि चक्रों में अयनांश (लगभग 24° का फ़र्क) होता है, इसलिए निरयन चार्ट में कोई ग्रह एक राशि पहले दिख सकता है। हर सूची अपने अलग हिसाब से बनी है और घर भी अलग गिने गए हैं; हर ग्रह को उसके अपने तरीके में पढ़िए।",
+    "अभी उपलब्ध नहीं: दोनों चार्ट की जाँच पूरी नहीं हो सकी।"],
   ["Side by side", "tropical", "sidereal", "Ascendant",
     "Dono zodiacs mein ayanamsa ka antar hota hai, isliye sidereal chart mein koi placement ek sign pehle aa sakta hai. Har list apni alag calculation se hai aur houses bhi alag gine gaye hain; har placement ko uske apne system mein padhein.",
     "Unavailable: dono charts verify nahi ho sake."],
