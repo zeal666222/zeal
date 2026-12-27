@@ -115,6 +115,10 @@ export function relationshipConsultation(snapshot: PrivateKundaliChart, i: numbe
     [venusLine, occupantLine].filter(Boolean).join(" "),
     navamsha,
     outlook,
+    // One small step, so a "pehla step kya hai?" follow-up can point back to it.
+    ["One small step: this week, have one unhurried conversation with your partner, or someone close, about what each of you needs.",
+      "एक छोटा कदम: इस हफ़्ते अपने साथी से, या किसी क़रीबी से, आराम से एक बात कीजिए कि आप दोनों को क्या चाहिए।",
+      "Ek chhota kadam: is hafte apne partner se, ya kisi kareebi se, aaram se ek baat kijiye ki aap dono ko kya chahiye."][i]!,
     ["Are you in a relationship right now, or hoping to find the right person?", "अभी आप किसी रिश्ते में हैं, या सही साथी ढूँढ रहे हैं?",
       "Abhi aap kisi rishte mein hain, ya sahi partner dhoondh rahe hain?"][i]!,
   ].filter(Boolean).join("\n\n");

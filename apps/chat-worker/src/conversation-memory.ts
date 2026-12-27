@@ -1,4 +1,5 @@
 import { isDeliveryChange } from "./support/multilingual";
+import { readingFollowUp } from "./support/repeat-turn";
 
 export const MEMORY_VERSION = "9e-v1";
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -78,8 +79,10 @@ export function buildConversationMemory(history: MemoryMessage[], request: strin
   const correction = isCorrection(request);
   const switched = SWITCH.test(request);
   const shortIntent = conversational ? shortTurnIntent(request) : undefined;
+  // "Simple words mein samjhao", "mera pehla step kya ho?": about the answer just given and the question behind it.
+  const readingAsk = conversational && Boolean(readingFollowUp(request));
   const contextual = conversational && /^(?:can you tell me (?:when|if)|when (?:will|can) i|ab batao|haan batao)\b/iu.test(request);
-  const followUp = !correction && !switched && (tarotFollowUp || deliveryChange || Boolean(shortIntent) || contextual || FOLLOW.test(request)
+  const followUp = !correction && !switched && (tarotFollowUp || deliveryChange || Boolean(shortIntent) || readingAsk || contextual || FOLLOW.test(request)
     || (multilingual && (FOLLOW_REFERENCE.test(request) || /^(?:usi|phir|pichhl[ae]|uska|उसका|उसी|पहले वाले)(?:[\s?।]|$)/iu.test(request)
       // "Kya kya hai usme", "isme aur kya hai": a pointer back at the previous answer, wherever it sits in the turn.
       || /\b(?:usme|isme|usmein|ismein|us\s+m[ae]in|is\s+m[ae]in)\b|उसमें|इसमें/iu.test(request))));
@@ -110,8 +113,9 @@ export function buildConversationMemory(history: MemoryMessage[], request: strin
     relevance.set(message, hits);
     return hits;
   }
-  const topicAnchor = shortIntent ? groups.map((group) => group.some(({ role, content }) =>
-    role === "user" && !shortTurnIntent(content) && !isDeliveryChange(content))).lastIndexOf(true) : -1;
+  // The question the conversation is about: the latest seeker turn that is not itself a short or reading follow-up.
+  const topicAnchor = shortIntent || readingAsk ? groups.map((group) => group.some(({ role, content }) =>
+    role === "user" && !shortTurnIntent(content) && !isDeliveryChange(content) && !readingFollowUp(content))).lastIndexOf(true) : -1;
   const approachHistory = correction || switched ? [] : groups.flat().reverse();
   const approach = conversational && [request, ...approachHistory.flatMap(({ role, content }) => role === "user" ? [content] : [])]
     .map((text) => {

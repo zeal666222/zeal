@@ -1,5 +1,6 @@
 import { CELTIC_POSITIONS, MINOR_DETAIL } from "../../../../packages/utils/src/rws-editorial";
 import { EXISTING_TAROT_TERMS } from "../support/domain-terms";
+import { readingFollowUp } from "../support/repeat-turn";
 
 // Compact tarot deck for chat worker — card names, keywords, and guidance only.
 // Minor-card meanings are shared with the web deck. Chat keeps its persisted IDs.
@@ -162,7 +163,9 @@ export function classifyTarotIntent(message: string, justDiscussedSpread = false
   const explaining = /\b(?:how (?:do|does|should|to)|how can i|what (?:is|does)|explain)\b|कैसे|क्या मतलब|kaise|matlab/iu.test(text);
   if (!explaining && !NEGATED_DRAW.test(text) && (EXPLICIT_DRAW.test(text) || NAMED_DRAW.test(text) || READING_REQUEST.test(text) || ANY_READING_REQUEST.test(text))) return "draw";
   if (multilingual && justDiscussedSpread && EXISTING_TAROT_TERMS.test(text)) return "follow-up";
-  if (FOLLOW_UP.test(text) || (justDiscussedSpread && (IMPLICIT_FOLLOW_UP.test(text) || SPREAD_CONTEXT_FOLLOW_UP.test(text)))) return "follow-up";
+  // "What's one practical next step?", "simple words mein samjhao" right after a draw: about the cards just drawn.
+  if (FOLLOW_UP.test(text) || (justDiscussedSpread && (IMPLICIT_FOLLOW_UP.test(text) || SPREAD_CONTEXT_FOLLOW_UP.test(text)
+    || readingFollowUp(text)))) return "follow-up";
   if (!TAROT_TERMS.test(text)) return "none";
   return /\bspread\b|स्प्रेड/iu.test(text) ? "spread-explanation" : "concept";
 }
