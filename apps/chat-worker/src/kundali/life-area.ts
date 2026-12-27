@@ -132,7 +132,8 @@ const FEELING: Tri = ["Feeling tense so much of the time is draining, so let's l
   "Itni tension rehna sach mein thaka deta hai, to chaliye ise aaram se dekhte hain."];
 
 /** The answer to a chart question about one area of life, read only from the verified snapshot. */
-export function lifeAreaReading(snapshot: PrivateKundaliChart, area: LifeArea, i: number, chartLabel: string) {
+export function lifeAreaReading(snapshot: PrivateKundaliChart, area: LifeArea, i: number, chartLabel: string,
+  show: "hidden" | "shown" | "only" = "hidden") {
   const config = CONFIG[area];
   // "D1 · Rashi" or "Western natal · Tropical": the method itself is in the method note, once per conversation.
   const chartName = chartLabel.split(" · ").slice(0, 2).join(" · ");
@@ -146,15 +147,15 @@ export function lifeAreaReading(snapshot: PrivateKundaliChart, area: LifeArea, i
 
   // 1. The answer: the area's house and where its ruler sits.
   const opening = [
-    `In your chart, astrology reads ${config.name[0]} from your ${houseWord(primary, 0)} (${primaryMeaning[0]}). Its ruler, ${lordName}, ${ownHouse
-      ? "sits in that same house, which astrology reads as this part of life standing on its own feet"
-      : `sits in your ${houseWord(lord.house, 0)}, which ties it to ${topicOf(lord.house, 0)}`}.`,
-    `आपकी कुंडली में ${config.name[1]} के लिए आपका ${HI_DIRECT[primary - 1]} घर (${primaryMeaning[1]}) देखा जाता है। इसका मालिक ${lordName} ${ownHouse
-      ? "उसी घर में बैठा है, जिसका मतलब है कि ज़िंदगी का यह हिस्सा अपने दम पर चलता है"
-      : `आपके ${houseWord(lord.house, 1)} में बैठा है, जो इसे ${topicOf(lord.house, 1)} से जोड़ता है`}।`,
-    `Aapki kundali mein ${config.name[2]} ke liye aapka ${houseWord(primary, 2)} (${primaryMeaning[2]}) dekha jata hai. Iska malik ${lordName} ${ownHouse
-      ? "usi house mein baitha hai, jiska matlab hai ki zindagi ka yeh hissa apne dum par chalta hai"
-      : `aapke ${houseWord(lord.house, 2)} mein baitha hai, jo ise ${topicOf(lord.house, 2)} se jodta hai`}.`,
+    `Your chart reads ${config.name[0]} through the house of ${primaryMeaning[0]}. Its ruling planet, ${lordName}, ${ownHouse
+      ? "sits right there, which is read as this part of life standing on its own feet"
+      : `sits where your chart shows ${topicOf(lord.house, 0)}, so the two are tied together for you`}.`,
+    `${config.name[1]} के लिए कुंडली में '${primaryMeaning[1]}' वाला घर देखा जाता है। इसका मालिक ${lordName} ${ownHouse
+      ? "उसी घर में बैठा है, यानी ज़िंदगी का यह हिस्सा अपने दम पर चलता है"
+      : `वहाँ बैठा है जहाँ कुंडली ${topicOf(lord.house, 1)} दिखाती है, तो आपके लिए ये दोनों बातें जुड़ी हैं`}।`,
+    `${config.name[2].charAt(0).toUpperCase() + config.name[2].slice(1)} ke liye kundali mein '${primaryMeaning[2]}' wala house dekha jata hai. Iska malik ${lordName} ${ownHouse
+      ? "usi house mein baitha hai, yaani zindagi ka yeh hissa apne dum par chalta hai"
+      : `wahan baitha hai jahan kundali ${topicOf(lord.house, 2)} dikhati hai, to aapke liye yeh dono baatein judi hain`}.`,
   ][i]!;
 
   // 2. Planets in that house, if any (the nodes too: they are part of the verified chart).
@@ -178,9 +179,9 @@ export function lifeAreaReading(snapshot: PrivateKundaliChart, area: LifeArea, i
         `${planet!.sign} इसकी मज़बूत राशियों में से है, इसलिए यह आपकी एक स्वाभाविक ताक़त है`,
         `${planet!.sign} iski mazboot rashiyon mein se hai, isliye yeh aapki ek natural taqat hai`] : undefined;
   const planetLine = planet ? [
-    `${planetLabel(planet.planet)}, which astrology links with ${planetRole[0]}, is in ${planet.sign} ${planet.house === primary ? "right in this house" : `in your ${houseWord(planet.house, 0)} (${topicOf(planet.house, 0)})`}${strength ? `; ${strength[0]}` : ""}.`,
-    `${planetLabel(planet.planet)}, जिसे ज्योतिष में ${planetRole[1]} से जोड़ा जाता है, ${planet.sign} में ${planet.house === primary ? "इसी घर में" : `आपके ${houseWord(planet.house, 1)} (${topicOf(planet.house, 1)}) में`} है${strength ? `; ${strength[1]}` : ""}।`,
-    `${planetLabel(planet.planet)}, jise astrology mein ${planetRole[2]} se joda jata hai, ${planet.sign} mein ${planet.house === primary ? "isi house mein" : `aapke ${houseWord(planet.house, 2)} (${topicOf(planet.house, 2)}) mein`} hai${strength ? `; ${strength[2]}` : ""}.`,
+    `${planetLabel(planet.planet)}, the planet of ${planetRole[0]}, is in ${planet.sign}${planet.house === primary ? " in that same house" : `, where your chart shows ${topicOf(planet.house, 0)}`}${strength ? `; ${strength[0]}` : ""}.`,
+    `${planetRole[1]} का ग्रह ${planetLabel(planet.planet)} ${planet.sign} में है${planet.house === primary ? ", उसी घर में" : `, जहाँ कुंडली ${topicOf(planet.house, 1)} दिखाती है`}${strength ? `; ${strength[1]}` : ""}।`,
+    `${planetRole[2].charAt(0).toUpperCase() + planetRole[2].slice(1)} ka grah ${planetLabel(planet.planet)} ${planet.sign} mein hai${planet.house === primary ? ", usi ghar mein" : `, jahan kundali ${topicOf(planet.house, 2)} dikhati hai`}${strength ? `; ${strength[2]}` : ""}.`,
   ][i]! : "";
 
   // A second house (health, home, studies) is named in the details, not explained again: three factors are enough.
@@ -196,12 +197,14 @@ export function lifeAreaReading(snapshot: PrivateKundaliChart, area: LifeArea, i
     ...(planet ? [`- ${planetLabel(planet.planet)}: ${planet.sign}, ${house[i]} ${planet.house}`] : []),
   ];
 
+  const detailBlock = `**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}**\n${details.join("\n")}`;
+  if (show === "only") return detailBlock;
   return [
     (area === "mind" ? FEELING[i] + " " : "") + opening,
     [inHouse, planetLine].filter(Boolean).join(" "),
     config.limit?.[i] ?? "",
     STEP[i] + config.step[i],
     config.question[i],
-    `**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}**\n${details.join("\n")}`,
+    show === "shown" ? detailBlock : "",
   ].filter(Boolean).join("\n\n");
 }

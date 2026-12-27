@@ -22,6 +22,8 @@ const PLANETS = {
   Pluto: /\bpluto\b/iu,
 };
 
+/** The turn names a life topic (career, relationships, money): a new question, not a request to restate. */
+export const namesLifeTopic = (text: string) => CAREER.test(text) || RELATIONSHIPS.test(text) || WEALTH.test(text);
 export type InterpretationPlanet = keyof typeof PLANETS;
 export const isPlanetName = (name: string) => Object.values(PLANETS).some((pattern) => pattern.exec(name)?.[0] === name);
 export type PrivateAstrologyTool = "d1" | "d2" | "d3" | "d7" | "d9" | "d10" | "d12"
@@ -63,6 +65,8 @@ export type InterpretationIntent = {
   moneyContext?: MoneyContext;
   /** The seeker asked which chart facts an answer comes from: only then are chart details shown. */
   showDetails?: boolean;
+  /** "Chart details?" after a career or life-area reading: only the facts behind that reading. */
+  detailsOnly?: boolean;
   /** "Aane wale do saal kaise rahenge?": the dated outlook from the verified periods. */
   outlook?: boolean;
   /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
@@ -116,7 +120,8 @@ const WEALTH = /\b(?:wealth|money|finances?|financial|income|earnings|paisa|pais
 const MARRIAGE_WHEN = /\b(?:shaadi|shadi|vivah|marriage)\b[^?.!।]*\bkab\b|\bkab\b[^?.!।]*\b(?:shaadi|shadi|vivah)\b/iu;
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const PLACEMENT_WORD = /\b(?:the|and|sun|moon|rising|ascendant|lagna|mars|mercury|jupiter|venus|saturn|rahu|ketu|signs?)\b/giu;
-const ELABORATE = /^(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|what does (?:it|that) mean|go deeper|tell me more|aur detail mein batao|iska kya matlab(?: hai)?|इसे विस्तार से समझाइए|इसका क्या मतलब है)[?.!।\s]*$/iu;
+// A leading "yes"/"haan" answers the consultant's own offer to go deeper.
+const ELABORATE = /^(?:(?:yes|yeah|sure|ok(?:ay)?|haan(?: ji)?|han|ji(?: haan)?|हाँ(?: जी)?)[,.!]?\s+)?(?:please )?(?:explain (?:it|that)(?: in (?:more )?detail)?|what does (?:it|that) mean|go deeper|tell me more|(?:aur )?detail mein (?:batao|bataiye|samjhao)|iska kya matlab(?: hai)?|इसे विस्तार से समझाइए|इसका क्या मतलब है)[?.!।\s]*$/iu;
 export const isChartContinuation = (text: string) => ELABORATE.test(text) || isDeliveryChange(text);
 // Spelling variants seen in live chats: "personaliti", "strenghts", "weeknesses", "kamjoriyan", "swabhaav".
 const ASKS_STRENGTHS = /\b(?:stren(?:gth|ght|th)s?|khoo?bi(?:yan|yaan|ya)?|khubi(?:yan|yaan|ya)?|achhai(?:yan|yaan)?|good (?:qualities|points))\b|खूबी|खूबियाँ|खूबियां|ख़ूबियाँ|ताकत|ताक़त|अच्छाइयाँ/iu;
@@ -251,6 +256,12 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       degrees: false, asksDetail: false, money: moneyFacet, moneyAsked: asked, ...(situation ? { moneyContext: situation } : {}) };
     return { kind: "interpret", intent } as const;
   }
+  // "Kis basis par?", "chart details dikhao" after a career or life-area reading: the facts behind it, nothing more.
+  if (extended && previous && ASKS_CHART_DETAILS.test(text) && !planets.length && !navamsa && !aboutOtherPerson(text)
+    && !previous.stage && !previous.money && (previous.area || previous.topic === "career" && !previous.planets?.length)) {
+    const intent: InterpretationIntent = { ...previous, detailsOnly: true, showDetails: true };
+    return { kind: "interpret", intent } as const;
+  }
   // The outlook alone: no life topic, planet, technique, third person or exact-date request in the turn.
   if (extended && (chartReady || previous) && OUTLOOK.test(text) && !CAREER.test(text) && !RELATIONSHIPS.test(text)
     && !WEALTH.test(text) && !planets.length && !includeAscendant && !navamsa && !scope.only && !aboutOtherPerson(text)
@@ -300,6 +311,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     degrees: false, asksDetail: true, stage } satisfies InterpretationIntent } as const);
   // "Aur batao" or "jo bhi hai, detail mein" right after a topic reading goes deeper into that topic before moving on.
   if (extended && asksMore && readTopic && !planetReading) return deeper(readTopic, "deep");
+  // "Haan, detail mein batao" / "yes, go deeper": accepting the offer to go deeper into the topic just read.
+  if (extended && elaboration && readTopic && !planetReading && !namesTopic && !aboutOtherPerson(text)) return deeper(readTopic, "deep");
   // The same topic asked again ("mujhe career ke related dhek ke batao", "mera career kaisa rahega" after the career
   // reading) gets the detailed reading of that topic from the verified chart, not the blind model and not a repeat.
   // A decision about it ("naukri badalni chahiye?") is answered against the reading already shown.

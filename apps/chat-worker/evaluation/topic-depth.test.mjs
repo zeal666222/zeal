@@ -109,15 +109,23 @@ test("the live thread: every personal turn is read from the verified chart, deep
     const f = await setup();
     const replies = [];
     for (const message of ["Meri Kundali mein kya important hai?", "Jo bhi hai, detail mein batao",
-      "Mujhe career ke related dhek ke batao", "Mujhe career ke related dhek ke batao", "mujhe naukri badalni chahiye?"]) {
+      "Mujhe career ke related dhek ke batao", "Mujhe career ke related dhek ke batao", "Haan, detail mein batao",
+      "mujhe naukri badalni chahiye?"]) {
       const reply = await turn(f, ARJUN, message);
+      // The same question again, word for word: one brief line pointing to the answer above (26 Dec 2026 audit).
+      if (replies.length === 3) {
+        assert.match(reply.text, /^Yeh career ka sawaal aapne abhi upar pucha tha, aur jawab wahin hai\./u, reply.text);
+        assert.equal(reply.modelCalls, 0);
+        replies.push(reply);
+        continue;
+      }
       replies.push(reply);
       assert.ok(chartOf(reply), message);
       assert.equal(reply.modelCalls, 0, message);
       assert.doesNotMatch(reply.text, /shubh grah hai/u, message);
       assert.doesNotMatch(reply.text, FORECAST, message);
     }
-    const [, everything, career, detail, decision] = replies;
+    const [, everything, career, , detail, decision] = replies;
     assert.match(everything.text, /- Ketu — /u);
     assert.match(career.text, /\*\*Chart details\*\*\n[\s\S]*- D10 · Dashamsha/u);
     // The detail cites the 10th house, its lord and dignity, the significators, aspects, the D10 and a synthesis.

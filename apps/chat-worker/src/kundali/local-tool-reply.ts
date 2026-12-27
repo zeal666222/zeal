@@ -303,7 +303,8 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     && !intent.planets.length && !intent.field && !intent.comparison && !intent.traitsFocus && !intent.includeAscendant
     && !intent.degrees && !intent.contrast && !intent.explicitTools?.length
     && tools.some((tool) => tool === "d10" || tool === "d1" || tool === "western")) {
-    const consultation = careerConsultation(snapshot, i, consultantId, names);
+    const consultation = careerConsultation(snapshot, i, consultantId, names,
+      intent.detailsOnly ? "only" : "shown");
     if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   }
@@ -329,7 +330,8 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   // Health, the mind, a parent, home, children or studies: that area's own reading, not the general overview.
   if (!worldLang && !intent.stage && intent.area && !intent.planets.length && !intent.traitsFocus && !intent.includeAscendant
     && !intent.degrees && !intent.explicitTools?.length && tools.some((tool) => tool === "d1" || tool === "western" || tool === "d9")) {
-    const reading = lifeAreaReading(snapshot, intent.area, i, western ? names.western : names.d1);
+    const reading = lifeAreaReading(snapshot, intent.area, i, western ? names.western : names.d1,
+      intent.detailsOnly ? "only" : "shown");
     if (reading) return chartHeader(language, worldLang) + "\n" + reading + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   }

@@ -239,7 +239,8 @@ export const houseIn = (house: number, i: number) =>
 const verb = (count: number, one: Tri, many: Tri, i: number) => (count > 1 ? many : one)[i]!;
 
 /** The first career reading in a consultant's own voice; undefined when the chart lacks a 10th-house ruler. */
-export function careerConsultation(snapshot: PrivateKundaliChart, i: number, consultantId: string | undefined, names: Names) {
+export function careerConsultation(snapshot: PrivateKundaliChart, i: number, consultantId: string | undefined, names: Names,
+  show: "hidden" | "shown" | "only" = "hidden") {
   const western = snapshot.provenance.method.startsWith("western-");
   const chart = snapshot.chart;
   const tenth = houseFacts(chart, 10);
@@ -338,6 +339,8 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
         `, phir ${planetLabel(periods.next.mahadasha)} / ${planetLabel(periods.next.antardasha)} ${day(periods.next.ends, 2)} tak`][i] : "")] : []),
   ];
 
+  const detailBlock = `**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}**\n${detail.join("\n")}`;
+  if (show === "only") return detailBlock;
   return [
     opening + (voice.lens ? " " + voice.lens[i] : ""),
     work.filter(Boolean).join(" "),
@@ -347,6 +350,6 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
     cuspLine(chart, i),
     STEP[i] + voice.step(role, end)[i],
     voice.question[i],
-    `**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}**\n${detail.join("\n")}`,
+    show === "shown" ? detailBlock : "",
   ].filter(Boolean).join("\n\n");
 }

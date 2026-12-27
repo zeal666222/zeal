@@ -55,13 +55,14 @@ test("BUG-002: all six numerologists calculate typed inputs without the saved pr
         ["Mera life path batao, DOB 15/04/1995", `Life Path — ${chain(lifePath)}`],
         ["Calculate life path for 15 अप्रैल 1995", `Life Path — ${chain(lifePath)}`],
         ["Calculate my Soul Urge for Asha Fictional", `Soul Urge — ${chain(reference.soulUrge("Asha Fictional"))}`],
-        ["Calculate life path and expression for 1990-11-29, name is Ravi Kumar", `Life Path — ${chain(reference.lifePath("1990-11-29"))}`],
-        ["Calculate life path and expression for 1990-11-29, name is Ravi Kumar", `Expression — ${chain(reference.expression("Ravi Kumar", "pythagorean"))}`],
+        // Both numbers come in one reply (asking the same question again now gets a brief pointer to it).
+        ["Calculate life path and expression for 1990-11-29, name is Ravi Kumar", `Life Path — ${chain(reference.lifePath("1990-11-29"))}`,
+          `Expression — ${chain(reference.expression("Ravi Kumar", "pythagorean"))}`],
       ];
-      for (const [question, line] of asked) {
+      for (const [question, ...lines] of asked) {
         const before = f.calls.length;
         const r = await f.chat(id, question);
-        assert.ok(r.text.includes(line), `${name}: "${question}" → expected "${line}" in:\n${r.text}`);
+        for (const line of lines) assert.ok(r.text.includes(line), `${name}: "${question}" → expected "${line}" in:\n${r.text}`);
         assert.doesNotMatch(r.text, CONSENT_PROMPT, `${name}: ${question}`);
         assert.doesNotMatch(r.text, SAVED_VALUES, `${name}: ${question}`);
         assert.match(r.text, /not saved to your profile|profile mein save nahi hua|प्रोफ़ाइल में सहेजा नहीं गया/u, `${name}: says the input was not saved`);
