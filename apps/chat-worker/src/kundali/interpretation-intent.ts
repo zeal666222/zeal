@@ -69,6 +69,8 @@ export type InterpretationIntent = {
   moneyContext?: MoneyContext;
   /** The seeker asked which chart facts an answer comes from: only then are chart details shown. */
   showDetails?: boolean;
+  /** "Meri kundli dekh ke kuch suggest karo": a short overview consultation, not the placement list. */
+  broad?: boolean;
   /** "Career ke liye kis cheez par focus karun?": the focused answer, not the full reading. */
   focus?: boolean;
   /** "Chart details?" after a career or life-area reading: only the facts behind that reading. */
@@ -108,6 +110,12 @@ const HELP_REQUEST = /\b(?:introduce|yourself|how (?:can|could|would|will) you|h
 const READ_VERB = /\b(?:bata(?:o|iye|ao|do)|tell me about|show|read|analy[sz]e|dh?ekh?o|dh?ekh?iye|dikha(?:o|iye))\b|बताइए|बताओ|दिखाइए/iu;
 // "Aur batao", "aur kya hai", "tell me more", "more": continue past what was already shown.
 const MORE = /^(?:(?:ok(?:ay)?|theek hai|haan|achha|accha)[,\s]+)?(?:aur(?:\s+(?:batao|bataiye|kya(?:\s+hai)?|kuch|detail))+|aage(?:\s+batao)?|tell me more|more|what else|anything else|aur\??)[.!?।\s]*$|^(?:और\s+(?:बताइए|बताओ|क्या))/iu;
+// "Meri kundli dekh ke kuch suggest karo", "what does my chart say?": advice from the chart, not the chart itself.
+const BROAD_ASK = /\b(?:suggest(?:ion)?s?|salah|sujhav|advice|advise|guide|guidance|kuch (?:batao|bataiye|boliye)|batao kuch|kya (?:kehti|kahti|kehta|bolti) hai|kya important|what(?:'s| is)? important|what (?:does|do) (?:my )?(?:kundli|kundali|chart|stars) (?:say|show)|what stands out|overall|dekh(?:\s*(?:ke|kar|kr))|look at my (?:chart|kundli|kundali)|tell me (?:something|about me)|mere liye)\b|सुझाव|सलाह|क्या कहती है|देखकर|देख के/iu;
+// An explicit request for the chart itself ("kundli dikhao", "read my chart", "placements") keeps the chart view.
+const SHOW_CHART = /\b(?:dikhao|dikhaiye|dikha do|show|display|read|padho|placements?|positions?|planets? (?:list|positions?)|houses?|bhav|chart details?)\b|दिखाओ|दिखाइए|ग्रहों की स्थिति/iu;
+// "Paisa aur job ke chart details dikhao": the placements themselves, for a question that names several topics.
+const CHART_DETAIL_ASK = /\b(?:chart details?|placements?|houses?|bhav|dikhao|dikhaiye|dikha do|show (?:me )?(?:the |my )?(?:chart|placements|houses))\b|दिखाओ|दिखाइए|ग्रहों की स्थिति/iu;
 // "Career ke liye kis cheez par focus karun?", "what should I focus on in my career?": a personal topic question too.
 const FOCUS_ASK = /\b(?:focus|dhyan(?: dena| du| doon)?|kis (?:cheez|cheej|baat|cheezon) par|kya kar(?:u|un|oon|na chahiye)|what should i (?:focus|do|work|prioriti[sz]e)|where should i (?:focus|put my energy))\b|ध्यान|किस चीज़ पर|क्या करूँ|क्या करना चाहिए/iu;
 const TOPIC_ASK = /\b(?:kaisa|kaisi|kaise|kya|kab tak|how(?:'s| is| will| does| about)|what about|look(?:ing)?|dh?ekh?(?:\s*(?:ke|kar|ker))?|check(?:\s+kar(?:ke|o|iye))?)\b|कैसा|कैसी|देखकर|देखके/iu;
@@ -250,15 +258,19 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // A money follow-up in a room that has read the seeker's finances: answered from the same verified chart, each turn
   // adding what the earlier money answers did not say (live, these went to the blind model, which repeated a budgeting
   // checklist). A product, a third person or a named planet or chart is left to the paths that handle it.
-  const moneyRoom = extended && previous && (previous.money || previous.topic === "wealth" && !previous.stage
-    && !(previous.topics && previous.topics.length > 1) && !previous.planets?.length);
+  // A mixed money-and-work consultation counts too ("Naukri karta hoon" answers its question); its chart-details view does not.
+  const moneyRoom = extended && previous && (previous.money || (previous.topic === "wealth" || previous.topics?.includes("wealth"))
+    && !previous.stage && (!(previous.topics && previous.topics.length > 1) || !previous.asksDetail && !previous.detailsOnly)
+    && !previous.planets?.length);
   const moneyContext = moneyRoom ? MONEY_CONTEXTS.find(([, pattern]) => pattern.test(text))?.[0] : undefined;
   const moneyFacet: MoneyFacet | undefined = !moneyRoom ? undefined : ASKS_CHART_DETAILS.test(text) ? "details"
     : MONEY_FOLLOW_UPS.find(([, pattern]) => pattern.test(text))?.[0] ?? (moneyContext ? "context" : undefined);
   if (moneyFacet && previous && !planets.length && !includeAscendant && !navamsa && !scope.only && !aboutOtherPerson(text)
     && !MONEY_PRODUCT.test(text) && !BAD_REQUEST.test(text)) {
     if (/\b(?:kab|when|guarantee|exact date)\b|कब|गारंटी/iu.test(text)) return { kind: "unsupported" } as const;
-    const asked = [...new Set([...(previous.moneyAsked ?? []), previous.money ?? "overview"])];
+    // A mixed consultation showed only the overview's first line, so the overview's other points are still unsaid.
+    const mixed = !previous.money && (previous.topics?.length ?? 0) > 1;
+    const asked = [...new Set([...(previous.moneyAsked ?? []), ...(mixed ? [] : [previous.money ?? "overview"])])];
     const situation = moneyContext ?? previous.moneyContext;
     const intent: InterpretationIntent = { division: 1, tools: [isWestern ? "western" : "d1"], topic: "wealth", planets: [],
       degrees: false, asksDetail: false, money: moneyFacet, moneyAsked: asked, ...(situation ? { moneyContext: situation } : {}) };
@@ -266,9 +278,23 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   }
   // "Kis basis par?", "chart details dikhao" after a career or life-area reading: the facts behind it, nothing more.
   if (extended && previous && ASKS_CHART_DETAILS.test(text) && !planets.length && !navamsa && !aboutOtherPerson(text)
-    && !previous.stage && !previous.money && (previous.area || previous.topic === "career" && !previous.planets?.length)) {
-    const intent: InterpretationIntent = { ...previous, detailsOnly: true, showDetails: true };
+    && !previous.stage && !previous.money && (previous.area || previous.topic === "career" && !previous.planets?.length
+      || previous.broad || (previous.topics?.length ?? 0) > 1 && !previous.planets?.length)) {
+    const { broad: _broad, ...rest } = previous;
+    const intent: InterpretationIntent = { ...rest, detailsOnly: true, showDetails: true };
     return { kind: "interpret", intent } as const;
+  }
+  // The answer to the overview's own question ("kaam, paisa ya rishte?"): a short reply naming one of them gets that
+  // topic's first reading, as if it had been asked in full.
+  if (previous?.broad && !planets.length && !navamsa && text.trim().split(/\s+/u).length <= 5) {
+    const picked = ([["career", /\bkaam\b|काम/iu], ["career", CAREER], ["wealth", WEALTH], ["relationships", RELATIONSHIPS]] as const)
+      .filter(([, pattern]) => pattern.test(text)).map(([topic]) => topic);
+    const topic = picked.length && new Set(picked).size === 1 ? picked[0] : undefined;
+    if (topic) {
+      const tools: PrivateAstrologyTool[] = isWestern ? ["western"]
+        : topic === "career" ? ["d10", "d1"] : topic === "wealth" ? ["d2", "d1"] : ["d9", "d1"];
+      return { kind: "interpret", intent: { division: 1, tools, topic, planets: [], degrees: false } } as const;
+    }
   }
   // The outlook alone: no life topic, planet, technique, third person or exact-date request in the turn.
   if (extended && (chartReady || previous) && OUTLOOK.test(text) && !CAREER.test(text) && !RELATIONSHIPS.test(text)
@@ -383,6 +409,9 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const area = namedArea && (!topics.length || (namedArea === "mother" || namedArea === "father")
     && topics.length === 1 && topics[0] === "relationships" && !/\b(?:marriage|shaadi|vivah|spouse|partner|love)\b|शादी|विवाह/iu.test(text))
     ? namedArea : undefined;
+  // A broad advice question about the whole chart, with nothing narrower named (no topic, area, planet, division or detail).
+  const broad = BROAD_ASK.test(text) && !SHOW_CHART.test(text) && !topics.length && !planets.length && !includeAscendant && !area
+    && !traitsFocus && !wholeChart && !asksDetail && !navamsa && !NAMED_D1.test(text) && !previous?.stage && !scope.only;
   const topic: InterpretationIntent["topic"] = topics.length ? topics[0] as InterpretationTopic
     : placement ? "placement"
     : followUp ? previous?.topic ?? "overview" : "overview";
@@ -419,7 +448,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
           ...(!navamsa && !rashi && !requested.length ? ["western" as const] : [])]
         : [...(navamsa ? ["d9" as const] : []), ...(rashi && !requested.includes("western") ? ["d1" as const] : [])];
       if (!scope.only && !scope.excluded.size && !isWestern && !requested.length && !divisionTools.length && !topicTools.length && !previous?.tools && !includeAscendant && !planets.length) {
-        return { kind: "interpret", intent: { division: 1, topic, planets, includeAscendant, degrees: DEGREES.test(text), ...(area ? { area } : {}) } } as const;
+        return { kind: "interpret", intent: { division: 1, topic, planets, includeAscendant, degrees: DEGREES.test(text), ...(area ? { area } : {}),
+          ...(broad ? { broad: true } : {}) } } as const;
       }
       const explicitDivisions = divisionTools.filter((tool) => tool === "d1" || tool === "d9");
       const named = [...explicitDivisions.map((tool) => ({ tool, at: text.search(tool === "d1" ? D1 : D9) })),
@@ -447,9 +477,10 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         tools, topic, ...(explicitTools.length ? { explicitTools } : {}), ...(elaboration ? { elaboration } : {}), ...(area ? { area } : {}),
         ...(asksTraits ? { asksTraits } : {}),
         ...(traitsFocus ? { traitsFocus } : {}),
-        ...(asksDetail ? { asksDetail } : {}),
+        ...(asksDetail || topics.length > 1 && CHART_DETAIL_ASK.test(text) ? { asksDetail: true } : {}),
         ...(asksPractical ? { asksPractical } : {}),
         ...(FOCUS_ASK.test(text) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
+        ...(broad && !explicitTools.length ? { broad: true } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
         ...(/\b(?:difference|differ|compare|comparison|vs\.?|versus|between)\b|तुलना|अंतर|फ़र्क|फर्क|\b(?:farak|fark|antar)\b/iu.test(text) ? { contrast: true } : {}),
