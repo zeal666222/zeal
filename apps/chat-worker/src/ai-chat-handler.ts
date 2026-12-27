@@ -42,8 +42,9 @@ import { quietConsultation, renderLocalTools, renderTraditionComparison, traditi
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
 import { numerologyMethodQuestion, numerologyMethodReply } from "./domain/numerology-method";
 import { invitesThirdPartyChart } from "./kundali/third-party-invite";
+import { answeredWithResult, asksForChart, asksSimpler, isConsultationReading, isRepeatReply, repeatedQuestion, repeatReply, REPEAT_NOTE, simplerChartReply } from "./support/repeat-turn";
 import { crisisCheckIn, isOpenFollowUp, withCrisisReminder } from "./crisis-follow-up";
-import { aboutOtherPerson, chartReadable, conceptQuestion, isChartContinuation, unsupportedTechnique } from "./kundali/interpretation-intent";
+import { aboutOtherPerson, chartReadable, conceptQuestion, isChartContinuation, namesLifeTopic, unsupportedTechnique } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
   chartInterpretationUnavailable, chartReadingPointer, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
@@ -338,8 +339,17 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // "Who are you? Also, guide my career": the introduction is answered with the rest, not replaced by the fixed reply.
   const rawBoundary = requestBoundary(trimmed, previousSeeker, multilingual);
   const detectedBoundary = rawBoundary === "identity" && introductionWithRequest(routed) ? undefined : rawBoundary;
-  const previousAssistant = lastConsultantMessage(priorMessages, persona.userId);
-  const localRequest = !opener && !detectedBoundary && !isMemoryReset(trimmed)
+  // The brief repeat line is transparent: the follow-up continues the answer it pointed to.
+  const previousAssistant = priorMessages.filter(({ sender_id }) => sender_id === persona.userId)
+    .reverse().find(({ content }) => !isRepeatReply(content)) ?? lastConsultantMessage(priorMessages, persona.userId);
+  // The same question asked again, after an answer the app gave locally (a chart reading, a numerology result):
+  // one brief line that points to the answer above, not the reading again (offline audit, 26 Dec 2026).
+  const repeatedAnswer = !opener && !detectedBoundary && !isMemoryReset(trimmed)
+    ? repeatedQuestion(priorMessages, userId, persona.userId, trimmed) : undefined;
+  // A chart reading counts only while it is still the current chart (checked below, once the room's chart state is read);
+  // an explicit chart request ("read my kundli", "compare my charts") rebuilds the chart and its panel as before.
+  const repeatCandidate = Boolean(repeatedAnswer && !consentRefused && answeredWithResult(repeatedAnswer) && !asksForChart(trimmed));
+  const localRequest = !repeatCandidate && !opener && !detectedBoundary && !isMemoryReset(trimmed)
     ? localConsultantRequest(persona.category, routed, previousSeeker, previousAssistant?.content) : undefined;
 
   const soulCommand = !legacyDomain && isSoulUrgePractice(trimmed);
@@ -353,6 +363,20 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const phase3 = env.AI_CHAT_SHARED_PROFILE === "v1";
   let intakeState = privateKundali && !opener ? await roomKundaliIntake(env, conversationId, userId) : null;
   if (consentRefused && intakeState) intakeState = await roomKundaliIntake(env, conversationId, userId, null);
+  const chartReading = Boolean(repeatedAnswer && isConsultationReading(repeatedAnswer));
+  const localRepeat = repeatCandidate && (!chartReading || intakeState?.mode === "ready"
+    && (intakeState.revision === undefined || !privateProfile || intakeState.revision === profileRevision(privateProfile)));
+  // "Simple words mein samjhao" right after a chart reading (not a money reading, which has its own first-step answer):
+  // that reading's own first sentence and step, restated plainly, instead of the model, which cannot see the chart.
+  // Only the latest consultant reply, and only a consultation reading: a raw chart tool block goes to the model as before.
+  const latestReply = previousAssistant?.content;
+  // A structured reading (its own bold heading under the chart header, e.g. a D10 field reading) is not restated here.
+  const lastChartReply = latestReply && isConsultationReading(latestReply) && !/^\*\*[^\n]+\*\*\n\*\*/u.test(latestReply)
+    ? latestReply : undefined;
+  const simplerChart = !localRepeat && !opener && !detectedBoundary && !consentRefused && isAstrologer && intakeState?.mode === "ready"
+    && Boolean(lastChartReply) && asksSimpler(trimmed) && !namesLifeTopic(trimmed)
+    && !(intakeState?.interpretation?.money || intakeState?.interpretation?.topic === "wealth");
+  const briefTurn = localRepeat || simplerChart;
   const pendingLookup = intakeState?.placeLookup;
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
   // The room keeps what was asked (value-free intent) across a profile edit or correction; every reply rebuilds
@@ -402,7 +426,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const kpReading = kpPersonal && chartTool && classified?.kind === "start" && Boolean(classified.interpretation?.tools?.length)
     && !classified.interpretation?.tools?.includes("unsupported") && !isKpCalculation(trimmed);
   const kpRequest = kpPersonal && !kpReading;
-  const intake = kpRequest || otherPersonRefusal || (suppressDetails && classified?.kind === "recall")
+  const intake = briefTurn || kpRequest || otherPersonRefusal || (suppressDetails && classified?.kind === "recall")
     ? null : lookupDecision === "approve"
     ? { kind: "fields" as const, sensitive: true, patch: {} as SeekerPatch, invalid: undefined }
     : classified?.kind === "start" && !chartTool && !classified.explicitChart && !offersBirthDetails(trimmed)
@@ -536,8 +560,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const worldLang = multilingual
     ? resolveWorldLanguage(trimmed, localeTurns, persona.languages ?? [], "source" in preferences ? preferences.source : "default")
     : undefined;
-  const practice = !legacyDomain && !detectedBoundary && persona.category === "NUMEROLOGIST"
+  const practice = !briefTurn && !legacyDomain && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? practiceCalculation(privateText, multilingual) : undefined;
+  const briefLocal = localRepeat ? repeatReply(trimmed, language)
+    : simplerChart && lastChartReply ? simplerChartReply(lastChartReply, language) : undefined;
   const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? soulUrgePractice(trimmed) : undefined;
   const birth = !reset && !detectedBoundary && !practice && !consentRefused ? possibleBirth : null;
@@ -554,7 +580,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     .some(({ type }) => type === "tarot_spread");
   const justDiscussedSpread = previousAssistant?.type === "tarot_spread"
     || lastTarotIntent === "follow-up" || recentSpread;
-  const requestedTarot = localBoundary || crisisFollowUp || practice || soul ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual);
+  const requestedTarot = localBoundary || crisisFollowUp || practice || soul || briefLocal ? "none" : classifyTarotIntent(privateText, justDiscussedSpread, multilingual);
   const isTarot = persona.category === "TAROT";
   const deniedTarot = requestedTarot === "draw" && (!isTarot || unsupportedTarotDeck.test(privateText))
     || !isTarot && requestedTarot === "follow-up" && /\b(?:tarot|celtic cross|cards? you drew|spread)\b|टैरो|स्प्रेड/iu.test(privateText);
@@ -572,7 +598,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const tarotContext = tarot ?? (previousSpread && restoreTarot(previousSpread.content));
   const spreadFacts = tarotContext && tarotFacts(tarotContext, tarotIntent === "follow-up" ? privateText : undefined);
 
-  const calculation = legacyDomain || soulCommand || localBoundary || crisisFollowUp || practice ? undefined : modelCalculationEvidence(privateText,
+  const calculation = legacyDomain || soulCommand || localBoundary || crisisFollowUp || practice || briefLocal ? undefined : modelCalculationEvidence(privateText,
     previousSeeker === undefined ? undefined : sanitizedSeeker.get(seekerTurns.at(-1)!.id) ?? minimizeChatText(previousSeeker, privateValues), persona.category, Boolean(tarotContext), multilingual);
   // Personal chart requests may not get unverified placements or predictions. Educational questions,
   // hypothetical examples and explanations are answered naturally; only guarantees are refused.
@@ -687,6 +713,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         let finalText = crisisFollowUp ? (worldLang ? replyBoundary("crisis", language, worldLang) : crisisCheckIn(language, persona.gender))
           : soul && !localBoundary ? soulUrgeReply(soul, language)
           : practice && !localBoundary ? practiceReply(practice, language)
+          : briefLocal && !localBoundary ? briefLocal
           : localBoundary === "opener" ? ""
           : replyBoundary(chartUnavailable ? "chartInputsUnavailable" : localBoundary ?? "unavailable", language, worldLang);
         let recallField: RecallField | undefined;
@@ -1046,7 +1073,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const previousTopic = previousSeeker && !excluded.has(seekerTurns.at(-1)!.id) ? minimizeChatText(previousSeeker, privateValues) : undefined;
         const graphAskSources = asksForGraphSources.test(privateText);
         const graphFollowUp = /^(?:(?:your |the |what are your )?(?:sources?|citations?|references?|fuentes|fontes|स्रोत|مصادر)[?!.।\s]*$|and\b|then\b|what about\b|why\b|how so\b|aur\b|phir\b|kyun\b|और|फिर|क्यों)/iu.test(privateText.trim());
-        const graph = !localBoundary && !crisisFollowUp && !legacyDomain ? await retrieveConsultantGraph(env, persona.id, privateText,
+        const graph = !localBoundary && !crisisFollowUp && !legacyDomain && !briefLocal ? await retrieveConsultantGraph(env, persona.id, privateText,
           graphFollowUp ? previousTopic : undefined) : undefined;
         const roomLanguageSpecified = "source" in preferences && preferences.source === "room-explicit";
         const graphLanguage = worldLang ?? (graph && (graphLocale(graph.languages, privateText)
@@ -1056,8 +1083,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const arjunUnsupported = kpRequest;
         const kpLimit = kpCalculationLimit(language, Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob), worldLang,
           /\bn(?:a)?adi\b|नाड़ी|नाडी/iu.test(trimmed));
-        if (!localBoundary && !crisisFollowUp && arjunUnsupported) finalText = kpLimit;
-        if (!localBoundary && !crisisFollowUp && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
+        if (!localBoundary && !crisisFollowUp && !briefLocal && arjunUnsupported) finalText = kpLimit;
+        if (!localBoundary && !crisisFollowUp && !briefLocal && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"
             : language === "roman-hi" ? "Jawaab taiyar ho raha hai…" : "Preparing a reply…";
           write({ stage: { index: 0, key: "preparing-reply", label, total: 1 } });
@@ -1131,6 +1158,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               + (declinedDivisions.size ? "\nDo not use or discuss these excluded divisions: " + [...declinedDivisions].map((name) => name.toUpperCase()).join(", ") + "." : "")
               + (detailsSplit ? "\nTHIS TURN: The app has already shown the seeker their saved birth details privately, just above your reply. Do not repeat, ask for or comment on birth details; answer the rest of the message." : "")
               + (suppressDetails ? "\nTHIS TURN: Do not repeat or ask for the seeker's birth details." : "")
+              // The same question again, answered by the model before: brief, with one new angle (a new draw is not a repeat).
+              + (repeatedAnswer && !localRepeat && tarotIntent !== "draw" ? REPEAT_NOTE : "")
               // "Explain your previous answer" means the latest reply, restated without new facts (BUG-021).
               + (PREVIOUS_ANSWER.test(trimmed) && history.some(({ role }) => role === "assistant")
                 ? "\nTHIS TURN: \"Your previous answer\" means your most recent reply: the last assistant message above. Restate only that reply in the form asked, and add no facts, places, rooms or advice it did not contain." : "")

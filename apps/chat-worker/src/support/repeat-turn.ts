@@ -1,0 +1,84 @@
+// Repeat questions and "simple words" follow-ups in the same chat (offline audit, 26 Dec 2026).
+// Before: asking an astrologer the same question again produced a long house-by-house list; a repeated money or
+// numerology question returned the identical full reply; and "simple words mein samjhao" after a chart reading went
+// to the model, which cannot see the chart, so it answered generically.
+// A repeat of a question the app answered locally now gets one brief line that points to the answer above and offers
+// to go deeper or to simplify; a repeat the model answered tells the model to do the same. "Simple words" after a
+// chart reading restates that reading's own first sentence and its small step, nothing new.
+import type { ConversationLanguage } from "./multilingual";
+
+type Row = { sender_id: string; content: string };
+type Tri = readonly [string, string, string];
+const index = (language: ConversationLanguage) => language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+const norm = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** The consultant's answer when the seeker repeats their last question word for word, if there is one. Only an
+ *  immediate repeat counts: after another turn (a consent change, a correction) the same words are a new request. */
+export function repeatedQuestion(rows: readonly Row[], userId: string, consultantId: string, text: string) {
+  const asked = norm(text);
+  // Short acknowledgements ("ok", "haan", "thanks") are not repeat questions.
+  if (asked.split(" ").length < 3 || asked.length < 10) return undefined;
+  let last = rows.length - 1;
+  while (last >= 0 && rows[last]!.sender_id !== userId) last--;
+  // The question, then the consultant's answer, and nothing since (no consent prompt or other turn in between).
+  if (last < 0 || last !== rows.length - 2 || norm(rows[last]!.content) !== asked) return undefined;
+  const answer = rows[last + 1]!;
+  return answer.sender_id === consultantId ? answer.content : undefined;
+}
+
+/** "Read my kundli", "compare my Vedic and Western charts", "kundali dikhao": a request for the chart itself. */
+export const asksForChart = (text: string) => /\b(?:read|show|make|draw|cast|compare|generate|open|dikhao|dikhaiye|banao|banaiye|padho)\b[^.?!]*\b(?:kundli|kundali|charts?)\b|\b(?:kundli|kundali|charts?)\b[^.?!]*\b(?:dikhao|dikhaiye|banao|banaiye|padho)\b|कुंडली (?:दिखाइए|दिखाओ|बनाइए|बनाओ)/iu.test(text);
+
+/** An answer that gave a result (a chart reading, a numerology number), not a consent or input request. */
+export const answeredWithResult = (reply: string) => isConsultationReading(reply)
+  || reply.startsWith("**Private numerology**") && /\n- [^\n]+ — \d/u.test(reply);
+
+const TOPICS: [RegExp, Tri][] = [
+  [/\b(?:money|paisa|paise|paison|kamai|income|finances?|savings?|bachat)\b|पैस|कमाई|बचत/iu, ["money ", "पैसे का ", "paise ka "]],
+  [/\b(?:careers?|jobs?|naukri|work|business)\b|करियर|नौकरी/iu, ["career ", "करियर का ", "career ka "]],
+  [/\b(?:marriage|shaadi|relationships?|rishte|rishton|love|partner)\b|शादी|रिश्त/iu, ["relationship ", "रिश्तों का ", "rishton ka "]],
+  [/\b(?:health|sehat)\b|सेहत|स्वास्थ्य/iu, ["health ", "सेहत का ", "sehat ka "]],
+  [/\b(?:life path|personal year|expression|naam ka|name number)\b|नामांक|साल कैसा/iu, ["number ", "नंबर का ", "number ka "]],
+];
+
+/** One brief line for a question the app already answered just above. */
+export function repeatReply(text: string, language: ConversationLanguage) {
+  const label = TOPICS.find(([pattern]) => pattern.test(text))?.[1] ?? ["", "", ""] as const;
+  return [
+    `You asked this ${label[0]}question just above, and my answer is there. Would you like me to go deeper into one part of it, or put it more simply?`,
+    `यह ${label[1]}सवाल आपने अभी ऊपर पूछा था, और जवाब वहीं है। किसी एक बात को और गहराई से देखना चाहेंगे, या मैं उसे आसान शब्दों में छोटा करके बताऊँ?`,
+    `Yeh ${label[2]}sawaal aapne abhi upar pucha tha, aur jawab wahin hai. Kisi ek baat ko aur detail mein dekhna chahenge, ya main use simple words mein chhota karke bataun?`,
+  ][index(language)]!;
+}
+
+/** The brief line above: follow-ups after it ("haan, detail mein batao") continue the answer before it. */
+export const isRepeatReply = (text: string) => /question just above, and my answer is there|सवाल आपने अभी ऊपर पूछा था, और जवाब वहीं है|sawaal aapne abhi upar pucha tha, aur jawab wahin hai/u.test(text);
+
+/** For the model: the same question was answered above, so the reply is brief and adds one new angle. */
+export const REPEAT_NOTE = "\nTHIS TURN: The seeker asked this same question earlier in this chat, and your answer is above. Reply in two or three sentences: recall the main point of that answer briefly, then offer one new angle or ask which part to go deeper into. Do not repeat the earlier answer.";
+
+// "Simple words mein samjhao", "explain that simply", "samajh nahi aaya": a request to restate, not a new question.
+const SIMPLER = /\b(?:simple|simply|simpler|aasaan|aasan|asaan|easy words|plain words|seedhe shabdon|short mein|in short|samajh nahi aaya|samjha nahi|didn'?t (?:understand|get it)|too (?:long|complicated))\b|आसान|सरल|समझ नहीं आया|छोटे में/iu;
+// "Explain in simple Hinglish" asks for a language, not a shorter reading.
+const LANGUAGE_ASK = /\b(?:hinglish|hindi|english|roman|devanagari|script)\b|हिंदी|हिन्दी|अंग्रेज़ी/iu;
+export const asksSimpler = (text: string) => SIMPLER.test(text) && !LANGUAGE_ASK.test(text) && text.trim().split(/\s+/u).length <= 12;
+/** A consultation reading (not a raw chart tool block), which "simple words" can restate. */
+export const isConsultationReading = (reply: string) => /^\*\*(?:Your chart|आपका चार्ट|Aapka chart)\*\*\n/u.test(reply);
+
+const STEP_START = /^(?:One small step(?: for now)?|Abhi ke liye ek chhota kadam|Ek chhota kadam|अभी के लिए एक छोटा कदम|एक छोटा कदम|Isse ek chhota kadam):\s*/u;
+const LEAD_PREFIX = /^(?:Put simply|Seedhi baat|सीधी बात):\s*|^Reading your chart,\s*/u;
+
+/** "Simple words" for the latest chart reading: its own first sentence and small step, under the same chart header. */
+export function simplerChartReply(previous: string, language: ConversationLanguage) {
+  const [header, ...rest] = previous.split("\n");
+  const paragraphs = rest.join("\n").split(/\n\n+/u).map((p) => p.trim()).filter((p) => p && !p.startsWith("**") && !p.startsWith("- "));
+  const first = paragraphs[0]?.split(/(?<=[.?!।])\s+/u)[0]?.replace(LEAD_PREFIX, "");
+  if (!header || !first) return undefined;
+  // The answer without its qualifying clause: "…badhta hai — aisa raasta jo…" becomes "…badhta hai."
+  const core = first.replace(/\s+—\s+[^—]*$/u, (match: string, offset: number) => offset > 40 ? "" : match).replace(/[,;]$/u, "");
+  const i = index(language);
+  const lead = (core.charAt(0).toUpperCase() + core.slice(1)).replace(/([^.?!।])$/u, i === 1 ? "$1।" : "$1.");
+  const step = paragraphs.flatMap((p) => p.split(/(?<=[.?!।])\s+(?=\S)/u)).find((sentence) => STEP_START.test(sentence));
+  const stepLine = step ? ` ${["Start with this", "शुरुआत ऐसे कीजिए", "Shuruaat aise kijiye"][i]}: ${step.replace(STEP_START, "")}` : "";
+  return `${header}\n${["In simple words: ", "आसान शब्दों में: ", "Simple words mein: "][i]}${lead}${stepLine}`;
+}

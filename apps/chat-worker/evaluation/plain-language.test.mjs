@@ -213,7 +213,9 @@ test("questions 1–24: each Vedic and Western astrologer answers the asked topi
         assert.doesNotMatch(bodyOf(text), /\b(?:house|घर) 7\b|7th house|D9|Navamsha|Your ascendant \(lagna/u, label);
       }
       if (topic === "stress") {
-        assert.match(text, /4th house/u, label);
+        // The opening reads the meaning ("inner comfort and peace of mind"); the house number is in the details.
+        assert.match(text, /peace of mind/u, label);
+        assert.match(text, /^- [^\n]*: house 4 — /mu, label);
         assert.match(text, /counsellor/u, label);
         assert.doesNotMatch(text, /Your ascendant \(lagna/u, label);
       }
@@ -223,22 +225,25 @@ test("questions 1–24: each Vedic and Western astrologer answers the asked topi
 
 test("health, family and studies chart questions get their own reading, not the general overview", async () => {
   const cases = [
-    ["What does my chart say about my health?", "en", /health/iu, /1st house/u, /doctor/u],
-    ["मेरी सेहत के बारे में कुंडली क्या कहती है?", "hi", /सेहत/u, /पहला घर/u, /डॉक्टर/u],
-    ["What does my chart say about my father?", "en", /father/iu, /9th house/u, /says nothing fixed about him/u],
-    ["What does my kundali say about my studies?", "en", /studies/iu, /5th house/u, /Mercury/u],
-    ["Meri kundali mein padhai kaisi hai?", "hinglish", /padhai/iu, /5th house/u, /Mercury/u],
-    ["What does my chart say about children?", "en", /children/iu, /5th house/u, /doctor/u],
-    ["Mere chart mein family aur ghar ke baare mein kya hai?", "hinglish", /family/iu, /4th house/u, /Moon/u],
+    // The opening names what the house means, not its number (26 Dec 2026 audit); the number is in the details.
+    ["What does my chart say about my health?", "en", /health/iu, /body and overall energy/u, /doctor/u, /house 1 — /u],
+    ["मेरी सेहत के बारे में कुंडली क्या कहती है?", "hi", /सेहत/u, /शरीर और ताक़त/u, /डॉक्टर/u, /घर 1 — /u],
+    ["What does my chart say about my father?", "en", /father/iu, /father, teachers and guidance/u, /says nothing fixed about him/u, /house 9 — /u],
+    ["What does my kundali say about my studies?", "en", /studies/iu, /learning/u, /Mercury/u, /house 5 — /u],
+    ["Meri kundali mein padhai kaisi hai?", "hinglish", /padhai/iu, /seekhna/u, /Mercury/u, /house 5 — /u],
+    ["What does my chart say about children?", "en", /children/iu, /children/u, /doctor/u, /house 5 — /u],
+    ["Mere chart mein family aur ghar ke baare mein kya hai?", "hinglish", /family/iu, /ghar ka sukoon|sukoon/u, /Moon/u, /house 4 — /u],
   ];
-  for (const [question, lang, topic, house, detail] of cases) {
+  for (const [question, lang, topic, house, detail, number] of cases) {
     const { text, local } = await ask("ai-astro-arjun", question);
     assert.ok(local, question);
     checkLocal(text, "area", lang, question);
     const first = bodyOf(text).replace(/^\*\*[^*]+\*\*\n/u, "").split("\n\n")[0];
     assert.match(first, topic, question);
     assert.match(first, house, question);
+    assert.doesNotMatch(first, /\b\d{1,2}(?:st|nd|rd|th) house\b|पहला घर|नौवाँ घर/u, question);
     assert.match(text, detail, question);
+    assert.match(text, number, question);
     // No medical or outcome claim.
     assert.doesNotMatch(text, /\b(?:you will (?:get|have|suffer|be)|diagnos(?:e|is) (?:shows|is)|guarantee)\b|ज़रूर होगा|पक्का होगा/iu, question);
   }
