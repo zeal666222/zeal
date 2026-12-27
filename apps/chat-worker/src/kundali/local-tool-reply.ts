@@ -9,6 +9,7 @@ import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topi
 import { careerDecisionReading, topicDeepReading } from "./topic-depth";
 import { careerConsultation } from "./career-consultation";
 import { moneyConsultation } from "./money-consultation";
+import { mixedTopicConsultation, overviewConsultation } from "./broad-consultation";
 import { lifeAreaReading } from "./life-area";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
@@ -275,10 +276,21 @@ const plainTopicReading = (intent: InterpretationIntent, topic: InterpretationIn
   && !intent.explicitTools?.length && !intent.area;
 const moneyReading = (intent: InterpretationIntent) => Boolean(intent.money) || plainTopicReading(intent, "wealth");
 const firstRelationshipReading = (intent: InterpretationIntent) => plainTopicReading(intent, "relationships") && !intent.outlook;
+const CONSULTED = new Set(["career", "wealth", "relationships"]);
+/** "Mera kuch batao financial related and job": two or more of work, money and relationships, with nothing narrower named
+ *  (chart, planet, field, degrees, comparison) and no request for the chart details. */
+const mixedTopicReading = (intent: InterpretationIntent) => !intent.stage && !intent.showDetails && !intent.detailsOnly && !intent.asksDetail
+  && (intent.topics?.filter((topic) => CONSULTED.has(topic)).length ?? 0) >= 2 && !intent.planets.length && !intent.field
+  && !intent.comparison && !intent.traitsFocus && !intent.includeAscendant && !intent.degrees && !intent.contrast
+  && !intent.explicitTools?.length && !intent.area && !intent.money;
+/** "Meri kundli dekh ke kuch suggest karo": a broad advice question, answered as a short overview consultation. */
+const broadReading = (intent: InterpretationIntent) => Boolean(intent.broad) && !intent.stage && !intent.showDetails && !intent.asksDetail
+  && !intent.detailsOnly && !intent.planets.length && !intent.explicitTools?.length && !intent.degrees;
 /** A short consultation (money, relationships, outlook) that carries no method note, chart-details block or disclaimer
  *  unless the seeker asked for the chart facts. */
 export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
-  && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus));
+  && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus
+    || mixedTopicReading(intent) || broadReading(intent)));
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, worldLang?: WorldLanguage, consultantId?: string) {
@@ -297,6 +309,14 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   }
   const summaries = snapshot.summaries;
   const tools = [...new Set(intent.tools ?? [])];
+  // A broad "look at my chart and suggest something" or a mixed "money and job" question: a short consultation built from
+  // the topics' own verified readings, one line each, then one step and one question. The placement lists stay for
+  // "chart details" / "detail mein batao" or a named chart.
+  if (!worldLang && (broadReading(intent) || mixedTopicReading(intent))) {
+    const reading = broadReading(intent) ? overviewConsultation(snapshot, i, consultantId, names)
+      : mixedTopicConsultation(snapshot, intent.topics ?? [], i, consultantId, names);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
   // A first career reading is answered as one consultation, not as separate D10 and D1 placement lists that repeat the
   // same interpretation. A named chart, planet, field, comparison or degrees keeps the placement reading.
   if (!worldLang && !intent.stage && intent.topic === "career" && !(intent.topics && intent.topics.length > 1)

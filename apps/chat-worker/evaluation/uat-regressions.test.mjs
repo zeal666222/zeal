@@ -62,7 +62,12 @@ test("UAT: a kundali career question answers D10 and D1 with question-specific v
     // One consultation: the 10th lord read in plain words, with the D1 and D10 facts under their own labels.
     assert.match(reply.text, /\n\w+ rules your 10th house, the house of career[^\n]*\. It sits in your \d{1,2}(?:st|nd|rd|th) house/u);
     assert.match(reply.text, /- D1 · Rashi[^\n]*: 10th-house ruler \w+, house \d{1,2} \(\w+[\s\S]*- D10 · Dashamsha[^\n]*: rising sign \w+; 10th-house ruler \w+, house \d{1,2}/u);
-    const multi = await f.chat(at("priya"), "Analyse my kundali for career and marriage");
+    // Two topics in one question get one short consultation (Priya production case, 27 Dec 2026); the divisional
+    // placements are for an explicit chart-details request.
+    const brief = await f.chat(at("priya"), "Analyse my kundali for career and marriage");
+    assert.match(brief.text, /\*\*Work:\*\*[\s\S]*\*\*Relationships:\*\*/u, brief.text);
+    assert.doesNotMatch(brief.text, /D10 · Dashamsha|D9 · Navamsha|House 7 \(/u, brief.text);
+    const multi = await f.chat(at("priya"), "Show the chart details for my career and marriage");
     assert.match(multi.text, /D10 · Dashamsha[\s\S]*D9 · Navamsha[\s\S]*D1 · Rashi/u);
     assert.match(multi.text, /House 7 \(partnership and reciprocity\)/u);
     // A planet's symbolism is explained once, not repeated in every division.
