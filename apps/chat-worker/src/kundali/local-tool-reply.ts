@@ -278,7 +278,7 @@ const firstRelationshipReading = (intent: InterpretationIntent) => plainTopicRea
 /** A short consultation (money, relationships, outlook) that carries no method note, chart-details block or disclaimer
  *  unless the seeker asked for the chart facts. */
 export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
-  && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook));
+  && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus));
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, worldLang?: WorldLanguage, consultantId?: string) {
@@ -304,7 +304,8 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     && !intent.degrees && !intent.contrast && !intent.explicitTools?.length
     && tools.some((tool) => tool === "d10" || tool === "d1" || tool === "western")) {
     const consultation = careerConsultation(snapshot, i, consultantId, names,
-      intent.detailsOnly ? "only" : "shown");
+      intent.detailsOnly ? "only" : intent.focus && !intent.showDetails ? "focus" : "shown");
+    if (consultation && intent.focus && !intent.detailsOnly) return chartHeader(language, worldLang) + "\n" + consultation;
     if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   }

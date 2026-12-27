@@ -42,9 +42,9 @@ import { quietConsultation, renderLocalTools, renderTraditionComparison, traditi
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
 import { numerologyMethodQuestion, numerologyMethodReply } from "./domain/numerology-method";
 import { invitesThirdPartyChart } from "./kundali/third-party-invite";
-import { answeredWithResult, asksForChart, asksSimpler, isConsultationReading, isRepeatReply, repeatedQuestion, repeatReply, REPEAT_NOTE, simplerChartReply } from "./support/repeat-turn";
+import { answeredWithResult, asksForChart, isConsultationReading, isFollowUpReply, isRepeatReply, readingFollowUp, repeatedQuestion, repeatReply, REPEAT_NOTE, followUpNote, numberFollowUpReply, simplerChartReply, stepChartReply } from "./support/repeat-turn";
 import { crisisCheckIn, isOpenFollowUp, withCrisisReminder } from "./crisis-follow-up";
-import { aboutOtherPerson, chartReadable, conceptQuestion, isChartContinuation, namesLifeTopic, unsupportedTechnique } from "./kundali/interpretation-intent";
+import { aboutOtherPerson, chartReadable, conceptQuestion, isChartContinuation, namesOnlyTopic, unsupportedTechnique } from "./kundali/interpretation-intent";
 import { asksIntroduction, introductionWithRequest, chartConsentDecision, chartConsentReply, declinesChart, declinesDetails, divisionScope, hasRenderArtifact, thirdPartyBirthSubject, thirdPartyRefusal, valueFreeReference } from "./kundali/turn-intent";
 import {
   chartInterpretationUnavailable, chartReadingPointer, westernChartUnavailable, isPrivateChartReply, chartHeader, offlineChartInterpretationEnabled,
@@ -341,7 +341,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const detectedBoundary = rawBoundary === "identity" && introductionWithRequest(routed) ? undefined : rawBoundary;
   // The brief repeat line is transparent: the follow-up continues the answer it pointed to.
   const previousAssistant = priorMessages.filter(({ sender_id }) => sender_id === persona.userId)
-    .reverse().find(({ content }) => !isRepeatReply(content)) ?? lastConsultantMessage(priorMessages, persona.userId);
+    .reverse().find(({ content }) => !isRepeatReply(content) && !isFollowUpReply(content)) ?? lastConsultantMessage(priorMessages, persona.userId);
   // The same question asked again, after an answer the app gave locally (a chart reading, a numerology result):
   // one brief line that points to the answer above, not the reading again (offline audit, 26 Dec 2026).
   const repeatedAnswer = !opener && !detectedBoundary && !isMemoryReset(trimmed)
@@ -373,10 +373,16 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // A structured reading (its own bold heading under the chart header, e.g. a D10 field reading) is not restated here.
   const lastChartReply = latestReply && isConsultationReading(latestReply) && !/^\*\*[^\n]+\*\*\n\*\*/u.test(latestReply)
     ? latestReply : undefined;
+  // "Mera pehla step kya ho?" / "is reading ke hisaab se kya karun?": the step that reading gave, tied to its main point.
+  const followUpKind = readingFollowUp(trimmed);
   const simplerChart = !localRepeat && !opener && !detectedBoundary && !consentRefused && isAstrologer && intakeState?.mode === "ready"
-    && Boolean(lastChartReply) && asksSimpler(trimmed) && !namesLifeTopic(trimmed)
-    && !(intakeState?.interpretation?.money || intakeState?.interpretation?.topic === "wealth");
-  const briefTurn = localRepeat || simplerChart;
+    && Boolean(lastChartReply) && Boolean(followUpKind) && namesOnlyTopic(trimmed, intakeState?.interpretation?.topic)
+    && !(intakeState?.interpretation?.money || intakeState?.interpretation?.topic === "wealth")
+    && Boolean(followUpKind === "simple" || stepChartReply(lastChartReply!, "en"));
+  // The same follow-ups after a numerology result, answered from that result (its values never reach the model).
+  const numberFollowUp = !localRepeat && !opener && !detectedBoundary && persona.category === "NUMEROLOGIST" && Boolean(followUpKind)
+    && Boolean(previousAssistant && numberFollowUpReply(previousAssistant.content, followUpKind!, "en"));
+  const briefTurn = localRepeat || simplerChart || numberFollowUp;
   const pendingLookup = intakeState?.placeLookup;
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
   // The room keeps what was asked (value-free intent) across a profile edit or correction; every reply rebuilds
@@ -563,7 +569,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const practice = !briefTurn && !legacyDomain && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? practiceCalculation(privateText, multilingual) : undefined;
   const briefLocal = localRepeat ? repeatReply(trimmed, language)
-    : simplerChart && lastChartReply ? simplerChartReply(lastChartReply, language) : undefined;
+    : simplerChart && lastChartReply ? (followUpKind === "step" ? stepChartReply : simplerChartReply)(lastChartReply, language)
+    : numberFollowUp && previousAssistant ? numberFollowUpReply(previousAssistant.content, followUpKind!, language) : undefined;
   const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? soulUrgePractice(trimmed) : undefined;
   const birth = !reset && !detectedBoundary && !practice && !consentRefused ? possibleBirth : null;
@@ -1160,6 +1167,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               + (suppressDetails ? "\nTHIS TURN: Do not repeat or ask for the seeker's birth details." : "")
               // The same question again, answered by the model before: brief, with one new angle (a new draw is not a repeat).
               + (repeatedAnswer && !localRepeat && tarotIntent !== "draw" ? REPEAT_NOTE : "")
+              // "Simple words mein samjhao", "mera pehla step kya hai?": about the answer just given, not a new question.
+              + (!repeatedAnswer && followUpKind && tarotIntent !== "draw" && history.some(({ role }) => role === "assistant")
+                ? followUpNote(followUpKind, tarotIntent === "follow-up") : "")
               // "Explain your previous answer" means the latest reply, restated without new facts (BUG-021).
               + (PREVIOUS_ANSWER.test(trimmed) && history.some(({ role }) => role === "assistant")
                 ? "\nTHIS TURN: \"Your previous answer\" means your most recent reply: the last assistant message above. Restate only that reply in the form asked, and add no facts, places, rooms or advice it did not contain." : "")

@@ -117,7 +117,10 @@ export function generalOutlook(snapshot: PrivateKundaliChart, i: number, chartLa
   const question = ["Which part of life matters most to you right now: work, money or relationships?",
     "अभी आपके लिए सबसे ज़रूरी क्या है: काम, पैसा या रिश्ते?", "Abhi aapke liye sabse zaroori kya hai: kaam, paisa ya rishte?"][i]!;
   const detail = periodDetail(snapshot, i);
-  return [lead ? `${lead} ${outlook}` : outlook, question,
+  const step = ["One small step: write the dates above in your calendar and choose one thing to start before the current period ends.",
+    "एक छोटा कदम: ऊपर की तारीख़ें अपने कैलेंडर में लिखिए और एक काम चुनिए जो अभी के दौर के ख़त्म होने से पहले शुरू करना है।",
+    "Ek chhota kadam: upar ki tareekhein apne calendar mein likhiye aur ek kaam chuniye jo abhi ke daur ke khatam hone se pehle shuru karna hai."][i]!;
+  return [lead ? `${lead} ${outlook}` : outlook, ...(western ? [] : [step]), question,
     ...(showDetails && detail ? [`**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}** (${chartLabel.split(" · ").slice(0, 2).join(" · ")})\n${detail}`] : []),
   ].join("\n\n");
 }

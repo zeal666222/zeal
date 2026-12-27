@@ -240,7 +240,7 @@ const verb = (count: number, one: Tri, many: Tri, i: number) => (count > 1 ? man
 
 /** The first career reading in a consultant's own voice; undefined when the chart lacks a 10th-house ruler. */
 export function careerConsultation(snapshot: PrivateKundaliChart, i: number, consultantId: string | undefined, names: Names,
-  show: "hidden" | "shown" | "only" = "hidden") {
+  show: "hidden" | "shown" | "only" | "focus" = "hidden") {
   const western = snapshot.provenance.method.startsWith("western-");
   const chart = snapshot.chart;
   const tenth = houseFacts(chart, 10);
@@ -341,6 +341,21 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
 
   const detailBlock = `**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}**\n${detail.join("\n")}`;
   if (show === "only") return detailBlock;
+  // "Agle kuch mahino mein career ke liye kis cheez par focus karun?": the answer first, from the same chart factors,
+  // then why, the current period and the step; the house-by-house reading stays for "detail mein batao".
+  if (show === "focus") {
+    const visible = gap !== undefined;
+    const focus: Tri = [`Focus on work that uses ${role[0]}${visible ? ", and on making that work visible" : ""}.`,
+      `उन कामों पर ध्यान दीजिए जिनमें ${role[1]} लगे${visible ? ", और उस काम को सबके सामने लाने पर" : ""}।`,
+      `Un kaamon par dhyan dijiye jinmein ${role[2]} lage${visible ? ", aur us kaam ko sabke saamne laane par" : ""}.`];
+    const why = opening.split(/(?<=[.?!।])\s+/u)[0]!.replace(/^Reading your chart,\s*/u, "");
+    return [
+      `${focus[i]} ${["Why, from your chart:", "कुंडली से वजह:", "Kundali se wajah:"][i]} ${why.charAt(0).toLowerCase() + why.slice(1)}`,
+      timing,
+      STEP[i] + voice.step(role, end)[i],
+      voice.question[i],
+    ].filter(Boolean).join("\n\n");
+  }
   return [
     opening + (voice.lens ? " " + voice.lens[i] : ""),
     work.filter(Boolean).join(" "),

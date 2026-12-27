@@ -59,8 +59,15 @@ test("BUG-008 numerology calculator replies become records without their numbers
     const result = await f.chat("ai-numero-amara", "Calculate the Life Path for 1995-04-15.");
     assert.match(result.text, /- Life Path — 34 → 7/u, result.text);
     await next(f, advance);
-    const before = f.calls.length;
-    await f.chat("ai-numero-amara", "Explain your previous answer simply.");
+    let before = f.calls.length;
+    // "Simply" is answered from the result itself (27 Dec 2026): the model cannot see the private values.
+    const simple = await f.chat("ai-numero-amara", "Explain your previous answer simply.");
+    assert.equal(f.calls.length, before, "answered locally");
+    assert.match(simple.text, /^\*\*Private numerology\*\*\nIn simple words: Your Life Path is 7\./u, simple.text);
+    await next(f, advance);
+    // A question the result cannot answer goes to the model with the record, still without the numbers.
+    before = f.calls.length;
+    await f.chat("ai-numero-amara", "How does that compare with what you told me earlier?");
     const sent = JSON.stringify(f.calls.slice(before));
     assert.match(sent, /numerology calculator showed the seeker Life Path\. Its values are private/u, sent.slice(-800));
     assert.doesNotMatch(conversationSent(f.calls.slice(before)), /Life Path — |1995|04-15|15 April|\b34\b|→ 7/u, "no input or result reaches the model");

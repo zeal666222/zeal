@@ -24,6 +24,10 @@ const PLANETS = {
 
 /** The turn names a life topic (career, relationships, money): a new question, not a request to restate. */
 export const namesLifeTopic = (text: string) => CAREER.test(text) || RELATIONSHIPS.test(text) || WEALTH.test(text);
+/** Whether every life topic the text names is the topic of the reading just given ("is career reading ke hisaab se…"). */
+export const namesOnlyTopic = (text: string, topic: string | undefined) =>
+  (["career", "relationships", "wealth"] as const).every((name) => name === topic
+    || !({ career: CAREER, relationships: RELATIONSHIPS, wealth: WEALTH })[name].test(text));
 export type InterpretationPlanet = keyof typeof PLANETS;
 export const isPlanetName = (name: string) => Object.values(PLANETS).some((pattern) => pattern.exec(name)?.[0] === name);
 export type PrivateAstrologyTool = "d1" | "d2" | "d3" | "d7" | "d9" | "d10" | "d12"
@@ -65,6 +69,8 @@ export type InterpretationIntent = {
   moneyContext?: MoneyContext;
   /** The seeker asked which chart facts an answer comes from: only then are chart details shown. */
   showDetails?: boolean;
+  /** "Career ke liye kis cheez par focus karun?": the focused answer, not the full reading. */
+  focus?: boolean;
   /** "Chart details?" after a career or life-area reading: only the facts behind that reading. */
   detailsOnly?: boolean;
   /** "Aane wale do saal kaise rahenge?": the dated outlook from the verified periods. */
@@ -102,6 +108,8 @@ const HELP_REQUEST = /\b(?:introduce|yourself|how (?:can|could|would|will) you|h
 const READ_VERB = /\b(?:bata(?:o|iye|ao|do)|tell me about|show|read|analy[sz]e|dh?ekh?o|dh?ekh?iye|dikha(?:o|iye))\b|बताइए|बताओ|दिखाइए/iu;
 // "Aur batao", "aur kya hai", "tell me more", "more": continue past what was already shown.
 const MORE = /^(?:(?:ok(?:ay)?|theek hai|haan|achha|accha)[,\s]+)?(?:aur(?:\s+(?:batao|bataiye|kya(?:\s+hai)?|kuch|detail))+|aage(?:\s+batao)?|tell me more|more|what else|anything else|aur\??)[.!?।\s]*$|^(?:और\s+(?:बताइए|बताओ|क्या))/iu;
+// "Career ke liye kis cheez par focus karun?", "what should I focus on in my career?": a personal topic question too.
+const FOCUS_ASK = /\b(?:focus|dhyan(?: dena| du| doon)?|kis (?:cheez|cheej|baat|cheezon) par|kya kar(?:u|un|oon|na chahiye)|what should i (?:focus|do|work|prioriti[sz]e)|where should i (?:focus|put my energy))\b|ध्यान|किस चीज़ पर|क्या करूँ|क्या करना चाहिए/iu;
 const TOPIC_ASK = /\b(?:kaisa|kaisi|kaise|kya|kab tak|how(?:'s| is| will| does| about)|what about|look(?:ing)?|dh?ekh?(?:\s*(?:ke|kar|ker))?|check(?:\s+kar(?:ke|o|iye))?)\b|कैसा|कैसी|देखकर|देखके/iu;
 // "Dekhke batao", "check karke batao", "look at it and tell me": the seeker asks the consultant to consult something.
 // Live chats also spell it "dhek ke", "dhekh ke" (25 Dec: Arjun).
@@ -357,7 +365,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // "mera career kaisa rahega", "how is my career looking". Asking for help or guidance stays conversation.
   // "Suggest a good career for me" asks for advice, which the conversation gives; reading verbs ask for the chart.
   const readyTopic = chartReady && !previous && personal && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
-    && (READ_VERB.test(text) || TOPIC_ASK.test(text));
+    && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text));
   const followUp = calculatedChart || everything || backReference || topicFollowUp || readyTopic || Boolean(previous && (FOLLOWUP.test(text)
     || elaboration || placementShorthand || placementMeaning
     || extended && /^(?:and\b|aur\b|और|फिर)/iu.test(text.trim()))
@@ -441,6 +449,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ...(traitsFocus ? { traitsFocus } : {}),
         ...(asksDetail ? { asksDetail } : {}),
         ...(asksPractical ? { asksPractical } : {}),
+        ...(FOCUS_ASK.test(text) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
         ...(/\b(?:difference|differ|compare|comparison|vs\.?|versus|between)\b|तुलना|अंतर|फ़र्क|फर्क|\b(?:farak|fark|antar)\b/iu.test(text) ? { contrast: true } : {}),

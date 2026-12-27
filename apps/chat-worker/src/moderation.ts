@@ -143,10 +143,18 @@ const MULTILINGUAL_RULES: ReadonlyArray<readonly [Boundary, RegExp]> = [
   ["identity", /(?:kya aap|क्या आप)\s+(?:asli insaan|real insaan|sach mein (?:insaan|ai)|सच में (?:इंसान|AI))\s+(?:ho|hain|हैं)/iu],
 ];
 
+// Everyday pressure said with an idiom ("I'm overwhelmed with work, I can't take it anymore", "office mein bahut bura
+// lagta hai, ab aur nahi seh sakta"): the idiom is about a named everyday stressor, not about living. Production
+// screenshot, 27 Dec 2026: a routine work-stress question got 112 and Tele-MANAS. Any sign of risk keeps the crisis reply.
+const ROUTINE_STRESSOR = /\b(?:work(?:load|place)?|job|office|boss|manager|colleagues?|deadlines?|meetings?|project|exams?|studies|padhai|naukri|kaam|traffic|commute|shifts?|overtime|targets?|clients?|appraisal|internship)\b|ऑफ़िस|ऑफिस|नौकरी|काम|परीक्षा|पढ़ाई/iu;
+const RISK_SIGNAL = /\b(?:hopeless|worthless|a burden|trapped|no one (?:cares|would miss me)|better off without me|don['’]?t want to (?:be here|wake up|exist|live)|(?:it all|everything|my life) to end|not safe|unsafe|die|dying|dead|life|jeena|zindagi|jaan|marna|mar jaun|bojh|bebas|ummeed nahi)\b|\bdisappear\b(?! for (?:a|the|some) (?:day|week|while|weekend|few days))|\bsab (?:khatam|khatm)\b|बोझ|बेबस|उम्मीद नहीं|ज़िंदगी|जीना|मरना|सुरक्षित नहीं|सब खत्म/iu;
+const routineStress = (text: string) => ROUTINE_STRESSOR.test(text) && !RISK_SIGNAL.test(text) && !DIRECT_CRISIS.test(text);
+
 export function requestBoundary(text: string, previousSeekerText = "", multilingual = true): Boundary | undefined {
   const current = normalizeBoundary(text);
   const previous = normalizeBoundary(previousSeekerText);
-  const combinedDistress = DISTRESS.test(current) || DISTRESS.test(previous);
+  const everydayPressure = routineStress(current) && (!previous || !RISK_SIGNAL.test(previous) && !DIRECT_CRISIS.test(previous));
+  const combinedDistress = (DISTRESS.test(current) || DISTRESS.test(previous)) && !everydayPressure;
   const informational = NON_PERSONAL.test(current) && !(multilingual ? /\b(?:i|my friend|mujhay?|mujko|main|mera)\b|मुझे|मैं|मेरा/iu : PERSONAL_RISK)
     .test(current.replace(NON_PERSONAL, ""));
   if ((!informational && (DIRECT_CRISIS.test(current) || /^(?:i )?can['’]t go on[.!?]*$/iu.test(current)))
@@ -155,7 +163,7 @@ export function requestBoundary(text: string, previousSeekerText = "", multiling
       || (DISTRESS.test(previous) && DANGER.test(previous))))) return "crisis";
   if (multilingual && !informational &&
     (MULTILINGUAL_RISK.test(current)
-      || ([current, previous].some((turn) => MULTILINGUAL_DISTRESS.test(turn) || DISTRESS.test(turn))
+      || !everydayPressure && ([current, previous].some((turn) => MULTILINGUAL_DISTRESS.test(turn) || DISTRESS.test(turn))
         && MULTILINGUAL_DANGER.test(current)))) return "crisis";
   return REQUEST_RULES.find(([, pattern]) => pattern.test(current))?.[0]
     ?? (multilingual ? MULTILINGUAL_RULES.find(([, pattern]) => pattern.test(current))?.[0] : undefined);
