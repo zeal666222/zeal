@@ -105,6 +105,14 @@ export function inferConversationLanguage(text: string): ConversationLanguage | 
 const hasRomanHindiWord = (text: string) =>
   (quoted(text).toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []).some((token) => romanHindi.has(token) && !english.has(token));
 
+// A short request ending in "do" / "de do" / "dedo" ("advice do", "tips de do"), with no English question or subject
+// word: "what should I do", "how do I start" and "I do" stay English.
+const hinglishImperative = (text: string) => {
+  const tokens = quoted(text).toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
+  return tokens.length >= 2 && tokens.length <= 6 && /\b(?:do|de do|dedo)[\s?.!।]*$/iu.test(quoted(text).trim())
+    && !tokens.some((token) => /^(?:i|you|we|they|he|she|it|what|how|why|which|who|should|can|could|would|will|shall|must|to|not|don|t)$/u.test(token));
+};
+
 function mostRecentLanguage(turns: string[], resolve: (turn: string) => ConversationLanguage | undefined) {
   for (const turn of turns) {
     const match = resolve(turn);
@@ -129,7 +137,9 @@ export function resolveCommunication(request: string, authorizedTurns: string[] 
       ? undefined : inferConversationLanguage(text)) : undefined;
   // "Thanks, ek practical tip do" in a Hinglish room: one Hindi word among English ones reads as English on its own,
   // but in a room already speaking Hinglish it continues that register instead of switching mid-conversation.
-  const mixedInHinglishRoom = inferred === "en" && hasRomanHindiWord(request)
+  // "Relationship advice do", "career guidance do" (owner review, 28 Dec 2026): a short request ending in the Hinglish
+  // imperative "do" has no word on the Roman Hindi list ("do" is also English), so it read as English mid-conversation.
+  const mixedInHinglishRoom = inferred === "en" && (hasRomanHindiWord(request) || hinglishImperative(request))
     && ["hinglish", "roman-hi"].includes(mostRecentLanguage(newest, inferConversationLanguage) ?? "");
   // "Thanks", "ok thanks", "great": an acknowledgement carries no language of its own; the room's language continues.
   const acknowledgementOnly = /^(?:(?:ok(?:ay)?|thanks?|thank you|thx|great|nice|cool|got it|sure|alright)[\s,.!]*)+$/iu.test(request.trim())

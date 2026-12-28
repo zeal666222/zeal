@@ -11,7 +11,7 @@ import { bundleWorker, fixture, mockWire, offline } from "./worker-fixture.mjs";
 import { loadCatalog } from "./catalog.mjs";
 import { productionVars, productionModel } from "./production-env.mjs";
 
-const { worker, ChatRoom } = await bundleWorker();
+const { worker, ChatRoom, resolveCommunication } = await bundleWorker();
 const consultants = loadCatalog().manifest.consultants;
 const astrologers = consultants.filter((c) => c.category === "ASTROLOGER");
 const base = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consultant_consent: 1, name: "Rahul Fictional",
@@ -279,4 +279,34 @@ test("guidance and business questions without consent show no chart facts", asyn
     const withdrawn = await ask(advance, "ai-astro-priya", "Kya business mere liye sahi rahega?", { ...base, consultant_consent: 0 });
     assert.doesNotMatch(withdrawn.text, CHART_FACT, withdrawn.text);
   });
+});
+
+// Owner review of ed20e5c (28 Dec 2026): "Relationship advice do" in a Hinglish chat was answered in English, because
+// none of its words is on the Roman Hindi list. A short request ending in the Hinglish "do" keeps the room's language;
+// an English or Devanagari chat, and English questions ("What should I do?"), are unchanged.
+test("short mixed advice keeps the chat's language: Hinglish stays Hinglish; English and Devanagari chats are unchanged", async () => {
+  await offline(async (advance) => {
+    for (const [opening, message, lead] of [
+      ["Mera relationship kaisa hai?", "Relationship advice do", /^\*\*Aapka chart\*\*\nRishton ki reading upar hai;/u],
+      ["Mera career kaisa rahega?", "Career guidance do", /^\*\*Aapka chart\*\*\nKaam ki reading upar hai;/u],
+      ["How is my relationship looking?", "Relationship advice do", /^\*\*Your chart\*\*\nYour relationships reading is just above/u],
+      ["मेरा रिश्ता कैसा है?", "रिश्ते के लिए सलाह दीजिए", /^\*\*आपका चार्ट\*\*\nरिश्तों की रीडिंग ऊपर है;/u],
+    ]) {
+      const [, reply] = await thread(advance, "ai-astro-priya", [opening, message]);
+      assert.equal(reply.model, false, reply.text);
+      assert.match(reply.text, lead, `${opening} → ${message}\n${reply.text}`);
+    }
+  });
+});
+
+test("language rule: the Hinglish \"do\" keeps a Hinglish room; English questions and other rooms are unchanged", async () => {
+  const hinglish = ["Mera relationship kaisa hai?"];
+  for (const message of ["Relationship advice do", "Career guidance do", "Tips de do"]) {
+    assert.equal(resolveCommunication(message, hinglish).language, "hinglish", message);
+    assert.equal(resolveCommunication(message, ["How is my relationship looking?"]).language, "en", message);
+    assert.equal(resolveCommunication(message, []).language, "en", message);
+  }
+  for (const message of ["What should I do", "How do I start", "Give me career guidance"]) {
+    assert.equal(resolveCommunication(message, hinglish).language, "en", message);
+  }
 });
