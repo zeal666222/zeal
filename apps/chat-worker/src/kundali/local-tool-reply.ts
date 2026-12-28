@@ -9,7 +9,7 @@ import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topi
 import { careerDecisionReading, topicDeepReading } from "./topic-depth";
 import { careerConsultation } from "./career-consultation";
 import { moneyConsultation } from "./money-consultation";
-import { mixedTopicConsultation, coveredTopicsFollowUp, overviewConsultation } from "./broad-consultation";
+import { mixedTopicConsultation, coveredTopicsFollowUp, explainCoveredDetail, overviewConsultation } from "./broad-consultation";
 import { lifeAreaReading } from "./life-area";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
@@ -290,7 +290,7 @@ const broadReading = (intent: InterpretationIntent) => Boolean(intent.broad) && 
  *  unless the seeker asked for the chart facts. */
 export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
   && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus
-    || mixedTopicReading(intent) || broadReading(intent) || intent.marriageTiming));
+    || mixedTopicReading(intent) || broadReading(intent) || intent.marriageTiming || intent.explainCovered));
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, worldLang?: WorldLanguage, consultantId?: string) {
@@ -317,8 +317,14 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   // A broad "look at my chart and suggest something" or a mixed "money and job" question: a short consultation built from
   // the topics' own verified readings, one line each, then one step and one question. The placement lists stay for
   // "chart details" / "detail mein batao" or a named chart.
+  // "Simple words mein iska practical matlab?" after that reply: the detail it gave, explained plainly.
+  if (!worldLang && intent.explainCovered && intent.alreadyCovered) {
+    const reading = explainCoveredDetail(snapshot, intent.topics ?? [], intent.alreadyCovered,
+      intent.explainCovered === "all" ? undefined : intent.explainCovered, i, names);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
   // The same topics asked again right after a reading that covered them: one new chart detail each, not the same reading.
-  if (!worldLang && intent.alreadyCovered && mixedTopicReading(intent)) {
+  if (!worldLang && intent.alreadyCovered && !intent.explainCovered && mixedTopicReading(intent)) {
     const reading = coveredTopicsFollowUp(snapshot, intent.topics ?? [], intent.alreadyCovered, i, names);
     if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }

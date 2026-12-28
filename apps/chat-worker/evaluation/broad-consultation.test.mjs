@@ -217,3 +217,54 @@ test("only topics the earlier reading covered count: relationships, chart detail
     assert.match(mixed.text, /\*\*Paisa:\*\*/u, mixed.text);
   });
 });
+
+// Priya live retest (28 Dec 2026, after 5abfaf2): after the new money detail ("House 2 par Mars ki nazar…"), "Paisa par
+// detail mein batao—simple words mein iska mere liye practical matlab kya hai?" went back to the older generic money
+// reading and its 30-day expense step. Now a "simple words" / "practical meaning" follow-up explains the detail just
+// given, for the topic named.
+const OLD_MONEY = /30 din|30 days|30 दिन|kamai ke raaste dikhte|kamai aur bachat dono ke raaste|har kharch phone mein/u;
+const EXPLAIN = (c) => hindi(c) ? "Paisa par detail mein batao—simple words mein iska mere liye practical matlab kya hai?"
+  : "Tell me more about the money part: in simple words, what does it mean for me practically?";
+
+test("Priya: “simple words … practical matlab” after the new money detail explains that Mars detail, not the old money reading", async () => {
+  await offline(async (advance) => {
+    const [, details, explained, kaam] = await conversation(advance, "ai-astro-priya", ["Meri kundli dekh ke mere liye kuch suggest karo madam ji",
+      "Mera financial aur job ke baare mein batao", "Paisa par detail mein batao—simple words mein iska mere liye practical matlab kya hai?",
+      "Aur kaam ka practical matlab?"]);
+    assert.match(details.text, /\*\*Paisa:\*\* House 2 par Mars ki nazar/u, details.text);
+    assert.equal(explained.model, false, explained.text);
+    assert.match(explained.text, /^\*\*Aapka chart\*\*\nUpar wali Mars ki baat, simple words mein: Paise ke maamle mein aap pehal karte hain/u, explained.text);
+    assert.match(explained.text, /\nPractical matlab: Paise se juda koi bada faisla lene se pehle ek din rukiye/u, explained.text);
+    assert.doesNotMatch(explained.text, OLD_MONEY, `no return to the older money reading:\n${explained.text}`);
+    assert.doesNotMatch(explained.text, /\*\*Kaam:\*\*|Rahu/u, `only the money detail was asked:\n${explained.text}`);
+    assert.doesNotMatch(explained.text, NO_PROMISE, explained.text);
+    assert.ok(words(explained.text) <= 80, `brief: ${words(explained.text)} words`);
+    // The work detail from the same reply, when asked about next.
+    assert.match(kaam.text, /^\*\*Aapka chart\*\*\nUpar wali Rahu ki baat, simple words mein: Kaam ke maamle mein/u, kaam.text);
+    assert.doesNotMatch(kaam.text, /Mars/u, kaam.text);
+  });
+});
+
+test("all 12 astrologers: a simple-words follow-up explains the money detail just given, in the room's language", async () => {
+  await offline(async (advance) => {
+    for (const c of astrologers) {
+      const [, details, explained] = await conversation(advance, c.id, [BROAD(c)[0], MIXED(c)[0], EXPLAIN(c)]);
+      const where = `${c.id}:\n${details.text}\n---\n${explained.text}`;
+      assert.equal(explained.model, false, where);
+      assert.doesNotMatch(explained.text, OLD_MONEY, where);
+      assert.match(explained.text, /(?:Practical matlab|In practice|व्यावहारिक मतलब): /u, where);
+      const moneyLine = details.text.split("\n").find((line) => /^\*\*(?:Paisa|Money|पैसा):\*\*/u.test(line));
+      const planet = moneyLine?.match(/\b(?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu|North Node|South Node|Uranus|Neptune|Pluto)\b/u)?.[0];
+      if (planet) assert.match(explained.text, new RegExp(`(?:Upar wali|The|ऊपर वाली) ${planet} (?:ki baat|detail above|की बात)`, "u"), where);
+    }
+  });
+});
+
+test("without that reply, “simple words” about money keeps the money reading's own first step", async () => {
+  await offline(async (advance) => {
+    const [, simple] = await conversation(advance, "ai-astro-priya", ["Mera paisa kaisa rahega?", "Simple words mein samjhao"]);
+    assert.equal(simple.model, false, simple.text);
+    assert.match(simple.text, /Simple words mein: /u, simple.text);
+    assert.doesNotMatch(simple.text, /Upar wali \w+ ki baat/u, simple.text);
+  });
+});

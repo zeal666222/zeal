@@ -82,6 +82,9 @@ export type InterpretationIntent = {
   /** Two or more life topics asked again right after a short reading that already covered them all (28 Dec 2026):
    *  the count of such turns in a row, so each one adds a different chart detail instead of the same reading. */
   alreadyCovered?: number;
+  /** "Simple words mein iska practical matlab?" right after a covered-topics reply: explain the detail that reply gave
+   *  (for this topic, or every topic when none is named). Carries that reply's round in alreadyCovered. */
+  explainCovered?: "career" | "wealth" | "relationships" | "all";
   /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
   tradition?: "vedic" | "western" | "both";
 };
@@ -181,6 +184,9 @@ const MONEY_FOLLOW_UPS: readonly [MoneyFacet, RegExp][] = [
   ["savings", /\b(?:savings?|save|saving|bachat|bachana|bachaun|bachaoon|kharch\p{L}*|expenses?|spending|spend|budget)\b|बचत|बचा|ख़र्च|खर्च/iu],
   ["income", /\b(?:income|kamai|kamaai|kamaee|kamana|kamaana|earn|earning|earnings|aamdani|salary)\b|कमाई|आमदनी|आय/iu],
 ];
+// "Simple words mein", "practical matlab kya hai?", "iska matlab?", "what does that mean for me?": an explanation of what
+// was just said, not a new reading.
+const EXPLAIN_LATEST = /\b(?:simple|simply|simpler|aasaan|aasan|asaan|easy words|plain words|seedhe shabdon|practical(?:ly)?|matlab|meaning|what does (?:that|this|it) mean|samjhao|samjhaiye|samjha(?:o|iye)?|in short)\b|आसान|सरल|मतलब|व्यावहारिक|समझाइए|समझाओ/iu;
 // "Chart details?", "kis basis par?", "kaunse ghar se?": the facts behind the answers, shown only when asked.
 const ASKS_CHART_DETAILS = /\b(?:chart details?|details? (?:of|from) (?:the |my )?chart|kis (?:basis|aadhar|aadhaar)|kaun(?:se|sa|si) ghar|which (?:houses?|placements?|planets?)|show (?:the |me )?(?:calculation|details|placements)|kaise pata|how (?:do|did) you (?:know|get|work) (?:this|that)|basis)\b|किस आधार|कौन से घर|कौन सा घर|चार्ट की जानकारी/iu;
 // The seeker's situation, said in a money room: advice about work and money is fitted to it.
@@ -272,6 +278,23 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // adding what the earlier money answers did not say (live, these went to the blind model, which repeated a budgeting
   // checklist). A product, a third person or a named planet or chart is left to the paths that handle it.
   // A mixed money-and-work consultation counts too ("Naukri karta hoon" answers its question); its chart-details view does not.
+  // "Paisa par detail mein batao, simple words mein iska practical matlab kya hai?" right after the reply that added new
+  // details to work and money: those details, explained plainly, not the older money reading (28 Dec 2026).
+  if (extended && previous?.alreadyCovered && previous.topics && !planets.length && !navamsa && !includeAscendant && !scope.only
+    && !aboutOtherPerson(text) && !BAD_REQUEST.test(text) && !ASKS_CHART_DETAILS.test(text) && EXPLAIN_LATEST.test(text)) {
+    const named = previous.topics.filter((t) => (t === "career" ? CAREER.test(text) || /\b(?:kaam|naukri|job)\b|काम|नौकरी/iu.test(text)
+      : t === "wealth" ? WEALTH.test(text) || /\b(?:paisa|paise|financ\p{L}*)\b|पैसा|पैसे/iu.test(text) : RELATIONSHIPS.test(text)));
+    const others = [CAREER, WEALTH, RELATIONSHIPS].some((pattern) => pattern.test(text))
+      && !named.length;
+    if (!others) {
+      const intent: InterpretationIntent = { division: 1, tools: previous.tools?.length ? previous.tools : [isWestern ? "western" : "d1"],
+        topic: named.length === 1 ? named[0]! : previous.topic, topics: previous.topics, planets: [], degrees: false, asksDetail: false,
+        alreadyCovered: previous.alreadyCovered,
+        // A further "simple words" with no topic named stays with the topic just explained.
+        explainCovered: named.length === 1 ? named[0]! : previous.explainCovered ?? "all" };
+      return { kind: "interpret", intent } as const;
+    }
+  }
   const moneyRoom = extended && previous && (previous.money || (previous.topic === "wealth" || previous.topics?.includes("wealth"))
     && !previous.stage && (!(previous.topics && previous.topics.length > 1) || !previous.asksDetail && !previous.detailsOnly)
     && !previous.planets?.length);
