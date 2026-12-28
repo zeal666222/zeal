@@ -127,6 +127,9 @@ const CHART_DETAIL_ASK = /\b(?:chart details?|placements?|houses?|bhav|dikhao|di
 // "Career ke liye kis cheez par focus karun?", "what should I focus on in my career?": a personal topic question too.
 const FOCUS_ASK = /\b(?:focus|dhyan(?: dena| du| doon)?|kis (?:cheez|cheej|baat|cheezon) par|kya kar(?:u|un|oon|na chahiye)|what should i (?:focus|do|work|prioriti[sz]e)|where should i (?:focus|put my energy))\b|ध्यान|किस चीज़ पर|क्या करूँ|क्या करना चाहिए/iu;
 const TOPIC_ASK = /\b(?:kaisa|kaisi|kaise|kya|kab tak|how(?:'s| is| will| does| about)|what about|look(?:ing)?|dh?ekh?(?:\s*(?:ke|kar|ker))?|check(?:\s+kar(?:ke|o|iye))?)\b|कैसा|कैसी|देखकर|देखके/iu;
+// A topic asked about without "my" ("career kaisa rahega", "love life kaisi hai", "how is career looking"); "career kaise
+// banaye" (how to build one) and "growth kaise hogi" (how will it happen) are advice, not a reading.
+const IMPLICIT_TOPIC_ASK = /\b(?:kaisa|kaisi|kaise\s+(?:rahega|rahegi|hai)|how(?:'s| is| will)|what about)\b|कैसा|कैसी/iu;
 // "Dekhke batao", "check karke batao", "look at it and tell me": the seeker asks the consultant to consult something.
 // Live chats also spell it "dhek ke", "dhekh ke" (25 Dec: Arjun).
 const LOOK_AND_TELL = /\b(?:dh?ekh?\s*(?:ke|kar|ker)|check\s*kar\s*(?:ke|kar)|look(?:ing)? (?:at|into))\b|देखकर|देखके|देख कर/iu;
@@ -165,7 +168,8 @@ const TRAIT_STATEMENT = /\b(?:hai ki|is that|i am|i'm|hoon|hun)\b|है कि|
 // Someone else's personality is never read from the seeker's chart (mirrors the intake's third-party rule).
 const OTHER_PERSON = /\b(?:his|her|their|uski|uska|unki|unka|sister|brother|mother|father|mom|dad|friend|child|daughter|son|wife|husband|partner|boyfriend|girlfriend|cousin|behen|bahen|bhai|bhaiya|bhaiyya|didi|bhabhi|jiju|saheli|dost|boss|colleague|manager|chacha|chachi|mama|mami|nana|nani|dada|dadi|sasur|saas|devar|nanad|bet[ai]|pati|patni|mummy|papa|maa)\b|\b[\p{L}\p{M}]+(?:'s|’s)\b|उसकी|उसका|उनकी|उनका|बहन|भाई|भैया|दीदी|भाभी|सहेली|बॉस|चाचा|मामा|नाना|नानी|दादा|दादी|सास|ससुर|माँ|पिता|पति|पत्नी|दोस्त|बेटा|बेटी/iu;
 // "Priya ka career kaisa rahega", "usme Priya ke baare mein kya hai": a capitalised name owning the subject is someone else.
-const NAMED_PERSON = /\b(?!(?:Mera|Meri|Mere|Mujhe|Main|Mai|Aap|Aapka|Aapki|Aapke|Apna|Apni|Apne|Is|Us|Iska|Uska|Kya|Career|Kundali|Kundli|Chart|D\d+)\b)[A-Z][a-z]{2,}\s+(?:ka|ki|ke)\s+(?:career|carrer|job|naukri|shaadi|shadi|marriage|kundali|kundli|chart|future|bhavishya|rishta|relationship|business|health|paisa|baare)\b/u;
+// A capitalised topic word at the start of a sentence is not a name ("Shaadi ke baare mein batao", "Money ka batao").
+const NAMED_PERSON = /\b(?!(?:Mera|Meri|Mere|Mujhe|Main|Mai|Aap|Aapka|Aapki|Aapke|Apna|Apni|Apne|Is|Us|Iska|Uska|Kya|Career|Kundali|Kundli|Chart|D\d+|Shaa?di|Sadi|Marriage|Vivah|Vivaah|Rishta|Rishte|Relationships?|Love|Partner|Money|Paisa|Paise|Dhan|Wealth|Finances?|Income|Kamai|Jobs?|Naukri|Business|Vyapar|Work|Kaam|Future|Bhavishya|Health|Sehat)\b)[A-Z][a-z]{2,}\s+(?:ka|ki|ke)\s+(?:career|carrer|job|naukri|shaadi|shadi|marriage|kundali|kundli|chart|future|bhavishya|rishta|relationship|business|health|paisa|baare)\b/u;
 /** The turn is about someone other than the seeker (a relative, a friend, a named person). */
 export const aboutOtherPerson = (text: string) => OTHER_PERSON.test(text) || NAMED_PERSON.test(text);
 // After a reading, a short follow-up ("aur weaknesses?", "what about my strengths") continues it.
@@ -244,9 +248,10 @@ export const conceptQuestion = (value: string) => {
   return !readingRequest && (BELIEF_OR_EVIDENCE.test(text) || GENERAL_CONCEPT.test(text) && !/\b(?:my|mine|meri|mera|mere)\b|मेरी|मेरा|मेरे/iu.test(text));
 };
 
-/** `chartReady`: the room may read a verified chart from complete, consented saved details. */
+/** `chartReady`: the room may read a verified chart from complete, consented saved details. `bareTopic`: the whole turn
+ * may be read as the seeker's own topic without "my" (not the remainder of a turn split around a saved-details question). */
 export function interpretationIntent(value: string, previous?: InterpretationIntent, extended = false, isWestern = false,
-  chartReady = false): InterpretationResult {
+  chartReady = false, bareTopic = true): InterpretationResult {
   const text = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
   // "Without analysing my Kundali", "bina kundali dekhe": no chart operation this turn.
   if (declinesChart(text)) return null;
@@ -442,8 +447,15 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // With a verified chart ready but no reading yet, a personal question about a life area asks for that reading:
   // "mera career kaisa rahega", "how is my career looking". Asking for help or guidance stays conversation.
   // "Suggest a good career for me" asks for advice, which the conversation gives; reading verbs ask for the chart.
-  const readyTopic = chartReady && !previous && personal && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
-    && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text));
+  // In the seeker's own room a bare life-topic request ("Career ka batao", "Money ka batao", "Career?", "love life kaisi
+  // hai?") is about their own chart too. Without the "my" these went to the blind model in all 12 astrology rooms, which
+  // explained Vimshottari dasha instead of reading the verified chart (Priya live, 28 Dec 2026). A concept question,
+  // the astrology of a topic ("career astrology"), someone else or a long description stays conversation.
+  const implicitSelf = chartReady && bareTopic && !previous && !personal && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
+    && !CONCEPTUAL.test(text) && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text) && text.trim().split(/\s+/u).length <= 8
+    && (READ_VERB.test(text) || IMPLICIT_TOPIC_ASK.test(text) || text.trim().split(/\s+/u).length <= 2);
+  const readyTopic = chartReady && !previous && (personal || implicitSelf) && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
+    && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text) || implicitSelf);
   const followUp = calculatedChart || everything || backReference || topicFollowUp || readyTopic || Boolean(previous && (FOLLOWUP.test(text)
     || elaboration || placementShorthand || placementMeaning
     || extended && /^(?:and\b|aur\b|और|फिर)/iu.test(text.trim()))
