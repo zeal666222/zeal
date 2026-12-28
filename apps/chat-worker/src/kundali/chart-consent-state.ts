@@ -10,9 +10,14 @@
 //   stale grant in flight can at most create a pending request the seeker never confirmed.
 // - The version only grows, and is stored, so it survives Durable Object restarts. `at` records when the current
 //   refusal was made: replies written before it may hold profile-derived text (provenance for provider history).
+// - A refusal that withdrew consent for the whole profile (28 Dec 2026) is marked `global` once the profile has
+//   recorded it ("mark-global"). Only such a refusal is lifted ("lift") when the profile later shows consent again: a
+//   later explicit grant in another room, the Allow card or the private form. A room-only refusal ("don't use my
+//   chart") and a refusal stored before this was kept are never lifted that way. Both actions name the version they
+//   saw, so a refusal recorded in between is never marked or lifted.
 
-export type ChartConsentAction = "get" | "refuse" | "grant";
-export interface StoredChartConsent { refused: boolean; version: number; at?: number; pending?: number }
+export type ChartConsentAction = "get" | "refuse" | "grant" | "mark-global" | "lift";
+export interface StoredChartConsent { refused: boolean; version: number; at?: number; pending?: number; global?: true }
 export interface ChartConsentResult {
   refused: boolean;
   version: number;
@@ -21,6 +26,8 @@ export interface ChartConsentResult {
   reason?: "stale" | "confirmation-required";
   /** When the current refusal was recorded (ms); absent for a refusal stored before this was kept. */
   refusedAt?: number;
+  /** The current refusal withdrew consent for the whole profile. */
+  global?: true;
 }
 
 export function nextChartConsent(stored: Partial<StoredChartConsent> | undefined, action: ChartConsentAction, now: number,
@@ -30,8 +37,24 @@ export function nextChartConsent(stored: Partial<StoredChartConsent> | undefined
     version: Number.isSafeInteger(stored?.version) && stored!.version! >= 0 ? stored!.version! : 0,
     ...(typeof stored?.at === "number" ? { at: stored.at } : {}),
     ...(Number.isSafeInteger(stored?.pending) ? { pending: stored!.pending } : {}),
+    ...(stored?.global === true && stored?.refused === true ? { global: true as const } : {}),
   };
-  const refusedAt = current.refused && current.at !== undefined ? { refusedAt: current.at } : {};
+  const refusedAt = {
+    ...(current.refused && current.at !== undefined ? { refusedAt: current.at } : {}),
+    ...(current.global ? { global: true as const } : {}),
+  };
+  if (action === "mark-global" || action === "lift") {
+    const matches = current.refused && expectedVersion === current.version;
+    if (action === "mark-global" && matches && !current.global) {
+      const next = { ...current, global: true as const };
+      return { next, result: { refused: true, version: current.version, applied: true, ...refusedAt, global: true } };
+    }
+    if (action === "lift" && matches && current.global) {
+      const next = { refused: false, version: current.version + 1 };
+      return { next, result: { refused: false, version: next.version, applied: true } };
+    }
+    return { result: { refused: current.refused, version: current.version, applied: matches, ...refusedAt } };
+  }
   if (action === "refuse") {
     // A pending (unconfirmed) grant is dropped: it belonged to an earlier version.
     const next = { refused: true, version: current.version + 1, at: now };

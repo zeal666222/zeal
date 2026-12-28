@@ -128,3 +128,17 @@ test("the legacy in-browser chart needs a verified, unrefused consent", () => {
   const route = readFileSync(resolve(__dirname, "../app/api/chat/intake/route.ts"), "utf8");
   assert.match(route, /params\.get\("consentRoom"\)/u);
 });
+
+// 28 Dec 2026: a consent choice typed in the conversation is saved on the profile. The one-time Allow card (shown only
+// while the profile's shareWithConsultants is null) re-reads the profile on any consent event in the room and on the
+// profile update the Worker sends with a grant, so it goes away without waiting for a focus change.
+test("a consent event or profile update re-reads the profile that decides the one-time Allow card", () => {
+  const ui = readFileSync(resolve(__dirname, "../components/session/ChatInterface.tsx"), "utf8");
+  const effect = ui.slice(ui.indexOf("if (!consentEvent || consentEvent.room !== conversationId) return;"));
+  assert.match(effect.slice(0, 400), /if \(authoritativePanel\) void refreshPrefill\(\);/u, "consent events refresh the profile");
+  assert.match(ui, /\}, \[consentEvent, conversationId, refreshPrivateKundali, authoritativePanel, refreshPrefill\]\);/u);
+  const refresh = ui.slice(ui.indexOf("const refreshPrivateKundali = useCallback"));
+  assert.match(refresh.slice(0, 300), /if \(revision !== undefined && Number\.isSafeInteger\(revision\)\) void refreshPrefill\(revision\);/u);
+  assert.match(ui, /onProfileUpdated: \(update\) => \{[\s\S]{0,200}void refreshPrivateKundali\(update\.revision\);/u, "a profile update refreshes it");
+  assert.match(ui, /intake\.prefill\.shareWithConsultants === null/u, "the card shows only while no choice is recorded");
+});

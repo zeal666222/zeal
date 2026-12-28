@@ -2,7 +2,7 @@ import { intentForTradition, requestedTradition, usesPlacidusHouses } from "./ch
 import { GAZETTEER, normalizePlace } from "@zeal/astrology";
 import type { Env } from "../env";
 import { calendarDate } from "../domain/result";
-import type { SeekerPatch, SeekerProfileRow } from "../seeker-profile";
+import { readConsultantConsent, type SeekerPatch, type SeekerProfileRow } from "../seeker-profile";
 import { extractBirthClockAndDate, extractBirthFields, extractBirthName, extractPlacePhrase } from "../support/birth-data-detector";
 import { birthIntakeReply, offersBirthDetails } from "../support/astrology-intake";
 import { ianaZoneFor } from "./geo-timezone";
@@ -96,6 +96,8 @@ export async function roomKundaliIntake(env: Env, room: string, user: string, mo
 /** This room's stored consent decision for the seeker's saved birth profile: true while a refusal is in force. */
 export type RoomChartConsent = {
   refused: boolean;
+  /** A profile-wide withdrawal here was just lifted because the profile is consented again. */
+  lifted?: true;
   /** true only when the room answered: a reply never says a change was recorded unless the room stored it. */
   saved: boolean;
   /** The room's consent version (it only grows); -1 when the room could not be read. */
@@ -107,24 +109,40 @@ export type RoomChartConsent = {
 };
 // The seeker's chart-consent decision for this room (BUG-001; rules in chart-consent-state). Fails closed: when the
 // room cannot answer, the turn continues as refused, so no saved profile is read and no chart is calculated.
+async function postRoomConsent(env: Env, room: string, body: Record<string, unknown>) {
+  const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(room));
+  const response = await stub.fetch(new Request("https://room/chart-consent", { method: "POST", body: JSON.stringify(body) }));
+  if (!response.ok) throw new Error("status " + response.status);
+  const state = await response.json<{ refused?: unknown; version?: unknown; applied?: unknown; refusedAt?: unknown; global?: unknown }>();
+  if (typeof state.refused !== "boolean") throw new Error("malformed consent state");
+  return state as { refused: boolean; version?: unknown; applied?: unknown; refusedAt?: unknown; global?: unknown };
+}
+
 export async function roomChartConsentState(env: Env, room: string, user: string,
   action: "get" | "refuse" | "grant" = "get", expectedVersion?: number, confirm = false): Promise<RoomChartConsent> {
   try {
-    const stub = env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(room));
-    const response = await stub.fetch(new Request("https://room/chart-consent", {
-      method: "POST",
-      body: JSON.stringify({ user, action, ...(action === "grant" && expectedVersion !== undefined ? { expectedVersion } : {}),
-        ...(action === "grant" && confirm ? { confirm: true } : {}) }),
-    }));
-    if (!response.ok) throw new Error("status " + response.status);
-    const body = await response.json<{ refused?: unknown; version?: unknown; applied?: unknown; refusedAt?: unknown }>();
-    if (typeof body.refused !== "boolean") throw new Error("malformed consent state");
-    return { refused: body.refused, saved: true, version: Number.isSafeInteger(body.version) ? body.version as number : 0,
-      applied: body.applied !== false, ...(typeof body.refusedAt === "number" ? { refusedAt: body.refusedAt } : {}) };
+    const body = await postRoomConsent(env, room, { user, action,
+      ...(action === "grant" && expectedVersion !== undefined ? { expectedVersion } : {}), ...(action === "grant" && confirm ? { confirm: true } : {}) });
+    const version = Number.isSafeInteger(body.version) ? body.version as number : 0;
+    // A profile-wide withdrawal made here, granted again since (in another room, the Allow card or the private form):
+    // the room follows the profile. Only the consent value is read; a room-only refusal is never lifted this way.
+    if (body.refused && body.global === true && action !== "refuse" && await readConsultantConsent(env, user).catch(() => null) === 1) {
+      const lifted = await postRoomConsent(env, room, { user, action: "lift", expectedVersion: version }).catch(() => null);
+      if (lifted && !lifted.refused) {
+        return { refused: false, saved: true, version: Number.isSafeInteger(lifted.version) ? lifted.version as number : 0, applied: true, lifted: true };
+      }
+    }
+    return { refused: body.refused, saved: true, version, applied: body.applied !== false,
+      ...(typeof body.refusedAt === "number" ? { refusedAt: body.refusedAt } : {}) };
   } catch (error) {
     console.warn("Room chart consent unavailable; treating the room as refused", error instanceof Error ? error.message : "");
     return { refused: true, saved: false, version: -1, applied: false };
   }
+}
+
+/** Marks the room's refusal (the version just recorded) as a profile-wide withdrawal, once the profile holds it. */
+export async function markRoomRefusalGlobal(env: Env, room: string, user: string, version: number) {
+  await postRoomConsent(env, room, { user, action: "mark-global", expectedVersion: version }).catch(() => null);
 }
 
 export async function roomChartConsent(env: Env, room: string, user: string) {

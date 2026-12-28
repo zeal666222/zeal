@@ -87,6 +87,12 @@ export async function writeConsultantConsent(env: Env, userId: string, value: 0 
   ).bind(value, userId).first<{ changed: number }>();
   return Boolean(row);
 }
+/** The consent value alone: whether a profile-wide withdrawal recorded in a room has since been granted again. */
+export async function readConsultantConsent(env: Env, userId: string): Promise<0 | 1 | null> {
+  const row = await env.DB.prepare("SELECT consultant_consent FROM seeker_profile WHERE user_id = ?").bind(userId)
+    .first<{ consultant_consent: number | null }>();
+  return row?.consultant_consent === 1 ? 1 : row?.consultant_consent === 0 ? 0 : null;
+}
 export const birthProfileMatches = (first: SeekerProfileRow | null, second: SeekerProfileRow) =>
   first !== null && profileRevision(first) === profileRevision(second) && chartSignatureOf(first) === chartSignatureOf(second);
 

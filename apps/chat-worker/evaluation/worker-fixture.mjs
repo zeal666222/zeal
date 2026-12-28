@@ -314,6 +314,11 @@ export async function fixture(worker, entries, options = {}) {
               operations.push("persona");
               return consultants.get(args[0]) ?? null;
             }
+            if (query.startsWith("SELECT consultant_consent FROM seeker_profile")) {
+              // The consent value alone (readConsultantConsent): no other profile value.
+              operations.push("consent-read");
+              return args[0] === owner && options.profile ? { consultant_consent: options.profile.consultant_consent ?? null } : null;
+            }
             if (query.includes("UPDATE seeker_profile SET consultant_consent")) {
               // The consent alone (writeConsultantConsent): nothing about the profile is returned.
               operations.push("consent-write");
