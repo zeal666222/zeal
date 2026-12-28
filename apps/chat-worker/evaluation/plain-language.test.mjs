@@ -204,10 +204,11 @@ test("questions 1–24: each Vedic and Western astrologer answers the asked topi
       }
       checkLocal(text, topic, lang, label);
       if (topic === "career" && system === "vedic") {
-        // Timing comes only from the engine's Vimshottari periods.
+        // Timing comes only from the engine's Vimshottari periods (the plain answer names the sub-periods, Saturn then
+        // Mercury, without the term).
         assert.match(text, /2027/u, label);
         assert.match(text, /2029/u, label);
-        assert.match(text, /Jupiter/u, label);
+        assert.match(text, /Saturn/u, label);
       }
       if (topic === "mother") {
         // The 4th house and the Moon, read from the verified chart: never the partner house or the general overview.

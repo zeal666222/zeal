@@ -288,8 +288,15 @@ const broadReading = (intent: InterpretationIntent) => Boolean(intent.broad) && 
   && !intent.detailsOnly && !intent.planets.length && !intent.explicitTools?.length && !intent.degrees;
 /** A short consultation (money, relationships, outlook) that carries no method note, chart-details block or disclaimer
  *  unless the seeker asked for the chart facts. */
+/** A first career question without a request for detail: the short career answer (or the worried one). */
+const briefCareerReading = (intent: InterpretationIntent) => !intent.stage && intent.topic === "career"
+  && !(intent.topics && intent.topics.length > 1) && !intent.planets.length && !intent.field && !intent.comparison
+  && !intent.traitsFocus && !intent.includeAscendant && !intent.degrees && !intent.contrast && !intent.explicitTools?.length
+  && !intent.asksDetail && !intent.showDetails && !intent.detailsOnly && !intent.guidance && !intent.broad && !intent.area
+  && !intent.chartAsked;
 export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
   && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus
+    || briefCareerReading(intent)
     || mixedTopicReading(intent) || broadReading(intent) || intent.marriageTiming || intent.explainCovered || intent.guidance || intent.field && intent.focus));
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
@@ -349,9 +356,12 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     && !intent.planets.length && !intent.field && !intent.comparison && !intent.traitsFocus && !intent.includeAscendant
     && !intent.degrees && !intent.contrast && !intent.explicitTools?.length
     && tools.some((tool) => tool === "d10" || tool === "d1" || tool === "western")) {
-    const consultation = careerConsultation(snapshot, i, consultantId, names,
-      intent.detailsOnly ? "only" : intent.focus && !intent.showDetails ? "focus" : "shown");
-    if (consultation && intent.focus && !intent.detailsOnly) return chartHeader(language, worldLang) + "\n" + consultation;
+    // A first career question gets the short answer; the full reading with its placements is for "detail mein" or
+    // "chart details" (Priya live review, 28 Dec 2026).
+    const mode = intent.detailsOnly ? "only" : intent.worried ? "worried" : intent.focus && !intent.showDetails ? "focus"
+      : intent.asksDetail || intent.showDetails || intent.chartAsked ? "shown" : "brief";
+    const consultation = careerConsultation(snapshot, i, consultantId, names, mode, Boolean(intent.timing));
+    if (consultation && mode !== "shown" && mode !== "only") return chartHeader(language, worldLang) + "\n" + consultation;
     if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   }

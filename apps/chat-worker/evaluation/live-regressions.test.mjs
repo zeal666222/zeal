@@ -106,7 +106,6 @@ test("self-descriptions are conversation, never a name for the birth-details for
       "I'm keen on machine learning but feel stuck. Any advice?",
       "I am working as a tester and want to move into development. What should I do?",
       "I am really demotivated these days, please help me plan my week.",
-      "Main pareshan hoon, career samajh nahi aa raha. Kya karun?",
       "Main software developer hoon aur growth chahiye. Kuch tips dijiye.",
       "मैं निराश हूँ, करियर में आगे कैसे बढ़ूँ?",
     ]) {
@@ -114,6 +113,12 @@ test("self-descriptions are conversation, never a name for the birth-details for
       assert.equal(reply.modelCalls, 1, message + " → " + reply.text);
       assert.doesNotMatch(reply.text, FORM, message);
     }
+    // A worried question about the seeker's own career is read from the chart with a word of understanding (Priya live
+    // review, 28 Dec 2026); it is still never taken for a name.
+    const worried = await turn(f, PRIYA, "Main pareshan hoon, career samajh nahi aa raha. Kya karun?");
+    assert.equal(worried.modelCalls, 0, worried.text);
+    assert.doesNotMatch(worried.text, FORM);
+    assert.match(worried.text, /pareshani hona bilkul swabhavik hai/u, worried.text);
     // A labelled name, or a name with a birth date, is still profile input for the private form.
     for (const message of ["My name is Asha Fictional.", "I am Asha, born 20 August 1995 at 10:00 AM in Meerut."]) {
       const reply = await turn(f, PRIYA, message);

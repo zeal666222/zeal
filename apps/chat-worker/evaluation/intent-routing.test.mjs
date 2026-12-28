@@ -189,7 +189,7 @@ test("contextual follow-ups after a chart reading neither fail verification nor 
     const tips = await turn(f, PRIYA, "Thank you, aur kuch practical tips?");
     assert.equal(tips.modelCalls, 0);
     assert.doesNotMatch(tips.text, VERIFY_ERROR);
-    assert.match(tips.text, /reading upar hai|reading is just above/u, tips.text);
+    assert.match(tips.text, /Upar wali reading se aage ek nayi baat|beyond the reading above/u, tips.text);
     for (const value of ["20 August 1995", "10:00 AM", "Meerut"]) assert.ok(!tips.text.includes(value));
     // Asking with the chart as the basis is a chart reading; naming a new topic after a reading continues it.
     for (const message of ["Mere birth time ke hisaab se career kaisa rahega?", "Based on my birth details, should I do an MBA?",

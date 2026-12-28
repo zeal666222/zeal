@@ -251,14 +251,14 @@ export function guidanceFollowUp(snapshot: PrivateKundaliChart, topic: string, r
   const [house, label] = support;
   const where = HOUSE_TOPICS[lord.house - 1]?.[i] ?? "";
   const planet = planetLabel(lord.planet);
-  const lead = [`Your ${name} reading is just above, so rather than repeat it, here is one more thing your chart adds for guidance.`,
-    `${capital(name)} की रीडिंग ऊपर है; उसे दोहराए बिना, मार्गदर्शन के लिए ${western ? "आपके चार्ट" : "आपकी कुंडली"} से एक और बात।`,
-    `${capital(name)} ki reading upar hai; use dohraaye bina, guidance ke liye ${western ? "aapke chart" : "aapki kundali"} se ek aur baat.`][i]!;
-  const fact = [`Your ${ordinalEn(house)} house (${label[0]}) is ruled by ${planet}, which sits in house ${lord.house}, so this side of your ${name} also draws on ${where}.`,
-    `आपके ${house}वें घर (${label[1]}) का मालिक ${planet} घर ${lord.house} में है, इसलिए ${name} के इस हिस्से पर ${where} का भी असर रहता है।`,
-    `Aapke ${ordinalEn(house)} house (${label[2]}) ka malik ${planet} house ${lord.house} mein hai, isliye ${name} ke is hisse par ${where} ka bhi asar rehta hai.`][i]!;
+  // One new fact in everyday words, the house number only in brackets: the Priya live review (28 Dec 2026) found the
+  // earlier "6th house ka malik Saturn house 9 mein hai" wording long and technical.
+  const chart = western ? ["your chart", "आपके चार्ट", "aapke chart"][i]! : ["your chart", "आपकी कुंडली", "aapki kundali"][i]!;
+  const fact = [`One new thing beyond the reading above: in ${chart}, the part about ${label[0]} (the ${ordinalEn(house)} house) is looked after by ${planet}, and ${planet} sits in the part about ${where}.`,
+    `ऊपर की रीडिंग से आगे एक नई बात: ${chart} में ${label[1]} वाला हिस्सा (${house}वाँ घर) ${planet} के ज़िम्मे है, और ${planet} उस हिस्से में बैठा है जिसका विषय है ${where}।`,
+    `Upar wali reading se aage ek nayi baat: ${chart} mein ${label[2]} wala hissa (${ordinalEn(house)} house) ${planet} ke zimme hai, aur ${planet} us hisse mein baitha hai jiska vishay hai ${where}.`][i]!;
   const plain = PLAIN[lord.planet] ?? PLAIN_DEFAULT;
-  const means = [`In simple words: ${fill(plain.means[i]!)}`, `आसान शब्दों में: ${fill(plain.means[i]!)}`, `Simple words mein: ${fill(plain.means[i]!)}`][i]!;
+  const means = [`Put simply: ${fill(plain.means[i]!)}`, `सीधा मतलब: ${fill(plain.means[i]!)}`, `Seedha matlab: ${fill(plain.means[i]!)}`][i]!;
   const step = [`One step: ${fill(plain.habit[i]!)}`, `एक कदम: ${fill(plain.habit[i]!)}`, `Ek kadam: ${fill(plain.habit[i]!)}`][i]!;
-  return [lead, fact + " " + means, step, promise, GUIDANCE_QUESTION[topic][i]!].join("\n\n");
+  return [fact + " " + means, step + " " + promise, GUIDANCE_QUESTION[topic][i]!].join("\n\n");
 }

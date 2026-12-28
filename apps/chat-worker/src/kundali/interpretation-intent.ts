@@ -75,6 +75,14 @@ export type InterpretationIntent = {
   focus?: boolean;
   /** "Give me career guidance" after that topic's reading: the n-th guidance follow-up, each adding a new chart detail. */
   guidance?: number;
+  /** "Mera career kab achha hoga? Bahut pareshan hoon.": a worried question about the seeker's own career, answered
+   *  with a word of understanding, then the chart. */
+  worried?: boolean;
+  /** The seeker asked when ("kab", "when"): the career answer leads with the cautious period indication. */
+  timing?: boolean;
+  /** The seeker asked for the chart to be looked at ("Analyse my kundali for career", "dekh ke batao"): the full
+   *  reading with its chart details, not the short answer a plain "Career ka batao" gets. */
+  chartAsked?: boolean;
   /** "Chart details?" after a career or life-area reading: only the facts behind that reading. */
   detailsOnly?: boolean;
   /** "Aane wale do saal kaise rahenge?": the dated outlook from the verified periods. */
@@ -173,6 +181,10 @@ const ASKS_WEAKNESSES = /\b(?:w(?:ea|ee|e)kn?es+(?:es)?|areas? (?:of|for|to) (?:
 const ASKS_PERSONALITY = /\b(?:personalit(?:y|i|ee)|persnalit(?:y|i)|traits?|character|swa?bhaa?v|svabhaa?v|nature|vyaktitva)\b|व्यक्तित्व|स्वभाव|पर्सनैलिटी|प्रकृति/iu;
 const ASKS_TRAITS = new RegExp([ASKS_STRENGTHS, ASKS_WEAKNESSES, ASKS_PERSONALITY].map(({ source }) => "(?:" + source + ")").join("|"), "iu");
 // "Meri weakness hai ki main overthink karta hoon" describes a concern; it is not a request for a reading.
+// A voiced worry ("bahut pareshan hoon", "tension hai", "I'm worried") and a question in the same message.
+const WORRY = /\b(?:pareshaa?n|tension|tense|stress(?:ed)?|worried|worry|chinta|anxious|anxiety|dar lag(?:ta|ti|raha|rahi) hai|ghabra\p{L}*)\b|परेशान|चिंता|तनाव|घबरा/iu;
+const ASKS_QUESTION = /\?|\b(?:kab|kaisa|kaisi|kaise|kya hoga|kya karun|kya karu|kya karoon|when|how|will)\b|कब|कैसा|कैसी|क्या होगा|क्या करूँ|क्या करूं/iu;
+const TIMING_ASK = /\b(?:kab|when)\b|कब/iu;
 const TRAIT_STATEMENT = /\b(?:hai ki|is that|i am|i'm|hoon|hun)\b|है कि|हूँ|हूं/iu;
 // Someone else's personality is never read from the seeker's chart (mirrors the intake's third-party rule).
 const OTHER_PERSON = /\b(?:his|her|their|uski|uska|unki|unka|sister|brother|mother|father|mom|dad|friend|child|daughter|son|wife|husband|partner|boyfriend|girlfriend|cousin|behen|bahen|bhai|bhaiya|bhaiyya|didi|bhabhi|jiju|saheli|dost|boss|colleague|manager|chacha|chachi|mama|mami|nana|nani|dada|dadi|sasur|saas|devar|nanad|bet[ai]|pati|patni|mummy|papa|maa)\b|\b[\p{L}\p{M}]+(?:'s|’s)\b|उसकी|उसका|उनकी|उनका|बहन|भाई|भैया|दीदी|भाभी|सहेली|बॉस|चाचा|मामा|नाना|नानी|दादा|दादी|सास|ससुर|माँ|पिता|पति|पत्नी|दोस्त|बेटा|बेटी/iu;
@@ -410,7 +422,12 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const adviceTopic = adviceTopics.length === 1 ? adviceTopics[0]
     : !adviceTopics.length && ADVICE_NOUN.test(text) && (previous?.topic === "career" || previous?.topic === "wealth"
       || previous?.topic === "relationships") ? previous.topic : undefined;
-  if (extended && chartReady && bareTopic && previous && adviceTopic && ADVICE_ASK.test(text) && !aboutOtherPerson(text)
+  // "Career ka batao" again right after that topic's reading (the worried answer, say): one new detail, not the reading
+  // again and not the blind model.
+  const words = text.trim().split(/\s+/u).length;
+  const bareRepeat = !personal && adviceTopics.length === 1 && Boolean(adviceTopic && readTopics.has(adviceTopic)) && words <= 4
+    && (READ_VERB.test(text) || words <= 2);
+  if (extended && chartReady && bareTopic && previous && adviceTopic && (ADVICE_ASK.test(text) || bareRepeat) && !aboutOtherPerson(text)
     && !INTRO_OR_FEELING.test(text) && !TRAIT_STATEMENT.test(text) && !CONCEPTUAL.test(text) && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text)
     && (personal || !CHART_REFERENCE.test(text)) && (personal || text.trim().split(/\s+/u).length <= 10)
     && !DECISION.test(text) && !careerField(text) && !ASKS_CHART_DETAILS.test(text) && !ASKS_DETAIL.test(text)
@@ -501,6 +518,18 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     if (BAD_REQUEST.test(text)) return { kind: "private" } as const;
     if (/\b(?:predict|guarantee|exact date|when|kab)\b|गारंटी|भविष्यवाणी|कब/iu.test(text)) return { kind: "unsupported" } as const;
     return deeper("career", "decision");
+  }
+  // "Mera career kab achha hoga? Bahut pareshan hoon.": a worried question about the seeker's own career. The worry
+  // words kept it away from the chart, so the blind model explained Vimshottari dasha in general and gave generic
+  // advice (Priya live, 28 Dec 2026). With a ready chart it gets understanding first, then the chart in plain words. A
+  // worry with no question, someone else's career, a decision, a concept or a chart-details request keep their paths.
+  if (extended && chartReady && bareTopic && !previous && WORRY.test(text) && ASKS_QUESTION.test(text) && CAREER.test(text)
+    && !RELATIONSHIPS.test(text) && !WEALTH.test(text) && !aboutOtherPerson(text) && !CONCEPTUAL.test(text)
+    && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text) && !DECISION.test(text) && !careerField(text) && !BAD_REQUEST.test(text)
+    && !ASKS_CHART_DETAILS.test(text) && !planets.length && !includeAscendant && !navamsa && !scope.only && !scope.excluded.size
+    && text.trim().split(/\s+/u).length <= 25) {
+    return { kind: "interpret", intent: { division: 1, tools: isWestern ? ["western"] : ["d10", "d1"], topic: "career", planets: [],
+      degrees: false, worried: true, ...(TIMING_ASK.test(text) ? { timing: true } : {}) } } as const;
   }
   const readyTopic = chartReady && !previous && (newTopic || adviceAsk) && !aboutOtherPerson(text) && (adviceAsk || (personal || implicitSelf)
     && !HELP_REQUEST.test(text) && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text) || implicitSelf));
@@ -601,6 +630,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         // A field asked about the chart itself ("Does my D10 support software engineering?") keeps the detailed field view.
         ...((FOCUS_ASK.test(text) || adviceAsk && !(field && chartReference)) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
         ...(broad && !explicitTools.length ? { broad: true } : {}),
+        ...(topic === "career" && topics.length <= 1 && !previous && TIMING_ASK.test(text) ? { timing: true } : {}),
+        ...(topic === "career" && (chartReference || /\b(?:analy[sz]e|look at|dh?ekh?\s*(?:ke|kar|ker)|dekhkar)\b|देखकर|देखके/iu.test(text)) ? { chartAsked: true } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
         ...(/\b(?:difference|differ|compare|comparison|vs\.?|versus|between)\b|तुलना|अंतर|फ़र्क|फर्क|\b(?:farak|fark|antar)\b/iu.test(text) ? { contrast: true } : {}),

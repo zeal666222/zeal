@@ -130,7 +130,7 @@ test("routing boundaries hold: advice, help, a topic already read, a decline, so
     // decision, 28 Dec 2026).
     const guidance = await turn(f, ARJUN, "give me career guidance");
     assert.equal(guidance.modelCalls, 0);
-    assert.match(guidance.text, /^\*\*Your chart\*\*\nYour work reading is just above, so rather than repeat it/u);
+    assert.match(guidance.text, /^\*\*Your chart\*\*\nOne new thing beyond the reading above: /u);
     // A decline or someone else's chart is never read from the seeker's chart.
     for (const message of ["Kundali mat dekho, bas mera career kaisa rahega batao", "meri behen ka career kaisa rahega"]) {
       assert.equal(chartOf(await turn(f, ARJUN, message)), undefined, message);

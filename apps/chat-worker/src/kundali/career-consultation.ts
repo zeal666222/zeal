@@ -238,9 +238,52 @@ export const houseIn = (house: number, i: number) =>
 // A planet is spoken of in the singular, as people do ("Mercury baitha hai"), and several planets in the plural.
 const verb = (count: number, one: Tri, many: Tri, i: number) => (count > 1 ? many : one)[i]!;
 
-/** The first career reading in a consultant's own voice; undefined when the chart lacks a 10th-house ruler. */
+/** The current period for work in everyday words (Vedic rooms): whose period it is until when, what that planet is to
+ *  this chart's career, and the next period when it belongs to the career ruler. No "Vimshottari", "D10" or "antardasha":
+ *  the engine's own dates, framed as astrology's reading and never as a promise (Priya live review, 28 Dec 2026). */
+export function plainCareerTiming(snapshot: PrivateKundaliChart, i: number) {
+  const periods = snapshot.summaries?.periods;
+  if (!periods?.antardashaEnds) return "";
+  const chart = snapshot.chart;
+  const tenthLord = houseFacts(chart, 10)?.lord?.planet;
+  const d10 = snapshot.divisionalCharts.find(({ division }) => division === 10);
+  const d10Lord = d10 && houseFacts(d10, 10)?.lord?.planet;
+  const careerLord = (planet?: string) => Boolean(planet) && (planet === tenthLord || planet === d10Lord);
+  const kundali = ["your chart", "आपकी कुंडली", "aapki kundali"][i]!;
+  const what = (planet: string): Tri | undefined => careerLord(planet)
+    ? [`the ruler of your career house in ${kundali}`, `${kundali} में करियर के घर का मालिक है`, `${kundali} mein career ke ghar ka malik hai`]
+    : planet === "Saturn" ? ["the planet of hard work and patience", "मेहनत और धैर्य का ग्रह है", "mehnat aur dhairya ka grah hai"]
+    : planet === "Sun" ? ["the planet of recognition and responsibility", "पहचान और ज़िम्मेदारी का ग्रह है", "pehchaan aur zimmedari ka grah hai"]
+    : chart.planets.some((p) => p.planet === planet && p.house === 10)
+      ? [`placed in your career house`, "आपके करियर के घर में बैठा है", "aapke career ke ghar mein baitha hai"] : undefined;
+  const { antardasha, antardashaEnds, next } = periods;
+  const now = planetLabel(antardasha);
+  const role = what(antardasha);
+  const current: Tri = careerLord(antardasha) ? [
+    `By your chart's planetary periods, ${now}'s time runs until ${day(antardashaEnds, 0)}, and ${now} is ${role![0]}, so astrology reads this as a time when work moves forward.`,
+    `ग्रहों के दौर के हिसाब से ${day(antardashaEnds, 1)} तक ${now} का समय है, और ${now} ${role![1]}, इसलिए ज्योतिष इसे काम आगे बढ़ने का समय मानती है।`,
+    `Grahon ke daur ke hisaab se ${day(antardashaEnds, 2)} tak ${now} ka samay hai, aur ${now} ${role![2]}, isliye jyotish ise kaam aage badhne ka samay maanti hai.`]
+    : role ? [
+      `By your chart's planetary periods, ${now}'s time runs until ${day(antardashaEnds, 0)}; ${now} is ${role[0]}, so effort now tends to pay off slowly but lastingly.`,
+      `ग्रहों के दौर के हिसाब से ${day(antardashaEnds, 1)} तक ${now} का समय है; ${now} ${role[1]}, इसलिए अभी की मेहनत का फल धीरे पर टिकाऊ आता है।`,
+      `Grahon ke daur ke hisaab se ${day(antardashaEnds, 2)} tak ${now} ka samay hai; ${now} ${role[2]}, isliye abhi ki mehnat ka phal dheere par tikau aata hai.`]
+    : [
+      `By your chart's planetary periods, ${now}'s time runs until ${day(antardashaEnds, 0)}; ${now} has no direct tie to career in your chart, so treat this stretch as one for building a base.`,
+      `ग्रहों के दौर के हिसाब से ${day(antardashaEnds, 1)} तक ${now} का समय है; आपकी कुंडली में ${now} का करियर से सीधा जुड़ाव नहीं है, इसलिए इस समय को नींव मज़बूत करने का समय मानिए।`,
+      `Grahon ke daur ke hisaab se ${day(antardashaEnds, 2)} tak ${now} ka samay hai; aapki kundali mein ${now} ka career se seedha judaav nahi hai, isliye is samay ko neev mazboot karne ka samay maaniye.`];
+  const coming = next && !careerLord(antardasha) && careerLord(next.antardasha) ? [
+    ` After that, until ${day(next.ends, 0)}, comes ${planetLabel(next.antardasha)}'s time, and ${planetLabel(next.antardasha)} is the ruler of your career house, so astrology counts that stretch as more supportive for work.`,
+    ` उसके बाद ${day(next.ends, 1)} तक ${planetLabel(next.antardasha)} का समय है, जो आपके करियर के घर का मालिक है, इसलिए ज्योतिष उस समय को काम के लिए ज़्यादा साथ देने वाला मानती है।`,
+    ` Uske baad ${day(next.ends, 2)} tak ${planetLabel(next.antardasha)} ka samay hai, jo aapke career ke ghar ka malik hai, isliye jyotish us samay ko kaam ke liye zyada saath dene wala maanti hai.`][i]! : "";
+  const caution = [" This is an indication, not a guarantee.", " यह संकेत है, गारंटी नहीं।", " Yeh ishaara hai, guarantee nahi."][i]!;
+  return current[i]! + coming + caution;
+}
+
+/** The first career reading in a consultant's own voice; undefined when the chart lacks a 10th-house ruler.
+ *  "brief" (the default for a first career question): the answer, why from the chart, the period in plain words, one
+ *  step and one question. "worried": the same, opening with a word of understanding. "shown": the full reading. */
 export function careerConsultation(snapshot: PrivateKundaliChart, i: number, consultantId: string | undefined, names: Names,
-  show: "hidden" | "shown" | "only" | "focus" = "hidden") {
+  show: "hidden" | "shown" | "only" | "focus" | "brief" | "worried" = "hidden", timingAsked = false) {
   const western = snapshot.provenance.method.startsWith("western-");
   const chart = snapshot.chart;
   const tenth = houseFacts(chart, 10);
@@ -259,8 +302,8 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
   const steady = UPACHAYA.has(h);
   const opening = [
     `Reading your chart, your career grows best through ${where[0]}${steady ? ", the kind of path that gets stronger step by step with your own effort" : ""}${gap !== undefined ? ", though credit under your own name can take a little longer to show" : ""}.`,
-    `आपकी कुंडली के हिसाब से आपका करियर ${where[1]} के ज़रिए सबसे अच्छा बढ़ता है${steady ? " — ऐसा रास्ता जो अपनी मेहनत से धीरे-धीरे मज़बूत होता है" : ""}${gap !== undefined ? ", बस आपके नाम से क्रेडिट मिलने में थोड़ा समय लग सकता है" : ""}।`,
-    `Aapki kundali ke hisaab se aapka career ${where[2]} ke zariye sabse achha badhta hai${steady ? " — aisa raasta jo apni mehnat se dheere-dheere mazboot hota hai" : ""}${gap !== undefined ? ", bas aapke naam se credit milne mein thoda waqt lag sakta hai" : ""}.`,
+    `${western ? "आपके चार्ट" : "आपकी कुंडली"} के हिसाब से आपका करियर ${where[1]} के ज़रिए सबसे अच्छा बढ़ता है${steady ? " — ऐसा रास्ता जो अपनी मेहनत से धीरे-धीरे मज़बूत होता है" : ""}${gap !== undefined ? ", बस आपके नाम से क्रेडिट मिलने में थोड़ा समय लग सकता है" : ""}।`,
+    `${western ? "Aapke chart" : "Aapki kundali"} ke hisaab se aapka career ${where[2]} ke zariye sabse achha badhta hai${steady ? " — aisa raasta jo apni mehnat se dheere-dheere mazboot hota hai" : ""}${gap !== undefined ? ", bas aapke naam se credit milne mein thoda waqt lag sakta hai" : ""}.`,
   ][i]!;
 
   // How you work best: the 10th ruler, its house, its companions and the 10th-house occupants.
@@ -341,6 +384,35 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
 
   const detailBlock = `**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}**\n${detail.join("\n")}`;
   if (show === "only") return detailBlock;
+  // A short personal answer in everyday words: no D10, combustion, debilitation or placement list unless asked
+  // (Priya live review, 28 Dec 2026). The 10th house is named once, with its meaning.
+  if (show === "brief" || show === "worried") {
+    const chartWord: Tri = western ? ["your chart", "आपके चार्ट", "aapke chart"] : ["your chart", "आपकी कुंडली", "aapki kundali"];
+    const understand: Tri = [
+      "It's natural to feel uneasy when work isn't going the way you want. Let's look at what your chart says.",
+      `काम मन मुताबिक़ न चल रहा हो तो परेशानी होना स्वाभाविक है। चलिए देखते हैं ${western ? "आपका चार्ट क्या कहता है" : "आपकी कुंडली क्या कहती है"}।`,
+      `Kaam mann mutabik na chal raha ho toh pareshani hona bilkul swabhavik hai. Chaliye dekhte hain ${western ? "aapka chart kya kehta hai" : "aapki kundali kya kehti hai"}.`];
+    const reason: Tri = [
+      `That's because ${name}, the ruler of your career house (the 10th house), sits in exactly that part of ${chartWord[0]}, and you do your best work when you can use ${role[0]}.`,
+      `वजह: ${chartWord[1]} में करियर के घर (10वाँ घर) का मालिक ${name} ठीक उसी हिस्से में बैठा है, और आप तब सबसे अच्छा काम करते हैं जब ${role[1]} का इस्तेमाल कर पाते हैं।`,
+      `Wajah: ${chartWord[2]} mein career ke ghar (10th house) ka malik ${name} theek usi hisse mein baitha hai, aur aap tab sabse achha kaam karte hain jab ${role[2]} ka istemaal kar paate hain.`];
+    const plainTiming = western ? timingAsked ? [
+      "The Western chart here has no calculation of periods, so no time frame is given.",
+      "यहाँ के पश्चिमी चार्ट में समय के दौर का हिसाब नहीं होता, इसलिए कोई समय नहीं बताया जा रहा।",
+      "Yahan ke Western chart mein samay ke daur ka hisaab nahi hota, isliye koi samay nahi bataya ja raha."][i]! : ""
+      : plainCareerTiming(snapshot, i);
+    // Without the period line (which carries its own caution), the reading says once that it is not a promise.
+    const promise = plainTiming && !western ? "" : [" Take this as a tendency, not a guarantee.", " इसे संकेत मानिए, गारंटी नहीं।",
+      " Ise ishaara maaniye, guarantee nahi."][i]!;
+    const answer = `${opening} ${reason[i]}${promise}`;
+    return [
+      show === "worried" ? understand[i] : "",
+      timingAsked && plainTiming ? plainTiming : answer,
+      timingAsked && plainTiming ? answer : plainTiming,
+      STEP[i] + voice.step(role, end)[i],
+      voice.question[i],
+    ].filter(Boolean).join("\n\n");
+  }
   // "Agle kuch mahino mein career ke liye kis cheez par focus karun?": the answer first, from the same chart factors,
   // then why, the current period and the step; the house-by-house reading stays for "detail mein batao".
   if (show === "focus") {
@@ -355,7 +427,7 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
       `${western ? "Aapke chart" : "Aapki kundali"} mein 10th house (career ka ghar) ka malik ${name} house ${h} mein hai.`];
     return [
       `${focus[i]} ${["Why, from your chart:", "कुंडली से वजह:", "Kundali se wajah:"][i]} ${why.charAt(0).toLowerCase() + why.slice(1)} ${indicator[i]}`,
-      timing,
+      western ? "" : plainCareerTiming(snapshot, i),
       STEP[i] + voice.step(role, end)[i],
       voice.question[i],
     ].filter(Boolean).join("\n\n");
