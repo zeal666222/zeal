@@ -33,7 +33,8 @@ const ASTROLOGY = [
 const LANGS = ["en", "hinglish", "hi"];
 // Which questions the app answers itself from the verified chart; the rest are conversation for the model.
 // "shaadi kab tak hogi meri" gets the local no-dates limit. "mummy ke saath…" names no "my": whose chart is unclear.
-const LOCAL = new Set(["career:en", "career:hinglish", "career:hi", "marriage:hinglish", "mother:en", "mother:hi", "stress:en"]);
+// Marriage timing in every language is answered from the verified chart (Priya production case, 28 Dec 2026).
+const LOCAL = new Set(["career:en", "career:hinglish", "career:hi", "marriage:en", "marriage:hinglish", "marriage:hi", "mother:en", "mother:hi", "stress:en"]);
 // What the first sentence must be about.
 const TOPIC_FIRST = {
   career: /career|करियर/iu, mother: /mother|माँ/iu, stress: /tense|tension|peace of mind/iu,
