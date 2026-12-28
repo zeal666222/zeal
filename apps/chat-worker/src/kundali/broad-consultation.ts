@@ -97,7 +97,30 @@ export function mixedTopicConsultation(snapshot: PrivateKundaliChart, topics: re
 // The verified notes a follow-up may add: never the house-ruler link (the short reading already gave it) and never the
 // "no strong or weak planet" remark, which adds nothing to act on.
 const NEW_DETAIL: readonly TopicNoteKind[] = ["varga", "strength", "aspect", "occupants"];
-const PLANET_NAMES = /\b(?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu|Uranus|Neptune|Pluto)\b/gu;
+const PLANET_NAMES = /\b(?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu|North Node|South Node|Uranus|Neptune|Pluto)\b/gu;
+
+const planetsIn = (text: string) => text.match(PLANET_NAMES) ?? [];
+/** The details a covered-topics follow-up shows in a given round (1 = the first such reply). Each topic's detail names a
+ *  different planet where the chart allows, so the lines do not say the same thing, and no detail given in an earlier
+ *  round comes back: the rounds are replayed in order, so the same chart always gives the same picks. A later "simple
+ *  words" follow-up recomputes exactly what was shown from this. */
+function coveredPicks(snapshot: PrivateKundaliChart, asked: readonly Topic[], round: number, i: number, names: Names) {
+  const candidates = asked.map((topic) => topicNotes(snapshot, topic, i, names).filter(({ kind }) => NEW_DETAIL.includes(kind))
+    .sort((a, b) => NEW_DETAIL.indexOf(a.kind) - NEW_DETAIL.indexOf(b.kind)).map(({ text }) => text));
+  const given = new Set<string>();
+  let picks: { topic: Topic; text: string }[] = [];
+  for (let turn = 1; turn <= Math.max(1, round); turn++) {
+    const used = new Set<string>();
+    picks = asked.flatMap((topic, index) => {
+      const text = candidates[index]!.find((note) => !given.has(note) && !planetsIn(note).some((planet) => used.has(planet)));
+      if (!text) return [];
+      given.add(text);
+      for (const planet of planetsIn(text)) used.add(planet);
+      return [{ topic, text }];
+    });
+  }
+  return picks;
+}
 
 /** "Mera financial aur job ke baare mein batao" right after a reading that already covered work and money (28 Dec
  *  2026): said once, briefly, then a chart detail per topic that the earlier reading did not give (a different one
@@ -107,23 +130,7 @@ export function coveredTopicsFollowUp(snapshot: PrivateKundaliChart, topics: rea
   names: Names) {
   const asked = topics.filter((topic): topic is Topic => topic === "career" || topic === "wealth" || topic === "relationships");
   if (asked.length < 2) return undefined;
-  // Each topic's detail names a different planet where the chart allows, so the two lines do not say the same thing, and
-  // no detail given in an earlier round comes back: the rounds are replayed in order (the same chart gives the same picks).
-  const planetsIn = (text: string) => text.match(PLANET_NAMES) ?? [];
-  const candidates = asked.map((topic) => topicNotes(snapshot, topic, i, names).filter(({ kind }) => NEW_DETAIL.includes(kind))
-    .sort((a, b) => NEW_DETAIL.indexOf(a.kind) - NEW_DETAIL.indexOf(b.kind)).map(({ text }) => text));
-  const given = new Set<string>();
-  let lines: string[] = [];
-  for (let turn = 1; turn <= Math.max(1, round); turn++) {
-    const used = new Set<string>();
-    lines = asked.flatMap((topic, index) => {
-      const note = candidates[index]!.find((text) => !given.has(text) && !planetsIn(text).some((planet) => used.has(planet)));
-      if (!note) return [];
-      given.add(note);
-      for (const planet of planetsIn(note)) used.add(planet);
-      return [`**${LABEL[topic][i]}:** ${note}`];
-    });
-  }
+  const lines = coveredPicks(snapshot, asked, round, i, names).map(({ topic, text }) => `**${LABEL[topic][i]}:** ${text}`);
   const names_ = asked.map((topic) => LABEL[topic][i]!.toLowerCase());
   const joined = [names_.join(" and "), names_.join(" और "), names_.join(" aur ")][i]!;
   const either = [names_.join(" or "), names_.join(" या "), names_.join(" ya ")][i]!;
@@ -142,5 +149,61 @@ export function coveredTopicsFollowUp(snapshot: PrivateKundaliChart, topics: rea
     (lines.length > 1 ? ["Take these as tendencies, not promises.", "इन्हें संकेत मानिए, वादा नहीं।", "Inhe ishaara maaniye, vaada nahi."]
       : ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."])[i]!,
     question,
+  ].join("\n\n");
+}
+
+// What a planet in a detail means for the area, in everyday words, and one practical habit that follows from it. A
+// tendency, said as such; {area} is the topic ("money", "work"). Planets with no entry get the general line.
+type Tri3 = readonly [string, string, string];
+const AREA: Record<Topic, Tri3> = { career: ["work", "काम", "kaam"], wealth: ["money", "पैसे", "paise"], relationships: ["relationships", "रिश्तों", "rishton"] };
+const PLAIN: Record<string, { means: Tri3; habit: Tri3 }> = {
+  Sun: { means: ["with {area}, you do best when you take charge and your effort is visible.", "{area} के मामले में आप तब अच्छा करते हैं जब ज़िम्मेदारी लेते हैं और आपकी मेहनत दिखती है।", "{area} ke maamle mein aap tab achha karte hain jab zimmedari lete hain aur aapki mehnat dikhti hai."],
+    habit: ["take ownership of one {area} decision this month and keep a short note of the result.", "इस महीने {area} से जुड़ा एक फ़ैसला अपनी ज़िम्मेदारी पर लीजिए और उसका नतीजा छोटे में लिख लीजिए।", "is mahine {area} se juda ek faisla apni zimmedari par lijiye aur uska nateeja chhote mein likh lijiye."] },
+  Moon: { means: ["with {area}, your mood can sway your choices, so steadiness matters more than speed.", "{area} के मामले में मन का हाल आपके फ़ैसलों पर असर डाल सकता है, इसलिए जल्दी से ज़्यादा स्थिरता ज़रूरी है।", "{area} ke maamle mein mann ka haal aapke faislon par asar daal sakta hai, isliye jaldi se zyada sthirta zaroori hai."],
+    habit: ["make {area} decisions on a calm day, not right after a good or bad mood.", "{area} के फ़ैसले शांत दिन पर लीजिए, बहुत अच्छे या बुरे मूड के तुरंत बाद नहीं।", "{area} ke faisle shaant din par lijiye, bahut achhe ya bure mood ke turant baad nahi."] },
+  Mars: { means: ["with {area}, you take initiative and act quickly; that courage is a strength, and haste is the thing to watch.", "{area} के मामले में आप पहल करते हैं और जल्दी कदम उठाते हैं; यह हिम्मत आपकी ताक़त है, बस जल्दबाज़ी से बचना है।", "{area} ke maamle mein aap pehal karte hain aur jaldi kadam uthate hain; yeh himmat aapki taaqat hai, bas jaldbaazi se bachna hai."],
+    habit: ["before any big {area} decision, wait one day and write down why you want it.", "{area} से जुड़ा कोई बड़ा फ़ैसला लेने से पहले एक दिन रुकिए और लिख लीजिए कि आप यह क्यों चाहते हैं।", "{area} se juda koi bada faisla lene se pehle ek din rukiye aur likh lijiye ki aap yeh kyun chahte hain."] },
+  Mercury: { means: ["with {area}, thinking things through, comparing and talking them over works best for you.", "{area} के मामले में सोच-समझकर, तुलना करके और बात करके चलना आपके लिए सबसे अच्छा रहता है।", "{area} ke maamle mein soch-samajhkar, tulna karke aur baat karke chalna aapke liye sabse achha rehta hai."],
+    habit: ["compare two options on paper before you decide anything about {area}.", "{area} पर कुछ भी तय करने से पहले दो विकल्पों की तुलना काग़ज़ पर कीजिए।", "{area} par kuch bhi tay karne se pehle do vikalpon ki tulna kaagaz par kijiye."] },
+  Jupiter: { means: ["with {area}, good judgement and good advice help you grow steadily.", "{area} के मामले में समझदारी और सही सलाह से आप धीरे-धीरे आगे बढ़ते हैं।", "{area} ke maamle mein samajhdaari aur sahi salah se aap dheere-dheere aage badhte hain."],
+    habit: ["before a {area} decision, ask one person you trust for their view.", "{area} के किसी फ़ैसले से पहले किसी भरोसेमंद व्यक्ति की राय लीजिए।", "{area} ke kisi faisle se pehle kisi bharosemand vyakti ki raay lijiye."] },
+  Venus: { means: ["with {area}, comfort and the things you enjoy play a big part in your choices.", "{area} के मामले में आराम और पसंद की चीज़ें आपके फ़ैसलों में बड़ी भूमिका निभाती हैं।", "{area} ke maamle mein aaraam aur pasand ki cheezein aapke faislon mein badi bhoomika nibhaati hain."],
+    habit: ["notice which {area} choices you make for comfort, and check each against a limit you set in advance.", "देखिए कि {area} के कौन-से फ़ैसले आप आराम के लिए लेते हैं, और हर एक को पहले से तय सीमा से मिलाइए।", "dekhiye ki {area} ke kaun-se faisle aap aaraam ke liye lete hain, aur har ek ko pehle se tay seema se milaiye."] },
+  Saturn: { means: ["with {area}, results come slowly but last; patience and routine pay off.", "{area} के मामले में नतीजे धीरे आते हैं पर टिकते हैं; धैर्य और नियमितता काम आती है।", "{area} ke maamle mein nateeje dheere aate hain par tikte hain; dhairya aur niyamitta kaam aati hai."],
+    habit: ["pick one small {area} routine and keep it every week for three months.", "{area} की एक छोटी आदत चुनिए और तीन महीने तक हर हफ़्ते निभाइए।", "{area} ki ek chhoti aadat chuniye aur teen mahine tak har hafte nibhaiye."] },
+  Rahu: { means: ["with {area}, new and unusual paths attract you; the pull to want more quickly is the thing to watch.", "{area} के मामले में नए और अलग रास्ते आपको खींचते हैं; जल्दी ज़्यादा पाने की चाह पर नज़र रखनी है।", "{area} ke maamle mein naye aur alag raaste aapko kheenchte hain; jaldi zyada paane ki chahat par nazar rakhni hai."],
+    habit: ["try a new {area} idea only on a small scale first, with a limit you set in advance.", "{area} का कोई नया विचार पहले छोटे स्तर पर, पहले से तय सीमा के साथ आज़माइए।", "{area} ka koi naya idea pehle chhote star par, pehle se tay seema ke saath aazmaiye."] },
+  Ketu: { means: ["with {area}, you may care less about show and more about what really matters to you.", "{area} के मामले में आपको दिखावे से ज़्यादा वह मायने रखता है जो सच में ज़रूरी है।", "{area} ke maamle mein aapko dikhawe se zyada woh maayne rakhta hai jo sach mein zaroori hai."],
+    habit: ["write down the one {area} goal that matters most to you and let the rest wait.", "{area} का वह एक लक्ष्य लिखिए जो आपके लिए सबसे ज़रूरी है, बाक़ी को रुकने दीजिए।", "{area} ka woh ek lakshya likhiye jo aapke liye sabse zaroori hai, baaki ko rukne dijiye."] },
+};
+PLAIN["North Node"] = PLAIN.Rahu!;
+PLAIN["South Node"] = PLAIN.Ketu!;
+const PLAIN_DEFAULT = { means: ["this is one more influence on {area}, best read together with the rest of your chart.", "यह {area} पर एक और असर है, जिसे बाक़ी कुंडली के साथ पढ़ना बेहतर है।", "yeh {area} par ek aur asar hai, jise baaki kundali ke saath padhna behtar hai."] as Tri3,
+  habit: ["notice for a month how your {area} choices are made, and write down one pattern you see.", "एक महीने तक देखिए कि {area} के फ़ैसले कैसे होते हैं, और एक पैटर्न लिख लीजिए।", "ek mahine tak dekhiye ki {area} ke faisle kaise hote hain, aur ek pattern likh lijiye."] as Tri3 };
+
+/** "Paisa par detail mein batao, simple words mein iska practical matlab kya hai?" right after a covered-topics reply
+ *  (28 Dec 2026): the detail that reply gave for the topic named (each topic when none is named), in everyday words, and
+ *  the practical habit that follows from it. The detail is recomputed from the chart and the round, so it is the one
+ *  the seeker just read, not the older broad reading. */
+export function explainCoveredDetail(snapshot: PrivateKundaliChart, topics: readonly string[], round: number,
+  topic: string | undefined, i: number, names: Names) {
+  const asked = topics.filter((t): t is Topic => t === "career" || t === "wealth" || t === "relationships");
+  const picks = coveredPicks(snapshot, asked, round, i, names).filter((pick) => !topic || pick.topic === topic);
+  if (!picks.length) return undefined;
+  const fill = (text: string, area: string) => text.replaceAll("{area}", area);
+  const blocks = picks.map(({ topic: t, text }) => {
+    const planet = planetsIn(text)[0];
+    const plain = (planet && PLAIN[planet]) || PLAIN_DEFAULT;
+    const area = AREA[t][i]!;
+    const means = capital(fill(plain.means[i]!, area));
+    const habit = capital(fill(plain.habit[i]!, area));
+    const said = planet ? [`The ${planet} detail above`, `ऊपर वाली ${planet} की बात`, `Upar wali ${planet} ki baat`][i]! : ["The detail above", "ऊपर वाली बात", "Upar wali baat"][i]!;
+    return (picks.length > 1 ? `**${LABEL[t][i]}:** ` : "")
+      + [`${said}, in simple words: ${means}`, `${said}, आसान शब्दों में: ${means}`, `${said}, simple words mein: ${means}`][i]!
+      + "\n" + [`In practice: ${habit}`, `व्यावहारिक मतलब: ${habit}`, `Practical matlab: ${habit}`][i]!;
+  });
+  return [
+    blocks.join("\n\n"),
+    ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."][i]!,
   ].join("\n\n");
 }

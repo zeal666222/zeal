@@ -391,6 +391,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const simplerChart = !localRepeat && !opener && !detectedBoundary && !consentRefused && isAstrologer && intakeState?.mode === "ready"
     && Boolean(lastChartReply) && Boolean(followUpKind) && namesOnlyTopic(trimmed, intakeState?.interpretation?.topic)
     && !(intakeState?.interpretation?.money || intakeState?.interpretation?.topic === "wealth")
+    // After a covered-topics reply its details are explained by the interpretation route (explainCovered), not restated.
+    && !intakeState?.interpretation?.alreadyCovered
     && Boolean(followUpKind === "simple" || stepChartReply(lastChartReply!, "en"));
   // The same follow-ups after a numerology result, answered from that result (its values never reach the model).
   const numberFollowUp = !localRepeat && !opener && !detectedBoundary && persona.category === "NUMEROLOGIST" && Boolean(followUpKind)
