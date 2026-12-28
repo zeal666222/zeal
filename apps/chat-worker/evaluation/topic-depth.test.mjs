@@ -80,7 +80,8 @@ test("intent: the live strings route to the chart from every reading state", () 
   // Boundaries kept: advice, help, someone else, a decline, timing, remedies and a named field.
   assert.equal(intent("tell me about career growth", career), null);
   assert.equal(intent("Without repeating my birth details, tell me about career growth.", career), null);
-  assert.equal(intent("give me career guidance", career), null);
+  // Personal guidance after the reading adds a new chart fact (owner decision, 28 Dec 2026).
+  assert.equal(intent("give me career guidance", career)?.intent?.guidance, 1);
   assert.equal(intent("meri behen ka career kaisa rahega", career), null);
   assert.equal(intent("Kundali mat dekho, bas mera career kaisa rahega batao", career), null);
   assert.notEqual(intent("career ke liye upay batao", career)?.intent?.stage, "deep");

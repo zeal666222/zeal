@@ -120,12 +120,17 @@ test("routing boundaries hold: advice, help, a topic already read, a decline, so
     const f = await setup();
     assert.ok(chartOf(await turn(f, ARJUN, "Meri kundali se career batao")));
     // Career was just read: more about it is conversation, not the same chart again.
-    for (const message of ["tell me about career growth", "give me career guidance",
+    for (const message of ["tell me about career growth",
       "Hello Arjun, introduce yourself and tell me how you can help me with my career confusion."]) {
       const reply = await turn(f, ARJUN, message);
       assert.equal(chartOf(reply), undefined, message);
       assert.equal(reply.modelCalls, 1, message);
     }
+    // Personal guidance after the reading is a short follow-up with a new chart fact, never the blind model (owner
+    // decision, 28 Dec 2026).
+    const guidance = await turn(f, ARJUN, "give me career guidance");
+    assert.equal(guidance.modelCalls, 0);
+    assert.match(guidance.text, /^\*\*Your chart\*\*\nYour work reading is just above, so rather than repeat it/u);
     // A decline or someone else's chart is never read from the seeker's chart.
     for (const message of ["Kundali mat dekho, bas mera career kaisa rahega batao", "meri behen ka career kaisa rahega"]) {
       assert.equal(chartOf(await turn(f, ARJUN, message)), undefined, message);

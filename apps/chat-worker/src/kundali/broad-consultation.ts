@@ -9,7 +9,8 @@ import { careerConsultation } from "./career-consultation";
 import { moneyConsultation } from "./money-consultation";
 import { relationshipConsultation } from "./relationship-consultation";
 import { periodOutlook } from "./period-outlook";
-import { topicNotes, type TopicNoteKind } from "./topic-depth";
+import { houseFacts, topicNotes, type TopicNoteKind } from "./topic-depth";
+import { HOUSE_TOPICS, planetLabel } from "./private-interpretation";
 
 type Names = Parameters<typeof careerConsultation>[3];
 type Topic = "career" | "wealth" | "relationships";
@@ -206,4 +207,58 @@ export function explainCoveredDetail(snapshot: PrivateKundaliChart, topics: read
     blocks.join("\n\n"),
     ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."][i]!,
   ].join("\n\n");
+}
+
+// A guidance follow-up adds a supporting house the topic reading does not discuss: for work the 6th (daily work and
+// routine) and the 3rd (effort and skills); for money the 9th (support and good fortune) and the 6th (loans and daily
+// expenses); for relationships the 5th (affection and romance) and the 11th (friends and social circle).
+const SUPPORT: Record<Topic, readonly (readonly [number, Tri3])[]> = {
+  career: [[6, ["daily work and routine", "रोज़ का काम और रूटीन", "roz ka kaam aur routine"]],
+    [3, ["effort and skills", "मेहनत और हुनर", "mehnat aur hunar"]]],
+  wealth: [[9, ["support and good fortune", "साथ और भाग्य", "saath aur bhagya"]],
+    [6, ["loans and daily expenses", "क़र्ज़ और रोज़ के खर्च", "karz aur roz ke kharche"]]],
+  relationships: [[5, ["affection and romance", "प्यार और लगाव", "pyaar aur lagaav"]],
+    [11, ["friends and social circle", "दोस्त और मेल-जोल", "dost aur mel-jol"]]],
+};
+const GUIDANCE_QUESTION: Record<Topic, Tri3> = {
+  career: ["Which work decision is on your mind right now?", "अभी काम से जुड़ा कौन-सा फ़ैसला मन में है?", "Abhi kaam se juda kaunsa faisla mann mein hai?"],
+  wealth: ["Which money decision is on your mind right now?", "अभी पैसे से जुड़ा कौन-सा फ़ैसला मन में है?", "Abhi paise se juda kaunsa faisla mann mein hai?"],
+  relationships: ["What is on your mind about this relationship right now?", "अभी रिश्ते को लेकर मन में क्या है?", "Abhi rishte ko lekar mann mein kya hai?"],
+};
+const ordinalEn = (n: number) => n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`;
+
+/** "Give me career guidance" after the career reading (owner review, 28 Dec 2026): before, the blind model answered
+ *  with generic advice. Now: said once that the reading is above, then one chart fact it did not give (a supporting
+ *  house's ruler; the next one each time it is asked again), what it means in everyday words, one practical step, no
+ *  promise, one question. When both supporting houses have been given, one more practical step, nothing repeated. */
+export function guidanceFollowUp(snapshot: PrivateKundaliChart, topic: string, round: number, i: number, _names: Names) {
+  if (topic !== "career" && topic !== "wealth" && topic !== "relationships") return undefined;
+  const western = snapshot.provenance.method.startsWith("western-");
+  const name = AREA[topic][i]!;
+  const promise = ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."][i]!;
+  const support = SUPPORT[topic][Math.max(1, round) - 1];
+  const facts = support && houseFacts(snapshot.chart, support[0]);
+  const lord = facts?.lord;
+  const fill = (text: string) => capital(text.replaceAll("{area}", name));
+  if (!support || !lord) {
+    const tenth = houseFacts(snapshot.chart, topic === "career" ? 10 : topic === "wealth" ? 2 : 7)?.lord?.planet;
+    const habit = fill(((tenth && PLAIN[tenth]) || PLAIN_DEFAULT).habit[i]!);
+    return [[`Your ${name} reading is just above, and I won't repeat it. One practical step from it: ${habit}`,
+      `${capital(name)} की रीडिंग ऊपर है, उसे दोहराते नहीं। उसी से एक व्यावहारिक कदम: ${habit}`,
+      `${capital(name)} ki reading upar hai, use dohraate nahi. Usi se ek practical kadam: ${habit}`][i]!,
+      promise, GUIDANCE_QUESTION[topic][i]!].join("\n\n");
+  }
+  const [house, label] = support;
+  const where = HOUSE_TOPICS[lord.house - 1]?.[i] ?? "";
+  const planet = planetLabel(lord.planet);
+  const lead = [`Your ${name} reading is just above, so rather than repeat it, here is one more thing your chart adds for guidance.`,
+    `${capital(name)} की रीडिंग ऊपर है; उसे दोहराए बिना, मार्गदर्शन के लिए ${western ? "आपके चार्ट" : "आपकी कुंडली"} से एक और बात।`,
+    `${capital(name)} ki reading upar hai; use dohraaye bina, guidance ke liye ${western ? "aapke chart" : "aapki kundali"} se ek aur baat.`][i]!;
+  const fact = [`Your ${ordinalEn(house)} house (${label[0]}) is ruled by ${planet}, which sits in house ${lord.house}, so this side of your ${name} also draws on ${where}.`,
+    `आपके ${house}वें घर (${label[1]}) का मालिक ${planet} घर ${lord.house} में है, इसलिए ${name} के इस हिस्से पर ${where} का भी असर रहता है।`,
+    `Aapke ${ordinalEn(house)} house (${label[2]}) ka malik ${planet} house ${lord.house} mein hai, isliye ${name} ke is hisse par ${where} ka bhi asar rehta hai.`][i]!;
+  const plain = PLAIN[lord.planet] ?? PLAIN_DEFAULT;
+  const means = [`In simple words: ${fill(plain.means[i]!)}`, `आसान शब्दों में: ${fill(plain.means[i]!)}`, `Simple words mein: ${fill(plain.means[i]!)}`][i]!;
+  const step = [`One step: ${fill(plain.habit[i]!)}`, `एक कदम: ${fill(plain.habit[i]!)}`, `Ek kadam: ${fill(plain.habit[i]!)}`][i]!;
+  return [lead, fact + " " + means, step, promise, GUIDANCE_QUESTION[topic][i]!].join("\n\n");
 }

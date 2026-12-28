@@ -2,14 +2,14 @@ import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
-import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
+import { careerFieldConsultation, careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
 import { marriageTimingReading, relationshipConsultation } from "./relationship-consultation";
 import { generalOutlook } from "./period-outlook";
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 import { careerDecisionReading, topicDeepReading } from "./topic-depth";
 import { careerConsultation } from "./career-consultation";
 import { moneyConsultation } from "./money-consultation";
-import { mixedTopicConsultation, coveredTopicsFollowUp, explainCoveredDetail, overviewConsultation } from "./broad-consultation";
+import { mixedTopicConsultation, coveredTopicsFollowUp, explainCoveredDetail, guidanceFollowUp, overviewConsultation } from "./broad-consultation";
 import { lifeAreaReading } from "./life-area";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
@@ -290,7 +290,7 @@ const broadReading = (intent: InterpretationIntent) => Boolean(intent.broad) && 
  *  unless the seeker asked for the chart facts. */
 export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
   && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus
-    || mixedTopicReading(intent) || broadReading(intent) || intent.marriageTiming || intent.explainCovered));
+    || mixedTopicReading(intent) || broadReading(intent) || intent.marriageTiming || intent.explainCovered || intent.guidance || intent.field && intent.focus));
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, worldLang?: WorldLanguage, consultantId?: string) {
@@ -317,6 +317,16 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   // A broad "look at my chart and suggest something" or a mixed "money and job" question: a short consultation built from
   // the topics' own verified readings, one line each, then one step and one question. The placement lists stay for
   // "chart details" / "detail mein batao" or a named chart.
+  // "Is business good for me?": the field answer, short and plain, from the main chart (no headings or house classes).
+  if (!worldLang && intent.field && intent.focus && !intent.showDetails && intent.comparison !== "job-vs-business") {
+    const reading = careerFieldConsultation(snapshot.chart, intent.field, i, western);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
+  // "Give me career guidance" after the career reading: one new chart detail, plainly, with one step.
+  if (!worldLang && intent.guidance) {
+    const reading = guidanceFollowUp(snapshot, intent.topic, intent.guidance, i, names);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
   // "Simple words mein iska practical matlab?" after that reply: the detail it gave, explained plainly.
   if (!worldLang && intent.explainCovered && intent.alreadyCovered) {
     const reading = explainCoveredDetail(snapshot, intent.topics ?? [], intent.alreadyCovered,

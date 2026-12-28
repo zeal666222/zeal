@@ -73,6 +73,8 @@ export type InterpretationIntent = {
   broad?: boolean;
   /** "Career ke liye kis cheez par focus karun?": the focused answer, not the full reading. */
   focus?: boolean;
+  /** "Give me career guidance" after that topic's reading: the n-th guidance follow-up, each adding a new chart detail. */
+  guidance?: number;
   /** "Chart details?" after a career or life-area reading: only the facts behind that reading. */
   detailsOnly?: boolean;
   /** "Aane wale do saal kaise rahenge?": the dated outlook from the verified periods. */
@@ -132,9 +134,11 @@ const TOPIC_ASK = /\b(?:kaisa|kaisi|kaise|kya|kab tak|how(?:'s| is| will| does| 
 const IMPLICIT_TOPIC_ASK = /\b(?:kaisa|kaisi|kaise\s+(?:rahega|rahegi|hai)|how(?:'s| is| will)|what about)\b|कैसा|कैसी/iu;
 // Personal advice about a life topic: "Career guidance do", "Should I switch jobs?", "Is business good for me?",
 // "Career mein growth kaise hogi?", "मुझे कौन सा करियर चुनना चाहिए?".
-const ADVICE_ASK = /\b(?:guidance|guide|advice|advise|salah|sujhav|suggest\p{L}*|tips?|kya kar(?:u|un|oon|na chahiye)|kaise (?:hogi|hoga|badhe|badhega|badhegi|banega|banegi)|(?:good|right|better|best) for me|suits? me|which (?:career|field|job|line)|kaun\s*sa|kaunsa|chun(?:u|un|oon|na|ni)|choose|should i|chahiye|chaiye|badlu|badlun|badloon|chhodu|chhodun|chhod (?:du|doon|dun)|switch kar(?:u|un|oon))\b|सलाह|सुझाव|मार्गदर्शन|चाहिए|कौन सा|कौनसा|चुनूँ|चुनूं|चुनना|क्या करूँ|क्या करूं/iu;
+const ADVICE_ASK = /\b(?:guidance|guide|advice|advise|salah|sujhav|suggest\p{L}*|tips?|kya kar(?:u|un|oon|na chahiye)|kaise (?:hogi|hoga|badhe|badhega|badhegi|banega|banegi)|(?:good|right|better|best) for me|suits? me|which (?:career|field|job|line)|kaun\s*sa|kaunsa|chun(?:u|un|oon|na|ni)|choose|should i|chahiye|chaiye|badlu|badlun|badloon|chhodu|chhodun|chhod (?:du|doon|dun)|switch kar(?:u|un|oon)|(?:sahi|theek|thik|achha|accha|acha|achchha) (?:rahega|rahegi|hoga|hogi))\b|अच्छा रहेगा|सही रहेगा|ठीक रहेगा|सलाह|सुझाव|मार्गदर्शन|चाहिए|कौन सा|कौनसा|चुनूँ|चुनूं|चुनना|क्या करूँ|क्या करूं/iu;
+// A guidance request that names no topic ("guidance do", "kya karun") continues the topic just read.
+const ADVICE_NOUN = /\b(?:guidance|guide me|advice|advise|salah|sujhav|suggest\p{L}*|tips?|kya kar(?:u|un|oon|na chahiye))\b|सलाह|सुझाव|मार्गदर्शन|क्या करूँ|क्या करूं/iu;
 // An introduction, or a worry the seeker is voicing, stays conversation even with an advice word in it.
-const INTRO_OR_FEELING = /\b(?:introduce|yourself|who are you|parichay|confus(?:ed|ion)|stress(?:ed)?|worried|pareshan|anxious|anxiety)\b|परिचय|परेशान|चिंता/iu;
+const INTRO_OR_FEELING = /\b(?:introduce|yourself|who are you|parichay|confus(?:ed|ion)|stress(?:ed)?|worried|pareshan|anxious|anxiety|stuck|lost|demotivated|frustrat\p{L}*|nira+sh|hopeless)\b|परिचय|परेशान|चिंता|निराश/iu;
 // "Dekhke batao", "check karke batao", "look at it and tell me": the seeker asks the consultant to consult something.
 // Live chats also spell it "dhek ke", "dhekh ke" (25 Dec: Arjun).
 const LOOK_AND_TELL = /\b(?:dh?ekh?\s*(?:ke|kar|ker)|check\s*kar\s*(?:ke|kar)|look(?:ing)? (?:at|into))\b|देखकर|देखके|देख कर/iu;
@@ -397,6 +401,30 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const deeper = (topic: "career" | "relationships" | "wealth", stage: "deep" | "decision") => ({ kind: "interpret", intent: {
     division: 1, tools: previous?.tools?.length ? previous.tools : [isWestern ? "western" : "d1"], topic, planets: [],
     degrees: false, asksDetail: true, stage } satisfies InterpretationIntent } as const);
+  // Personal advice after a reading ("Give me career guidance" after the career reading): a short follow-up with a chart
+  // detail the reading did not give, not the blind model and not the reading again (owner review, 28 Dec 2026). A topic
+  // not read yet in the room gets its focus reading. A decision, a named field, a chart-details request, a worry or an
+  // introduction keep their own paths.
+  const adviceTopics = (["career", "relationships", "wealth"] as const)
+    .filter((name) => ({ career: CAREER, relationships: RELATIONSHIPS, wealth: WEALTH })[name].test(text));
+  const adviceTopic = adviceTopics.length === 1 ? adviceTopics[0]
+    : !adviceTopics.length && ADVICE_NOUN.test(text) && (previous?.topic === "career" || previous?.topic === "wealth"
+      || previous?.topic === "relationships") ? previous.topic : undefined;
+  if (extended && chartReady && bareTopic && previous && adviceTopic && ADVICE_ASK.test(text) && !aboutOtherPerson(text)
+    && !INTRO_OR_FEELING.test(text) && !TRAIT_STATEMENT.test(text) && !CONCEPTUAL.test(text) && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text)
+    && (personal || !CHART_REFERENCE.test(text)) && (personal || text.trim().split(/\s+/u).length <= 10)
+    && !DECISION.test(text) && !careerField(text) && !ASKS_CHART_DETAILS.test(text) && !ASKS_DETAIL.test(text)
+    && !planets.length && !includeAscendant && !navamsa && !scope.only && !scope.excluded.size && !BAD_REQUEST.test(text)
+    && !/\b(?:predict|guarantee|exact date|when|kab)\b|गारंटी|भविष्यवाणी|कब/iu.test(text)) {
+    if (readTopics.has(adviceTopic)) {
+      const round = previous.guidance && previous.topic === adviceTopic ? previous.guidance + 1 : 1;
+      return { kind: "interpret", intent: { division: 1, tools: previous.tools?.length ? previous.tools : [isWestern ? "western" : "d1"],
+        topic: adviceTopic, planets: [], degrees: false, guidance: round } } as const;
+    }
+    const tools: PrivateAstrologyTool[] = isWestern ? ["western"]
+      : adviceTopic === "career" ? ["d10", "d1"] : adviceTopic === "wealth" ? ["d2", "d1"] : ["d9", "d1"];
+    return { kind: "interpret", intent: { division: 1, tools, topic: adviceTopic, planets: [], degrees: false, focus: true } } as const;
+  }
   // "Iske chart details dikhao" after a relationship or marriage reading, or "meri kundli mein shaadi ke chart details
   // dikhao" asked directly: the detailed partnership view (7th house, its ruler, aspects, Venus, the Navamsha). Before
   // (production 7fdcdbc) the follow-up went to the blind model and the direct question repeated the short reading.
@@ -462,7 +490,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   // Personal advice about a topic ("Career guidance do", "Should I switch jobs?") is answered from the ready chart too: the
   // short focus reading, or the job-change decision read against the chart. Before, these got generic model advice even
   // with a consented chart (owner review of ec6fbd6, 28 Dec 2026). Introductions and voiced worries stay conversation.
-  const adviceAsk = chartReady && bareTopic && !previous && newTopic && !aboutOtherPerson(text) && !INTRO_OR_FEELING.test(text)
+  const adviceAsk = chartReady && bareTopic && !previous && (newTopic || Boolean(careerField(text))) && !aboutOtherPerson(text)
+    && !TRAIT_STATEMENT.test(text) && !INTRO_OR_FEELING.test(text)
     && !CONCEPTUAL.test(text) && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text) && ADVICE_ASK.test(text)
     // "Career ke liye kaunsa bhav dekha jaata hai?": an impersonal question about a chart term is a concept question.
     && (personal || !CHART_REFERENCE.test(text) && !/\b(?:dekha|dekhi|dekhe|maana|mana|padha) (?:jaata|jata|jaati|jati|jaate|jate) (?:hai|hain)\b/iu.test(text))
@@ -473,7 +502,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     if (/\b(?:predict|guarantee|exact date|when|kab)\b|गारंटी|भविष्यवाणी|कब/iu.test(text)) return { kind: "unsupported" } as const;
     return deeper("career", "decision");
   }
-  const readyTopic = chartReady && !previous && newTopic && !aboutOtherPerson(text) && (adviceAsk || (personal || implicitSelf)
+  const readyTopic = chartReady && !previous && (newTopic || adviceAsk) && !aboutOtherPerson(text) && (adviceAsk || (personal || implicitSelf)
     && !HELP_REQUEST.test(text) && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text) || implicitSelf));
   const followUp = calculatedChart || everything || backReference || topicFollowUp || readyTopic || Boolean(previous && (FOLLOWUP.test(text)
     || elaboration || placementShorthand || placementMeaning
@@ -569,7 +598,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ...(traitsFocus ? { traitsFocus } : {}),
         ...(asksDetail || topics.length > 1 && CHART_DETAIL_ASK.test(text) ? { asksDetail: true } : {}),
         ...(asksPractical ? { asksPractical } : {}),
-        ...((FOCUS_ASK.test(text) || adviceAsk) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
+        // A field asked about the chart itself ("Does my D10 support software engineering?") keeps the detailed field view.
+        ...((FOCUS_ASK.test(text) || adviceAsk && !(field && chartReference)) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
         ...(broad && !explicitTools.length ? { broad: true } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
