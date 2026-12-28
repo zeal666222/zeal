@@ -123,3 +123,29 @@ export function relationshipConsultation(snapshot: PrivateKundaliChart, i: numbe
       "Abhi aap kisi rishte mein hain, ya sahi partner dhoondh rahe hain?"][i]!,
   ].filter(Boolean).join("\n\n");
 }
+
+/** "Meri shaadi kab hogi?" (Priya production case, 28 Dec 2026): no chart gives a wedding date, so the reply says so
+ *  once, then gives what the verified chart does show: the partnership reading's main line and, in Vedic charts, the
+ *  current and next Vimshottari periods read for relationships (engine dates, as tendencies). One question closes it. */
+export function marriageTimingReading(snapshot: PrivateKundaliChart, i: number) {
+  const reading = relationshipConsultation(snapshot, i);
+  if (!reading) return undefined;
+  const lead = reading.split(/\n\n+/u)[0]!.replace(/^(?:Put simply|Seedhi baat|सीधी बात):\s*/u, "");
+  const western = snapshot.provenance.method.startsWith("western-");
+  const opening = western ? [
+    "No chart can give an exact wedding date, and I won't promise one. What your chart does show is the pattern around partnership.",
+    "कोई भी कुंडली शादी की पक्की तारीख़ नहीं बता सकती, और मैं ऐसा वादा नहीं करूँगी। हाँ, आपकी कुंडली में साझेदारी का रुख़ दिखता है।",
+    "Koi bhi kundali shaadi ki pakki tareekh nahi bata sakti, aur main aisa vaada nahi karungi. Haan, aapki kundali mein partnership ka rukh dikhta hai.",
+  ][i]! : [
+    "No chart can give an exact wedding date, and I won't promise one. What your chart does show is the pattern around partnership and which periods ask more of it.",
+    "कोई भी कुंडली शादी की पक्की तारीख़ नहीं बता सकती, और मैं ऐसा वादा नहीं करूँगी। हाँ, आपकी कुंडली में साझेदारी का रुख़ और कौन-सा दौर रिश्तों पर ज़्यादा ध्यान माँगता है, यह दिखता है।",
+    "Koi bhi kundali shaadi ki pakki tareekh nahi bata sakti, aur main aisa vaada nahi karungi. Haan, aapki kundali mein partnership ka rukh aur kaunsa daur rishton par zyada dhyan maangta hai, yeh dikhta hai.",
+  ][i]!;
+  const period = periodOutlook(snapshot, i, "relationships");
+  const question = [
+    "Are you looking for a partner right now, or is there someone already and you're thinking about the timing?",
+    "अभी आप सही रिश्ता ढूँढ रहे हैं, या कोई है और आप समय को लेकर सोच रहे हैं?",
+    "Abhi aap sahi rishta dhoondh rahe hain, ya koi hai aur aap timing ko lekar soch rahe hain?",
+  ][i]!;
+  return [opening, lead.charAt(0).toUpperCase() + lead.slice(1), period ?? "", question].filter(Boolean).join("\n\n");
+}

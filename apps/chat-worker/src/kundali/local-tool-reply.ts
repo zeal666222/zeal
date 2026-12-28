@@ -3,7 +3,7 @@ import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
 import type { InterpretationIntent, PrivateAstrologyTool } from "./interpretation-intent";
 import { careerFieldReading, compareD1D9, tenthHouseContext } from "./chart-comparison";
-import { relationshipConsultation } from "./relationship-consultation";
+import { marriageTimingReading, relationshipConsultation } from "./relationship-consultation";
 import { generalOutlook } from "./period-outlook";
 import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topicFocus } from "./private-interpretation";
 import { careerDecisionReading, topicDeepReading } from "./topic-depth";
@@ -290,7 +290,7 @@ const broadReading = (intent: InterpretationIntent) => Boolean(intent.broad) && 
  *  unless the seeker asked for the chart facts. */
 export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
   && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus
-    || mixedTopicReading(intent) || broadReading(intent)));
+    || mixedTopicReading(intent) || broadReading(intent) || intent.marriageTiming));
 
 export function renderLocalTools(snapshot: PrivateKundaliChart, intent: InterpretationIntent,
   language: ConversationLanguage, worldLang?: WorldLanguage, consultantId?: string) {
@@ -309,6 +309,11 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   }
   const summaries = snapshot.summaries;
   const tools = [...new Set(intent.tools ?? [])];
+  // "Meri shaadi kab hogi?": the partnership reading with the period tendencies, no date promised.
+  if (!worldLang && intent.marriageTiming && !intent.showDetails) {
+    const reading = marriageTimingReading(snapshot, i);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
   // A broad "look at my chart and suggest something" or a mixed "money and job" question: a short consultation built from
   // the topics' own verified readings, one line each, then one step and one question. The placement lists stay for
   // "chart details" / "detail mein batao" or a named chart.

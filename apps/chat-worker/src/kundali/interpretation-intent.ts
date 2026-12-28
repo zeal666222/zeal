@@ -77,6 +77,8 @@ export type InterpretationIntent = {
   detailsOnly?: boolean;
   /** "Aane wale do saal kaise rahenge?": the dated outlook from the verified periods. */
   outlook?: boolean;
+  /** "Meri shaadi kab hogi?": the relationship reading with the period tendencies, and no date promised. */
+  marriageTiming?: boolean;
   /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
   tradition?: "vedic" | "western" | "both";
 };
@@ -134,6 +136,14 @@ const CAREER = /\b(?:careers?|carrers?|carreers?|cariers?|jobs?|professions?|wor
 const WEALTH = /\b(?:wealth|money|finances?|financial|income|earnings|paisa|paise|paison|kamai|kamaai|dhan|arth)\b|धन|पैसा|पैसे|पैसों|कमाई|आर्थिक/iu;
 // "Shaadi kab tak hogi meri", "meri shadi kab hogi": a marriage date, which no chart reading can give.
 const MARRIAGE_WHEN = /\b(?:shaadi|shadi|vivah|marriage)\b[^?.!।]*\bkab\b|\bkab\b[^?.!।]*\b(?:shaadi|shadi|vivah)\b/iu;
+// "Meri shadi kaab hogi?", "marriage ka time batao", "shaadi ke chances kab hain?", "when will I get married?": the timing
+// of one's own marriage (Priya production case, 28 Dec 2026). Spelling as typed: shadi/shaadi/sadi, kab/kaab.
+const MARRIAGE_WORD = String.raw`(?:shaa?di|sh?adi|vivah|vivaah|marriage|married|wedding|byah|byaah)`;
+const MARRIAGE_TIMING = new RegExp(String.raw`\b${MARRIAGE_WORD}\b[^?.!।]{0,40}?\b(?:kaa?b|kab tak|time|timing|samay|waqt|chances?|yog|yoga|sanyog|date|saal|year|age|umar|umr)\b`
+  + String.raw`|\b(?:kaa?b|when)\b[^?.!।]{0,30}?\b${MARRIAGE_WORD}\b|\bwhen (?:will|shall|do|would) i (?:get )?(?:married|marry)\b|\bwill i (?:ever )?(?:get )?(?:married|marry)\b`
+  + String.raw`|(?:शादी|विवाह|ब्याह)[^?।!]{0,30}?(?:कब|समय|योग|उम्र|साल)|कब[^?।!]{0,30}?(?:शादी|विवाह|ब्याह)`, "iu");
+// "Best wedding date in March", "shaadi ka shubh muhurat": choosing an auspicious date is muhurta, not one's own timing.
+const MUHURTA_ASK = /\b(?:muhurt\w*|muhurat\w*|mahurat\w*|shubh|auspicious|best (?:wedding |marriage )?dates?|tithi|panchang)\b|मुहूर्त|शुभ/iu;
 const ASCENDANT = /\b(?:ascendant|rising(?:\s+sign)?|lagna)\b|लग्न/iu;
 const PLACEMENT_WORD = /\b(?:the|and|sun|moon|rising|ascendant|lagna|mars|mercury|jupiter|venus|saturn|rahu|ketu|signs?)\b/giu;
 // A leading "yes"/"haan" answers the consultant's own offer to go deeper.
@@ -296,6 +306,14 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       return { kind: "interpret", intent: { division: 1, tools, topic, planets: [], degrees: false } } as const;
     }
   }
+  // "Meri shadi kaab hogi?" in an astrologer room: the relationship reading with the period tendencies from the verified
+  // chart (or, without a chart or consent, the intake's own request for it), never the blind model, which cannot see the
+  // chart, and never a promised date. Someone else's marriage, a named planet or a chart-details request take their paths.
+  if (extended && MARRIAGE_TIMING.test(text) && !MUHURTA_ASK.test(text) && !aboutOtherPerson(text) && !planets.length && !includeAscendant && !scope.only
+    && !BAD_REQUEST.test(text) && !ASKS_CHART_DETAILS.test(text) && (PERSONAL.test(text) || text.trim().split(/\s+/u).length <= 8)) {
+    return { kind: "interpret", intent: { division: 1, tools: isWestern ? ["western"] : ["d9", "d1"], topic: "relationships",
+      planets: [], degrees: false, marriageTiming: true } } as const;
+  }
   // The outlook alone: no life topic, planet, technique, third person or exact-date request in the turn.
   if (extended && (chartReady || previous) && OUTLOOK.test(text) && !CAREER.test(text) && !RELATIONSHIPS.test(text)
     && !WEALTH.test(text) && !planets.length && !includeAscendant && !navamsa && !scope.only && !aboutOtherPerson(text)
@@ -343,6 +361,14 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const deeper = (topic: "career" | "relationships" | "wealth", stage: "deep" | "decision") => ({ kind: "interpret", intent: {
     division: 1, tools: previous?.tools?.length ? previous.tools : [isWestern ? "western" : "d1"], topic, planets: [],
     degrees: false, asksDetail: true, stage } satisfies InterpretationIntent } as const);
+  // "Iske chart details dikhao" after a relationship or marriage reading, or "meri kundli mein shaadi ke chart details
+  // dikhao" asked directly: the detailed partnership view (7th house, its ruler, aspects, Venus, the Navamsha). Before
+  // (production 7fdcdbc) the follow-up went to the blind model and the direct question repeated the short reading.
+  if (extended && ASKS_CHART_DETAILS.test(text) && !planets.length && !navamsa && !scope.only && !aboutOtherPerson(text)
+    && !CAREER.test(text) && !WEALTH.test(text)
+    && (readTopic === "relationships" || !previous?.topic && RELATIONSHIPS.test(text) && PERSONAL.test(text))) {
+    return deeper("relationships", "deep");
+  }
   // "Aur batao" or "jo bhi hai, detail mein" right after a topic reading goes deeper into that topic before moving on.
   if (extended && asksMore && readTopic && !planetReading) return deeper(readTopic, "deep");
   // "Haan, detail mein batao" / "yes, go deeper": accepting the offer to go deeper into the topic just read.
