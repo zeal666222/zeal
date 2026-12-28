@@ -178,7 +178,6 @@ test("contextual follow-ups after a chart reading neither fail verification nor 
       "Without repeating my birth details, tell me about career growth.",
       "My birth details are already saved, just answer the career question.",
       "Agle 2 saal mein promotion milega?",
-      "Thank you, aur kuch practical tips?",
     ]) {
       const reply = await turn(f, PRIYA, message);
       assert.doesNotMatch(reply.text, VERIFY_ERROR, message);
@@ -186,6 +185,12 @@ test("contextual follow-ups after a chart reading neither fail verification nor 
       assert.equal(reply.modelCalls, 1, message);
       for (const value of ["20 August 1995", "10:00 AM", "Meerut"]) assert.ok(!reply.text.includes(value), message);
     }
+    // Personal tips after the reading: a short follow-up from the chart, not the model (owner decision, 28 Dec 2026).
+    const tips = await turn(f, PRIYA, "Thank you, aur kuch practical tips?");
+    assert.equal(tips.modelCalls, 0);
+    assert.doesNotMatch(tips.text, VERIFY_ERROR);
+    assert.match(tips.text, /reading upar hai|reading is just above/u, tips.text);
+    for (const value of ["20 August 1995", "10:00 AM", "Meerut"]) assert.ok(!tips.text.includes(value));
     // Asking with the chart as the basis is a chart reading; naming a new topic after a reading continues it.
     for (const message of ["Mere birth time ke hisaab se career kaisa rahega?", "Based on my birth details, should I do an MBA?",
       "Aur mere relationships ke liye?", "Explain it in detail"]) {

@@ -171,3 +171,112 @@ test("personal advice without consent or without a saved chart gives no chart fa
     assert.doesNotMatch(partial.text, /^\*\*Aapka chart\*\*/u, partial.text);
   });
 });
+
+// Owner review of e04698d (28 Dec 2026): after a reading, "Give me career guidance" went to the blind model; and
+// "Is business good for me?" got two technical blocks (D10 headings, kendra/trikona, placement lists).
+async function thread(advance, id, turns, profile = base) {
+  const f = await fixture(worker, consultants, { roomClass: ChatRoom, model: productionModel(), vars: productionVars(),
+    serviceMirror: true, idempotency: true, profile: { ...profile },
+    binding: async () => new Response(mockWire.reply("Scripted consultant reply.")).body });
+  const replies = [];
+  for (const message of turns) {
+    for (let k = 0; k < 3; k++) advance();
+    await f.refreshAuth();
+    const before = f.calls.length;
+    const reply = await f.chat(id, message);
+    replies.push({ text: reply.text, model: f.calls.length > before });
+  }
+  return replies;
+}
+const sentences = (text) => text.replace(/^\*\*[^*]+\*\*\n/u, "").split(/(?<=[.?!।])\s+|\n+/u).map((s) => s.trim()).filter((s) => s.length > 25);
+
+test("Priya: guidance after the career reading adds a new chart fact each time, never repeating the reading", async () => {
+  await offline(async (advance) => {
+    const [reading, first, second, third] = await thread(advance, "ai-astro-priya",
+      ["Mera career kaisa rahega?", "Career ke liye guidance do", "Aur guidance do", "Career ke liye aur salah do"]);
+    assert.equal(reading.model, false);
+    for (const reply of [first, second, third]) assert.equal(reply.model, false, reply.text);
+    assert.match(first.text, /^\*\*Aapka chart\*\*\nKaam ki reading upar hai; use dohraaye bina, guidance ke liye aapki kundali se ek aur baat\.\n\nAapke 6th house \(roz ka kaam aur routine\) ka malik Saturn house 9 mein hai/u, first.text);
+    assert.match(first.text, /Simple words mein: .+\n\nEk kadam: .+\n\nIse ishaara maaniye, vaada nahi\.\n\nAbhi kaam se juda kaunsa faisla mann mein hai\?$/u, first.text);
+    assert.match(second.text, /Aapke 3rd house \(mehnat aur hunar\) ka malik Mars house 11 mein hai/u, second.text);
+    assert.match(third.text, /^\*\*Aapka chart\*\*\nKaam ki reading upar hai, use dohraate nahi\. Usi se ek practical kadam: /u, third.text);
+    // Nothing from the reading is said again, and no follow-up repeats another.
+    const shown = new Set(sentences(reading.text));
+    for (const reply of [first, second, third]) {
+      for (const sentence of sentences(reply.text)) assert.ok(!shown.has(sentence) || /ishaara|faisla mann/u.test(sentence), `repeated: ${sentence}`);
+      assert.doesNotMatch(reply.text, /\*\*Chart details\*\*|D10|Vimshottari/u, reply.text);
+      assert.ok(reply.text.length < 900, `concise: ${reply.text.length}`);
+      assert.ok((reply.text.match(/\?/gu) ?? []).length <= 1, reply.text);
+    }
+    assert.notEqual(first.text, second.text);
+  });
+});
+
+test("all 12 astrology rooms: guidance after a career, money or relationship reading is chart-informed, not the model", async () => {
+  await offline(async (advance) => {
+    const missed = [];
+    for (const { id } of astrologers) {
+      for (const turns of [["Mera career kaisa rahega?", "Give me career guidance"], ["Mere paise ka kya haal hai?", "Paise ke liye kya karun?"],
+        ["Mera relationship kaisa hai?", "Relationship advice do"]]) {
+        const [, follow] = await thread(advance, id, turns);
+        if (follow.model || !/reading (?:upar hai|is just above)/u.test(follow.text) || !/\b(?:house|ruled by|ka malik)\b/u.test(follow.text)
+          || PROMISE.test(follow.text)) missed.push(`${id} · ${turns[1]}: ${follow.model ? "model" : follow.text.slice(0, 120)}`);
+      }
+    }
+    assert.deepEqual(missed, []);
+  });
+});
+
+test("after a reading, concept questions, someone else and an introduction still get the conversation", async () => {
+  await offline(async (advance) => {
+    for (const message of ["Vimshottari dasha kya hai?", "Mere bhai ko career advice do",
+      "Hello, introduce yourself and give me career guidance"]) {
+      const [, reply] = await thread(advance, "ai-astro-priya", ["Mera career kaisa rahega?", message]);
+      assert.equal(reply.model, true, `${message}\n${reply.text}`);
+    }
+  });
+});
+
+test("\"Is business good for me?\" is a short, plain answer in all 12 rooms: no chart headings or unexplained terms", async () => {
+  await offline(async (advance) => {
+    const missed = [];
+    for (const { id } of astrologers) {
+      for (const [message, lead] of [["Is business good for me?", /^\*\*Your chart\*\*\nPut simply, your chart (?:gives business some support|doesn't put much emphasis on business): /u],
+        ["Kya business mere liye sahi rahega?", /^\*\*Aapka chart\*\*\nSeedhi baat: aap(?:ki kundali|ka chart) (?:business ko kuch saath de(?:ti|ta) hai|mein business par khaas zor nahi hai): /u]]) {
+        const reply = await ask(advance, id, message);
+        const problems = [reply.model && "model", !lead.test(reply.text) && "lead",
+          /D10|D1\b|Dashamsha|kendra|trikona|upachaya|Whole-sign|Sidereal|\*\*Chart details\*\*|^- /mu.test(reply.text) && "jargon",
+          reply.text.length > 1100 && `long ${reply.text.length}`, (reply.text.match(/\?/gu) ?? []).length > 1 && "questions",
+          !/not a verdict on success|success ka faisla nahi/u.test(reply.text) && "no limit"].filter(Boolean);
+        if (problems.length) missed.push(`${id} · ${message}: ${problems.join(", ")}`);
+      }
+    }
+    assert.deepEqual(missed, []);
+  });
+});
+
+test("business: Priya's answer names the planets with plain meanings; asking for chart details still shows the detailed view", async () => {
+  await offline(async (advance) => {
+    const reply = await ask(advance, "ai-astro-priya", "Kya business mere liye sahi rahega?");
+    assert.match(reply.text, /^\*\*Aapka chart\*\*\nSeedhi baat: aapki kundali business ko kuch saath deti hai: Mercury \(trade aur negotiation\) dosti aur milkar paane wale goals wale hisse mein hai, aur parampara is jagah ko iske liye madadgaar maanti hai\. Mars \(pahal aur risk\) ki jagah shaant hai/u, reply.text);
+    assert.match(reply.text, /Ek practical kadam: Savings lagane se pehle real customers ke saath ek chhota offer test kijiye/u, reply.text);
+    const hindi = await ask(advance, "ai-astro-priya", "मेरे लिए व्यापार अच्छा रहेगा?");
+    assert.equal(hindi.model, false, hindi.text);
+    assert.match(hindi.text, /^\*\*आपका चार्ट\*\*\nसीधी बात: आपकी कुंडली व्यापार को कुछ साथ देती है:/u, hindi.text);
+    const tech = await ask(advance, "ai-astro-hans", "Would software engineering suit me?");
+    assert.equal(tech.model, false, tech.text);
+    assert.match(tech.text, /^\*\*Your chart\*\*\nPut simply, your chart gives software and technology some support: /u, tech.text);
+    const details = await ask(advance, "ai-astro-priya", "Business ke liye meri kundali ke chart details dikhao");
+    assert.match(details.text, /D10 · Dashamsha/u, "an explicit chart-details request keeps the detailed view");
+  });
+});
+
+test("guidance and business questions without consent show no chart facts", async () => {
+  await offline(async (advance) => {
+    const unset = await ask(advance, "ai-astro-priya", "Is business good for me?", { ...base, consultant_consent: null });
+    assert.equal(unset.model, false, unset.text);
+    assert.doesNotMatch(unset.text, CHART_FACT, unset.text);
+    const withdrawn = await ask(advance, "ai-astro-priya", "Kya business mere liye sahi rahega?", { ...base, consultant_consent: 0 });
+    assert.doesNotMatch(withdrawn.text, CHART_FACT, withdrawn.text);
+  });
+});

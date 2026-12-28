@@ -3,7 +3,7 @@
 // is the classical Parashari one (exaltation, own sign, debilitation); field significators are the conventional
 // Jyotish associations, labelled as tradition. Nothing here predicts an outcome.
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
-import { planetLabel } from "./private-interpretation";
+import { HOUSE_TOPICS, planetLabel } from "./private-interpretation";
 
 type Chart = PrivateKundaliChart["chart"];
 type Placement = Chart["planets"][number];
@@ -234,4 +234,43 @@ export function tenthHouseContext(chart: Chart, lord: string, i: number) {
     `ज्योतिष के हिसाब से: 10वें घर का मालिक ${planetLabel(lord)} घर ${placed.house} में है — ${houseRole(placed.house, i)}; इसलिए आपका काम उस घर की बातों से जुड़ता है${state ? `। वहाँ ${planetLabel(lord)} ${DIGNITY_LABEL[state][1]} में है` : ""}।`,
     `Jyotish ke hisaab se: 10th house ka malik ${planetLabel(lord)} house ${placed.house} mein hai — ${houseRole(placed.house, i)}, isliye aapka kaam us house ki baaton se judta hai${state ? `; wahan ${planetLabel(lord)} ${DIGNITY_LABEL[state][2]} mein hai` : ""}.`,
   ][i]!;
+}
+
+const FIELD_QUESTION: Tri = ["What kind of work in this field are you thinking about?", "इस क्षेत्र में आप किस तरह का काम सोच रहे हैं?",
+  "Is field mein aap kis tarah ka kaam soch rahe hain?"];
+/** "Is business good for me?" (owner review, 28 Dec 2026): the field reading as one short, plain answer from the main
+ *  chart. The planets tradition links to the field, where each sits in everyday words (no house classes or chart
+ *  headings), no verdict, the practical step and one question. The detailed field view stays for chart requests. */
+export function careerFieldConsultation(chart: Chart, field: CareerField, i: number, western: boolean) {
+  const found = SIGNIFICATORS[field].flatMap((name) => chart.planets.find(({ planet }) => planet === name) ?? []);
+  if (!found.length) return "";
+  const fieldName = FIELD_NAME[field][i]!;
+  const chartWord = western ? ["your chart", "आपका चार्ट", "aapka chart"][i]! : ["your chart", "आपकी कुंडली", "aapki kundali"][i]!;
+  const placed = (p: Placement) => [
+    `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[0] ?? ""}) sits in the area of ${HOUSE_TOPICS[p.house - 1]?.[0] ?? `house ${p.house}`}`,
+    `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[1] ?? ""}) ${HOUSE_TOPICS[p.house - 1]?.[1] ?? `घर ${p.house}`} वाले हिस्से में है`,
+    `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[2] ?? ""}) ${HOUSE_TOPICS[p.house - 1]?.[2] ?? `house ${p.house}`} wale hisse mein hai`,
+  ][i]!;
+  const strong = found.filter(supportive);
+  const weak = found.filter((p) => !supportive(p));
+  const join = (items: string[]) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + [" and ", " और ", " aur "][i] + items.at(-1);
+  const lead = strong.length ? [
+    `Put simply, ${chartWord} gives ${fieldName} some support: ${join(strong.map(placed))}, ${strong.length > 1 ? "places" : "a place"} tradition reads as helpful for it.`,
+    `सीधी बात: ${chartWord} ${fieldName} को कुछ साथ ${western ? "देता" : "देती"} है: ${join(strong.map(placed))}, और परंपरा ${strong.length > 1 ? "इन जगहों" : "इस जगह"} को इसके लिए मददगार मानती है।`,
+    `Seedhi baat: ${chartWord} ${fieldName} ko kuch saath ${western ? "deta" : "deti"} hai: ${join(strong.map(placed))}, aur parampara ${strong.length > 1 ? "in jagahon" : "is jagah"} ko iske liye madadgaar maanti hai.`,
+  ][i]! : [
+    `Put simply, ${chartWord} doesn't put much emphasis on ${fieldName}: ${join(found.map(placed))}, quieter places for it in traditional reading.`,
+    `सीधी बात: ${chartWord} में ${fieldName} पर ख़ास ज़ोर नहीं है: ${join(found.map(placed))}, जो परंपरा में इसके लिए शांत जगहें मानी जाती हैं।`,
+    `Seedhi baat: ${chartWord} mein ${fieldName} par khaas zor nahi hai: ${join(found.map(placed))}, jo parampara mein iske liye shaant jagahein maani jaati hain.`,
+  ][i]!;
+  const quieter = strong.length && weak.length ? " " + [
+    `${join(weak.map((p) => `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[0] ?? ""})`))} ${weak.length > 1 ? "are" : "is"} placed more quietly, so that side may need more conscious effort.`,
+    `${join(weak.map((p) => `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[1] ?? ""})`))} की जगह शांत है, इसलिए उस पहलू पर ज़्यादा ध्यान से मेहनत करनी पड़ सकती है।`,
+    `${join(weak.map((p) => `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[2] ?? ""})`))} ki jagah shaant hai, isliye us pehlu par zyada dhyan se mehnat karni pad sakti hai.`,
+  ][i]! : "";
+  const limit = ["This shows a leaning in the chart, not a verdict on success; your skills and circumstances matter more.",
+    "यह कुंडली का झुकाव है, सफलता का फ़ैसला नहीं; आपका हुनर और हालात ज़्यादा मायने रखते हैं।",
+    "Yeh kundali ka jhukaav hai, success ka faisla nahi; aapka hunar aur haalaat zyada maayne rakhte hain."][i]!;
+  const step = ["One practical step: ", "एक व्यावहारिक कदम: ", "Ek practical kadam: "][i]! + PRACTICAL[field][i]!;
+  return [lead + quieter, limit, step, FIELD_QUESTION[i]!].join("\n\n");
 }
