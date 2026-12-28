@@ -146,3 +146,74 @@ test("single-topic questions keep their own consultations", async () => {
     assert.doesNotMatch(career.text, /\*\*(?:Kaam|Paisa):\*\*/u, "not the mixed format");
   });
 });
+
+// Priya live retest (28 Dec 2026, after e098023): the broad overview already gave work and money, then "Mera financial
+// aur job ke baare mein batao" got the same Kaam and Paisa lines in the other order, with the same period and the same
+// step. Now the reply says briefly that both were covered, adds chart details the overview did not give, and asks which
+// topic to go into. A first mixed question in a fresh room keeps the full short consultation (tests above).
+const ACK = /upar wali reading mein baat ho chuki hai|ऊपर वाली रीडिंग में बात हो चुकी है|in the reading just above/u;
+// The overview's content sentences (topic lines, period, step): none may come back in the follow-up.
+const contentSentences = (text) => text.split("\n").filter((line) => /^\*\*(?:Kaam|Paisa|Work|Money|काम|पैसा):\*\*|^(?:Abhi ka daur|अभी का दौर|Right now|Ek chhota kadam|एक छोटा कदम|One small step):/u.test(line))
+  .flatMap((line) => line.replace(/^\*\*[^*]+:\*\*\s*|^[^:]+:\s*/u, "").split(/(?<=[.?!।])\s+/u)).map((s) => s.trim()).filter((s) => words(s) >= 5);
+function assertBuildsOn(c, overview, followUp) {
+  const where = `${c.id} "${followUp.message}" after the overview:\n${followUp.text}`;
+  assert.equal(followUp.model, false, `${where}\nanswered locally from the verified chart`);
+  assert.match(followUp.text, /^\*\*(?:Aapka chart|Your chart|आपका चार्ट)\*\*\n/u, where);
+  assert.match(followUp.text, ACK, `${where}\nsays briefly that both topics were covered`);
+  for (const sentence of contentSentences(overview.text)) assert.ok(!followUp.text.includes(sentence), `${where}\nrepeats: ${sentence}`);
+  assert.doesNotMatch(followUp.text, /Abhi ka daur|अभी का दौर|Right now:|Ek chhota kadam|एक छोटा कदम|One small step/u, `${where}\nno period or step again`);
+  assert.doesNotMatch(followUp.text, DUMP, `${where}\nno placement list`);
+  assert.match(followUp.text, /\?\s*$/u, `${where}\nends with a question`);
+  assert.equal((followUp.text.match(/\?/gu) ?? []).length, 1, `${where}\none question`);
+  assert.match(followUp.text.split("\n").at(-1), /(?:paisa ya kaam|kaam ya paisa|पैसा या काम|काम या पैसा|money or work|work or money)/u, `${where}\nasks which to explore`);
+  assert.ok(words(followUp.text) <= 120, `${where}\nbrief: ${words(followUp.text)} words`);
+  assert.doesNotMatch(followUp.text, NO_PROMISE, where);
+  // A new detail where the chart has one: a line naming a house, an aspect, a strength or the divisional chart.
+  const details = followUp.text.split("\n").filter((line) => /^\*\*(?:Kaam|Paisa|Work|Money|काम|पैसा):\*\*/u.test(line));
+  for (const line of details) assert.match(line, /D10|house \d|House \d|घर \d|nazar|नज़र|aspect|own sign|apni rashi|अपनी राशि|exalted|uchch|उच्च|neech|नीच|debilitated/u, `${where}\nchart-grounded: ${line}`);
+  return details;
+}
+
+test("Priya: after the broad overview, “Mera financial aur job ke baare mein batao” builds on it instead of repeating it", async () => {
+  await offline(async (advance) => {
+    const priya = consultants.find(({ id }) => id === "ai-astro-priya");
+    const [overview, followUp] = await conversation(advance, priya.id,
+      ["Meri kundli dekh ke mere liye kuch suggest karo madam ji", "Mera financial aur job ke baare mein batao"]);
+    assertConsultation(priya, overview, "broad");
+    const details = assertBuildsOn(priya, overview, followUp);
+    assert.equal(details.length, 2, followUp.text);
+    assert.match(followUp.text, /^\*\*Aapka chart\*\*\nPaisa aur kaam par upar wali reading mein baat ho chuki hai/u, followUp.text);
+    assert.match(followUp.text, /\*\*Paisa:\*\* House 2 par Mars ki nazar/u, followUp.text);
+    assert.match(followUp.text, /\*\*Kaam:\*\* House 10 mein baitha grah apni baat jodta hai: Rahu/u, followUp.text);
+  });
+});
+
+test("all 12 astrologers: money and work asked again after the overview are never the same reading reordered", async () => {
+  await offline(async (advance) => {
+    for (const c of astrologers) {
+      const [overview, followUp, again] = await conversation(advance, c.id, [BROAD(c)[0], MIXED(c)[0], MIXED(c)[1]]);
+      const first = assertBuildsOn(c, overview, followUp);
+      // Asked a third time, differently worded: still no repeat, and not the same details as the turn before.
+      const second = assertBuildsOn(c, overview, again);
+      for (const line of second) assert.ok(!first.includes(line), `${c.id}: the same detail again:\n${again.text}`);
+    }
+  });
+});
+
+test("only topics the earlier reading covered count: relationships, chart details or a fresh room still get their readings", async () => {
+  await offline(async (advance) => {
+    const priya = consultants.find(({ id }) => id === "ai-astro-priya");
+    // Relationships were not in the overview: the mixed reading answers them.
+    const [, love] = await conversation(advance, priya.id, ["Meri kundli dekh ke mere liye kuch suggest karo", "Paisa aur rishte ke baare mein batao"]);
+    assert.doesNotMatch(love.text, ACK, love.text);
+    assert.match(love.text, /\*\*Rishte:\*\*/u, love.text);
+    // Chart details asked after the overview keep the D2 and D10 placements.
+    const [, details] = await conversation(advance, priya.id, ["Meri kundli dekh ke mere liye kuch suggest karo", "Mera paisa aur job detail mein batao"]);
+    assert.doesNotMatch(details.text, ACK, details.text);
+    assert.match(details.text, /\*\*D10 · Dashamsha/u, details.text);
+    // After a single-topic career reading, money and work together still get the mixed reading (money was not covered).
+    const [, mixed] = await conversation(advance, priya.id, ["Mera career kaisa hai?", "Mera financial aur job ke baare mein batao"]);
+    assert.doesNotMatch(mixed.text, ACK, mixed.text);
+    assert.match(mixed.text, /\*\*Paisa:\*\*/u, mixed.text);
+  });
+});
