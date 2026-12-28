@@ -606,6 +606,11 @@ export function privateIntakeReply(profile: SeekerProfileRow | null | undefined,
       "You can choose whether eligible consultants may use your saved details in the private profile form.",
       "निजी प्रोफ़ाइल फ़ॉर्म में चुनें कि योग्य सलाहकार आपके सहेजे हुए विवरण इस्तेमाल कर सकते हैं या नहीं।",
       "Private profile form mein chunein ki eligible consultants aapki saved details use kar sakte hain ya nahi.",
+    ][index]! + [
+      // A typed grant is saved to the profile too (28 Dec 2026), so it is offered here as well.
+      " Or say \"You can use my saved birth details\" here; it applies to all your astrology chats.",
+      " या यहीं लिखिए: \"You can use my saved birth details\"; यह आपकी सभी astrology चैट पर लागू होगा।",
+      " Ya yahin likhiye: \"You can use my saved birth details\"; yeh aapke sabhi astrology chats par lagu hoga.",
     ][index]!;
     return worldLang ? worldDeterministicText("intake_consent", worldLang, "You can choose whether eligible consultants may use your saved details in the private profile form.") : base;
   }

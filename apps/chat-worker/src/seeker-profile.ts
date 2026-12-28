@@ -77,6 +77,16 @@ export async function readProfileRevision(env: Env, userId: string): Promise<num
   const row = await env.DB.prepare("SELECT revision FROM seeker_profile WHERE user_id = ?").bind(userId).first<{ revision: number | null }>();
   return row ? row.revision ?? 0 : -1;
 }
+/** The seeker's consent for consultants to use their saved birth details, written alone (28 Dec 2026): no other profile
+ *  value is read or returned, so a room the seeker has just refused can record the withdrawal for every room. The
+ *  revision is unchanged: the birth details, and so the chart, are not. True when the seeker has a profile, so the
+ *  choice now holds for every room (also when it already held). */
+export async function writeConsultantConsent(env: Env, userId: string, value: 0 | 1): Promise<boolean> {
+  const row = await env.DB.prepare(
+    "UPDATE seeker_profile SET consultant_consent = ?1, updated_at = datetime('now') WHERE user_id = ?2 RETURNING 1 AS changed",
+  ).bind(value, userId).first<{ changed: number }>();
+  return Boolean(row);
+}
 export const birthProfileMatches = (first: SeekerProfileRow | null, second: SeekerProfileRow) =>
   first !== null && profileRevision(first) === profileRevision(second) && chartSignatureOf(first) === chartSignatureOf(second);
 

@@ -38,7 +38,7 @@ test("all 12 astrologers: a consent refusal in a fresh room never calculates or 
     for (const name of NAMES) {
       const calls = f.calls.length;
       const reply = await f.chat(at(name), REFUSE);
-      assert.equal(reply.text, chartConsentReply("refuse", "en"), name);
+      assert.equal(reply.text, chartConsentReply("refuse", "en", true), name);
       assert.ok(!chartIn(reply), name + ": no chart for a refusal");
       assert.equal(reply.source, "local", name);
       assert.equal(f.calls.length, calls, name + ": a refusal never reaches the provider");
@@ -75,7 +75,7 @@ test("all 12 astrologers: valid consent still calculates, and granting again res
       await f.chat(at(name), REFUSE);
       assert.ok(!chartIn(await f.chat(at(name), "Show my birth chart")), name + ": refused");
       const granted = await grant(f, at(name));
-      assert.equal(granted.text, chartConsentReply("grant", "en"), name);
+      assert.equal(granted.text, chartConsentReply("grant", "en", true), name);
       assert.ok(!chartIn(granted), name + ": a bare grant only acknowledges");
       assert.ok(chartIn(await f.chat(at(name), "Show my birth chart")), name + ": chart restored after the grant");
       assert.ok((await (await f.privateChart(at(name))).json()).chart, name + ": panel restored");
@@ -87,9 +87,11 @@ test("withdrawing consent after a reading blocks the chart follow-ups that reuse
   await offline(async () => {
     const f = await setup();
     for (const name of ["priya", "emma", "kenji", "arjun"]) {
+      // A withdrawal holds for the seeker's other rooms too: each later room is allowed again first, explicitly.
+      if (name !== "priya") assert.equal((await f.chat(at(name), GRANT)).text, chartConsentReply("grant", "en", true), name);
       assert.ok(chartIn(await f.chat(at(name), "Analyse my D1 for career")), name);
       const withdrawn = await f.chat(at(name), "I withdraw my consent.");
-      assert.equal(withdrawn.text, chartConsentReply("refuse", "en"), name);
+      assert.equal(withdrawn.text, chartConsentReply("refuse", "en", true), name);
       for (const followUp of ["What about Jupiter?", "And my weaknesses?", "Show it again", "yes", "continue"]) {
         const reply = await f.chat(at(name), followUp);
         assert.ok(!chartIn(reply), `${name}: ${followUp}`);
@@ -115,7 +117,9 @@ test("Kenji's dual-tradition room honours a refusal for Western, Vedic and side-
   });
 });
 
-test("English, Hindi and Hinglish refusals are honoured; refusals are per room", async () => {
+// Consent is the seeker's, not the room's (28 Dec 2026): a withdrawal in one room is saved on the profile, so a room
+// never refused stops using the chart too, and a later explicit grant there restores it everywhere it was not refused.
+test("English, Hindi and Hinglish refusals are honoured; a refusal applies to every room", async () => {
   await offline(async () => {
     const f = await setup();
     const refusals = [
@@ -135,8 +139,10 @@ test("English, Hindi and Hinglish refusals are honoured; refusals are per room",
       assert.ok(!chartIn(reply), `${name}: ${text}`);
       assert.ok(!chartIn(await f.chat(at(name), "Show my birth chart")), `${name}: after "${text}"`);
     }
-    // Arjun's room was never refused: his chart still works.
-    assert.ok(chartIn(await f.chat(at("arjun"), "Show my birth chart")), "another room keeps its consent");
+    // Arjun's room was never refused, but the withdrawal is the seeker's: no chart there either, until they allow it.
+    assert.ok(!chartIn(await f.chat(at("arjun"), "Show my birth chart")), "a withdrawal applies to another room");
+    assert.equal((await f.chat(at("arjun"), GRANT)).text, chartConsentReply("grant", "en", true));
+    assert.ok(chartIn(await f.chat(at("arjun"), "Show my birth chart")), "an explicit grant restores the chart");
   });
 });
 
@@ -314,7 +320,7 @@ test("after withdrawal no earlier placement reaches the model, and the transcrip
   });
 });
 
-test("a refusal survives Durable Object restarts and concurrent requests; rooms stay independent", async () => {
+test("a refusal survives Durable Object restarts and concurrent requests, and holds in the seeker's other rooms", async () => {
   await offline(async () => {
     const f = await fixtureFor(["priya", "devika", "kenji"]);
     // A refusal sent together with chart requests and follow-ups: once all are answered the room is refused.
@@ -334,7 +340,10 @@ test("a refusal survives Durable Object restarts and concurrent requests; rooms 
         assert.equal((await (await f.privateChart(at(name))).json()).consentRefused, true, `${name} after restart ${restart}`);
       }
     }
-    assert.ok(chartIn(await f.chat(at("devika"), "Show my birth chart")), "an untouched room keeps its consent");
+    // The withdrawal is the seeker's: an untouched room does not use the chart either, until they allow it there.
+    assert.ok(!chartIn(await f.chat(at("devika"), "Show my birth chart")), "a withdrawal holds in an untouched room");
+    assert.equal((await f.chat(at("devika"), GRANT)).text, chartConsentReply("grant", "en", true));
+    assert.ok(chartIn(await f.chat(at("devika"), "Show my birth chart")), "an explicit grant restores the chart");
     // A grant overlapping a refusal never wins, in either arrival order.
     for (const order of [[GRANT, REFUSE], [REFUSE, GRANT]]) {
       const settled = await Promise.all(order.map((text) => f.requestChat(at("priya"), text).then((response) => response.text())));
@@ -392,7 +401,7 @@ test("a stale or overlapping grant cannot override a withdrawal, however late it
       // A stale versioned grant arriving late is still stale.
       assert.equal((await f.chat(id, GRANT, { consentVersion: before })).text, chartConsentReply("grant-confirm", "en"), name);
       // The seeker's confirmation (a new message, after the room asked for it) applies.
-      assert.equal((await f.chat(id, CONFIRM)).text, chartConsentReply("grant", "en"), name);
+      assert.equal((await f.chat(id, CONFIRM)).text, chartConsentReply("grant", "en", true), name);
       assert.ok(chartIn(await f.chat(id, "Show my birth chart")), name + ": the confirmed grant works");
       // A refusal between the request and the confirmation voids the request.
       await f.chat(id, REFUSE);
@@ -401,7 +410,7 @@ test("a stale or overlapping grant cannot override a withdrawal, however late it
       assert.equal((await f.chat(id, CONFIRM)).text, chartConsentReply("grant-confirm", "en"), name + ": a confirmation from before the refusal");
       assert.equal(await refused(id), true, name);
       // A grant from a client that has seen the withdrawal (it reports the current version) applies at once.
-      assert.equal((await grant(f, id)).text, chartConsentReply("grant", "en"), name);
+      assert.equal((await grant(f, id)).text, chartConsentReply("grant", "en", true), name);
       assert.ok(chartIn(await f.chat(id, "Show my birth chart")), name + ": the new grant works");
     }
   });
@@ -479,7 +488,7 @@ test("a replayed grant never re-grants, and says nothing about consent once the 
     const turnId = crypto.randomUUID();
     const consentVersion = await seenVersion(f, id);
     const granted = await sse(await f.requestChat(id, GRANT, { turnId, consentVersion }));
-    assert.equal(granted.at(-1).fullText, chartConsentReply("grant", "en"));
+    assert.equal(granted.at(-1).fullText, chartConsentReply("grant", "en", true));
     await f.chat(id, REFUSE);
     const replay = await sse(await f.requestChat(id, GRANT, { turnId, consentVersion }));
     assert.equal(replay.at(-1).fullText, chartConsentReply("refused", "en"));
@@ -505,6 +514,8 @@ test("a chart already being calculated when consent is withdrawn is never delive
     } };
     for (const name of ["priya", "emma", "kenji", "arjun"]) {
       const id = at(name);
+      // The previous room's withdrawal holds here too (consent is the seeker's): allow it again in this room first.
+      if (name !== "priya") assert.equal((await f.chat(id, GRANT)).text, chartConsentReply("grant", "en", true), name);
       let release, reached;
       const engaged = new Promise((resolve) => { reached = resolve; });
       hold = { skip: 1, reached, released: new Promise((resolve) => { release = resolve; }) };
@@ -513,7 +524,7 @@ test("a chart already being calculated when consent is withdrawn is never delive
       await engaged;
       // (requestChat, not chat: chat waits for every background job, including the held chart turn.)
       const refusal = await sse(await f.requestChat(id, REFUSE));
-      assert.equal(refusal.at(-1).fullText, chartConsentReply("refuse", "en"), name + ": the refusal is recorded mid-turn");
+      assert.equal(refusal.at(-1).fullText, chartConsentReply("refuse", "en", true), name + ": the refusal is recorded mid-turn");
       release();
       const events = await inFlight;
       await f.drain();
@@ -572,7 +583,7 @@ test("all 12 astrologers: a retried refusal turn replays the stored refusal repl
       const first = await sse(await f.requestChat(at(name), REFUSE, { turnId }));
       const calls = f.calls.length;
       const replay = await sse(await f.requestChat(at(name), REFUSE, { turnId }));
-      assert.equal(first.at(-1).message.content, chartConsentReply("refuse", "en"), name);
+      assert.equal(first.at(-1).message.content, chartConsentReply("refuse", "en", true), name);
       assert.equal(replay.at(-1).message.content, first.at(-1).message.content, name + ": replay is the stored reply");
       assert.equal(replay.at(-1).message.id, first.at(-1).message.id, name);
       assert.ok(!replay.some(({ type }) => type === "kundali_chart"), name);

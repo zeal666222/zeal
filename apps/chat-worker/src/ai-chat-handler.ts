@@ -54,7 +54,7 @@ import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, cl
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
   birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, roomChartConsentState, intakeNudgeReply, acceptsKpChartOffer, correctionSavedNote, savedDetailsQuestion, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, splitSavedDetails, placeConfirmed, type PlaceOption, type RecallField } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
-import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
+import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, writeConsultantConsent, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
 import { asksForGraphSources, graphLocale, graphSourcesReply, withoutGraphGuidance, hasCrossTraditionAdvice, hasUnreviewedAttribution, hasUnsupportedGraphClaim,
   retrieveConsultantGraph } from "./knowledge/consultant-graph";
@@ -290,6 +290,16 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const consentUnsaved = Boolean(consentChange) && !consentState.saved;
   // A grant the room did not apply (stale, or not yet confirmed) is answered locally too; the room stays refused.
   const consentHeld = consentChange?.decision === "grant" && consentState.saved && !consentState.applied;
+  // Consent belongs to the seeker's profile, not to one room (28 Dec 2026): an explicit grant or withdrawal that this
+  // room applied is saved as the profile's consultant_consent, the same field the one-time Allow card and the private
+  // form set, so every astrology room follows it and a consented seeker is not asked again in a new chat. Signing in
+  // never sets it. Only the consent value is written: no profile value is read, so a refused room stays unread.
+  // A refusal is saved for every room only when it withdraws consent or permission itself ("I withdraw my consent",
+  // "meri sahmati nahi hai"); "don't use my chart" asks this consultant, so it stays with this room as before.
+  const profileLevel = consentChange?.decision === "grant"
+    || /\b(?:consent|permission|authori[sz]ation|approval|sahmati|sehmati|anumati|ijazat|izazat)\b|सहमति|अनुमति|इजाज़त|इजाजत/iu.test(trimmed);
+  const profileConsentWritten = persona.category === "ASTROLOGER" && consentChange && profileLevel && consentState.saved && consentState.applied
+    ? await writeConsultantConsent(env, userId, consentChange.decision === "grant" ? 1 : 0).catch(() => false) : false;
   if (consentRefused) privateProfile = undefined;
   // The saved profile is read only now, after consent: a refused room never reads it, not even to redact text.
   else if (params.readProfile) {
@@ -674,6 +684,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
           if (consentChange && consentState.saved && consentState.applied) {
             void publishToRoom(env, conversationId, { type: "chart-consent", refused: consentRefused, version: consentState.version });
           }
+          // A grant saved to the profile: the client refreshes its one-time authorization card. Value-free.
+          if (profileConsentWritten && !consentRefused && privateProfile) {
+            const { profileUpdated } = buildProfileUpdate(privateProfile);
+            write({ profileUpdated: { chartStale: profileUpdated.chartStale, hasBirthData: profileUpdated.hasBirthData,
+              missing: profileUpdated.missing, revision: profileRevision(privateProfile) } });
+          }
         }
 
         // BUG-001: a withdrawal recorded while this turn was working (another tab, an overlapping request) wins. Before
@@ -785,7 +801,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if (privateKundali && reset && intakeState) await roomKundaliIntake(env, conversationId, userId, null);
         if (consentLocal && !detectedBoundary && !reset) {
           finalText = chartConsentReply(consentUnsaved ? `${consentChange!.decision}-unsaved` as const
-            : consentHeld ? "grant-confirm" : consentBlockedRequest ? "refused" : consentChange!.decision, language);
+            : consentHeld ? "grant-confirm" : consentBlockedRequest ? "refused" : consentChange!.decision, language,
+            profileConsentWritten || consentChange?.decision === "grant" && privateProfile?.consultant_consent === 1);
         } else if ((lookupDecision === "deny" || lookupDecision === "withdraw") && !detectedBoundary) {
           if (pendingLookup) await roomKundaliIntake(env, conversationId, userId, undefined, undefined, undefined, { consumeLookup: pendingLookup.id });
           finalText = birthplaceLookupReply(language, "stopped");
