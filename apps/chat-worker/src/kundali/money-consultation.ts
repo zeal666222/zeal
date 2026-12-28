@@ -24,7 +24,7 @@ export type MoneyContext = "job" | "self" | "student" | "none";
 /** What money is tied to when a money house's ruler sits in each house, in everyday words. */
 const MONEY_HOUSE: Tri[] = [
   ["your own effort and how you present yourself", "आपकी अपनी मेहनत और पहचान", "aapki apni mehnat aur pehchaan"],
-  ["family and money you have put aside", "परिवार और जोड़ा हुआ पैसा", "family aur joda hua paisa"],
+  ["family and money you have put aside", "परिवार और जोड़े हुए पैसे", "family aur jode hue paise"],
   ["your skills, communication and short trips", "हुनर, बातचीत और छोटे सफ़र", "hunar, baatcheet aur chhote safar"],
   ["home, property and vehicles", "घर, प्रॉपर्टी और गाड़ी", "ghar, property aur gaadi"],
   ["learning, creative work and giving advice", "पढ़ाई, क्रिएटिव काम और सलाह देने वाले काम", "padhai, creative kaam aur salah dene wale kaam"],
@@ -33,7 +33,7 @@ const MONEY_HOUSE: Tri[] = [
   ["shared money, insurance and sudden changes", "साझा पैसा, बीमा और अचानक बदलाव", "saajha paisa, insurance aur achanak badlav"],
   ["higher studies, travel and mentors", "आगे की पढ़ाई, सफ़र और राह दिखाने वाले लोगों", "aage ki padhai, travel aur raah dikhane wale logon"],
   ["your work and position", "काम और पद", "kaam aur pad"],
-  ["friends, your network and income", "दोस्तों, जान-पहचान और कमाई", "doston, jaan-pehchaan aur kamai"],
+  ["friends and your network", "दोस्तों और जान-पहचान", "doston aur jaan-pehchaan"],
   ["spending, comfort and faraway places", "ख़र्च, आराम और दूर की जगहों", "kharch, aaram aur door ki jagahon"],
 ];
 /** Where spending tends to go when the 12th ruler sits in each house. */
@@ -187,9 +187,9 @@ export function moneyConsultation(snapshot: PrivateKundaliChart, facet: MoneyFac
       ["Where does most of your money go right now?", "अभी सबसे ज़्यादा पैसा कहाँ जाता है?", "Abhi sabse zyada paisa kahan jaata hai?"][i]!,
     ],
     stability: () => [
-      snapshot.provenance.method.startsWith("western-") ? ["A Western chart has no dasha periods, so this reading gives no dates.",
-        "Western चार्ट में दशा नहीं होती, इसलिए इसमें कोई तारीख़ नहीं दी जाती।", "Western chart mein dasha nahi hoti, isliye ismein koi tareekh nahi di jaati."][i]!
-        : periodOutlook(snapshot, i, "money") ?? "",
+      snapshot.provenance.method.startsWith("western-") ? ["A Western chart has no calculation of life periods, so this reading gives no time frame.",
+        "Western चार्ट में समय के दौर का हिसाब नहीं होता, इसलिए इसमें कोई समय नहीं दिया जाता।", "Western chart mein samay ke daur ka hisaab nahi hota, isliye ismein koi samay nahi diya jaata."][i]!
+        : periodOutlook(snapshot, i, "money", !showDetails) ?? "",
       context === "student" ? [`For now, stability mostly means building a skill and keeping spending small.`,
         `अभी के लिए स्थिरता का मतलब है हुनर बनाना और ख़र्च छोटा रखना।`, `Abhi ke liye stability ka matlab hai hunar banana aur kharch chhota rakhna.`][i]!
         : [`Practically: keep a few months of essential expenses aside, and if you have costly debt, clear that first.`,

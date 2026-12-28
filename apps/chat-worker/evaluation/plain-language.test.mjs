@@ -55,6 +55,12 @@ const glossed = (body, index, length) => {
   const after = body.slice(index + length, index + length + 24);
   return /\([^)]*$/u.test(before) || /^\s*\(/u.test(after) || /["“']$/u.test(before) || /(?:call this|kehte hain|कहते हैं)/iu.test(before + after);
 };
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The chart terms a plain answer leaves out.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your|Chart details|Method)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|\b20\d\d\b|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक|(?:घर|भाव) \d/iu;
+// A plain answer still reads something from the chart: a sentence about the chart beyond naming which house is looked at.
+const WHICH_HOUSE = /through the house of|wala (?:house|ghar) dekha jata hai|वाला घर देखा जाता है/u;
+const readsFromChart = (paragraph) => paragraph.split(/(?<=[.।!?])\s+/u)
+  .some((sentence) => /chart|kundali|कुंडली|चार्ट/iu.test(sentence) && !WHICH_HOUSE.test(sentence));
 const bodyOf = (text) => text.split(/\n\*\*(?:Chart details|चार्ट की जानकारी)\*\*/u)[0];
 
 const originalFetch = globalThis.fetch;
@@ -101,6 +107,9 @@ function checkLocal(text, topic, lang, label) {
   for (const chart of ["D1 · Rashi", "D10 · Dashamsha", "D9 · Navamsha"]) {
     assert.ok((text.split(chart).length - 1) <= 1, `${label}: ${chart} repeated`);
   }
+  // Owner review 28 Dec 2026: normal answers are plain; details on request.
+  assert.doesNotMatch(text, JARGON, `${label}: ${text.match(JARGON)?.[0]}`);
+  assert.doesNotMatch(text, /\*\*(?:Chart details|चार्ट की जानकारी)\*\*/u, label);
   const body = bodyOf(text);
   // Language: a Hindi question gets Devanagari prose; English and Hinglish get none.
   const letters = body.replace(/\*\*[^*]+\*\*/gu, "").match(/\p{L}/gu) ?? [];
@@ -182,8 +191,6 @@ test("questions 25–42: every model request carries the plain-language rule for
 });
 
 const ASTROLOGERS = { "ai-astro-arjun": "vedic", "ai-astro-priya": "vedic", "ai-astro-ananya": "western", "ai-astro-emma": "western" };
-// Facts from the verified snapshot for this fictional profile (D1 Virgo lagna; Western Libra Rising).
-const MOTHER_FACT = { vedic: /Jupiter, (?:house|घर) 9/u, western: /Saturn, (?:house|घर) 8/u };
 
 test("questions 1–24: each Vedic and Western astrologer answers the asked topic in plain words, in the asked language", async () => {
   for (const [consultant, system] of Object.entries(ASTROLOGERS)) {
@@ -203,25 +210,24 @@ test("questions 1–24: each Vedic and Western astrologer answers the asked topi
         continue;
       }
       checkLocal(text, topic, lang, label);
+      // Owner review 28 Dec 2026: normal answers are plain; details on request.
+      const opening = bodyOf(text).replace(/^\*\*[^*]+\*\*\n/u, "").split("\n\n")[0];
       if (topic === "career" && system === "vedic") {
-        // Timing comes only from the engine's Vimshottari periods (the plain answer names the sub-periods, Saturn then
-        // Mercury, without the term).
-        assert.match(text, /2027/u, label);
-        assert.match(text, /2029/u, label);
-        assert.match(text, /Saturn/u, label);
+        // Timing is a plain trend from the engine's periods: no period names or dates, a caution line.
+        assert.match(text, /roughly the next year|lagbhag agla ek saal|लगभग अगला एक साल/u, label);
+        assert.match(text, /The stretch after that|Uske baad|उसके बाद/u, label);
+        assert.match(text, /not a guarantee|guarantee nahi|गारंटी नहीं/u, label);
       }
       if (topic === "mother") {
-        // The 4th house and the Moon, read from the verified chart: never the partner house or the general overview.
-        assert.match(text, MOTHER_FACT[system], label);
-        assert.match(text, /Moon/u, label);
-        assert.doesNotMatch(bodyOf(text), /\b(?:house|घर) 7\b|7th house|D9|Navamsha|Your ascendant \(lagna/u, label);
+        // Read from the mother/home house of the verified chart: never the partner house or the general overview.
+        assert.match(opening, /mother, home and comfort|माँ, घर और सुकून/u, label);
+        assert.doesNotMatch(bodyOf(text), /partner|pati|पति|पत्नी|career|करियर/iu, label);
+        assert.ok(readsFromChart(opening), `${label}: says which house is read but nothing it shows: ${opening}`);
       }
       if (topic === "stress") {
-        // The opening reads the meaning ("inner comfort and peace of mind"); the house number is in the details.
         assert.match(text, /peace of mind/u, label);
-        assert.match(text, /^- [^\n]*: house 4 — /mu, label);
         assert.match(text, /counsellor/u, label);
-        assert.doesNotMatch(text, /Your ascendant \(lagna/u, label);
+        assert.ok(readsFromChart(opening), `${label}: says which house is read but nothing it shows: ${opening}`);
       }
     }
   }
@@ -229,16 +235,19 @@ test("questions 1–24: each Vedic and Western astrologer answers the asked topi
 
 test("health, family and studies chart questions get their own reading, not the general overview", async () => {
   const cases = [
-    // The opening names what the house means, not its number (26 Dec 2026 audit); the number is in the details.
-    ["What does my chart say about my health?", "en", /health/iu, /body and overall energy/u, /doctor/u, /house 1 — /u],
-    ["मेरी सेहत के बारे में कुंडली क्या कहती है?", "hi", /सेहत/u, /शरीर और ताक़त/u, /डॉक्टर/u, /घर 1 — /u],
-    ["What does my chart say about my father?", "en", /father/iu, /father, teachers and guidance/u, /says nothing fixed about him/u, /house 9 — /u],
-    ["What does my kundali say about my studies?", "en", /studies/iu, /learning/u, /Mercury/u, /house 5 — /u],
-    ["Meri kundali mein padhai kaisi hai?", "hinglish", /padhai/iu, /seekhna/u, /Mercury/u, /house 5 — /u],
-    ["What does my chart say about children?", "en", /children/iu, /children/u, /doctor/u, /house 5 — /u],
-    ["Mere chart mein family aur ghar ke baare mein kya hai?", "hinglish", /family/iu, /ghar ka sukoon|sukoon/u, /Moon/u, /house 4 — /u],
+    // The opening names what the house means, not its number (26 Dec 2026 audit).
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The house numbers and planets that
+    // were in the details block are gone; the opening must still read something from the chart.
+    ["What does my chart say about my health?", "en", /health/iu, /body and overall energy/u, /doctor/u],
+    ["मेरी सेहत के बारे में कुंडली क्या कहती है?", "hi", /सेहत/u, /शरीर और ताक़त/u, /डॉक्टर/u],
+    ["What does my chart say about my father?", "en", /father/iu, /father, teachers and guidance/u, /says nothing fixed about him/u],
+    ["What does my kundali say about my studies?", "en", /studies/iu, /learning/u, /One small step/u],
+    ["Meri kundali mein padhai kaisi hai?", "hinglish", /padhai/iu, /seekhna/u, /Ek chhota kadam/u],
+    ["What does my chart say about children?", "en", /children/iu, /children/u, /doctor/u],
+    ["Mere chart mein family aur ghar ke baare mein kya hai?", "hinglish", /family/iu, /ghar ka sukoon|sukoon/u, /Ek chhota kadam/u],
   ];
-  for (const [question, lang, topic, house, detail, number] of cases) {
+  const empty = [];
+  for (const [question, lang, topic, house, detail] of cases) {
     const { text, local } = await ask("ai-astro-arjun", question);
     assert.ok(local, question);
     checkLocal(text, "area", lang, question);
@@ -247,10 +256,11 @@ test("health, family and studies chart questions get their own reading, not the 
     assert.match(first, house, question);
     assert.doesNotMatch(first, /\b\d{1,2}(?:st|nd|rd|th) house\b|पहला घर|नौवाँ घर/u, question);
     assert.match(text, detail, question);
-    assert.match(text, number, question);
+    if (!readsFromChart(first)) empty.push(`${question} -> ${first}`);
     // No medical or outcome claim.
     assert.doesNotMatch(text, /\b(?:you will (?:get|have|suffer|be)|diagnos(?:e|is) (?:shows|is)|guarantee)\b|ज़रूर होगा|पक्का होगा/iu, question);
   }
+  assert.deepEqual(empty, [], "each answer reads something from the chart, not only which house is looked at");
 });
 
 test("the shipped few-shot examples teach everyday wording, not a formal register", () => {

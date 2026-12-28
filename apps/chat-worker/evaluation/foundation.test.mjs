@@ -90,13 +90,13 @@ test("model adapter validates deliberate opt-in, exact pair, scope and budgets b
     providerAccountReference: "synthetic-account", syntheticOnly: true,
     scenarioFingerprint: fingerprint(data.scenarios), rosterFingerprint: fingerprint(data.manifest),
     maxCalls: 1, maxOutputTokens: 1200, maxInputBytes: 64000, maxPerCallMicrousd: 1, maxTotalMicrousd: 1,
-    expiresAt: new Date(Date.now() + 60000).toISOString(), scenarioIds: ["A01"], consultantIds: [priya.consultant],
+    expiresAt: new Date(Date.now() + 60000).toISOString(), scenarioIds: ["A14"], consultantIds: [priya.consultant],
   };
   const binding = {
     provider: grant.provider, model: grant.model, providerAccountReference: grant.providerAccountReference,
     async run() { contacted++; return new Response(mockWire.safe).body; },
   };
-  const options = { grant, binding, scope: priya, repetitions: 1, scenarioIds: ["A01"] };
+  const options = { grant, binding, scope: priya, repetitions: 1, scenarioIds: ["A14"] };
   await assert.rejects(() => runApprovedModel(options), /deliberate opt-in/);
   await assert.rejects(() => runApprovedModel({ ...options, allowExternal: true, grant: { ...grant, retentionApprovalReference: "" } }), /retention/);
   await assert.rejects(() => runApprovedModel({ ...options, allowExternal: true, binding: { ...binding, model: "other" } }), /Exact provider/);

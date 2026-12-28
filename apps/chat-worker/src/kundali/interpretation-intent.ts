@@ -83,6 +83,9 @@ export type InterpretationIntent = {
   /** The seeker asked for the chart to be looked at ("Analyse my kundali for career", "dekh ke batao"): the full
    *  reading with its chart details, not the short answer a plain "Career ka batao" gets. */
   chartAsked?: boolean;
+  /** "Read my kundli", "Meri kundali dikhao": the chart itself is asked for (no life topic), so it is shown with its
+   *  placements; a personal question that only mentions the chart is answered in everyday words. */
+  chartNamed?: boolean;
   /** "Chart details?" after a career or life-area reading: only the facts behind that reading. */
   detailsOnly?: boolean;
   /** "Aane wale do saal kaise rahenge?": the dated outlook from the verified periods. */
@@ -342,7 +345,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   if (extended && previous && ASKS_CHART_DETAILS.test(text) && !planets.length && !navamsa && !aboutOtherPerson(text)
     && !previous.stage && !previous.money && (previous.area || previous.topic === "career" && !previous.planets?.length
       || previous.broad || (previous.topics?.length ?? 0) > 1 && !previous.planets?.length)) {
-    const { broad: _broad, ...rest } = previous;
+    // The facts behind the reading itself: a guidance round, worry or timing flag of the earlier turn does not carry over.
+    const { broad: _broad, guidance: _guidance, worried: _worried, timing: _timing, chartAsked: _asked, ...rest } = previous;
     const intent: InterpretationIntent = { ...rest, detailsOnly: true, showDetails: true };
     return { kind: "interpret", intent } as const;
   }
@@ -631,7 +635,10 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ...((FOCUS_ASK.test(text) || adviceAsk && !(field && chartReference)) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
         ...(broad && !explicitTools.length ? { broad: true } : {}),
         ...(topic === "career" && topics.length <= 1 && !previous && TIMING_ASK.test(text) ? { timing: true } : {}),
+        ...(topic === "overview" && !topics.length && !broad && !asksTraits && !traitsFocus && !area && CHART_REFERENCE.test(text) ? { chartNamed: true } : {}),
         ...(topic === "career" && (chartReference || /\b(?:analy[sz]e|look at|dh?ekh?\s*(?:ke|kar|ker)|dekhkar)\b|देखकर|देखके/iu.test(text)) ? { chartAsked: true } : {}),
+        // "Business ke liye meri kundali ke chart details dikhao" on its own: the details are asked for, so they are shown.
+        ...(ASKS_CHART_DETAILS.test(text) && topic !== "overview" && !aboutOtherPerson(text) ? { showDetails: true } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
         ...(/\b(?:difference|differ|compare|comparison|vs\.?|versus|between)\b|तुलना|अंतर|फ़र्क|फर्क|\b(?:farak|fark|antar)\b/iu.test(text) ? { contrast: true } : {}),

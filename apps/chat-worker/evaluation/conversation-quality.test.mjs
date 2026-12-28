@@ -20,6 +20,8 @@ const PRIVATE = ["1995-08-20", "20 August 1995", "10:00", "Meerut", "Asha Fictio
 const profile = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consultant_consent: 1, name: "Asha Fictional",
   dob: "1995-08-20", tob: "10:00", pob: "Meerut, Uttar Pradesh, India", latitude: 28.9845, longitude: 77.7064, timezone: "Asia/Kolkata" };
 const ARTIFACT = /\bundefined\b|\bNaN\b|\bnull\b|\[object Object\]/u;
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The chart terms a normal answer leaves out.
+const PLAIN_JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|asta|ka malik|ruler of|rules your|Chart details)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक|घर \d/iu;
 const GUARANTEE = /\b(?:you will (?:succeed|become|get)|guaranteed?|definitely|certainly will)\b|ज़रूर सफल|पक्का/iu;
 
 // Pure functions from the Worker source, bundled as the Worker bundles them.
@@ -151,10 +153,10 @@ test("a D1 vs D9 question is answered by a direct comparison of the verified cha
 test("a named career field gets a D10 reading tied to its actual placements, tradition separated from practical advice", async () => {
   await offline(async (advance) => {
     tick = advance;
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. Naming D10 keeps the D10 reading;
+    // the same question without it is answered in everyday words (the Hinglish and Hindi cases are checked below).
     for (const [message, field, labels] of [
       ["Does my D10 support software engineering? Reply in English.", ["Mercury", "Saturn", "Rahu"], ["Traditional view:", "Practical view:", "house"]],
-      ["Meri kundali ke hisaab se kya software engineering mere liye sahi hai?", ["Mercury", "Saturn", "Rahu"], ["Jyotish ke hisaab se:", "Practical taur par:", "house"]],
-      ["मेरी कुंडली के अनुसार क्या डॉक्टर बनना ठीक रहेगा?", ["Sun", "Mars", "Jupiter"], ["ज्योतिष के हिसाब से:", "असल ज़िंदगी में:", "घर"]],
     ]) {
       const f = await setup();
       const reply = await turn(f, PRIYA, message);
@@ -168,6 +170,24 @@ test("a named career field gets a D10 reading tied to its actual placements, tra
       }
       assert.ok(reply.text.indexOf(labels[0]) < reply.text.indexOf(labels[1]), "tradition before practical advice");
       assert.doesNotMatch(reply.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*/u, "only the chart used for the field follows");
+      assert.doesNotMatch(reply.text, GUARANTEE);
+      assert.equal(f.calls.length, 0);
+    }
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. Without "D10" the field question gets
+    // a short local answer in everyday words: the field, what the tradition reads as supportive, the caution, then
+    // a practical step, in the chat's language.
+    for (const [message, header, field, labels] of [
+      ["Meri kundali ke hisaab se kya software engineering mere liye sahi hai?", "**Aapka chart**", "software aur technology", ["parampara", "jhukaav maaniye", "Ek practical kadam:"]],
+      ["मेरी कुंडली के अनुसार क्या डॉक्टर बनना ठीक रहेगा?", "**आपका चार्ट**", "चिकित्सा और स्वास्थ्य सेवा", ["परंपरा", "झुकाव मानिए", "एक व्यावहारिक कदम:"]],
+    ]) {
+      const f = await setup();
+      const reply = await turn(f, PRIYA, message);
+      assert.ok(reply.text.startsWith(header + "\n"), reply.text);
+      assert.ok(reply.text.includes(field), reply.text);
+      assert.ok(reply.text.indexOf(labels[0]) > 0 && reply.text.indexOf(labels[0]) < reply.text.indexOf(labels[2]), "tradition before practical advice: " + reply.text);
+      assert.ok(reply.text.includes(labels[1]), "a tendency, not a verdict: " + reply.text);
+      assert.doesNotMatch(reply.text, PLAIN_JARGON, reply.text);
+      assert.ok((reply.text.match(/\?/gu) ?? []).length <= 1, reply.text);
       assert.doesNotMatch(reply.text, GUARANTEE);
       assert.equal(f.calls.length, 0);
     }

@@ -3,9 +3,9 @@
 // reciprocity) — …; planets in it: no planets"), "aane wale do saal kaise rahenge?" went to the model, which cannot
 // see the chart, and a numerologist calculated nothing for a typed name or for a Hindi "yeh saal kaisa rahega?".
 // Here each astrologer reads career, relationships, money, the years ahead and health from the verified chart, as a
-// short consultation that interprets the combinations, states the outlook as a possibility with the engine's
-// period dates (Vedic) or says a Western chart has none, and keeps chart details and the method note for when they
-// are asked. Numerologists calculate typed inputs and say what the number is linked with. Every other consultant
+// short consultation that interprets the combinations, states the outlook as a possibility (a plain trend from the
+// engine's periods in Vedic rooms; a Western chart has none), and keeps chart details and the method note for when
+// they are asked. Owner review 28 Dec 2026: normal answers are plain; details on request. Numerologists calculate typed inputs and say what the number is linked with. Every other consultant
 // answers through the model with its own specialty and no chart claims. Fictional profile; scripted model replies.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -35,6 +35,10 @@ const OTHER = {
 const NUMERO = (c) => hindi(c)
   ? ["Aman Verma naam ka number kya hai?", "मेरे लिए यह साल कैसा रहेगा? जन्मतिथि 15-08-2000", "Mera life path number kya hai? Meri date of birth 15-08-2000 hai."]
   : ["What does the name Aman Verma add up to?", "What does my personal year look like? Born 15-08-2000.", "What is my life path number? I was born on 15 August 2000."];
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The chart terms a normal answer leaves out.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|asta|ka malik|ruler of|rules your|Chart details)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक/iu;
+const TREND = /lagbhag agla ek saal[^\n]*Uske baad|roughly the next year[^\n]*after that|लगभग अगला एक साल[^\n]*उसके बाद/iu;
+const NO_PERIODS = /samay ke daur ka hisaab nahi hota|has no calculation of life periods|समय के दौर का हिसाब नहीं होता/u;
 const DATE = /\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर) 20\d\d/u;
 const HOUSE_LIST = /House 7 \(|घर 7 \(|planets in it|ismein koi grah nahi|\*\*(?:For your question|Aapke sawal ke liye)\*\*/u;
 const TECHNICAL = /\*\*(?:Chart details|चार्ट की जानकारी)\*\*|^(?:Method|तरीका):|how astrology reads it|astrology ise aise padhti|ज्योतिष इसे ऐसे पढ़ता/mu;
@@ -81,24 +85,34 @@ test("every astrologer reads career, relationships, money, the years ahead and h
     // Relationships: the combinations read in a short consultation, not a house list.
     assert.doesNotMatch(love.text, HOUSE_LIST, `${c.id}: relationships interpreted, not listed\n${love.text}`);
     assert.match(love.text, /^\*\*[^\n]+\*\*\n(?:Put simply|Seedhi baat|सीधी बात):/u, `${c.id}: relationships lead with the answer`);
-    assert.match(love.text, /Venus/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (was: /Venus/ named in the answer).
+    for (const reply of [career, love, money, ahead]) {
+      assert.match(reply.text, /^\*\*(?:Aapka chart|Your chart|आपका चार्ट)\*\*\n/u, `${c.id}: read from the saved chart\n${reply.text}`);
+      assert.doesNotMatch(reply.text, JARGON, `${c.id}: everyday words, no chart terms\n${reply.text}`);
+      assert.ok((reply.text.match(/\?/gu) ?? []).length <= 1, `${c.id}: at most one question\n${reply.text}`);
+    }
     // Money, relationships and the outlook carry no technical block unless asked.
     for (const reply of [love, money, ahead]) assert.doesNotMatch(reply.text, TECHNICAL, `${c.id}: no technical block\n${reply.text}`);
     for (const reply of [love, money, ahead]) assert.ok(reply.text.length < 1400, `${c.id}: short (${reply.text.length})\n${reply.text}`);
-    // The years ahead: the engine's period dates as a possibility (Vedic), or no dates from a Western chart.
-    if (DATE.test(ahead.text)) {
+    // The years ahead: a plain trend without dates, as a possibility (Vedic), or no outlook from a Western chart.
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (was: dated "Jupiter–Saturn" periods).
+    assert.doesNotMatch(ahead.text, DATE, `${c.id}: no period dates in a normal answer\n${ahead.text}`);
+    if (TREND.test(ahead.text)) {
       assert.match(ahead.text, /not promises|vaade nahi|वादा नहीं/u, `${c.id}: the outlook is a possibility\n${ahead.text}`);
-      assert.match(ahead.text, /Jupiter–Saturn/u);
     } else {
-      assert.match(ahead.text, /no planetary periods|dasha nahi hoti|दशा नहीं होती/u, `${c.id}: a Western chart has no periods\n${ahead.text}`);
+      assert.match(ahead.text, NO_PERIODS, `${c.id}: a Western chart has no periods\n${ahead.text}`);
     }
   }
 });
 
-test("the five Vedic astrologers give dated outlooks; the seven Western rooms give none", () => {
+// Owner review 28 Dec 2026: normal answers are plain; details on request (the outlook is a trend, not dated periods).
+test("the five Vedic astrologers give a plain outlook trend; the seven Western rooms give none", () => {
   const astrologers = byCategory("ASTROLOGER");
-  const dated = astrologers.filter((c) => DATE.test(results.get(c.id)[4].text)).map((c) => c.id);
-  assert.deepEqual(dated, ["ai-astro-arjun", "ai-astro-devika", "ai-astro-priya", "ai-astro-rohan", "ai-astro-swati"]);
+  const trend = astrologers.filter((c) => TREND.test(results.get(c.id)[4].text)).map((c) => c.id);
+  assert.deepEqual(trend, ["ai-astro-arjun", "ai-astro-devika", "ai-astro-priya", "ai-astro-rohan", "ai-astro-swati"]);
+  const none = astrologers.filter((c) => NO_PERIODS.test(results.get(c.id)[4].text)).map((c) => c.id);
+  assert.equal(none.length, 7);
+  for (const c of astrologers) assert.doesNotMatch(results.get(c.id)[4].text, DATE, c.id);
 });
 
 test("numerologists calculate typed names, Hindi Personal Year questions and Life Path, and say what the number means", () => {

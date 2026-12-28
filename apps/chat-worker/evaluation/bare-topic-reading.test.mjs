@@ -17,6 +17,15 @@ const astrologers = consultants.filter((c) => c.category === "ASTROLOGER");
 const base = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consultant_consent: 1, name: "Rahul Fictional",
   dob: "2000-08-15", tob: "10:30", pob: "Delhi, India", latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" };
 const CHART_FACT = /\b(?:house|lagna|dasha|D10|D9|D2|Mercury|Venus|Jupiter|Saturn|Mars)\b/u;
+// Owner review 28 Dec 2026: normal answers are plain; details on request. A normal answer is read from the saved chart
+// (chart header, the chart or kundali named in the text) in everyday words: no chart terms, a caution, one question at most.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your|Chart details)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक/iu;
+const CAUTION = /ishaar|tendenc|not a (?:promise|guarantee|verdict)|guarantee nahi|vaad[ae] nahi|वादा नहीं|गारंटी नहीं|संकेत|jhukaav|leaning|faisla nahi|can't tell you for sure|tay nahi hota/iu;
+const FROM_CHART = /^\*\*(?:Aapka chart|Your chart|आपका चार्ट)\*\*\n[\s\S]*(?:kundali|chart|कुंडली|चार्ट)/iu;
+const questions = (text) => (text.match(/\?/gu) ?? []).length;
+/** What is wrong with a normal (plain) chart answer, if anything. */
+const plainProblems = (text) => [!FROM_CHART.test(text) && "not from the chart", JARGON.test(text) && `term ${text.match(JARGON)?.[0]}`,
+  questions(text) > 1 && "questions"].filter(Boolean);
 
 async function ask(advance, id, message, profile = base) {
   const f = await fixture(worker, consultants, { roomClass: ChatRoom, model: productionModel(), vars: productionVars(),
@@ -34,10 +43,11 @@ test("Priya: \"Career ka batao\" reads the saved chart's career indicators in Ro
     const reply = await ask(advance, "ai-astro-priya", "Career ka batao");
     assert.equal(reply.model, false, reply.text);
     assert.match(reply.text, /^\*\*Aapka chart\*\*\nAapki kundali ke hisaab se aapka career /u, reply.text);
-    // The short answer (Priya live review, 28 Dec 2026): the 10th-house ruler and the periods in plain words, no D10.
-    assert.match(reply.text, /career ke ghar \(10th house\) ka malik Mercury/u, reply.text);
-    assert.match(reply.text, /Grahon ke daur ke hisaab se 20 Jun 2027 tak Saturn ka samay hai/u, reply.text);
-    assert.doesNotMatch(reply.text, /D10|Vimshottari|\*\*Chart details\*\*/u, reply.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The career reading and the coming time in
+    // everyday words: no ruler, house, planet, period name or date.
+    assert.match(reply.text, /lagbhag agla ek saal mehnat aur dhairya ka samay hai/u, reply.text);
+    assert.match(reply.text, /Yeh ishaara hai, guarantee nahi\./u, reply.text);
+    assert.deepEqual(plainProblems(reply.text), [], reply.text);
     assert.doesNotMatch(reply.text, /\p{Script=Devanagari}/u, "stays in Roman script");
     assert.doesNotMatch(reply.text, /Rahul|15 August 2000|2000-08-15/u, "no saved name or birth date in the reading");
     assert.doesNotMatch(reply.text, /sirf ek tool hai|general guidance/u, reply.text);
@@ -48,16 +58,21 @@ test("all 12 astrology rooms read career, money and relationship from the saved 
   await offline(async (advance) => {
     assert.equal(astrologers.length, 12);
     const missed = [];
+    const uncautioned = [];
     for (const { id } of astrologers) {
       for (const [message, topic] of [["Career ka batao", /career/iu], ["Money ka batao", /kamai|paisa|dhan|money/iu],
         ["Relationship ka batao", /rishta|partner|relationship/iu]]) {
         const reply = await ask(advance, id, message);
-        if (reply.model || !/^\*\*Aapka chart\*\*/u.test(reply.text) || !topic.test(reply.text) || !CHART_FACT.test(reply.text)) {
-          missed.push(`${id} · ${message}: ${reply.model ? "model" : reply.text.slice(0, 120)}`);
-        }
+        // Owner review 28 Dec 2026: normal answers are plain; details on request.
+        const problems = reply.model ? ["model"] : [!/^\*\*Aapka chart\*\*/u.test(reply.text) && "header", !topic.test(reply.text) && "topic",
+          ...plainProblems(reply.text)].filter(Boolean);
+        if (problems.length) missed.push(`${id} · ${message}: ${problems.join(", ")}: ${reply.text.slice(0, 120)}`);
+        if (!reply.model && !CAUTION.test(reply.text)) uncautioned.push(`${id} · ${message}: ${reply.text}`);
       }
     }
     assert.deepEqual(missed, []);
+    // Each reading carries its caution (it is an indication, not a promise).
+    assert.deepEqual(uncautioned, []);
   });
 });
 
@@ -67,7 +82,8 @@ test("other bare topic forms read the chart too; a capitalised Shaadi or Marriag
       "Shaadi ke baare mein batao", "Marriage ke baare mein batao"]) {
       const reply = await ask(advance, "ai-astro-priya", message);
       assert.equal(reply.model, false, `${message}\n${reply.text}`);
-      assert.match(reply.text, CHART_FACT, `${message}\n${reply.text}`);
+      // Owner review 28 Dec 2026: normal answers are plain; details on request.
+      assert.deepEqual(plainProblems(reply.text), [], `${message}\n${reply.text}`);
     }
   });
 });
@@ -112,15 +128,19 @@ const PROMISE = /\b(?:(?<!not a |no )guarantee[ds]?(?! nahi)|definitely|will sur
 test("personal advice in all 12 astrology rooms is answered from the saved chart, not generic advice", async () => {
   await offline(async (advance) => {
     const missed = [];
+    const uncautioned = [];
     for (const { id } of astrologers) {
       for (const [message, shape] of ADVICE) {
         const reply = await ask(advance, id, message);
-        if (reply.model || !shape.test(reply.text) || !CHART_FACT.test(reply.text) || PROMISE.test(reply.text)) {
-          missed.push(`${id} · ${message}: ${reply.model ? "model" : reply.text.slice(0, 140)}`);
-        }
+        // Owner review 28 Dec 2026: normal answers are plain; details on request.
+        const problems = reply.model ? ["model"] : [!shape.test(reply.text) && "shape", ...plainProblems(reply.text),
+          PROMISE.test(reply.text) && "promise"].filter(Boolean);
+        if (problems.length) missed.push(`${id} · ${message}: ${problems.join(", ")}: ${reply.text.slice(0, 140)}`);
+        if (!reply.model && !CAUTION.test(reply.text)) uncautioned.push(`${id} · ${message}: ${reply.text}`);
       }
     }
     assert.deepEqual(missed, []);
+    assert.deepEqual(uncautioned, []);
   });
 });
 
@@ -129,16 +149,19 @@ test("Priya: career guidance is a short, plain focus reading; a job-change quest
     const guidance = await ask(advance, "ai-astro-priya", "Mujhe career ke liye guidance chahiye");
     assert.equal(guidance.model, false, guidance.text);
     assert.match(guidance.text, /^\*\*Aapka chart\*\*\nUn kaamon par dhyan dijiye jinmein baatcheet, analysis aur business lage/u, guidance.text);
-    assert.match(guidance.text, /Aapki kundali mein 10th house \(career ka ghar\) ka malik Mercury house 11 mein hai\./u, guidance.text);
-    // The period is explained in plain words, with no promise attached; no placement lists or technical terms.
-    assert.match(guidance.text, /Grahon ke daur ke hisaab se 20 Jun 2027 tak Saturn ka samay hai/u, guidance.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The reason and the coming time in everyday
+    // words, with no promise attached; no ruler, house, planet, period name or date.
+    assert.match(guidance.text, /Kundali se wajah: aapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai/u, guidance.text);
+    assert.match(guidance.text, /lagbhag agla ek saal mehnat aur dhairya ka samay hai/u, guidance.text);
     assert.match(guidance.text, /Yeh ishaara hai, guarantee nahi\./u, guidance.text);
-    assert.doesNotMatch(guidance.text, /\*\*Chart details\*\*|D10|Vimshottari/u, guidance.text);
+    assert.deepEqual(plainProblems(guidance.text), [], guidance.text);
     assert.ok(guidance.text.length < 1400, `concise: ${guidance.text.length} chars`);
     assert.doesNotMatch(guidance.text, /\p{Script=Devanagari}/u);
     const decision = await ask(advance, "ai-astro-priya", "Naukri badalni chahiye kya?");
     assert.equal(decision.model, false, decision.text);
-    assert.match(decision.text, /Aapki kundali kaam ko dosti aur milkar paane wale goals se jodti hai\. 10th house \(career ka ghar\) ka malik Mercury house 11/u, decision.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (no "10th house ka malik … house 11").
+    assert.match(decision.text, /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: Aapki kundali kaam ko dosti aur milkar paane wale goals se jodti hai\.\n/u, decision.text);
+    assert.deepEqual(plainProblems(decision.text), [], decision.text);
     // One question back at most; the checklist is statements.
     assert.ok((decision.text.match(/\?/gu) ?? []).length <= 1, decision.text);
     assert.match(decision.text, /Kundali yeh faisla aapke liye nahi le sakti, aur badlav ka nateeja kya hoga ya kab karna chahiye, yeh yahan nahi bataya jayega\./u, decision.text);
@@ -198,15 +221,20 @@ test("Priya: guidance after the career reading adds a new chart fact each time, 
       ["Mera career kaisa rahega?", "Career ke liye guidance do", "Aur guidance do", "Career ke liye aur salah do"]);
     assert.equal(reading.model, false);
     for (const reply of [first, second, third]) assert.equal(reply.model, false, reply.text);
-    assert.match(first.text, /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein roz ka kaam aur routine wala hissa \(6th house\) Saturn ke zimme hai, aur Saturn us hisse mein baitha hai jiska vishay hai aapke vishwas aur doosron se seekhna\./u, first.text);
-    assert.match(first.text, /Seedha matlab: .+\n\nEk kadam: .+ Ise ishaara maaniye, vaada nahi\.\n\nAbhi kaam se juda kaunsa faisla mann mein hai\?$/u, first.text);
-    assert.match(second.text, /mehnat aur hunar wala hissa \(3rd house\) Mars ke zimme hai, aur Mars us hisse mein baitha hai jiska vishay hai dosti aur milkar paane wale goals/u, second.text);
-    assert.match(third.text, /^\*\*Aapka chart\*\*\nKaam ki reading upar hai, use dohraate nahi\. Usi se ek practical kadam: /u, third.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. Each follow-up adds a new chart reading in
+    // everyday words (no "(6th house) Saturn ke zimme"), a step and the caution, and asks one question.
+    const shape = /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali ko dekhkar lagta hai ki kaam ke maamle mein .+\n\nEk kadam: .+ Ise ishaara maaniye, vaada nahi\.\n\nAbhi kaam se juda kaunsa faisla mann mein hai\?$/u;
+    for (const reply of [first, second, third]) assert.match(reply.text, shape, reply.text);
+    assert.match(first.text, /kaam ke maamle mein nateeje dheere aate hain par tikte hain/u, first.text);
+    assert.match(second.text, /kaam ke maamle mein aap pehal karte hain aur jaldi kadam uthate hain/u, second.text);
+    assert.match(third.text, /kaam ke maamle mein mann ka haal aapke faislon par asar daal sakta hai/u, third.text);
+    assert.notEqual(second.text, third.text);
+    assert.notEqual(first.text, third.text);
     // Nothing from the reading is said again, and no follow-up repeats another.
     const shown = new Set(sentences(reading.text));
     for (const reply of [first, second, third]) {
       for (const sentence of sentences(reply.text)) assert.ok(!shown.has(sentence) || /ishaara|faisla mann/u.test(sentence), `repeated: ${sentence}`);
-      assert.doesNotMatch(reply.text, /\*\*Chart details\*\*|D10|Vimshottari/u, reply.text);
+      assert.deepEqual(plainProblems(reply.text), [], reply.text);
       assert.ok(reply.text.length < 900, `concise: ${reply.text.length}`);
       assert.ok((reply.text.match(/\?/gu) ?? []).length <= 1, reply.text);
     }
@@ -221,8 +249,12 @@ test("all 12 astrology rooms: guidance after a career, money or relationship rea
       for (const turns of [["Mera career kaisa rahega?", "Give me career guidance"], ["Mere paise ka kya haal hai?", "Paise ke liye kya karun?"],
         ["Mera relationship kaisa hai?", "Relationship advice do"]]) {
         const [, follow] = await thread(advance, id, turns);
-        if (follow.model || !/reading se aage ek nayi baat|beyond the reading above|रीडिंग से आगे/u.test(follow.text) || !/\b(?:house|looked after by|ke zimme)\b/u.test(follow.text)
-          || PROMISE.test(follow.text)) missed.push(`${id} · ${turns[1]}: ${follow.model ? "model" : follow.text.slice(0, 120)}`);
+        // Owner review 28 Dec 2026: normal answers are plain; details on request (a new chart reading in everyday words, not
+        // "house … ke zimme").
+        const problems = follow.model ? ["model"] : [!/reading se aage ek nayi baat|beyond the reading above|रीडिंग से आगे/u.test(follow.text) && "not new",
+          !/(?:kundali|chart) ko dekhkar lagta hai|looking at your chart|(?:कुंडली|चार्ट) को देखकर/iu.test(follow.text) && "not from the chart",
+          ...plainProblems(follow.text), !CAUTION.test(follow.text) && "no caution", PROMISE.test(follow.text) && "promise"].filter(Boolean);
+        if (problems.length) missed.push(`${id} · ${turns[1]}: ${problems.join(", ")}: ${follow.text.slice(0, 120)}`);
       }
     }
     assert.deepEqual(missed, []);
@@ -243,11 +275,14 @@ test("\"Is business good for me?\" is a short, plain answer in all 12 rooms: no 
   await offline(async (advance) => {
     const missed = [];
     for (const { id } of astrologers) {
-      for (const [message, lead] of [["Is business good for me?", /^\*\*Your chart\*\*\nPut simply, your chart (?:gives business some support|doesn't put much emphasis on business): /u],
-        ["Kya business mere liye sahi rahega?", /^\*\*Aapka chart\*\*\nSeedhi baat: aap(?:ki kundali|ka chart) (?:business ko kuch saath de(?:ti|ta) hai|mein business par khaas zor nahi hai): /u]]) {
+      // Owner review 28 Dec 2026: normal answers are plain; details on request. The answer opens "Looking at your chart" /
+      // "Aapki kundali (Aapke chart) ko dekhkar lagta hai ki"; with no planet names.
+      for (const [message, lead] of [["Is business good for me?", /^\*\*Your chart\*\*\nLooking at your chart, business (?:gets some support|[^:\n]*emphasis[^:\n]*): /u],
+        ["Kya business mere liye sahi rahega?", /^\*\*Aapka chart\*\*\nAap(?:ki kundali|ke chart) ko dekhkar lagta hai ki business (?:ko kuch saath milta hai|[^:\n]*zor[^:\n]*): /u]]) {
         const reply = await ask(advance, id, message);
         const problems = [reply.model && "model", !lead.test(reply.text) && "lead",
           /D10|D1\b|Dashamsha|kendra|trikona|upachaya|Whole-sign|Sidereal|\*\*Chart details\*\*|^- /mu.test(reply.text) && "jargon",
+          JARGON.test(reply.text) && `term ${reply.text.match(JARGON)?.[0]}`,
           reply.text.length > 1100 && `long ${reply.text.length}`, (reply.text.match(/\?/gu) ?? []).length > 1 && "questions",
           !/not a verdict on success|success ka faisla nahi/u.test(reply.text) && "no limit"].filter(Boolean);
         if (problems.length) missed.push(`${id} · ${message}: ${problems.join(", ")}`);
@@ -257,17 +292,22 @@ test("\"Is business good for me?\" is a short, plain answer in all 12 rooms: no 
   });
 });
 
-test("business: Priya's answer names the planets with plain meanings; asking for chart details still shows the detailed view", async () => {
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The business answer gives the plain meanings
+// without the planet names; an explicit chart-details request still shows the detailed view.
+test("business: Priya's answer gives the plain meanings without planet names; asking for chart details still shows the detailed view", async () => {
   await offline(async (advance) => {
     const reply = await ask(advance, "ai-astro-priya", "Kya business mere liye sahi rahega?");
-    assert.match(reply.text, /^\*\*Aapka chart\*\*\nSeedhi baat: aapki kundali business ko kuch saath deti hai: Mercury \(trade aur negotiation\) dosti aur milkar paane wale goals wale hisse mein hai, aur parampara is jagah ko iske liye madadgaar maanti hai\. Mars \(pahal aur risk\) ki jagah shaant hai/u, reply.text);
+    assert.match(reply.text, /^\*\*Aapka chart\*\*\nAapki kundali ko dekhkar lagta hai ki business ko kuch saath milta hai: trade aur negotiation dosti aur milkar paane wale goals se juda hai, jise parampara iske liye madadgaar maanti hai\. Pahal aur risk wala pehlu shaant hai/u, reply.text);
+    assert.deepEqual(plainProblems(reply.text), [], reply.text);
     assert.match(reply.text, /Ek practical kadam: Savings lagane se pehle real customers ke saath ek chhota offer test kijiye/u, reply.text);
     const hindi = await ask(advance, "ai-astro-priya", "मेरे लिए व्यापार अच्छा रहेगा?");
     assert.equal(hindi.model, false, hindi.text);
-    assert.match(hindi.text, /^\*\*आपका चार्ट\*\*\nसीधी बात: आपकी कुंडली व्यापार को कुछ साथ देती है:/u, hindi.text);
+    assert.match(hindi.text, /^\*\*आपका चार्ट\*\*\nआपकी कुंडली को देखकर लगता है कि व्यापार को कुछ साथ मिलता है:/u, hindi.text);
+    assert.deepEqual(plainProblems(hindi.text), [], hindi.text);
     const tech = await ask(advance, "ai-astro-hans", "Would software engineering suit me?");
     assert.equal(tech.model, false, tech.text);
-    assert.match(tech.text, /^\*\*Your chart\*\*\nPut simply, your chart gives software and technology some support: /u, tech.text);
+    assert.match(tech.text, /^\*\*Your chart\*\*\nLooking at your chart, software and technology gets some support: /u, tech.text);
+    assert.deepEqual(plainProblems(tech.text), [], tech.text);
     const details = await ask(advance, "ai-astro-priya", "Business ke liye meri kundali ke chart details dikhao");
     assert.match(details.text, /D10 · Dashamsha/u, "an explicit chart-details request keeps the detailed view");
   });
@@ -289,14 +329,16 @@ test("guidance and business questions without consent show no chart facts", asyn
 test("short mixed advice keeps the chat's language: Hinglish stays Hinglish; English and Devanagari chats are unchanged", async () => {
   await offline(async (advance) => {
     for (const [opening, message, lead] of [
-      ["Mera relationship kaisa hai?", "Relationship advice do", /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein pyaar aur lagaav wala hissa/u],
-      ["Mera career kaisa rahega?", "Career guidance do", /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein roz ka kaam aur routine wala hissa/u],
-      ["How is my relationship looking?", "Relationship advice do", /^\*\*Your chart\*\*\nOne new thing beyond the reading above: in your chart, the part about affection and romance/u],
-      ["मेरा रिश्ता कैसा है?", "रिश्ते के लिए सलाह दीजिए", /^\*\*आपका चार्ट\*\*\nऊपर की रीडिंग से आगे एक नई बात: आपकी कुंडली में प्यार और लगाव वाला हिस्सा/u],
+      // Owner review 28 Dec 2026: normal answers are plain; details on request (the new fact in everyday words).
+      ["Mera relationship kaisa hai?", "Relationship advice do", /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali ko dekhkar lagta hai ki rishton ke maamle mein/u],
+      ["Mera career kaisa rahega?", "Career guidance do", /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali ko dekhkar lagta hai ki kaam ke maamle mein/u],
+      ["How is my relationship looking?", "Relationship advice do", /^\*\*Your chart\*\*\nOne new thing beyond the reading above: looking at your chart, with relationships, /u],
+      ["मेरा रिश्ता कैसा है?", "रिश्ते के लिए सलाह दीजिए", /^\*\*आपका चार्ट\*\*\nऊपर की रीडिंग से आगे एक नई बात: आपकी कुंडली को देखकर लगता है कि रिश्तों के मामले में/u],
     ]) {
       const [, reply] = await thread(advance, "ai-astro-priya", [opening, message]);
       assert.equal(reply.model, false, reply.text);
       assert.match(reply.text, lead, `${opening} → ${message}\n${reply.text}`);
+      assert.deepEqual(plainProblems(reply.text), [], reply.text);
     }
   });
 });

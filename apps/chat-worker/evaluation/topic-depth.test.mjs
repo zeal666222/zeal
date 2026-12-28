@@ -17,7 +17,12 @@ const profile = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consu
   dob: "2000-08-15", tob: "10:30", pob: "Delhi, India", latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" };
 // The live generic reply, scripted: it must never reach the seeker for a personal chart question.
 const GENERIC = "Aapke career ke liye 10th house ka bahut mahatva hota hai. Agar aapki kundli mein 10th house mein koi shubh grah hai, to safalta badhti hai.";
-const FORECAST = /\b(?:will (?:get|become|succeed)|guarantee|in 20\d\d|zaroor milegi|pakka)\b/iu;
+// Owner review 28 Dec 2026: normal answers are plain; details on request. A plain answer's caution line ("not a
+// guarantee", "guarantee nahi") is not a forecast; a promised guarantee still is.
+const FORECAST = /\b(?:will (?:get|become|succeed)|(?<!not a |no )guarantee(?! nahi)|in 20\d\d|zaroor milegi|pakka)\b/iu;
+// The chart terms a plain answer leaves to "chart details".
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your|Chart details|Method)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}/iu;
+const questions = (text) => (text.match(/\?/gu) ?? []).length;
 
 async function setup() {
   globalThis.fetch = async (input) => {
@@ -130,7 +135,12 @@ test("the live thread: every personal turn is read from the verified chart, deep
     }
     const [, everything, career, , detail, decision] = replies;
     assert.match(everything.text, /- Ketu — /u);
-    assert.match(career.text, /\*\*Chart details\*\*\n[\s\S]*- D10 · Dashamsha/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The career answer is a short plain
+    // reading with a plain timing trend; the D10 and D1 facts come with "detail mein batao".
+    assert.match(career.text, /^\*\*Aapka chart\*\*\nAapki kundali ke hisaab se aapka career /u);
+    assert.doesNotMatch(career.text, JARGON);
+    assert.match(career.text, /lagbhag agla ek saal[\s\S]*Uske baad[\s\S]*Yeh ishaara hai, guarantee nahi\./u);
+    assert.ok(questions(career.text) <= 1, career.text);
     // The detail cites the 10th house, its lord and dignity, the significators, aspects, the D10 and a synthesis.
     assert.match(detail.text, /\*\*Aapka career — detail mein · D1 · Rashi/u);
     assert.match(detail.text, /- House 10 \(kaam aur bahar ki zimmedariyan\): \w+; /u);
@@ -141,12 +151,17 @@ test("the live thread: every personal turn is read from the verified chart, deep
     assert.match(detail.text, /\*\*Sab saath mein dekhein to\*\*\n\w+, jo [^\n]+ se juda grah hai, house \d{1,2} mein hai/u);
     assert.match(detail.text, /inse koi nateeja ya tareekh tay nahi hoti\. Isse ek chhota kadam: /u);
     assert.match(decision.text, /Naukri badalne ke faisle par: Aapki kundali kaam ko /u);
+    assert.doesNotMatch(decision.text, JARGON, "the decision answer is plain");
+    assert.ok(questions(decision.text) <= 1, decision.text);
     // Every reply is new, and the notes said once in the room are not repeated.
     assert.equal(new Set(replies.map(({ text }) => text)).size, replies.length);
     const all = replies.map(({ text }) => text).join("\n");
-    for (const note of ["Yeh aapke chart ki baat hai aur astrology ise aise padhti hai;", "Yeh tareekhein chart ke calculation se hain, kisi nateeje ka vaada nahi.", "Method: yeh verified Vedic"]) {
+    for (const note of ["Yeh aapke chart ki baat hai aur astrology ise aise padhti hai;", "Method: yeh verified Vedic"]) {
       assert.equal(all.split(note).length - 1, 1, note);
     }
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The plain career answer gives no dates,
+    // so the dates note may not appear at all; it is never repeated.
+    assert.ok(all.split("Yeh tareekhein chart ke calculation se hain, kisi nateeje ka vaada nahi.").length - 1 <= 1);
     noPrivateValuesToModel(f);
   });
 });
@@ -236,10 +251,15 @@ test("\"jobs\" in a live room: the career reading, then the switch answered agai
     const f = await setup();
     const reading = await turn(f, ARJUN, "Meri jobs kaisi rahengi, kundali dekh ke batao");
     assert.ok(chartOf(reading));
-    assert.match(reading.text, /\*\*Chart details\*\*\n[\s\S]*- D10 · Dashamsha/u);
+    assert.equal(reading.modelCalls, 0);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request.
+    assert.match(reading.text, /^\*\*Aapka chart\*\*\nAapki kundali ke hisaab se aapka career /u);
+    assert.doesNotMatch(reading.text, JARGON);
+    assert.ok(questions(reading.text) <= 1, reading.text);
     const decision = await turn(f, ARJUN, "Should I switch jobs?");
     assert.equal(decision.modelCalls, 0);
     assert.match(decision.text, /On changing jobs: your chart links work with /u);
+    assert.doesNotMatch(decision.text, JARGON, "the decision answer is plain");
     noPrivateValuesToModel(f);
   });
 });

@@ -394,7 +394,7 @@ test("verified members receive the existing SSE acknowledgement, delta and persi
   };
   const token = await sign();
   const res = await worker.fetch(request("POST", "/api/chat/ai/" + consultant, token,
-    JSON.stringify({ conversationId: room, content: "Hello there" })), bindings, context);
+    JSON.stringify({ conversationId: room, content: "What does the Moon stand for?" })), bindings, context);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Content-Type"), "text/event-stream; charset=utf-8");
   const events = (await res.text()).split("\n").filter((line) => line.startsWith("data: ")).map((line) => JSON.parse(line.slice(6)));
@@ -404,7 +404,7 @@ test("verified members receive the existing SSE acknowledgement, delta and persi
   assert.equal(events.at(-1).message.id, inserts[1][0]);
   assert.equal(events.at(-1).message.content, reply);
   assert.deepEqual(inserts.map((entry) => entry.slice(1, 4)), [
-    [room, owner, "Hello there"], [room, consultant, reply],
+    [room, owner, "What does the Moon stand for?"], [room, consultant, reply],
   ]);
   assert.deepEqual(urls, []);
   assert.equal(logs.mock.callCount(), 1);

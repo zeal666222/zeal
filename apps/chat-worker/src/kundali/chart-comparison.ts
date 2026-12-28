@@ -241,16 +241,59 @@ const FIELD_QUESTION: Tri = ["What kind of work in this field are you thinking a
 /** "Is business good for me?" (owner review, 28 Dec 2026): the field reading as one short, plain answer from the main
  *  chart. The planets tradition links to the field, where each sits in everyday words (no house classes or chart
  *  headings), no verdict, the practical step and one question. The detailed field view stays for chart requests. */
-export function careerFieldConsultation(chart: Chart, field: CareerField, i: number, western: boolean) {
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export function careerFieldConsultation(chart: Chart, field: CareerField, i: number, western: boolean, plain = false) {
   const found = SIGNIFICATORS[field].flatMap((name) => chart.planets.find(({ planet }) => planet === name) ?? []);
   if (!found.length) return "";
   const fieldName = FIELD_NAME[field][i]!;
   const chartWord = western ? ["your chart", "आपका चार्ट", "aapka chart"][i]! : ["your chart", "आपकी कुंडली", "aapki kundali"][i]!;
+  // "… ko dekhkar" takes the oblique form: "aapke chart ko", not "aapka chart ko".
+  const chartSeen = western ? ["your chart", "आपके चार्ट", "aapke chart"][i]! : chartWord;
   const placed = (p: Placement) => [
     `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[0] ?? ""}) sits in the area of ${HOUSE_TOPICS[p.house - 1]?.[0] ?? `house ${p.house}`}`,
     `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[1] ?? ""}) ${HOUSE_TOPICS[p.house - 1]?.[1] ?? `घर ${p.house}`} वाले हिस्से में है`,
     `${planetLabel(p.planet)} (${ROLE[field][p.planet]?.[2] ?? ""}) ${HOUSE_TOPICS[p.house - 1]?.[2] ?? `house ${p.house}`} wale hisse mein hai`,
   ][i]!;
+  // Normal consultation names what each factor stands for and the part of life it is tied to, not the planet or house.
+  const plainPlaced = (p: Placement) => [
+    `${ROLE[field][p.planet]?.[0] ?? ""} is tied to ${HOUSE_TOPICS[p.house - 1]?.[0] ?? ""}`,
+    `${ROLE[field][p.planet]?.[1] ?? ""} ${HOUSE_TOPICS[p.house - 1]?.[1] ?? ""} से जुड़ा है`,
+    `${ROLE[field][p.planet]?.[2] ?? ""} ${HOUSE_TOPICS[p.house - 1]?.[2] ?? ""} se juda hai`,
+  ][i]!;
+  // Factors tied to the same part of life are named together, so a house is not said twice.
+  const plainGroups = (items: Placement[]) => {
+    const byHouse = new Map<number, Placement[]>();
+    for (const p of items) byHouse.set(p.house, [...byHouse.get(p.house) ?? [], p]);
+    return [...byHouse.values()].map((group) => group.length === 1 ? plainPlaced(group[0]!) : [
+      `${group.map((p) => ROLE[field][p.planet]?.[0] ?? "").join(", and ")}, are both tied to ${HOUSE_TOPICS[group[0]!.house - 1]?.[0] ?? ""}`,
+      `${group.map((p) => ROLE[field][p.planet]?.[1] ?? "").join(", और ")}, दोनों ${HOUSE_TOPICS[group[0]!.house - 1]?.[1] ?? ""} से जुड़े हैं`,
+      `${group.map((p) => ROLE[field][p.planet]?.[2] ?? "").join(", aur ")}, dono ${HOUSE_TOPICS[group[0]!.house - 1]?.[2] ?? ""} se jude hain`,
+    ][i]!);
+  };
+  if (plain) {
+    const strongPlain = found.filter(supportive);
+    const weakPlain = found.filter((p) => !supportive(p));
+    const joinPlain = (items: string[]) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + [" and ", " और ", " aur "][i] + items.at(-1);
+    const head = strongPlain.length ? [
+      `Looking at ${chartSeen}, ${fieldName} gets some support: ${joinPlain(plainGroups(strongPlain))}, which tradition reads as helpful for it.`,
+      `${chartSeen} को देखकर लगता है कि ${fieldName} को कुछ साथ मिलता है: ${joinPlain(plainGroups(strongPlain))}, जिसे परंपरा इसके लिए मददगार मानती है।`,
+      `${chartSeen.charAt(0).toUpperCase() + chartSeen.slice(1)} ko dekhkar lagta hai ki ${fieldName} ko kuch saath milta hai: ${joinPlain(plainGroups(strongPlain))}, jise parampara iske liye madadgaar maanti hai.`,
+    ][i]! : [
+      `Looking at ${chartSeen}, ${fieldName} isn't strongly emphasised; it can still work, with more conscious effort.`,
+      `${chartSeen} को देखकर लगता है कि ${fieldName} पर ख़ास ज़ोर नहीं है; फिर भी सोच-समझकर मेहनत से यह रास्ता चल सकता है।`,
+      `${chartSeen.charAt(0).toUpperCase() + chartSeen.slice(1)} ko dekhkar lagta hai ki ${fieldName} par khaas zor nahi hai; phir bhi soch-samajhkar mehnat se yeh raasta chal sakta hai.`,
+    ][i]!;
+    const soft = strongPlain.length && weakPlain.length ? " " + [
+      `The ${joinPlain(weakPlain.map((p) => ROLE[field][p.planet]?.[0] ?? ""))} side is quieter, so it may need more conscious effort.`,
+      `${joinPlain(weakPlain.map((p) => ROLE[field][p.planet]?.[1] ?? ""))} वाला पहलू शांत है, इसलिए उस पर ज़्यादा ध्यान देना पड़ सकता है।`,
+      `${capital(joinPlain(weakPlain.map((p) => ROLE[field][p.planet]?.[2] ?? "")))} wala pehlu shaant hai, isliye us par zyada dhyan dena pad sakta hai.`,
+    ][i]! : "";
+    const limitPlain = ["Take this as a leaning, not a verdict on success; your skills and circumstances matter more.",
+      "इसे झुकाव मानिए, सफलता का फ़ैसला नहीं; आपका हुनर और हालात ज़्यादा मायने रखते हैं।",
+      "Ise jhukaav maaniye, success ka faisla nahi; aapka hunar aur haalaat zyada maayne rakhte hain."][i]!;
+    const stepPlain = ["One practical step: ", "एक व्यावहारिक कदम: ", "Ek practical kadam: "][i]! + PRACTICAL[field][i]!;
+    return [head + soft + " " + limitPlain, stepPlain, FIELD_QUESTION[i]!].join("\n\n");
+  }
   const strong = found.filter(supportive);
   const weak = found.filter((p) => !supportive(p));
   const join = (items: string[]) => items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + [" and ", " और ", " aur "][i] + items.at(-1);

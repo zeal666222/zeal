@@ -205,7 +205,12 @@ test("local-v1 activation preflight: production flags + local-v1 give grounded c
     const priya = at("priya");
     await f.chat(priya, "My birth details: 16 February 2000, 11:29 AM, Meerut, UP");
     const career = await f.chat(priya, "Analyse my kundali for career");
-    assert.match(career.text, /\n\w+ rules your 10th house, the house of career[\s\S]*- D10 · Dashamsha[^\n]*: rising sign \w+; 10th-house ruler \w+, house \d{1,2}/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (was: "rules your 10th house" + D10 lines).
+    // Still grounded: read locally from the verified chart (D10 attached), answered in everyday words.
+    assert.ok(career.events.find(({ type }) => type === "kundali_chart")?.divisionalCharts?.some(({ division }) => division === 10), career.text);
+    assert.match(career.text, /^\*\*Your chart\*\*\nReading your chart, your career grows best through [^\n]+\n\n[^\n]*not a guarantee\./u, career.text);
+    assert.doesNotMatch(career.text, /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu)\b|\bD-?\d{1,2}\b|house \d|\d(?:st|nd|rd|th) house|rules your|ruler|rising sign|dasha/u, career.text);
+    assert.ok((career.text.match(/\?/gu) ?? []).length <= 1, career.text);
     const hans = await f.chat(at("hans"), "Show my natal chart");
     assert.match(hans.text, /Midpoints and 90-degree dial results are not calculated/u);
     assert.equal((await (await f.privateChart(at("hans"))).json()).chart.provenance.method, "western-tropical-whole-sign");

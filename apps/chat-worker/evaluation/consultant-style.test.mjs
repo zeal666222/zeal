@@ -1,7 +1,6 @@
 // Consultant response style across the catalogue. A career question to any of the 12 astrology consultants with a
-// verified chart tool is answered as one consultation: a direct opening, plain-language sections each followed by the
-// facts they rest on, one practical step, one question back and a compact chart detail, never as separate placement
-// lists. Each consultant keeps a voice of their own (a method note, the step and the question). Model-backed turns keep
+// verified chart tool is answered as one consultation: a direct opening, plain-language sections, one practical step and
+// one question back, never as separate placement lists (owner review 28 Dec 2026: the chart terms are for "chart details"). Each consultant keeps a voice of their own (a method note, the step and the question). Model-backed turns keep
 // each consultant's own persona prompt and the shared answer-first rules. The model is a scripted fixture (no
 // inference): these tests pin the local replies and the request the model would receive, not model prose.
 import assert from "node:assert/strict";
@@ -17,6 +16,8 @@ const WESTERN = ["ai-astro-emma", "ai-astro-ananya", "ai-astro-isabel", "ai-astr
 const profile = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consultant_consent: 1, name: "Rahul Fictional",
   dob: "2000-08-15", tob: "10:30", pob: "Delhi, India", latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" };
 const PRIVATE = ["2000-08-15", "15 August 2000", "10:30", "Delhi", "Rahul Fictional", "28.61", "77.20"];
+// Owner review 28 Dec 2026: normal answers are plain; details on request.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your|ascendant|rising sign)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}/iu;
 const NO_DUMP = /Your placements|Traditional (?:Jyotish|Western) interpretation|invites reflection|\*\*(?:D10 · Dashamsha|D1 · Rashi|Western natal)[^*]*\*\*|\*\*For your question\*\*/u;
 
 async function room(f, consultantId, messages) {
@@ -55,25 +56,27 @@ test("all 12 chart-tool astrologers answer a career question as one consultation
       const parts = text.split("\n\n");
       // A direct opening line, not a heading or a list.
       assert.match(parts[0], /^\*\*Your chart\*\*\nReading your chart, your career grows best through /u, id);
-      // Plain paragraphs: no section headings and no "Chart basis" lines between them.
-      assert.match(text, / rules your 10th house, the house of career/u, id);
-      assert.deepEqual(text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**Your chart**", "**Chart details**"], id);
-      assert.doesNotMatch(text, /Chart basis/u, id);
+      // Owner review 28 Dec 2026: normal answers are plain; details on request. "Look at my career from my chart" is a
+      // personal career question: plain paragraphs with no ruler, house, D10, period dates or chart-details block.
+      assert.doesNotMatch(text, JARGON, `${id}: no chart terms in a normal answer\n${text}`);
+      assert.deepEqual(text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**Your chart**"], id);
+      assert.doesNotMatch(text, /Chart basis|\*\*Chart details\*\*|^Method:/mu, id);
       assert.equal((text.match(/One small step for now:/gu) ?? []).length, 1, id);
-      const detail = parts.findIndex((part) => part.startsWith("**Chart details**"));
-      assert.ok(detail > 2, id);
-      assert.match(parts[detail - 1], /^[^\n]+\?$/u, `${id}: one question just before the chart detail`);
-      assert.match(parts[detail - 2], /^One small step for now: /u, id);
-      assert.doesNotMatch(text, /\b(?:will (?:get|become|succeed)|guarantee|definitely)\b/iu, id);
+      // One practical step, then one question, which ends the answer.
+      assert.match(parts.at(-1), /^[^\n?]+\?$/u, `${id}: one question at the end`);
+      assert.equal((text.match(/\?/gu) ?? []).length, 1, `${id}: one question\n${text}`);
+      assert.match(parts.at(-2), /^One small step for now: \S[^\n]{20,}$/u, `${id}: a practical step\n${text}`);
+      assert.doesNotMatch(text, /\b(?:will (?:get|become|succeed)|(?<!not a )guarantee|definitely)\b/iu, id);
       if (VEDIC.includes(id)) {
-        assert.match(text, /- D10 · Dashamsha · Sidereal \(Lahiri\) · Whole-sign houses: /u, id);
-        assert.match(text, /Jupiter's main period, with Saturn's sub-period until 20 Jun 2027/u, id);
+        // The coming time as a plain trend, with its caution.
+        assert.match(text, /As for the coming time, work asks for steady effort and patience for roughly the next year/u, id);
+        assert.match(text, /This is an indication, not a guarantee\./u, id);
       } else {
-        // Western rooms read the natal chart only: no varga, no Vimshottari, no Vedic combustion.
-        assert.match(text, /- Western natal · Tropical · (?:Placidus|Whole-sign) houses: /u, id);
-        assert.doesNotMatch(text, /D10|Vimshottari|mahadasha|combust|Parashari/u, id);
+        // Western rooms read the natal chart only: no periods or coming-time trend.
+        assert.doesNotMatch(text, /D10|Vimshottari|mahadasha|combust|Parashari|coming time|next year/u, id);
+        assert.match(text, /Take this as a tendency, not a guarantee\./u, id);
       }
-      voices.set(id, { step: parts[detail - 2], question: parts[detail - 1] });
+      voices.set(id, { step: parts.at(-2), question: parts.at(-1) });
     }
     // Twelve consultants, twelve questions; steps differ except where the shared default step fits two voices' methods.
     assert.equal(new Set([...voices.values()].map(({ question }) => question)).size, 12);
@@ -83,14 +86,17 @@ test("all 12 chart-tool astrologers answer a career question as one consultation
 
 test("a consultant's voice adds no chart claim: the same facts and dates in every Vedic room", async () => {
   await offline(async (advance) => {
-    const facts = (text) => text.slice(text.indexOf("**Chart detail**"), text.indexOf("\n\n", text.indexOf("**Chart detail**")));
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The chart content is now the reading and
+    // the coming-time paragraphs (the voice is the step and the question), so those must match in every Vedic room.
+    const facts = (text) => text.split("\n\n").slice(0, 2).join("\n\n");
     const details = new Set();
     for (const id of VEDIC) {
       const f = await setup(advance);
       const [, { text }] = await room(f, id, ["Confirm: you can use my saved birth details", "Can you look at my career from my chart?"]);
       details.add(facts(text));
     }
-    assert.equal(details.size, 1);
+    assert.equal(details.size, 1, [...details].join("\n----\n"));
+    assert.match([...details][0], /roughly the next year/u);
   });
 });
 

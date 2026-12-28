@@ -19,7 +19,11 @@ const profile = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consu
   dob: "2000-08-15", tob: "10:30", pob: "Delhi, India", latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" };
 const GENERIC = "MODEL REPLY: your 10th house is very important for career.";
 // Outcome claims and personality verdicts the reading must never make.
-const UNSUPPORTED = /\b(?:will (?:get|become|succeed|rise|gain)|guarantee|monetary gains|natural authority|handle pressure|stress|health|early years|shortcuts|delays? (?:visible )?credit|zaroor|pakka|milega|milegi)\b|गारंटी|ज़रूर मिलेगा|स्वास्थ्य/iu;
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The plain caution ("not a guarantee",
+// "guarantee nahi", "गारंटी नहीं") is the opposite of a promise, so only an unnegated guarantee counts.
+const UNSUPPORTED = /\b(?:will (?:get|become|succeed|rise|gain)|(?<!not a |no )guarantee(?! nahi)|monetary gains|natural authority|handle pressure|stress|health|early years|shortcuts|delays? (?:visible )?credit|zaroor|pakka|milega|milegi)\b|गारंटी(?! नहीं)|ज़रूर मिलेगा|स्वास्थ्य/iu;
+// Chart terms a normal (plain) answer leaves to the details.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your|Chart details|ascendant|rising sign)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|\d{1,2}°|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक|अस्त|जून 2027/iu;
 // The mahadasha is Jupiter; Rahu's mahadasha ended in 2022.
 const WRONG_DASHA = /Rahu\s+(?:mahadasha|dasha lord|महादशा)|Rahu–|Mercury mahadasha|Mercury महादशा/iu;
 
@@ -74,30 +78,22 @@ test("English: the first career reading is one consultation, then a deeper layer
   // A direct opening line answers the question first, in everyday words.
   assert.match(first.text, /^\*\*Your chart\*\*\nReading your chart, your career grows best through networks, teams and gains, the kind of path that gets stronger step by step with your own effort, though credit under your own name can take a little longer to show\./u);
   assert.doesNotMatch(first.text, NO_DUMP);
-  // No section headings: only the chart header and the details footer are bold.
-  assert.deepEqual(first.text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**Your chart**", "**Chart details**"]);
-  assert.match(first.text, /Mercury rules your 10th house, the house of career, and your rising sign too/u);
-  assert.match(first.text, /It sits in your 11th house[^.]*\. Sun \(purpose and confidence\) and Mars \(initiative and assertiveness\) are there too\./u);
-  assert.match(first.text, /Your career chart \(D10\) adds to this: the planet that rules career there, Mars, sits in its 7th house, which links your work with partners and clients, and the Sun, which stands for recognition, sits in its 11th house/u);
-  // Each term is explained where it is used.
-  assert.match(first.text, /Mercury is just 7° from the Sun\. Astrologers call this "combust", meaning the Sun's glare hides the planet a little/u);
-  assert.match(first.text, /Mars is in Cancer, its weakest sign \(astrologers say "debilitated"\)/u);
-  assert.match(first.text, /with Rahu in your 10th house, there's often a pull toward new or unusual kinds of work/u);
-  // The engine's own periods: Jupiter mahadasha, Saturn antardasha to 20 Jun 2027, then Jupiter–Mercury to 24 Sep 2029.
-  assert.match(first.text, /The period you're in \(Vimshottari dasha, from the same chart\): Jupiter's main period, with Saturn's sub-period until 20 Jun 2027, then Jupiter–Mercury until 24 Sep 2029\./u);
-  assert.match(first.text, /These dates come from the chart calculation; they aren't a promise of any result\./u);
-  assert.match(first.text, /Your ascendant is at 29° Virgo, within a degree of the next sign\./u);
-  // One practical step, then one question, then the compact chart details under each calculation's own label.
+  // Owner review 28 Dec 2026: normal answers are plain; details on request. "Look at my career from my chart" is a
+  // personal career question: a short plain answer, with no rulers, houses, D10, combustion, dasha dates or details block.
+  assert.deepEqual(first.text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**Your chart**"]);
+  assert.doesNotMatch(first.text, JARGON, first.text);
+  assert.match(first.text, /You also tend to do your best work when you can use communication, analysis and trade\./u);
+  // The coming time as a plain trend, with its caution.
+  assert.match(first.text, /As for the coming time, work asks for steady effort and patience for roughly the next year: results come slowly, but they last\./u);
+  assert.match(first.text, /This is an indication, not a guarantee\./u);
+  // One practical step, then one question, which ends the answer.
   assert.equal((first.text.match(/One small step for now:/gu) ?? []).length, 1);
+  assert.equal((first.text.match(/\?/gu) ?? []).length, 1, first.text);
   const parts = sections(first.text);
-  const question = parts.findIndex((part) => part.startsWith("**Chart details**")) - 1;
-  assert.match(parts[question], /^Are you thinking about changing jobs, or about building something of your own\?$/u);
-  assert.match(parts[question - 1], /^One small step for now: /u);
-  assert.match(first.text, /\*\*Chart details\*\*\n- D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses: 10th-house ruler Mercury, house 11 \(Cancer, combust 7°\), with Sun and Mars \(debilitated\); Rahu house 10\n- D10 · Dashamsha · Sidereal \(Lahiri\) · Whole-sign houses: rising sign Aquarius; 10th-house ruler Mars, house 7; Sun house 11\n- Periods \(Vimshottari\): Jupiter \/ Saturn until 20 Jun 2027, then Jupiter \/ Mercury until 24 Sep 2029/u);
-  // Arjun's own voice: a methodical note on how the reading was made.
-  assert.match(first.text, /I've looked at your birth chart \(D1\) and your career chart \(D10\) together\./u);
-
-  // The detail goes a layer deeper instead of repeating the consultation.
+  assert.match(parts.at(-1), /^Are you thinking about changing jobs, or about building something of your own\?$/u);
+  assert.match(parts.at(-2), /^One small step for now: /u);
+  assert.ok(first.text.length < 1200, `short: ${first.text.length}`);
+  // The detail ("in detail") goes a layer deeper and keeps the chart terms; it does not repeat the consultation.
   const together = detail.text.slice(detail.text.indexOf("**Putting it together**"));
   assert.match(together, /Saturn, a planet linked with discipline and long-term service, sits in house 9/u);
   assert.match(together, /Saturn looks at house 11, where Mercury sits \(its 3rd-house aspect\)/u);
@@ -108,8 +104,17 @@ test("English: the first career reading is one consultation, then a deeper layer
   for (const repeated of ["career grows best", "Astrologers call this", "weakest sign", "The period you're in", "One small step for now"]) {
     assert.equal(together.includes(repeated), false, repeated);
   }
-  assert.match(sections(detail.text).at(-1), /^Which of these feels closest to the work you do now\?$/u);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request. The plain first answer no longer carries the
+  // method and tradition notes, so they are said once here, the first time the chart terms are shown, after the question.
+  const tail = sections(detail.text);
+  const asked = tail.findIndex((part) => /^Which of these feels closest to the work you do now\?$/u.test(part));
+  assert.ok(asked > 0, detail.text);
+  for (const part of tail.slice(asked + 1)) assert.match(part, /^(?:This is what your chart shows and how astrology reads it|Method: )/u, detail.text);
+  assert.equal((detail.text.match(/\?/gu) ?? []).length, 1, detail.text);
   assert.match(decision.text, /^\*\*Your chart\*\*\nOn changing jobs: your chart links work with /u);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request (no "10th house ruler … house N").
+  assert.doesNotMatch(decision.text, JARGON, decision.text);
+  assert.ok((decision.text.match(/\?/gu) ?? []).length <= 1, decision.text);
 });
 
 test("Hinglish: the same consultation in Roman Hindi, and a bare 'Naukri badalni chahiye?' stays local", async () => {
@@ -121,33 +126,38 @@ test("Hinglish: the same consultation in Roman Hindi, and a bare 'Naukri badalni
   }
   assert.match(first.text, /^\*\*Aapka chart\*\*\nAapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai/u);
   assert.doesNotMatch(first.text, NO_DUMP);
-  assert.deepEqual(first.text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**Aapka chart**", "**Chart details**"]);
-  assert.match(first.text, /Mercury aapke 10th house — career ke ghar — ka malik hai, aur aapke lagna \(rising sign\) ka bhi/u);
-  assert.match(first.text, /Mercury Sun se sirf 7° door hai\. Ise combust \(asta\) kehte hain/u);
-  assert.match(first.text, /Mars Cancer mein hai, jo iski sabse kamzor rashi \(neech\) hai/u);
-  assert.match(first.text, /Abhi ka daur \(Vimshottari dasha, isi chart se\): Jupiter ka bada daur, aur usmein Saturn ka chhota daur 20 Jun 2027 tak, phir Jupiter–Mercury 24 Sep 2029 tak\./u);
-  assert.match(first.text, /Aapka lagna Virgo ke 29° par hai/u);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request. No ruler, lagna, combust (asta), neech,
+  // dasha dates or details block in the first reading; the coming time is a plain trend.
+  assert.deepEqual(first.text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**Aapka chart**"]);
+  assert.doesNotMatch(first.text, JARGON, first.text);
+  assert.match(first.text, /Aage ke samay ki baat karein toh lagbhag agla ek saal mehnat aur dhairya ka samay hai/u);
+  assert.match(first.text, /Yeh ishaara hai, guarantee nahi\./u);
+  assert.doesNotMatch(first.text, /\p{Script=Devanagari}/u, "Roman Hinglish");
   assert.match(first.text, /\nAbhi ke liye ek chhota kadam: /u);
-  assert.match(first.text, /\nAap naukri badalne ke baare mein soch rahe hain, ya apna kuch shuru karne ke baare mein\?\n/u);
-  assert.match(first.text, /- Dasha \(Vimshottari\): Jupiter \/ Saturn 20 Jun 2027 tak, phir Jupiter \/ Mercury 24 Sep 2029 tak/u);
+  assert.match(first.text, /\nAap naukri badalne ke baare mein soch rahe hain, ya apna kuch shuru karne ke baare mein\?$/u);
+  assert.equal((first.text.match(/\?/gu) ?? []).length, 1, first.text);
+  // "detail mein" keeps the chart terms.
   assert.match(detail.text, /Career chart \(D10\) mein Mercury \(D1 mein 10th house ka malik\) house 9/u);
   assert.match(detail.text, /Saturn ki 3rd nazar \(drishti\) house 11 par padti hai/u);
   assert.match(decision.text, /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: Aapki kundali kaam ko /u);
+  assert.doesNotMatch(decision.text, JARGON, decision.text);
 });
 
-test("Hindi: the consultation in Devanagari carries the same verified values and dates", async () => {
+test("Hindi: the consultation in Devanagari is the same plain reading", async () => {
   const [first] = await conversation(["मेरी कुंडली से करियर बताइए"]);
   assert.equal(first.modelCalls, 0);
   sharedChecks(first.text, "hi first");
   assert.doesNotMatch(first.text, NO_DUMP);
   assert.match(first.text, /^\*\*आपका चार्ट\*\*\nआपकी कुंडली के हिसाब से आपका करियर /u);
-  assert.deepEqual(first.text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**आपका चार्ट**", "**चार्ट की जानकारी**"]);
-  assert.match(first.text, /Mercury आपके 10वें घर — करियर के घर — का मालिक ग्रह है, और आपके लग्न \(जन्म के समय उगती राशि\) का भी/u);
-  assert.match(first.text, /Mercury सूर्य से सिर्फ़ 7° दूर है। इसे अस्त कहते हैं/u);
-  assert.match(first.text, /अभी का दौर \(विंशोत्तरी दशा, इसी चार्ट से\): Jupiter का बड़ा दौर, और उसमें Saturn का छोटा दौर 20 जून 2027 तक, फिर Jupiter–Mercury 24 सितंबर 2029 तक।/u);
-  assert.match(first.text, /आपका लग्न Virgo के 29° पर है/u);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request. No ruler, lagna, अस्त, dasha dates or
+  // details block; the coming time is a plain trend in Devanagari.
+  assert.deepEqual(first.text.match(/^\*\*[^*\n]+\*\*$/gmu), ["**आपका चार्ट**"]);
+  assert.doesNotMatch(first.text, JARGON, first.text);
+  assert.match(first.text, /आगे के समय की बात करें तो लगभग अगला एक साल मेहनत और धैर्य का समय है/u);
+  assert.match(first.text, /यह संकेत है, गारंटी नहीं।/u);
   assert.match(first.text, /\nअभी के लिए एक छोटा कदम: /u);
-  assert.match(first.text, /- दशा \(विंशोत्तरी\): Jupiter \/ Saturn 20 जून 2027 तक, फिर Jupiter \/ Mercury 24 सितंबर 2029 तक/u);
+  assert.equal((first.text.match(/\?/gu) ?? []).length, 1, first.text);
+  assert.doesNotMatch(first.text, /\b(?:the|your|career is)\b/iu, "stays in Hindi");
 });
 
 test("intent: detail wording and a bare job decision continue the career reading", () => {

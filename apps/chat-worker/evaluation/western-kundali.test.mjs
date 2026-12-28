@@ -97,9 +97,17 @@ test("follow-ups after Ananya's kundli reading stay on the Western natal chart",
     assert.match(moon.text, /Western natal · Tropical/u);
     assert.ok(moon.text.includes(`Moon — ${placement.sign}, house ${placement.house}`), moon.text);
     const career = await turn(f, ANANYA, "Kundli mein mera career kaisa hai?");
-    assert.match(career.text, /- Western natal · Tropical[^\n]*: 10th house ka malik \w+, house \d{1,2}/u);
-    assert.doesNotMatch(career.text, UNAVAILABLE);
-    assert.equal(moon.modelCalls + career.modelCalls, 0);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The career answer is plain Hinglish
+    // read from the Western natal chart; the chart-details request shows the Western house facts.
+    assert.match(career.text, /^\*\*Aapka chart\*\*\nAapke chart ke hisaab se aapka career /u);
+    assert.doesNotMatch(career.text, /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|Pluto|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\bhouse \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|ka malik|Chart details|Western natal)\b/iu);
+    assert.match(career.text, /guarantee nahi|vaada nahi/u);
+    assert.ok((career.text.match(/\?/gu) ?? []).length <= 1, career.text);
+    assert.ok((chartOf(career).chart.provenance?.method ?? chartOf(career).provenance?.method).startsWith("western-"), "read from the Western chart");
+    const details = await turn(f, ANANYA, "Career ki chart details dikhao");
+    assert.match(details.text, /- Western natal · Tropical[^\n]*: 10th house ka malik \w+, house \d{1,2}/u);
+    for (const reply of [career, details]) assert.doesNotMatch(reply.text, UNAVAILABLE);
+    assert.equal(moon.modelCalls + career.modelCalls + details.modelCalls, 0);
     noPrivateValuesToModel(f);
   });
 });

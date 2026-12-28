@@ -35,6 +35,9 @@ const TURNS = {
 const BRIEF = /just above, and my answer is there|ऊपर पूछा था, और जवाब वहीं है|upar pucha tha, aur jawab wahin hai/u;
 const DETAILS = /\*\*(?:Chart details|चार्ट की जानकारी)\*\*/u;
 const REPEAT_NOTE = /asked this same question earlier in this chat/u;
+// Owner review 28 Dec 2026: normal answers are plain; details on request.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक|घर \d/iu;
+const CAUTION = /ishaar|tendenc|not a (?:promise|guarantee)|guarantee nahi|vaad[ae] nahi|वादा नहीं|गारंटी नहीं|संकेत|can't tell you for sure|tay nahi hota|तय नहीं होता/iu;
 const sentences = (text) => text.replace(/^\*\*[^\n]+\*\*\n/u, "").split(/(?<=[.?!।])\s+/u).filter(Boolean);
 
 const results = new Map();
@@ -65,15 +68,17 @@ test("all 44 consultants were covered", () => assert.equal(results.size, 44));
 test("astrologers: a repeat gets one brief line, 'simple words' restates the reading, details only when asked", () => {
   for (const c of of("ASTROLOGER")) {
     const [, career, repeat, simple, health, details] = results.get(c.id);
-    // The first career answer is short, with no chart-details block (Priya live review, 28 Dec 2026); health readings
-    // end with a brief, verified chart-details block (at most four short lines).
-    assert.ok(career.local, `${c.id}: ${career.message}`);
-    assert.doesNotMatch(career.text, DETAILS, `${c.id}: no details block in the short career answer\n${career.text}`);
-    for (const reply of [health]) {
+    // The first career answer is short, with no chart-details block (Priya live review, 28 Dec 2026).
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The health reading no longer ends with a
+    // chart-details block: it is in everyday words, says a chart cannot diagnose, and asks at most one question.
+    for (const reply of [career, health]) {
       assert.ok(reply.local, `${c.id}: ${reply.message}`);
-      const block = reply.text.split(DETAILS)[1]?.split("\n\n")[0].trim().split("\n") ?? [];
-      assert.ok(block.length >= 1 && block.length <= 4, `${c.id}: brief chart details\n${reply.text}`);
+      assert.doesNotMatch(reply.text, DETAILS, `${c.id}: no details block in a normal answer\n${reply.text}`);
+      assert.doesNotMatch(reply.text, JARGON, `${c.id}: no chart terms in a normal answer\n${reply.text}`);
+      assert.ok((reply.text.match(/\?/gu) ?? []).length <= 1, `${c.id}: one question at most\n${reply.text}`);
+      assert.match(reply.text, CAUTION, `${c.id}: the reading is not a promise\n${reply.text}`);
     }
+    assert.match(health.text, /see a doctor|डॉक्टर से|doctor se/u, `${c.id}: ${health.text}`);
     // Health reads the meaning first, not a house number.
     assert.doesNotMatch(health.text.split("\n")[1], /\b\d{1,2}(?:st|nd|rd|th) house|घर \d|पहला घर/u, `${c.id}: ${health.text}`);
     // The same question again: brief, local, no reading repeated.
@@ -90,6 +95,8 @@ test("astrologers: a repeat gets one brief line, 'simple words' restates the rea
     assert.ok(details.local, `${c.id}: details are local`);
     assert.match(details.text, DETAILS, `${c.id}: details shown on request\n${details.text}`);
     assert.ok(details.text.length < 700, `${c.id}: details only\n${details.text}`);
+    // The facts behind the health reading: the body and the daily-routine houses.
+    assert.match(details.text, /house 1 — [\s\S]*house 6 — /u, `${c.id}: health details\n${details.text}`);
   }
 });
 

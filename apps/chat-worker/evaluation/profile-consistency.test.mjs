@@ -204,13 +204,20 @@ test("chart replies read naturally: no technical label, footers once per convers
     const first = await f.chat(ARJUN, "Mere baare mein batao");
     assert.match(first.text, /^\*\*Aapka chart\*\*\n/u);
     assert.doesNotMatch(first.text, /Private astrology/u);
-    assert.equal(first.text.match(/aage kya hoga, yeh chart se tay nahi hota/gu)?.length, 1);
-    assert.equal(first.text.match(/Method: yeh verified Vedic engine/gu)?.length, 1);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. "Mere baare mein batao" is a plain
+    // overview: its own caution stands in for the closing note (so the note is not doubled), and the method note is
+    // left for an explicit request for the chart details.
+    assert.ok((first.text.match(/aage kya hoga, yeh chart se tay nahi hota/gu) ?? []).length <= 1, first.text);
+    assert.match(first.text, /aage kya hoga, yeh chart se tay nahi hota|ishaara maaniye, vaada nahi/u, first.text);
+    assert.doesNotMatch(first.text, /Method: yeh verified Vedic engine|\*\*D1 · Rashi/u, first.text);
+    let footers = (first.text.match(/aage kya hoga, yeh chart se tay nahi hota/gu) ?? []).length;
     for (const message of ["Aur weaknesses?", "Meri kundali se career kaisi rahegi?"]) {
       const reply = await f.chat(ARJUN, message);
       assert.ok(hasChart(reply), message);
       assert.doesNotMatch(reply.text, /aage kya hoga, yeh chart se tay nahi hota|Method: yeh verified Vedic engine/u, message);
+      footers += (reply.text.match(/aage kya hoga, yeh chart se tay nahi hota/gu) ?? []).length;
     }
+    assert.ok(footers <= 1, "the closing note appears at most once per conversation");
     const english = await f.chat(EMMA, "Tell me about my chart");
     assert.match(english.text, /^\*\*Your chart\*\*\n/u);
     assert.ok(bundle.isPrivateChartReply(first.text) && bundle.isPrivateChartReply(english.text));

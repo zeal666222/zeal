@@ -59,13 +59,24 @@ test("UAT: a kundali career question answers D10 and D1 with question-specific v
     const f = await setup();
     await f.chat(at("priya"), "", { opener: true });
     const reply = await f.chat(at("priya"), "Analyse my kundali for career");
-    // One consultation: the 10th lord read in plain words, with the D1 and D10 facts under their own labels.
-    assert.match(reply.text, /\n\w+ rules your 10th house, the house of career[^\n]*\. It sits in your \d{1,2}(?:st|nd|rd|th) house/u);
-    assert.match(reply.text, /- D1 · Rashi[^\n]*: 10th-house ruler \w+, house \d{1,2} \(\w+[\s\S]*- D10 · Dashamsha[^\n]*: rising sign \w+; 10th-house ruler \w+, house \d{1,2}/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The career question is a short plain
+    // reading from the saved chart; the D1 and D10 house facts come with an explicit chart-details request.
+    assert.match(reply.text, /^\*\*Your chart\*\*\nReading your chart, your career grows best through /u);
+    assert.doesNotMatch(reply.text, /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\bhouse \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|vimshottari|combust|debilitated|ruler|rules your|Chart details)\b|\b20\d\d\b/iu);
+    assert.match(reply.text, /not a guarantee|not a promise/u);
+    assert.ok((reply.text.match(/\?/gu) ?? []).length <= 1, reply.text);
+    const details = await f.chat(at("priya"), "Show the chart details for my career");
+    assert.match(details.text, /- D1 · Rashi[^\n]*: 10th-house ruler \w+, house \d{1,2} \(\w+[\s\S]*- D10 · Dashamsha[^\n]*: rising sign \w+; 10th-house ruler \w+, house \d{1,2}/u);
     // Two topics in one question get one short consultation (Priya production case, 27 Dec 2026); the divisional
     // placements are for an explicit chart-details request.
     const brief = await f.chat(at("priya"), "Analyse my kundali for career and marriage");
-    assert.match(brief.text, /\*\*Work:\*\*[\s\S]*\*\*Relationships:\*\*/u, brief.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. Both topics, in plain paragraphs with no
+    // bold sub-headings.
+    assert.match(brief.text, /^\*\*Your chart\*\*\nHere's work and relationships together, briefly, from your chart\./u, brief.text);
+    assert.match(brief.text, /career|work/u, brief.text);
+    assert.match(brief.text, /relationship/u, brief.text);
+    assert.doesNotMatch(brief.text.replace(/^\*\*Your chart\*\*\n/u, ""), /\*\*/u, "no bold sub-headings");
+    assert.ok((brief.text.match(/\?/gu) ?? []).length <= 1, brief.text);
     assert.doesNotMatch(brief.text, /D10 · Dashamsha|D9 · Navamsha|House 7 \(/u, brief.text);
     const multi = await f.chat(at("priya"), "Show the chart details for my career and marriage");
     assert.match(multi.text, /D10 · Dashamsha[\s\S]*D9 · Navamsha[\s\S]*D1 · Rashi/u);

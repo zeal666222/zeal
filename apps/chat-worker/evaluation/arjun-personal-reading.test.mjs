@@ -35,6 +35,16 @@ const hasChart = (reply) => reply.events.some(({ type }) => type === "kundali_ch
 const OLD_LIMIT = /KP cusps aur sub-lords yahan samjhe ja sakte hain|cannot calculate them or verify personal Nadi timing/u;
 const NO_INFO = /no personal information|koi personal jaankari nahi/iu;
 const INTAKE = /birth date, exact birth time (?:and|aur) birthplace|जन्म तिथि, जन्म का सही समय और जन्म स्थान/u;
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The chart terms a plain answer leaves out.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|ascendant|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your|Chart details|Method)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक|तरीका:/iu;
+const questions = (text) => (text.match(/\?/gu) ?? []).length;
+const assertPlainOverview = (reply, header, caution, label) => {
+  assert.ok(hasChart(reply), label);
+  assert.ok(reply.text.startsWith(header + "\n"), label + ": " + reply.text);
+  assert.doesNotMatch(reply.text, JARGON, label);
+  assert.match(reply.text, caution, label);
+  assert.ok(questions(reply.text) <= 1, label + ": " + reply.text);
+};
 const assertNoPrivateValues = (f) => {
   const prompts = JSON.stringify(f.calls.map(({ messages }) => messages));
   for (const value of PRIVATE_VALUES) assert.ok(!prompts.includes(value), "private value reached the model: " + value);
@@ -50,9 +60,9 @@ test("exact messages, saved profile: Nadi request gets a labelled Parashari read
     assert.match(nadi.text, /Lagna — Pisces/u, "verified D1 placements in the Hinglish template");
 
     const followUp = await f.chat(ARJUN, ABOUT_ME);
-    assert.ok(hasChart(followUp), followUp.text);
-    assert.match(followUp.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — Pisces[\s\S]*Iska matlab/u);
-    assert.match(followUp.text, /Method: yeh verified Vedic engine se bani Parashari \(Lahiri sidereal\)/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The plain follow-up has no D1 block.
+    assertPlainOverview(followUp, "**Aapka chart**", /Ise ishaara maaniye, vaada nahi\./u, ABOUT_ME);
+    assert.match(followUp.text, /Aapki kundali/u, "read in Hinglish from the saved chart");
     assert.doesNotMatch(followUp.text, NO_INFO);
     assert.equal(f.calls.length, 0, "personal readings come from the verified chart, not the model");
     assert.equal(f.profile().revision, 2, "the saved profile is read, never rewritten");
@@ -77,22 +87,21 @@ test("exact messages, missing profile: birth details are requested naturally, ne
 test("English, Hindi and Hinglish personal-reading requests use the same verified D1 overview", async () => {
   await offline(async () => {
     const f = await setup(savedProfile());
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. Each language gets the same plain
+    // overview from the saved chart, in that language, with no placements, method note or chart terms.
     const cases = [
-      ["Tell me about myself", /Your placements[\s\S]*Ascendant — Pisces[\s\S]*What this means/u],
-      ["मेरे बारे में बताइए", /आपके चार्ट में ग्रह[\s\S]*लग्न — Pisces[\s\S]*इसका मतलब/u],
-      ["Mere baare mein aur batao", /Aapke chart mein grah[\s\S]*Lagna — Pisces/u],
-      ["Describe my personality from my chart", /Your placements[\s\S]*Ascendant — Pisces/u],
+      ["Tell me about myself", "**Your chart**", /Take this as a tendency, not a promise\./u, /I've looked at your chart/u],
+      ["मेरे बारे में बताइए", "**आपका चार्ट**", /इसे संकेत मानिए, वादा नहीं।/u, /आपकी कुंडली देखी/u],
+      ["Mere baare mein aur batao", "**Aapka chart**", /Ise ishaara maaniye, vaada nahi\./u, /Aapki kundali dekhi/u],
+      ["Describe my personality from my chart", "**Your chart**", /Take this as a tendency, not a promise\./u, /I've looked at your chart/u],
     ];
-    const replies = [];
-    for (const [message, template] of cases) {
+    for (const [message, header, caution, language] of cases) {
       const reply = await f.chat(ARJUN, message);
-      assert.ok(hasChart(reply), message);
-      assert.match(reply.text, template, message);
-      replies.push(reply.text);
+      assertPlainOverview(reply, header, caution, message);
+      assert.match(reply.text, language, message);
+      assert.doesNotMatch(reply.text, /सायन/u, "Lahiri is sidereal, never सायन (tropical)");
     }
-    assert.match(replies[1], /तरीका: यह Zeal के जाँचे हुए वैदिक इंजन से बनी पाराशरी \(लाहिरी निरयन\)/u,
-      "Lahiri is sidereal (निरयन), never सायन (tropical)");
-    // The method note is said once per conversation, not under every reply.
+    // The method note is never added to a plain answer, however often it is asked.
     assert.doesNotMatch((await f.chat(ARJUN, "मेरे बारे में बताइए")).text, /तरीका:/u);
     assert.equal(f.calls.length, 0);
   });
@@ -186,12 +195,17 @@ test("shared routing across representative consultants", async () => {
   await offline(async () => {
     const f = await setup(savedProfile());
     const priya = await f.chat("ai-astro-priya", ABOUT_ME);
-    assert.ok(hasChart(priya), priya.text);
-    assert.match(priya.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — Pisces/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request.
+    assertPlainOverview(priya, "**Aapka chart**", /Ise ishaara maaniye, vaada nahi\./u, "Priya " + ABOUT_ME);
+    // The chart itself, asked for by name, still shows the verified D1 placements.
+    const priyaChart = await f.chat("ai-astro-priya", "Meri kundali dikhao");
+    assert.match(priyaChart.text, /\*\*D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses\*\*[\s\S]*Lagna — Pisces/u);
     assert.doesNotMatch(priya.text, /Nadi|KP/u, "only Arjun's room adds the KP/Nadi note");
     const emma = await f.chat("ai-astro-emma", "Tell me about myself");
-    assert.ok(hasChart(emma), emma.text);
-    assert.match(emma.text, /Western natal · Tropical[\s\S]*Ascendant \(Rising\) — Pisces/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. A plain answer keeps a caution line.
+    assertPlainOverview(emma, "**Your chart**", /not a (?:promise|guarantee)|tendency|can't tell you for sure/u, "Emma Tell me about myself");
+    const emmaChart = await f.chat("ai-astro-emma", "Show my chart");
+    assert.match(emmaChart.text, /Western natal · Tropical[\s\S]*Ascendant \(Rising\) — Pisces/u);
     const calls = f.calls.length;
     const sophia = await f.chat("ai-tarot-sophia", ABOUT_ME);
     assert.ok(!hasChart(sophia), "Tarot readers never get chart routing");
