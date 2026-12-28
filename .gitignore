@@ -23,6 +23,8 @@ node_modules/.cache/
 .env*.local
 .env.production
 .env*.production
+.dev.vars
+.dev.vars.*
 
 # Logs
 *.log

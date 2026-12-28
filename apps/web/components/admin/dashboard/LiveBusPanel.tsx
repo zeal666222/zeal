@@ -5,9 +5,7 @@
 // Renders the sub-minute live cadence from the zeal-admin-realtime WebSocket
 // bus: connected operators, events/min, per-minute counters and a rolling
 // event feed. Supabase remains the source of truth; this is an additive live
-// pulse. When the bus is disabled (NEXT_PUBLIC_ADMIN_BUS_URL unset) or
-// unauthorized the panel renders nothing, so the dashboard falls back to the
-// Supabase-driven activity feed without a dead hole.
+// pulse. The panel is omitted when no live bus URL is configured.
 
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -31,8 +29,9 @@ const KIND_META: Record<string, { icon: typeof Zap; color: string }> = {
 const STATUS_STYLE: Record<LiveBusStatus, { dot: string; label: string; text: string }> = {
   disabled:    { dot: "bg-slate-400",   label: "Dormant",      text: "text-muted-foreground" },
   connecting:  { dot: "bg-amber-400",   label: "Connecting",   text: "text-amber-400" },
-  live:        { dot: "bg-emerald-400", label: "Live bus",     text: "text-emerald-400" },
+  live:        { dot: "bg-emerald-400", label: "Online",     text: "text-emerald-400" },
   reconnecting:{ dot: "bg-orange-400",  label: "Reconnecting", text: "text-orange-400" },
+  offline:     { dot: "bg-rose-400",    label: "Offline",      text: "text-rose-400" },
   unauthorized:{ dot: "bg-rose-400",    label: "Offline",      text: "text-rose-400" },
 };
 
@@ -48,9 +47,7 @@ function relTime(ts: number): string {
 export function LiveBusPanel() {
   const { status, operators, rates, feed } = useAdminLiveBus();
 
-  // Hide entirely when the bus isn't wired up or the operator isn't allowed —
-  // no dead panel, the Supabase activity feed below already covers it.
-  if (status === "disabled" || status === "unauthorized") return null;
+  if (status === "disabled") return null;
 
   const s = STATUS_STYLE[status];
   const r = rates.last60s;

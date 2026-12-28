@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminAPI, logAdminAction } from "@/lib/auth/api-guard";
 import { withErrorHandler, AppError, ErrorCode } from "@/lib/errors";
 import { safeQuery } from "@/lib/infra/guards";
+import { searchPattern } from "@/lib/admin/search-pattern";
 
 export const dynamic = "force-dynamic";
 
@@ -13,20 +14,25 @@ export const GET = withErrorHandler(async (req: Request) => {
   const { admin } = guard;
 
   const url = new URL(req.url);
-  const search = url.searchParams.get("search") || "";
+  const search = (url.searchParams.get("search") || "").trim().slice(0, 320);
   const role = url.searchParams.get("role");
-  const page = Math.max(parseInt(url.searchParams.get("page") || "1"), 1);
-  const limit = Math.min(parseInt(url.searchParams.get("limit") || "50"), 200);
+  const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
   const from = (page - 1) * limit;
 
   let q = admin
     .from("User")
     .select("id, email, username, name, avatar, role, sparks, isVerified, is_online, createdAt", { count: "exact" })
     .order("createdAt", { ascending: false })
-    .range(from, from + limit - 1);
+    .order("id", { ascending: false })
+    .range(from, from + limit - 1)
+    .abortSignal(req.signal);
 
   if (role) q = q.eq("role", role);
-  if (search) q = q.or(`email.ilike.%${search}%,name.ilike.%${search}%,username.ilike.%${search}%`);
+  if (search) {
+    const pattern = searchPattern(search);
+    q = q.or(`email.ilike.${pattern},name.ilike.${pattern},username.ilike.${pattern}`);
+  }
 
   const { data, error, count } = await q;
   if (error) throw new AppError(error.message, 500, ErrorCode.INTERNAL_DATABASE, { context: "admin.users.list" });

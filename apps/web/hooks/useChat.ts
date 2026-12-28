@@ -678,7 +678,7 @@ export function useChat({
         setIsSending(false);
       }
     },
-    [conversationId, currentUserId, mergeIncoming, applyChartConsent],
+    [applyChartConsent, conversationId, currentUserId, isAI, mergeIncoming, privateKundali],
   );
 
   // ─── Load-older pagination (human rooms) ──────────────────────────────────

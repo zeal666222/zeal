@@ -132,6 +132,18 @@ export default function ConsultantSettingsPage() {
     return () => controller.abort();
   }, [activeTab]);
 
+  function selectTab(tab: typeof activeTab) {
+    if (tab === activeTab) return;
+    if (tab === "bank") {
+      setBankLoading(true);
+      setBankError(null);
+    } else if (tab === "landing") {
+      setPageLoading(true);
+      setPageError(null);
+    }
+    setActiveTab(tab);
+  }
+
   const save = async () => {
     setSaving(true);
     setSaved(false);
@@ -274,17 +286,7 @@ export default function ConsultantSettingsPage() {
             <button
               key={tab.key}
               type="button"
-              onClick={() => {
-                if (tab.key === activeTab) return;
-                if (tab.key === "bank") {
-                  setBankLoading(true);
-                  setBankError(null);
-                } else if (tab.key === "landing") {
-                  setPageLoading(true);
-                  setPageError(null);
-                }
-                setActiveTab(tab.key);
-              }}
+              onClick={() => selectTab(tab.key)}
               className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                 activeTab === tab.key
                   ? "bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg"

@@ -3,10 +3,10 @@
 // Admin Users — dense table, filter pills, inline actions
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Ban, CheckCircle2, Loader2, Search, Shield, Users } from "lucide-react";
+import { Ban, CheckCircle2, Search, Shield, Users } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
 import { ConfirmDialog } from "@zeal/ui";
 import { toast } from "@/components/ui/toaster";
@@ -44,19 +44,31 @@ const ROLES: Role[] = ["USER", "CLIENT_ADMIN", "SUPPORT", "ADMIN", "SUPER_ADMIN"
 
 export default function AdminUsersPage() {
   const qc = useQueryClient();
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("");
   const [page, setPage] = useState(1);
   const [pendingAction, setPendingAction] = useState<{ userId: string; email: string; action: "PROMOTE_ADMIN" | "BAN" } | null>(null);
   const limit = 25;
+  const searchTerm = searchInput.trim();
 
-  const { data, isLoading, error, refetch } = useQuery<UsersResponse>({
+  useEffect(() => {
+    if (searchTerm === search) return;
+    const timer = setTimeout(() => {
+      setSearch(searchTerm);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchTerm, search]);
+
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery<UsersResponse>({
     queryKey: ["admin", "users", search, roleFilter, page],
-    queryFn: async () => {
+    placeholderData: (previous, query) => query?.queryKey[3] === roleFilter ? previous : undefined,
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (search) params.set("search", search);
       if (roleFilter) params.set("role", roleFilter);
-      const res = await fetch(`/api/admin/users?${params}`, { cache: "no-store" });
+      const res = await fetch(`/api/admin/users?${params}`, { cache: "no-store", signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
@@ -103,23 +115,6 @@ export default function AdminUsersPage() {
     return { byRole };
   }, [users]);
 
-  if (isLoading && users.length === 0) {
-    return (
-      <div className="flex justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center text-rose-500">
-        <p>Failed to load users: {(error as Error).message}</p>
-        <button onClick={refresh} className="mt-2 text-[var(--color-primary)] hover:underline">Retry</button>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <div>
@@ -145,8 +140,8 @@ export default function AdminUsersPage() {
         <div className="relative flex-1">
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-muted-foreground)]" />
           <input
-            value={search}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setSearch(e.target.value); setPage(1); }}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search by email, name, or username…"
             className="w-full pl-10 pr-4 py-2.5 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-subtle-foreground)] outline-none focus:border-[var(--color-primary)]"
           />
@@ -162,7 +157,13 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Table */}
-      {users.length === 0 ? (
+      {isFetching && <p role="status" className="text-xs text-muted-foreground">Loading users…</p>}
+      {error ? (
+        <div className="rounded-2xl border border-border p-6 text-center text-rose-500">
+          <p>Failed to load users: {error.message}</p>
+          <button onClick={refresh} className="mt-2 text-[var(--color-primary)] hover:underline">Retry</button>
+        </div>
+      ) : isLoading ? null : users.length === 0 ? (
         <div className="text-center py-20 border-2 border-dashed border-[var(--color-border)] rounded-3xl">
           <Users className="w-12 h-12 text-[var(--color-muted-foreground)] mx-auto mb-4" />
           <p className="text-[var(--color-muted-foreground)]">
@@ -174,6 +175,7 @@ export default function AdminUsersPage() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           className="overflow-x-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]"
+          inert={isPlaceholderData}
         >
           <table className="w-full">
             <thead className="bg-[var(--color-surface-raised)] sticky top-0 z-10">
@@ -259,7 +261,7 @@ export default function AdminUsersPage() {
         <div className="flex items-center justify-between pt-4">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
+            disabled={page === 1 || isPlaceholderData}
             className="px-4 py-2 rounded-xl bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-sm text-[var(--color-foreground)] disabled:opacity-30"
           >
             Previous
@@ -267,7 +269,7 @@ export default function AdminUsersPage() {
           <span className="text-sm text-[var(--color-muted-foreground)]">Page {page} of {totalPages}</span>
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages}
+            disabled={page >= totalPages || isPlaceholderData}
             className="px-4 py-2 rounded-xl bg-[var(--color-surface-raised)] border border-[var(--color-border)] text-sm text-[var(--color-foreground)] disabled:opacity-30"
           >
             Next

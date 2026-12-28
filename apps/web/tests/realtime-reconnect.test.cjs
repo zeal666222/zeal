@@ -282,3 +282,79 @@ test("account-scoped provider rekeys its subscriptions and rejects late events f
   assert.equal(updates.length, 1);
   assert.equal(updates[0].name, "Current account");
 });
+
+test("admin bus moves from online to reconnecting and offline, then recovers", async () => {
+  const statuses = [];
+  const sockets = [];
+  let retry;
+  let heartbeat;
+  let dispose;
+  const target = resolve(__dirname, "../lib/realtime/useAdminLiveBus.ts");
+  const { outputText } = transpileModule(readFileSync(target, "utf8"), {
+    compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  const modules = {
+    react: {
+      useEffect: (effect) => { dispose = effect(); },
+      useState: (value) => [value, (next) => {
+        if (typeof next === "string") statuses.push(next);
+      }],
+    },
+    "@zeal/realtime": {
+      getRealtimeClient: () => ({
+        auth: { getSession: async () => ({ data: { session: { access_token: "fixture" } } }) },
+      }),
+    },
+  };
+  vm.runInNewContext(outputText, {
+    exports, require: (name) => modules[name], URL, navigator: { onLine: true },
+    process: { env: { NEXT_PUBLIC_ADMIN_BUS_URL: "http://localhost:8790" } },
+    WebSocket: class {
+      constructor(url) {
+        assert.equal(url, "ws://localhost:8790/ws/admin?token=fixture");
+        sockets.push(this);
+      }
+      send(message) { this.lastSent = message; }
+      close(code) { this.closed = code; }
+    },
+    setTimeout(callback, delay) { retry = { callback, delay }; return 1; },
+    clearTimeout() { retry = undefined; },
+    setInterval(callback) { heartbeat = callback; return 2; },
+    clearInterval() { heartbeat = undefined; },
+  });
+
+  exports.useAdminLiveBus();
+  await tick();
+  sockets.at(-1).onopen();
+  assert.equal(statuses.at(-1), "live");
+  for (const delay of [500, 1000, 2000, 4000, 8000, 15_000]) {
+    sockets.at(-1).onclose({ code: 1006 });
+    assert.equal(retry.delay, delay);
+    assert.equal(statuses.at(-1), delay === 15_000 ? "offline" : "reconnecting");
+    const { callback } = retry;
+    retry = undefined;
+    callback();
+    await tick();
+  }
+  sockets.at(-1).onopen();
+  assert.equal(statuses.at(-1), "live");
+  const recovered = sockets.at(-1);
+  heartbeat();
+  assert.equal(recovered.lastSent, "ping");
+  recovered.onmessage({ data: '{"type":"pong"}' });
+  heartbeat();
+  assert.equal(statuses.at(-1), "live");
+  heartbeat();
+  assert.equal(recovered.closed, 4000);
+  assert.equal(statuses.at(-1), "reconnecting");
+  assert.equal(heartbeat, undefined);
+  const reconnect = retry.callback;
+  retry = undefined;
+  reconnect();
+  await tick();
+  sockets.at(-1).onclose({ code: 1008 });
+  assert.equal(statuses.at(-1), "unauthorized");
+  dispose();
+  assert.equal(retry, undefined);
+});

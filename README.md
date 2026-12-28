@@ -170,3 +170,52 @@ MIT
 - [Zhipu AI](https://zhipuai.cn/)
 - [Agnes AI](https://agnes.ai/)
 - [Groq](https://groq.com/)
+
+## Local Super Admin diagnostics
+
+### AI Consultant Training
+
+Run `npm run dev -w web` after configuring `apps/web/.env.development.local` with
+`AI_TRAINING_MODE=9l-supabase-v1` and development-project values for
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (if set), and
+`SUPABASE_SERVICE_ROLE_KEY`. Use keys from the same project and restart Next.js
+after editing the file. Next.js inherits any missing connection settings from
+`.env.local`, so setting only the training flag can target the wrong database. The development database must already have
+`supabase/migrations/20261130000100_ai_training_persistence.sql` applied.
+Sign in with a named account whose `public."User".role` is `SUPER_ADMIN`.
+
+On the confirmed development database, run this read-only check before enabling
+the flag. Each row should report `present = true`.
+
+```sql
+select object, present
+from (values
+  ('zeal_training.consultant', to_regclass('zeal_training.consultant') is not null),
+  ('zeal_training.revision', to_regclass('zeal_training.revision') is not null),
+  ('zeal_training.pointer', to_regclass('zeal_training.pointer') is not null),
+  ('zeal_training.event', to_regclass('zeal_training.event') is not null),
+  ('ai_training_snapshot', to_regprocedure('public.ai_training_snapshot(uuid,text,text)') is not null),
+  ('ai_training_apply', to_regprocedure('public.ai_training_apply(uuid,text,integer,text,text,jsonb)') is not null)
+) as required(object, present);
+```
+
+If any row is missing, have the development database owner approve and apply
+the existing training migration through the project's migration workflow,
+then rerun the check. For a local fixture without a database account, run
+`node --test apps/web/tests/ai-training.test.mjs`.
+
+`GET /api/admin/ai-training` loads the inventory or a consultant detail.
+`POST` handles workspace actions. The optional `AI_TRAINING_LOCAL_PUBLICATION=9h-local-v1`
+gate is only needed for local Worker publication and bundle actions.
+
+### Admin realtime
+
+For local connections, set `NEXT_PUBLIC_ADMIN_BUS_URL=http://localhost:8790`
+in the web development environment. Use `ADMIN_BUS_URL` with the same value
+if you also want local server-side ingest. The Worker needs its own development
+Supabase URL and public key, a strong local `WS_TICKET_SECRET`, the `ADMIN_BUS`
+Durable Object binding, and the `DB` D1 schema for metrics and event history.
+
+Run `node --test apps/admin-realtime/scripts/local-websocket.test.mjs` for an
+isolated Worker, Durable Object, and D1 check using a Supabase auth fixture.

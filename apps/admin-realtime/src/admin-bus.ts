@@ -73,6 +73,9 @@ export class AdminBus {
     const url = new URL(req.url);
 
     if (url.pathname === "/ws" && req.method === "GET") {
+      if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("WebSocket upgrade required", { status: 426, headers: { Upgrade: "websocket" } });
+      }
       return this.handleUpgrade(url);
     }
     if (url.pathname === "/ingest" && req.method === "POST") {
@@ -221,7 +224,7 @@ export class AdminBus {
   webSocketMessage(ws: WebSocket, _message: string | ArrayBuffer): void {
     // We only accept pings; ignore everything else. Hibernation wakes us for it.
     try {
-      if (typeof _message === "string" && _message.includes("ping")) {
+      if (typeof _message === "string" && _message === "ping") {
         ws.send(JSON.stringify({ type: "pong", serverTs: Date.now() }));
       }
     } catch { /* ignore */ }
@@ -229,7 +232,11 @@ export class AdminBus {
 
   webSocketError(_ws: WebSocket, _error: unknown): void { /* hibernation closes on error */ }
 
-  webSocketClose(_ws: WebSocket, _code: number, _reason: string, _wasClean: boolean): void { /* no-op */ }
+  webSocketClose(ws: WebSocket, code: number, reason: string): void {
+    // This Worker compatibility date requires an explicit close reply.
+    if (code === 1005 || code === 1006 || code === 1015) ws.close();
+    else ws.close(code, reason);
+  }
 }
 
 export type { Principal };

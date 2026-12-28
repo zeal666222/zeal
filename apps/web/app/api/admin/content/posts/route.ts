@@ -1,6 +1,7 @@
 import {NextResponse} from "next/server";
 import {requireAdminAPI, logAdminAction} from "@/lib/auth/api-guard";
 import {postIdSchema} from "@/lib/posts/engagement";
+import {searchPattern} from "@/lib/admin/search-pattern";
 
 export const dynamic = "force-dynamic";
 
@@ -18,24 +19,31 @@ export async function GET(req: Request) {
 
   let query = guard.admin
     .from("Post")
-    .select(POST_SELECT, {count: "exact"});
+    .select(q ? `${POST_SELECT}, authorMatch:User!authorId()` : POST_SELECT, {count: "exact"});
 
   if (filter === "flagged") query = query.eq("isFlagged", true);
   else if (filter === "archived") query = query.eq("isArchived", true);
   else query = query.eq("isArchived", false);
 
-  // PostgREST .or() treats commas/parens as syntax — strip them from user input.
-  const safeQ = q.replace(/[,()]/g, "").trim();
-  if (safeQ) {
-    query = query.or(`content.ilike.%${safeQ}%,author.name.ilike.%${safeQ}%,author.username.ilike.%${safeQ}%`);
+  if (q) {
+    const pattern = searchPattern(q);
+    // Filter through an empty embed so content-only matches retain their author details.
+    query = query
+      .or(`name.ilike.${pattern},username.ilike.${pattern}`, {referencedTable: "authorMatch"})
+      .or(`content.ilike.${pattern},authorMatch.not.is.null`);
   }
 
   const from = (page - 1) * pageSize;
   const {data, error, count} = await query
     .order("createdAt", {ascending: false})
-    .range(from, from + pageSize - 1);
+    .order("id", {ascending: false})
+    .range(from, from + pageSize - 1)
+    .abortSignal(req.signal);
 
-  if (error) return NextResponse.json({error: error.message}, {status: 500});
+  if (error) {
+    if (!req.signal.aborted) console.error("[admin/content/posts] list query failed", error.code, error.message);
+    return NextResponse.json({error: "Could not load posts"}, {status: 500});
+  }
   const total = count ?? 0;
   return NextResponse.json({
     items: data ?? [],

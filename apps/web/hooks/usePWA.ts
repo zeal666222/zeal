@@ -48,7 +48,7 @@ export function usePWA() {
     };
 
     const onBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
+      // Keep the browser's install UI available alongside the custom button.
       deferredPrompt.current = e as BeforeInstallPromptEvent;
       setIsInstallable(true);
     };

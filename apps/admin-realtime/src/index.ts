@@ -33,9 +33,14 @@ export default {
       if (!token) return json({ error: "Unauthorized" }, 401);
       const principal = await authenticateToken(env, token);
       if (!isAdmin(principal)) return json({ error: "Forbidden — admin role required" }, 403);
+      if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return json({ error: "WebSocket upgrade required" }, 426, { Upgrade: "websocket" });
+      }
+      if (!env.WS_TICKET_SECRET) return json({ error: "WebSocket service unavailable" }, 503);
       const ticket = await mintTicket(env, principal);
-      const res = await busStub(env).fetch(`https://bus/ws?ticket=${encodeURIComponent(ticket)}`);
-      return res;
+      return busStub(env).fetch(`https://bus/ws?ticket=${encodeURIComponent(ticket)}`, {
+        headers: { Upgrade: "websocket" },
+      });
     }
 
     // Ingest — validated against Supabase (service-role key), then forwarded.

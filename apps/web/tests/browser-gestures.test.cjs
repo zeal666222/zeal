@@ -44,35 +44,62 @@ test("loader and notification audio wait for genuine activation", () => {
   assert.equal(resumes, 1);
 });
 
-test("PWA install is deferred until a user action and the event is consumed once", async () => {
-  const listeners = new Map();
-  const userActivation = { isActive: false };
-  let prompts = 0;
-  const { usePWA } = load("hooks/usePWA.ts", {
-    navigator: {
-      userActivation,
-      serviceWorker: { register: async () => ({ active: null, addEventListener() {} }) },
-    },
-    window: { addEventListener: (name, fn) => listeners.set(name, fn) },
-  }, {
+for (const outcome of ["accepted", "dismissed"]) {
+  test(`PWA handles ${outcome} after a user gesture and consumes the event once`, async () => {
+    const listeners = new Map();
+    const userActivation = { isActive: false };
+    let prompts = 0;
+    let installable = false;
+    const { usePWA } = load("hooks/usePWA.ts", {
+      navigator: {
+        userActivation,
+        serviceWorker: { register: async () => ({ active: null, addEventListener() {} }) },
+      },
+      window: { addEventListener: (name, fn) => listeners.set(name, fn) },
+    }, {
+      useCallback: (fn) => fn,
+      useEffect: (fn) => fn(),
+      useRef: (current) => ({ current }),
+      useState: (value) => [value, (next) => { installable = next; }],
+      useSyncExternalStore: () => false,
+    });
+    const { promptInstall } = usePWA();
+    assert.equal(await promptInstall(), false, "no install event means no custom prompt");
+    let prevented = false;
+    const event = {
+      preventDefault() { prevented = true; },
+      async prompt() { prompts++; },
+      userChoice: Promise.resolve({ outcome }),
+    };
+    listeners.get("beforeinstallprompt")(event);
+    assert.equal(installable, true);
+    assert.equal(prevented, false);
+    assert.equal(await promptInstall(), false);
+    userActivation.isActive = true;
+    const installing = promptInstall();
+    assert.equal(installable, false);
+    assert.equal(await promptInstall(), false);
+    assert.equal(await installing, outcome === "accepted");
+    assert.equal(prompts, 1);
+
+    listeners.get("beforeinstallprompt")(event);
+    listeners.get("appinstalled")();
+    assert.equal(installable, false);
+    assert.equal(await promptInstall(), false);
+  });
+}
+
+test("PWA is safe in a browser without service workers or an install prompt", async () => {
+  const { usePWA } = load("hooks/usePWA.ts", { navigator: {}, window: {} }, {
     useCallback: (fn) => fn,
     useEffect: (fn) => fn(),
     useRef: (current) => ({ current }),
     useState: (value) => [value, () => {}],
     useSyncExternalStore: () => false,
   });
-  const { promptInstall } = usePWA();
-  let prevented = false;
-  listeners.get("beforeinstallprompt")({
-    preventDefault() { prevented = true; },
-    async prompt() { prompts++; },
-    userChoice: Promise.resolve({ outcome: "accepted" }),
-  });
-  assert.equal(prevented, true);
-  assert.equal(await promptInstall(), false);
-  userActivation.isActive = true;
-  const installing = promptInstall();
-  assert.equal(await promptInstall(), false);
-  assert.equal(await installing, true);
-  assert.equal(prompts, 1);
+  const pwa = usePWA();
+  assert.equal(pwa.isInstallable, false);
+  assert.equal(pwa.swReady, false);
+  assert.equal(await pwa.promptInstall(), false);
+  await pwa.updateServiceWorker();
 });

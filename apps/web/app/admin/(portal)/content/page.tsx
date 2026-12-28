@@ -42,21 +42,24 @@ export default function AdminContentPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const searchTerm = searchInput.trim();
 
   useEffect(() => {
+    if (searchTerm === search) return;
     const t = setTimeout(() => {
-      setSearch(searchInput.trim());
+      setSearch(searchTerm);
       setPage(1);
-    }, 300);
+    }, 350);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchTerm, search]);
 
   const postsQuery = useQuery<PostsResponse>({
     queryKey: ["admin", "content", "posts", tab, search, page],
-    queryFn: async () => {
+    placeholderData: (previous, query) => query?.queryKey[3] === tab ? previous : undefined,
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ filter: tab === "flagged" ? "flagged" : "all", page: String(page) });
       if (search) params.set("q", search);
-      const res = await fetch(`/api/admin/content/posts?${params}`, { cache: "no-store" });
+      const res = await fetch(`/api/admin/content/posts?${params}`, { cache: "no-store", signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
@@ -177,11 +180,8 @@ export default function AdminContentPage() {
         </div>
       )}
 
-      {postsQuery.isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
-        </div>
-      ) : postsQuery.error ? (
+      {postsQuery.isFetching && <p role="status" className="text-xs text-muted-foreground">Loading posts…</p>}
+      {postsQuery.isLoading ? null : postsQuery.error ? (
         <div className="glass-card-3d p-6 text-center text-red-500">
           <p>Failed to load posts: {(postsQuery.error as Error).message}</p>
           <button onClick={() => postsQuery.refetch()} className="mt-2 text-[var(--color-primary)] hover:underline">Retry</button>
@@ -196,7 +196,7 @@ export default function AdminContentPage() {
           </p>
         </div>
       ) : (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3" inert={postsQuery.isPlaceholderData}>
           {items.map((post, idx) => (
             <motion.div
               key={post.id}
@@ -336,7 +336,7 @@ export default function AdminContentPage() {
         <div className="flex items-center justify-center gap-3">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page <= 1}
+            disabled={page <= 1 || postsQuery.isPlaceholderData}
             className="p-2 rounded-xl glass-card-3d text-muted-foreground hover:text-foreground disabled:opacity-40"
           >
             <ChevronLeft size={16} />
@@ -344,7 +344,7 @@ export default function AdminContentPage() {
           <span className="text-xs text-muted-foreground font-bold">Page {page} of {pages}</span>
           <button
             onClick={() => setPage((p) => Math.min(pages, p + 1))}
-            disabled={page >= pages}
+            disabled={page >= pages || postsQuery.isPlaceholderData}
             className="p-2 rounded-xl glass-card-3d text-muted-foreground hover:text-foreground disabled:opacity-40"
           >
             <ChevronRight size={16} />

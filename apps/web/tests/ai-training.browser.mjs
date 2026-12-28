@@ -67,6 +67,7 @@ const server = await bundle(`
             } };
           },
         });
+        export const readVerifiedProfileRole = async (user) => roles.get(user.id) ?? "USER";
         export const createServerClientFromCookies = () => ({ auth: { getUser: session } });
         export const readVerifiedProfileRole = async (user) => roles.get(user.id) ?? "USER";
       `,

@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { getRealtimeClient } from "@zeal/realtime";
 
-export type LiveBusStatus = "disabled" | "connecting" | "live" | "reconnecting" | "unauthorized";
+export type LiveBusStatus = "disabled" | "connecting" | "live" | "reconnecting" | "offline" | "unauthorized";
 
 export interface LiveBusEvent {
   kind: string;
@@ -57,11 +57,24 @@ export function useAdminLiveBus(enabled = true) {
     let attempts = 0;
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+
+    function stopHeartbeat() {
+      if (heartbeat !== null) clearInterval(heartbeat);
+      heartbeat = null;
+    }
+
+    function denyAccess() {
+      setOperators(0);
+      setRates(EMPTY_RATES);
+      setFeed([]);
+      setStatus("unauthorized");
+    }
 
     function scheduleReconnect() {
       if (!active || reconnectTimer !== null) return;
-      setStatus("reconnecting");
       const delay = Math.min(500 * 2 ** attempts++, 15_000);
+      setStatus(!navigator.onLine || delay === 15_000 ? "offline" : "reconnecting");
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         void connect();
@@ -69,6 +82,10 @@ export function useAdminLiveBus(enabled = true) {
     }
 
     async function connect() {
+      if (!navigator.onLine) {
+        scheduleReconnect();
+        return;
+      }
       const client = getRealtimeClient();
       let token: string | null = null;
       try {
@@ -79,11 +96,11 @@ export function useAdminLiveBus(enabled = true) {
       }
       if (!active) return;
       if (!client) { scheduleReconnect(); return; }
-      if (!token) { setStatus("unauthorized"); return; }
+      if (!token) { denyAccess(); return; }
       const url = wsUrl(base, token);
       if (!url) { setStatus("disabled"); return; }
 
-      setStatus(attempts === 0 ? "connecting" : "reconnecting");
+      if (attempts === 0) setStatus("connecting");
       try {
         socket = new WebSocket(url);
       } catch {
@@ -92,16 +109,38 @@ export function useAdminLiveBus(enabled = true) {
       }
 
       const current = socket;
+      let awaitingPong = false;
+
+      function disconnect(code: number) {
+        if (!active || socket !== current) return;
+        socket = null;
+        stopHeartbeat();
+        setOperators(0);
+        if (code === 4001 || code === 1008) denyAccess();
+        else scheduleReconnect();
+      }
+
       current.onopen = () => {
         if (!active || socket !== current) return;
         attempts = 0;
         setStatus("live");
+        heartbeat = setInterval(() => {
+          if (awaitingPong) {
+            disconnect(4000);
+            current.close(4000, "Heartbeat timeout");
+            return;
+          }
+          awaitingPong = true;
+          current.send("ping");
+        }, 25_000);
       };
       current.onmessage = (event) => {
         if (!active || socket !== current) return;
         try {
           const message = JSON.parse(event.data as string);
-          if (message.type === "hello" || message.type === "tick") {
+          if (message.type === "pong") {
+            awaitingPong = false;
+          } else if (message.type === "hello" || message.type === "tick") {
             if (typeof message.operators === "number") setOperators(message.operators);
             if (message.rates) {
               setRates({
@@ -117,17 +156,13 @@ export function useAdminLiveBus(enabled = true) {
           // Ignore malformed frames.
         }
       };
-      current.onclose = ({ code }) => {
-        if (!active || socket !== current) return;
-        socket = null;
-        if (code === 4001 || code === 1008) setStatus("unauthorized");
-        else scheduleReconnect();
-      };
+      current.onclose = ({ code }) => disconnect(code);
     }
 
     void connect();
     return () => {
       active = false;
+      stopHeartbeat();
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
       socket?.close();
     };

@@ -80,6 +80,22 @@ try {
   /* ignore malformed CHAT_WORKER_URL */
 }
 
+// Wrangler's local admin bus uses HTTP. Permit only the configured loopback
+// WebSocket in development.
+let localAdminBus = false;
+if (process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_ADMIN_BUS_URL) {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_ADMIN_BUS_URL);
+    if (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+        !url.username && !url.password) {
+      connectHosts.push(`ws://${url.host}`);
+      localAdminBus = true;
+    }
+  } catch {
+    /* ignore malformed NEXT_PUBLIC_ADMIN_BUS_URL */
+  }
+}
+
 const CSP = [
   "default-src 'self'",
   `img-src 'self' data: blob: https://*.r2.dev https://*.supabase.co https://ui-avatars.com https://images.unsplash.com https://picsum.photos https://lh3.googleusercontent.com ${imageHosts.join(" ")}`,
@@ -87,13 +103,13 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vercel.app ${connectHosts.join(" ")} https://vitals.vercel-insights.com https://api.razorpay.com`,
   "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
-  "font-src 'self' data:",
+  "font-src 'self' data: https://fonts.gstatic.com",
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "upgrade-insecure-requests",
+  ...(localAdminBus ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const securityHeaders = [

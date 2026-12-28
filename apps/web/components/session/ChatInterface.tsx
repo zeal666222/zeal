@@ -502,8 +502,9 @@ function ChatInterfaceContent({
   });
   const connection = useConnection();
   const intake = useRoomIntake(showKundali, authoritativePanel ? conversationId : undefined);
-  const { refreshPrefill } = intake;
+  const { refreshPrefill, transitioning, clearTransition } = intake;
   const { typingUsers, onlineUsers, setTyping } = useTyping(conversationId, currentUserId, !isAI);
+  // Human chat mounts per account and conversation, including its read position.
   const [scrollRoom, setScrollRoom] = useState(conversationId);
   const [atLatest, setAtLatest] = useState(true);
   if (scrollRoom !== conversationId) {
@@ -561,7 +562,14 @@ function ChatInterfaceContent({
   const [legacyChartReload, setLegacyChartReload] = useState(0);
   const profileChannel = useRef<BroadcastChannel | null>(null);
   const editingBirthProfile = useRef(false);
-  const currentSnapshot = privateSnapshot?.room === conversationId ? privateSnapshot.chart : null;
+  const profileRevision = profileEvent?.room === conversationId && Number.isSafeInteger(profileEvent.revision)
+    ? profileEvent.revision
+    : -1;
+  // A room revision hides the old chart during render, before its replacement is fetched.
+  const currentSnapshot =
+    privateSnapshot?.room === conversationId && privateSnapshot.revision >= profileRevision
+      ? privateSnapshot.chart
+      : null;
   const chartTabs = privateKundaliTabs(authoritativePanel ? currentSnapshot : null);
   const activeChartType = chartTabs.includes(chartType) ? chartType : (chartTabs[0] ?? "D1");
   const panelChart = authoritativePanel ? selectPrivateKundaliChart(currentSnapshot, activeChartType) : kundaliChart;
@@ -578,21 +586,16 @@ function ChatInterfaceContent({
   const shownTradition = privateSnapshot?.room === conversationId ? privateSnapshot.tradition ?? activeTradition : activeTradition;
   const panelMethodLabel = authoritativePanel ? privateKundaliMethodLabel(currentSnapshot) : null;
 
-  const invalidatePrivateKundali = useCallback((revision: number) => {
+  const observePrivateKundaliRevision = useCallback((revision: number) => {
     if (!Number.isSafeInteger(revision) || revision <= observedRevision.current) return false;
     observedRevision.current = revision;
     chartRequest.current?.abort();
-    setPrivateSnapshot(null);
     return true;
   }, []);
 
   const refreshPrivateKundaliRef = useRef<(() => Promise<void>) | null>(null);
-  const refreshPrivateKundali = useCallback(async (revision?: number) => {
-    if (!authoritativePanel) return;
-    if (revision !== undefined && Number.isSafeInteger(revision)) void refreshPrefill(revision);
-    if (revision !== undefined && revision <= observedRevision.current) return;
-    if (revision !== undefined) invalidatePrivateKundali(revision);
-    if (editingBirthProfile.current) return;
+  const refreshPrivateKundali = useCallback(async () => {
+    if (!authoritativePanel || editingBirthProfile.current) return;
     chartRequest.current?.abort();
     const request = new AbortController();
     chartRequest.current = request;
@@ -634,8 +637,19 @@ function ChatInterfaceContent({
       setChartType("Natal");
       void refreshPrivateKundaliRef.current?.();
     }
-  }, [authoritativePanel, conversationId, invalidatePrivateKundali, refreshPrefill, noteChartConsent]);
+  }, [authoritativePanel, conversationId, refreshPrefill, noteChartConsent]);
   useEffect(() => { refreshPrivateKundaliRef.current = () => refreshPrivateKundali(); }, [refreshPrivateKundali]);
+
+  const handlePrivateProfileChange = useCallback((revision?: number) => {
+    if (!authoritativePanel) return;
+    if (revision !== undefined) {
+      if (!Number.isSafeInteger(revision)) return;
+      void refreshPrefill(revision);
+      if (!observePrivateKundaliRevision(revision)) return;
+      setPrivateSnapshot(null);
+    }
+    void refreshPrivateKundali();
+  }, [authoritativePanel, observePrivateKundaliRevision, refreshPrefill, refreshPrivateKundali]);
 
   useEffect(() => {
     if (!authoritativePanel) return;
@@ -646,7 +660,7 @@ function ChatInterfaceContent({
       void refreshPrivateKundali();
     };
     const receive = (event: MessageEvent) => {
-      if (typeof event.data === "number") void refreshPrivateKundali(event.data);
+      if (typeof event.data === "number") handlePrivateProfileChange(event.data);
     };
     const visible = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("focus", refresh);
@@ -662,7 +676,7 @@ function ChatInterfaceContent({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [currentUserId, authoritativePanel, refreshPrefill, refreshPrivateKundali]);
+  }, [currentUserId, authoritativePanel, handlePrivateProfileChange, refreshPrefill, refreshPrivateKundali]);
 
   // A chart-consent change: a refusal clears the panel at once and cancels any chart request in flight; a grant
   // fetches the chart again. Either way, responses to earlier requests are discarded (consentGeneration).
@@ -709,11 +723,15 @@ function ChatInterfaceContent({
   }, [conversationId, noteChartConsent]);
 
   useEffect(() => {
-    if (profileEvent?.room !== conversationId) return;
+    if (!authoritativePanel || profileRevision < 0) return;
     let active = true;
-    queueMicrotask(() => { if (active) void refreshPrivateKundali(profileEvent.revision); });
+    queueMicrotask(() => {
+      if (!active) return;
+      void refreshPrefill(profileRevision);
+      if (observePrivateKundaliRevision(profileRevision)) void refreshPrivateKundali();
+    });
     return () => { active = false; };
-  }, [profileEvent, conversationId, refreshPrivateKundali]);
+  }, [authoritativePanel, conversationId, profileRevision, observePrivateKundaliRevision, refreshPrefill, refreshPrivateKundali]);
 
   useEffect(() => {
     if (!roomLive) return;
@@ -781,10 +799,10 @@ function ChatInterfaceContent({
 
   // Clear transitioning overlay
   useEffect(() => {
-    if (intake.transitioning && (isLoading || messages.length > 0 || inFlightRef.current)) {
-      intake.clearTransition();
+    if (transitioning && (isLoading || messages.length > 0 || inFlightRef.current)) {
+      clearTransition();
     }
-  }, [intake.transitioning, isLoading, messages.length, intake.clearTransition]);
+  }, [transitioning, isLoading, messages.length, clearTransition]);
 
   // Mobile keyboard handling
   useEffect(() => {
@@ -803,7 +821,7 @@ function ChatInterfaceContent({
 
   // AI chat: fetch birth profile and compute kundali chart + info cards
   useEffect(() => {
-    if (!showKundali || authoritativePanel) return;
+    if (!showKundali || authoritativePanel || kundaliChart) return;
     let cancelled = false;
     const fetchAndCompute = async () => {
       try {
@@ -823,7 +841,6 @@ function ChatInterfaceContent({
         if (profile.latitude == null || profile.longitude == null) {
           return;
         }
-        if (kundaliChart) return;
         const result = computeKundali(
           profile.fullName ?? "Seeker",
           profile.dateOfBirth,
@@ -875,7 +892,7 @@ function ChatInterfaceContent({
     };
     void fetchAndCompute();
     return () => { cancelled = true; };
-  }, [showKundali, authoritativePanel, verifyLegacyChart, legacyChartReload]);
+  }, [showKundali, authoritativePanel, kundaliChart, verifyLegacyChart, legacyChartReload]);
 
   const handleBilling = (billing: BillingInfo) => {
     if (billing.sessionId) setSessionId(billing.sessionId);
@@ -914,7 +931,7 @@ function ChatInterfaceContent({
         intake.applyProfileUpdate(update);
         if (authoritativePanel) {
           if (update.revision !== undefined) profileChannel.current?.postMessage(update.revision);
-          void refreshPrivateKundali(update.revision);
+          handlePrivateProfileChange(update.revision);
         }
       },
       onPrivateKundali: authoritativePanel ? () => { void refreshPrivateKundali(); } : undefined,
@@ -1111,7 +1128,7 @@ function ChatInterfaceContent({
     }
     setShowEditIntake(false);
     if (authoritativePanel) {
-      invalidatePrivateKundali(saved);
+      if (observePrivateKundaliRevision(saved)) setPrivateSnapshot(null);
       profileChannel.current?.postMessage(saved);
       await refreshPrivateKundali();
       return;
@@ -1558,7 +1575,7 @@ function ChatInterfaceContent({
             refreshProfile={refreshPrefill}
             onRecorded={(revision) => {
               profileChannel.current?.postMessage(revision);
-              void refreshPrivateKundali(revision);
+              handlePrivateProfileChange(revision);
             }}
           />
         )}

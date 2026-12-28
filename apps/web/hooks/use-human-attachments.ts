@@ -15,6 +15,11 @@ export function useHumanAttachments(room: string | null, account: string) {
   const [draft, setDraft] = useState<{ scope: string; files: DraftFile[] }>({ scope, files: [] });
   const [notice, setNotice] = useState<{ scope: string; message: string }>();
   const [busyScope, setBusyScope] = useState<string | null>(null);
+  if (draft.scope !== scope) {
+    setDraft({ scope, files: [] });
+    setNotice(undefined);
+    setBusyScope(null);
+  }
   const lifecycle = useRef<{ scope: string; controller: AbortController; uploading: boolean } | null>(null);
   if (draft.scope !== scope) {
     setDraft({ scope, files: [] });

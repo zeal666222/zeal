@@ -122,7 +122,7 @@ export function BirthIntakeModal({
     };
 
     onSubmit(data);
-  }, [canSubmit, fullName, dateOfBirth, timeUnknown, timeOfBirth, placeOfBirth, coords, primaryConcern, expectedRevision, privateKundali, shareWithConsultants, onSubmit]);
+  }, [canSubmit, fullName, dateOfBirth, timeUnknown, timeOfBirth, placeOfBirth, coords, primaryConcern, expectedRevision, privateKundali, shareWithConsultants, existingProfile?.shareWithConsultants, onSubmit]);
 
   const handleTimeToggle = useCallback(() => {
     setTimeUnknown((prev) => {
