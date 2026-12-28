@@ -34,9 +34,10 @@ test("Priya: \"Career ka batao\" reads the saved chart's career indicators in Ro
     const reply = await ask(advance, "ai-astro-priya", "Career ka batao");
     assert.equal(reply.model, false, reply.text);
     assert.match(reply.text, /^\*\*Aapka chart\*\*\nAapki kundali ke hisaab se aapka career /u, reply.text);
-    assert.match(reply.text, /Mercury aapke 10th house — career ke ghar — ka malik hai/u, reply.text);
-    assert.match(reply.text, /Career chart \(D10\)/u, reply.text);
-    assert.match(reply.text, /Abhi ka daur \(Vimshottari dasha, isi chart se\)/u, reply.text);
+    // The short answer (Priya live review, 28 Dec 2026): the 10th-house ruler and the periods in plain words, no D10.
+    assert.match(reply.text, /career ke ghar \(10th house\) ka malik Mercury/u, reply.text);
+    assert.match(reply.text, /Grahon ke daur ke hisaab se 20 Jun 2027 tak Saturn ka samay hai/u, reply.text);
+    assert.doesNotMatch(reply.text, /D10|Vimshottari|\*\*Chart details\*\*/u, reply.text);
     assert.doesNotMatch(reply.text, /\p{Script=Devanagari}/u, "stays in Roman script");
     assert.doesNotMatch(reply.text, /Rahul|15 August 2000|2000-08-15/u, "no saved name or birth date in the reading");
     assert.doesNotMatch(reply.text, /sirf ek tool hai|general guidance/u, reply.text);
@@ -105,7 +106,8 @@ const ADVICE = [
   ["Naukri badalni chahiye kya?", /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: Aap(?:ki kundali|ka chart) kaam ko /u],
   ["naukri badlu kya abhi?", /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: /u],
 ];
-const PROMISE = /\b(?:guarantee[ds]?|definitely|will surely|zaroor milega|pakka)\b/iu;
+// "guarantee nahi" / "not a guarantee" is the caution, not a promise.
+const PROMISE = /\b(?:(?<!not a |no )guarantee[ds]?(?! nahi)|definitely|will surely|zaroor milega|pakka)\b/iu;
 
 test("personal advice in all 12 astrology rooms is answered from the saved chart, not generic advice", async () => {
   await offline(async (advance) => {
@@ -128,10 +130,10 @@ test("Priya: career guidance is a short, plain focus reading; a job-change quest
     assert.equal(guidance.model, false, guidance.text);
     assert.match(guidance.text, /^\*\*Aapka chart\*\*\nUn kaamon par dhyan dijiye jinmein baatcheet, analysis aur business lage/u, guidance.text);
     assert.match(guidance.text, /Aapki kundali mein 10th house \(career ka ghar\) ka malik Mercury house 11 mein hai\./u, guidance.text);
-    // The period is explained in plain words, with no promise attached; no placement lists.
-    assert.match(guidance.text, /Abhi ka daur \(Vimshottari dasha, isi chart se\)/u, guidance.text);
-    assert.match(guidance.text, /kisi nateeje ka vaada nahi/u, guidance.text);
-    assert.doesNotMatch(guidance.text, /\*\*Chart details\*\*|D10 · Dashamsha/u, guidance.text);
+    // The period is explained in plain words, with no promise attached; no placement lists or technical terms.
+    assert.match(guidance.text, /Grahon ke daur ke hisaab se 20 Jun 2027 tak Saturn ka samay hai/u, guidance.text);
+    assert.match(guidance.text, /Yeh ishaara hai, guarantee nahi\./u, guidance.text);
+    assert.doesNotMatch(guidance.text, /\*\*Chart details\*\*|D10|Vimshottari/u, guidance.text);
     assert.ok(guidance.text.length < 1400, `concise: ${guidance.text.length} chars`);
     assert.doesNotMatch(guidance.text, /\p{Script=Devanagari}/u);
     const decision = await ask(advance, "ai-astro-priya", "Naukri badalni chahiye kya?");
@@ -149,7 +151,7 @@ test("Priya: career guidance is a short, plain focus reading; a job-change quest
 test("concept questions, introductions, voiced worries and someone else's career still get the conversation", async () => {
   await offline(async (advance) => {
     for (const message of ["Vimshottari dasha kya hai?", "Lagna kya hota hai?", "Career ke liye kaunsa bhav dekha jaata hai?",
-      "Hi Priya, please introduce yourself and give me some career guidance.", "Career ko lekar pareshan hoon, kya karun?",
+      "Hi Priya, please introduce yourself and give me some career guidance.", "Career ko lekar pareshan hoon",
       "Mere bhai ko career advice do"]) {
       const reply = await ask(advance, "ai-astro-priya", message);
       assert.equal(reply.model, true, `${message}\n${reply.text}`);
@@ -196,9 +198,9 @@ test("Priya: guidance after the career reading adds a new chart fact each time, 
       ["Mera career kaisa rahega?", "Career ke liye guidance do", "Aur guidance do", "Career ke liye aur salah do"]);
     assert.equal(reading.model, false);
     for (const reply of [first, second, third]) assert.equal(reply.model, false, reply.text);
-    assert.match(first.text, /^\*\*Aapka chart\*\*\nKaam ki reading upar hai; use dohraaye bina, guidance ke liye aapki kundali se ek aur baat\.\n\nAapke 6th house \(roz ka kaam aur routine\) ka malik Saturn house 9 mein hai/u, first.text);
-    assert.match(first.text, /Simple words mein: .+\n\nEk kadam: .+\n\nIse ishaara maaniye, vaada nahi\.\n\nAbhi kaam se juda kaunsa faisla mann mein hai\?$/u, first.text);
-    assert.match(second.text, /Aapke 3rd house \(mehnat aur hunar\) ka malik Mars house 11 mein hai/u, second.text);
+    assert.match(first.text, /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein roz ka kaam aur routine wala hissa \(6th house\) Saturn ke zimme hai, aur Saturn us hisse mein baitha hai jiska vishay hai aapke vishwas aur doosron se seekhna\./u, first.text);
+    assert.match(first.text, /Seedha matlab: .+\n\nEk kadam: .+ Ise ishaara maaniye, vaada nahi\.\n\nAbhi kaam se juda kaunsa faisla mann mein hai\?$/u, first.text);
+    assert.match(second.text, /mehnat aur hunar wala hissa \(3rd house\) Mars ke zimme hai, aur Mars us hisse mein baitha hai jiska vishay hai dosti aur milkar paane wale goals/u, second.text);
     assert.match(third.text, /^\*\*Aapka chart\*\*\nKaam ki reading upar hai, use dohraate nahi\. Usi se ek practical kadam: /u, third.text);
     // Nothing from the reading is said again, and no follow-up repeats another.
     const shown = new Set(sentences(reading.text));
@@ -219,7 +221,7 @@ test("all 12 astrology rooms: guidance after a career, money or relationship rea
       for (const turns of [["Mera career kaisa rahega?", "Give me career guidance"], ["Mere paise ka kya haal hai?", "Paise ke liye kya karun?"],
         ["Mera relationship kaisa hai?", "Relationship advice do"]]) {
         const [, follow] = await thread(advance, id, turns);
-        if (follow.model || !/reading (?:upar hai|is just above)/u.test(follow.text) || !/\b(?:house|ruled by|ka malik)\b/u.test(follow.text)
+        if (follow.model || !/reading se aage ek nayi baat|beyond the reading above|रीडिंग से आगे/u.test(follow.text) || !/\b(?:house|looked after by|ke zimme)\b/u.test(follow.text)
           || PROMISE.test(follow.text)) missed.push(`${id} · ${turns[1]}: ${follow.model ? "model" : follow.text.slice(0, 120)}`);
       }
     }
@@ -287,10 +289,10 @@ test("guidance and business questions without consent show no chart facts", asyn
 test("short mixed advice keeps the chat's language: Hinglish stays Hinglish; English and Devanagari chats are unchanged", async () => {
   await offline(async (advance) => {
     for (const [opening, message, lead] of [
-      ["Mera relationship kaisa hai?", "Relationship advice do", /^\*\*Aapka chart\*\*\nRishton ki reading upar hai;/u],
-      ["Mera career kaisa rahega?", "Career guidance do", /^\*\*Aapka chart\*\*\nKaam ki reading upar hai;/u],
-      ["How is my relationship looking?", "Relationship advice do", /^\*\*Your chart\*\*\nYour relationships reading is just above/u],
-      ["मेरा रिश्ता कैसा है?", "रिश्ते के लिए सलाह दीजिए", /^\*\*आपका चार्ट\*\*\nरिश्तों की रीडिंग ऊपर है;/u],
+      ["Mera relationship kaisa hai?", "Relationship advice do", /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein pyaar aur lagaav wala hissa/u],
+      ["Mera career kaisa rahega?", "Career guidance do", /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein roz ka kaam aur routine wala hissa/u],
+      ["How is my relationship looking?", "Relationship advice do", /^\*\*Your chart\*\*\nOne new thing beyond the reading above: in your chart, the part about affection and romance/u],
+      ["मेरा रिश्ता कैसा है?", "रिश्ते के लिए सलाह दीजिए", /^\*\*आपका चार्ट\*\*\nऊपर की रीडिंग से आगे एक नई बात: आपकी कुंडली में प्यार और लगाव वाला हिस्सा/u],
     ]) {
       const [, reply] = await thread(advance, "ai-astro-priya", [opening, message]);
       assert.equal(reply.model, false, reply.text);

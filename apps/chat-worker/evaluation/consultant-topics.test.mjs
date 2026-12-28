@@ -38,7 +38,8 @@ const NUMERO = (c) => hindi(c)
 const DATE = /\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर) 20\d\d/u;
 const HOUSE_LIST = /House 7 \(|घर 7 \(|planets in it|ismein koi grah nahi|\*\*(?:For your question|Aapke sawal ke liye)\*\*/u;
 const TECHNICAL = /\*\*(?:Chart details|चार्ट की जानकारी)\*\*|^(?:Method|तरीका):|how astrology reads it|astrology ise aise padhti|ज्योतिष इसे ऐसे पढ़ता/mu;
-const CERTAIN = /\bwill (?:marry|meet|get|earn|become)\b|definitely|guaranteed?|pakka hoga|zaroor hoga|ज़रूर होगा|गारंटी/iu;
+// "Yeh ishaara hai, guarantee nahi" / "not a guarantee" is the caution itself, not a promise.
+const CERTAIN = /\bwill (?:marry|meet|get|earn|become)\b|definitely|(?<!not a |no )guaranteed?(?! nahi)|pakka hoga|zaroor hoga|ज़रूर होगा|गारंटी(?! नहीं)/iu;
 
 const results = new Map();
 await offline(async (advance) => {

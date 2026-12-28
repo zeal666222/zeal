@@ -65,8 +65,11 @@ test("all 44 consultants were covered", () => assert.equal(results.size, 44));
 test("astrologers: a repeat gets one brief line, 'simple words' restates the reading, details only when asked", () => {
   for (const c of of("ASTROLOGER")) {
     const [, career, repeat, simple, health, details] = results.get(c.id);
-    // Career and health readings end with a brief, verified chart-details block (at most four short lines).
-    for (const reply of [career, health]) {
+    // The first career answer is short, with no chart-details block (Priya live review, 28 Dec 2026); health readings
+    // end with a brief, verified chart-details block (at most four short lines).
+    assert.ok(career.local, `${c.id}: ${career.message}`);
+    assert.doesNotMatch(career.text, DETAILS, `${c.id}: no details block in the short career answer\n${career.text}`);
+    for (const reply of [health]) {
       assert.ok(reply.local, `${c.id}: ${reply.message}`);
       const block = reply.text.split(DETAILS)[1]?.split("\n\n")[0].trim().split("\n") ?? [];
       assert.ok(block.length >= 1 && block.length <= 4, `${c.id}: brief chart details\n${reply.text}`);
