@@ -282,7 +282,8 @@ export function plainCareerTiming(snapshot: PrivateKundaliChart, i: number, lead
  *  "brief" (the default for a first career question): the answer, why from the chart, the period in plain words, one
  *  step and one question. "worried": the same, opening with a word of understanding. "shown": the full reading. */
 export function careerConsultation(snapshot: PrivateKundaliChart, i: number, consultantId: string | undefined, names: Names,
-  show: "hidden" | "shown" | "only" | "focus" | "brief" | "worried" = "hidden", timingAsked = false) {
+  show: "hidden" | "shown" | "only" | "focus" | "brief" | "worried" = "hidden", timingAsked = false,
+  ask: { challenge?: boolean; month?: boolean; seeking?: boolean } = {}) {
   const western = snapshot.provenance.method.startsWith("western-");
   const chart = snapshot.chart;
   const tenth = houseFacts(chart, 10);
@@ -405,12 +406,47 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
     // After the period line the answer drops its own "from your chart" lead, so the chart is named once.
     const lead = timingAsked && plainTiming ? opening.replace(/^(?:Reading your chart, |आपके चार्ट के हिसाब से |आपकी कुंडली के हिसाब से |Aapke chart ke hisaab se |Aapki kundali ke hisaab se )/u, "") : opening;
     const answer = `${lead.charAt(0).toUpperCase() + lead.slice(1)} ${reason[i]}${promise}`;
+    // "Konse month mein?": the chart gives a leaning over months, not a month (live UAT, 29 Dec 2026).
+    const month = !ask.month ? "" : western ? [" Which exact month, the chart can't say.", " ठीक किस महीने में, यह चार्ट से तय नहीं होता।",
+      " Theek kis mahine mein, yeh chart se tay nahi hota."][i]! : [" Which exact month, the chart can't say; take the stretch above as the leaning.",
+      " ठीक किस महीने में, यह कुंडली से तय नहीं होता; ऊपर वाले समय को झुकाव मानिए।",
+      " Theek kis mahine mein, yeh kundali se tay nahi hota; upar wale samay ko jhukaav maaniye."][i]!;
+    // Looking for work: a search step built on the seeker's strengths, and a question about the search.
+    const seekStep: Tri = [`this week, pick three openings that use ${role[0]}, tailor your CV to each, and apply.`,
+      `इस हफ़्ते ऐसी तीन जगहें चुनिए जहाँ ${role[1]} काम आए, हर एक के लिए CV थोड़ा बदलिए और अप्लाई कीजिए।`,
+      `is hafte aisi teen jagah chuniye jahan ${role[2]} kaam aaye, har ek ke liye CV thoda badaliye aur apply kijiye.`];
+    const seekQuestion: Tri = ["What kind of role are you applying for right now?", "अभी आप किस तरह के काम के लिए अप्लाई कर रहे हैं?",
+      "Abhi aap kis tarah ke kaam ke liye apply kar rahe hain?"];
+    // "Kya problem hogi?": the likely difficulty at work, from the same chart facts, in everyday words. The first that
+    // applies: a weak placement, the 10th-house pull to risk, a slow period, late credit (unless the answer said so).
+    const slow = !western && [snapshot.summaries?.periods?.mahadasha, snapshot.summaries?.periods?.antardasha].includes("Saturn");
+    const challenge: Tri | undefined = !ask.challenge ? undefined : weak.length ? [
+      `The likely difficulty: ${themeOf(weak[0]!.planet, 0)} don't come on their own for you; they need practice, so expect to work at them.`,
+      `संभावित दिक्कत: ${themeOf(weak[0]!.planet, 1)} आपके लिए अपने आप नहीं आते, इन्हें अभ्यास से बनाना होगा।`,
+      `Sambhavit dikkat: ${themeOf(weak[0]!.planet, 2)} aapke liye apne aap nahi aate, inhe practice se banana padega.`]
+      : rahuTenth ? [
+        "The likely difficulty: a pull toward quick, unusual or risky moves at work, so think a big change through before you make it.",
+        "संभावित दिक्कत: काम में जल्दी, अलग या जोखिम भरे कदम की ओर खिंचाव, इसलिए कोई बड़ा बदलाव सोच-समझकर कीजिए।",
+        "Sambhavit dikkat: kaam mein jaldi, alag ya risky kadam ki taraf khinchav, isliye koi bada badlav soch-samajhkar kijiye."]
+      : slow ? [
+        "The likely difficulty: results come slowly in this stretch, and it can be tempting to give up midway, so keep a steady routine.",
+        "संभावित दिक्कत: इस दौर में नतीजे धीरे आते हैं और बीच में हिम्मत टूट सकती है, इसलिए नियमित रूप से लगे रहिए।",
+        "Sambhavit dikkat: is daur mein nateeje dheere aate hain aur beech mein himmat toot sakti hai, isliye niyamit roop se lage rahiye."]
+      : gap !== undefined ? [
+        "The likely difficulty: your work may be noticed late, so make sure the right people see what you do.",
+        "संभावित दिक्कत: आपके काम पर ध्यान देर से जा सकता है, इसलिए सही लोगों तक अपना काम पहुँचाइए।",
+        "Sambhavit dikkat: aapke kaam par dhyan der se ja sakta hai, isliye sahi logon tak apna kaam pahunchaiye."]
+      : [
+        "The likely difficulty: finding the role that fits can take patience, so apply widely and don't judge yourself by the first few replies.",
+        "संभावित दिक्कत: सही काम मिलने में थोड़ा धैर्य लग सकता है, इसलिए कई जगह कोशिश कीजिए और पहले कुछ जवाबों से ख़ुद को मत आँकिए।",
+        "Sambhavit dikkat: sahi kaam milne mein thoda dhairya lag sakta hai, isliye kai jagah koshish kijiye aur pehle kuch jawabon se khud ko mat aankiye."];
     return [
       show === "worried" ? understand[i] : "",
-      timingAsked && plainTiming ? plainTiming : answer,
+      timingAsked && plainTiming ? plainTiming + month : answer,
       timingAsked && plainTiming ? answer : plainTiming,
-      STEP[i] + voice.step(role)[i],
-      voice.question[i],
+      challenge?.[i] ?? "",
+      STEP[i] + (ask.seeking ? seekStep : voice.step(role))[i],
+      (ask.seeking ? seekQuestion : voice.question)[i],
     ].filter(Boolean).join("\n\n");
   }
   // "Agle kuch mahino mein career ke liye kis cheez par focus karun?": the answer first, from the same chart factors,

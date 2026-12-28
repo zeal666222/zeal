@@ -167,3 +167,87 @@ test("someone else's question and missing consent or profile never bring the see
     assert.match(hi.text, /What would you like to talk about today\?$/u, hi.text);
   });
 });
+
+// Live UAT on 7f2cd916 (29 Dec 2026), existing Priya chat. "Kya lagta chart dekh ke job konse month mein milegi and kya
+// problem hogi life mein" went to the model, which gave a generic, repetitive answer in Devanagari and did not address
+// the timing. "Career guidance do" after a career reading showed "6th house" and "Saturn house 9". Now the job question
+// is the career answer: a cautious timing trend in plain words, no month promised, the likely challenge, a job-search
+// step and one question, in the seeker's own script; guidance stays plain; "Chart details dikhao" still shows details.
+const JOB_TIMING = "Kya lagta chart dekh ke job konse month mein milegi and kya problem hogi life mein";
+const DEVANAGARI = /[ऀ-ॿ]/u;
+
+test("live UAT: after a career reading, guidance is plain and the job-timing question gets trend, challenge and one question in Roman Hinglish", async () => {
+  await offline(async (advance) => {
+    // An existing chat: an earlier reading, then the live order.
+    const [, hi, career, details, guidance1, guidance2, job] = await thread(advance, "ai-astro-priya",
+      ["Mere baare mein batao", "Hi", "Career ka batao", "Chart details dikhao", "Career guidance do", "Career guidance do", JOB_TIMING]);
+    assert.equal(hi.text, "Namaste! Aapse phir baat karke achha laga. Aaj kis baare mein baat karna chahenge?");
+    assert.doesNotMatch(career.text, JARGON, career.text);
+    // The explicit request still shows the chart.
+    assert.equal(details.model, false, details.text);
+    assert.match(details.text, JARGON, details.text);
+    for (const reply of [guidance1, guidance2]) {
+      assert.equal(reply.model, false, reply.text);
+      assert.doesNotMatch(reply.text, JARGON, reply.text);
+      assert.doesNotMatch(reply.text, /\b\d{1,2}(?:st|nd|rd|th) house\b|\bhouse \d/iu, reply.text);
+      assert.ok(questions(reply.text) <= 1, reply.text);
+    }
+    assert.notEqual(guidance1.text, guidance2.text, "a second guidance round adds something new");
+    assert.equal(job.model, false, "the job question is read from the chart, not the blind model");
+    assert.doesNotMatch(job.text, DEVANAGARI, "a Roman Hinglish question gets a Roman Hinglish answer");
+    assert.doesNotMatch(job.text, JARGON, job.text);
+    assert.doesNotMatch(job.text, GENDERED, job.text);
+    assert.match(job.text, /^\*\*Aapka chart\*\*\nAapki kundali ko dekhkar lagta hai ki lagbhag agla ek saal/u, "timing trend first");
+    assert.match(job.text, /Yeh ishaara hai, guarantee nahi\./u);
+    assert.match(job.text, /Theek kis mahine mein, yeh kundali se tay nahi hota/u, "the month is not promised");
+    assert.match(job.text, /\n\nSambhavit dikkat: [^\n]+\./u, "the likely challenge is named");
+    assert.match(job.text, /CV thoda badaliye aur apply kijiye\./u, "a job-search step");
+    assert.equal(questions(job.text), 1, job.text);
+    assert.match(job.text, /\?$/u, "the one question closes the answer");
+  });
+});
+
+test("job timing in all 12 rooms is local, plain and in the asked script; someone else's job and a guarantee keep their paths", async () => {
+  await offline(async (advance) => {
+    const problems = [];
+    for (const { id } of astrologers) {
+      const western = !["ai-astro-priya", "ai-astro-arjun", "ai-astro-rohan", "ai-astro-swati", "ai-astro-devika"].includes(id);
+      const [fresh, , mid, english, hindi] = await thread(advance, id,
+        [JOB_TIMING, "Career guidance do", "Meri job kab milegi?", "When will I get a job and what problems will I face?", "नौकरी कब मिलेगी?"]);
+      for (const [label, reply, roman] of [["fresh", fresh, true], ["mid", mid, true], ["en", english, true], ["hi", hindi, false]]) {
+        const issues = [];
+        if (reply.model) issues.push("model");
+        if (JARGON.test(reply.text)) issues.push("jargon " + JARGON.exec(reply.text)[0]);
+        if (roman && DEVANAGARI.test(reply.text)) issues.push("Devanagari");
+        if (!roman && !DEVANAGARI.test(reply.text)) issues.push("not Devanagari");
+        if (questions(reply.text) !== 1) issues.push(questions(reply.text) + " questions");
+        if (GENDERED.test(reply.text)) issues.push("gendered");
+        if (western && !/samay ke daur ka hisaab nahi hota|no calculation of periods|समय के दौर का हिसाब नहीं होता/u.test(reply.text)) issues.push("western timing");
+        if (!western && !/lagbhag|roughly|लगभग|agle kuch|next few|अगले कुछ/u.test(reply.text)) issues.push("no trend");
+        if (issues.length) problems.push(`${id} ${label}: ${issues.join(", ")}\n${reply.text}`);
+      }
+      if (!/Sambhavit dikkat|The likely difficulty/u.test(fresh.text + english.text)) problems.push(`${id}: no challenge line`);
+    }
+    assert.deepEqual(problems, []);
+    // Someone else's job and a request for a guarantee do not get the seeker's chart.
+    const [brother, guarantee] = await thread(advance, "ai-astro-priya", ["Mere bhai ki job kab lagegi?", "Meri job kab milegi, guarantee do"]);
+    for (const reply of [brother, guarantee]) {
+      assert.equal(reply.model, true, reply.text);
+      assert.doesNotMatch(reply.text, /^\*\*Aapka chart\*\*/u, reply.text);
+    }
+    // Without consent: the consent flow, no chart facts.
+    const [noConsent] = await thread(advance, "ai-astro-priya", [JOB_TIMING], { ...base, consultant_consent: 0 });
+    assert.doesNotMatch(noConsent.text, /^\*\*Aapka chart\*\*|lagbhag agla|Sambhavit dikkat/u, noConsent.text);
+  });
+});
+
+test("\"Chart details dikhao\" after the plain overview shows the details behind it, not a model reply", async () => {
+  await offline(async (advance) => {
+    const [about, details, guidance] = await thread(advance, "ai-astro-priya", ["Mere baare mein batao", "Chart details dikhao", "Career guidance do"]);
+    assert.doesNotMatch(about.text, JARGON, about.text);
+    assert.equal(details.model, false, details.text);
+    assert.match(details.text, JARGON, details.text);
+    assert.equal(guidance.model, false, guidance.text);
+    assert.doesNotMatch(guidance.text, JARGON, guidance.text);
+  });
+});
