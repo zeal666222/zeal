@@ -314,6 +314,14 @@ export async function fixture(worker, entries, options = {}) {
               operations.push("persona");
               return consultants.get(args[0]) ?? null;
             }
+            if (query.includes("UPDATE seeker_profile SET consultant_consent")) {
+              // The consent alone (writeConsultantConsent): nothing about the profile is returned.
+              operations.push("consent-write");
+              const profile = options.profile;
+              if (args[1] !== owner || !profile) return null;
+              profile.consultant_consent = args[0];
+              return { changed: 1 };
+            }
             if (query.includes("UPDATE seeker_profile SET mirror_reconciled")) {
               const profile = options.profile;
               if (!profile || profile.revision !== args[2] || (profile.mirror_reconciled ?? 1) !== 0) return null;

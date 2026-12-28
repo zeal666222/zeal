@@ -255,7 +255,7 @@ export const chartConsentWithdrawnNotice = "This chart reply is hidden because y
 
 /** The local acknowledgement for a consent decision. It never contains a profile value. */
 export function chartConsentReply(decision: "refuse" | "grant" | "refused" | "refuse-unsaved" | "grant-unsaved" | "grant-confirm",
-  language: "en" | "hi" | "mixed" | "hinglish" | "roman-hi" | string) {
+  language: "en" | "hi" | "mixed" | "hinglish" | "roman-hi" | string, everywhere = false) {
   const hindi = language === "hi" || language === "mixed";
   const roman = !hindi && language !== "en";
   // A grant the room could not tell was sent after the withdrawal (stale, or from a client that reports no consent
@@ -275,6 +275,17 @@ export function chartConsentReply(decision: "refuse" | "grant" | "refused" | "re
     return hindi ? "मैं अभी आपकी अनुमति सहेज नहीं सका, इसलिए मैं अभी भी आपके सहेजे गए जन्म विवरण का उपयोग नहीं करूँगा। कृपया थोड़ी देर बाद फिर से कोशिश करें।"
       : roman ? "Main abhi aapki permission save nahi kar paaya, isliye main abhi bhi aapki saved birth details use nahi karunga. Thodi der baad dobara koshish kijiye."
       : "I couldn't save your permission just now, so I still won't use your saved birth details. Please try again in a moment.";
+  }
+  // Saved on the profile (28 Dec 2026): the choice applies in every astrology chat, and the reply says so.
+  if (decision === "refuse" && everywhere) {
+    return hindi ? "ठीक है। अब आपके सहेजे गए जन्म विवरण न यहाँ इस्तेमाल होंगे, न आपकी बाकी astrology चैट में, और आपकी कुंडली की गणना भी नहीं होगी, जब तक आप फिर से अनुमति न दें। मैं astrology के सामान्य सवालों में मदद कर सकता हूँ। बाद में अनुमति देना चाहें तो लिखिए: \"You can use my saved birth details\"।"
+      : roman ? "Theek hai. Ab aapki saved birth details na yahan use hongi, na aapke baaki astrology chats mein, aur aapki kundali calculate nahi hogi, jab tak aap dobara permission na dein. Main astrology ke general sawaalon mein madad kar sakta hoon. Baad mein permission dena chahein to likhiye: \"You can use my saved birth details\"."
+      : "Understood. Your saved birth details won't be used and your chart won't be calculated, here or in your other astrology chats, until you allow it again. I can still help with general astrology questions. If you change your mind, say \"You can use my saved birth details\".";
+  }
+  if (decision === "grant" && everywhere) {
+    return hindi ? "धन्यवाद। अब मैं आपके सहेजे गए जन्म विवरण से कुंडली पढ़ सकता हूँ, यहाँ भी और आपकी बाकी astrology चैट में भी, जब तक आप मना न करें। जब चाहें, रीडिंग के लिए पूछिए।"
+      : roman ? "Shukriya. Ab main aapki saved birth details se kundali padh sakta hoon, yahan bhi aur aapke baaki astrology chats mein bhi, jab tak aap mana na karein. Jab chahein, reading ke liye poochiye."
+      : "Thank you. I can now use your saved birth details for chart readings, here and in your other astrology chats, until you say otherwise. Ask for a reading whenever you're ready.";
   }
   if (decision === "refuse") {
     return hindi ? "ठीक है। इस बातचीत में मैं आपके सहेजे गए जन्म विवरण का उपयोग नहीं करूँगा और आपकी कुंडली की गणना नहीं करूँगा। मैं ज्योतिष के सामान्य प्रश्नों में मदद कर सकता हूँ। अगर आप बाद में अनुमति देना चाहें, तो लिखें: \"आप मेरे सहेजे गए जन्म विवरण का उपयोग कर सकते हैं\"।"
