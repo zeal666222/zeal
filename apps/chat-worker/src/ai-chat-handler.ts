@@ -31,6 +31,7 @@ import { withStructuralSafety } from "./domain/structural-safety";
 import { boundaryReply, hasUnsafeMedicalClaim, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
 import { resolveChatPreferences } from "./support/language";
 import { resolveCommunication } from "./support/multilingual";
+import { keepRomanScript } from "./support/script-consistency";
 import { minimizeChatText, redactBirthData } from "./chat-privacy";
 import { AIUnavailableError } from "./ai-engine";
 import { LocalMockError } from "../../../packages/local-ai/mock";
@@ -1266,12 +1267,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // No mid-conversation self-introduction unless the seeker asked who the consultant is (BUG-018).
             const reintroduced = (text: string) => !introduction && requestBoundary(trimmed, undefined, multilingual) !== "identity"
               && priorMessages.some(({ sender_id }) => sender_id === persona.userId) ? withoutReintroduction(text, persona.name) : text;
-            const candidate = (reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
+            // A Roman-script conversation keeps one script: a stray Devanagari word is written in Roman (28 Dec 2026).
+            const candidate = keepRomanScript(reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
               ? withoutGraphGuidance(read.candidate, graph) : read.candidate), persona.category, language), persona.category), {
               category: persona.category, specialties: persona.specialties,
               chartAvailable: personalChartReady(),
               roomSpread: isTarot && priorMessages.some(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread"),
-            }, language), persona.gender, language)));
+            }, language), persona.gender, language)), language);
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
