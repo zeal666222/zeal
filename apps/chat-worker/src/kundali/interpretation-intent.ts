@@ -79,6 +79,9 @@ export type InterpretationIntent = {
   outlook?: boolean;
   /** "Meri shaadi kab hogi?": the relationship reading with the period tendencies, and no date promised. */
   marriageTiming?: boolean;
+  /** Two or more life topics asked again right after a short reading that already covered them all (28 Dec 2026):
+   *  the count of such turns in a row, so each one adds a different chart detail instead of the same reading. */
+  alreadyCovered?: number;
   /** Dual-tradition rooms only: which verified chart answers the turn (each from its own snapshot). */
   tradition?: "vedic" | "western" | "both";
 };
@@ -499,8 +502,15 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       if (!tools.length) return null;
       const transitSystem = /\b(?:vedic|sidereal|jyotish)\b|वैदिक|निरयन/iu.test(text) ? "vedic"
         : isWestern || requested.includes("western") ? "western" : followUp ? previous?.transitSystem : undefined;
+      // "Mera financial aur job ke baare mein batao" right after the overview (or a mixed reading) that already gave
+      // work and money: the same topics, nothing narrower named. The reply builds on that reading instead of repeating it.
+      const coveredBefore = previous && !previous.stage && !previous.planets?.length && !previous.showDetails && !previous.detailsOnly
+        && !previous.money ? previous.broad ? ["career", "wealth"] : (previous.topics?.length ?? 0) > 1 ? previous.topics : undefined : undefined;
+      const alreadyCovered = extended && coveredBefore && topics.length > 1 && topics.every((t) => coveredBefore.includes(t))
+        && !asksDetail && !CHART_DETAIL_ASK.test(text) && !planets.length && !explicitTools.length && !field && !comparison
+        && !includeAscendant && !navamsa ? (previous?.alreadyCovered ?? 0) + 1 : undefined;
       return { kind: "interpret", intent: { division: navamsa ? 9 : rashi ? 1 : followUp ? previous?.division ?? 1 : 1,
-        tools, topic, ...(explicitTools.length ? { explicitTools } : {}), ...(elaboration ? { elaboration } : {}), ...(area ? { area } : {}),
+        tools, topic, ...(explicitTools.length ? { explicitTools } : {}), ...(alreadyCovered ? { alreadyCovered } : {}), ...(elaboration ? { elaboration } : {}), ...(area ? { area } : {}),
         ...(asksTraits ? { asksTraits } : {}),
         ...(traitsFocus ? { traitsFocus } : {}),
         ...(asksDetail || topics.length > 1 && CHART_DETAIL_ASK.test(text) ? { asksDetail: true } : {}),

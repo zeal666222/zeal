@@ -375,7 +375,42 @@ export function topicDeepReading(snapshot: PrivateKundaliChart, topic: DepthTopi
   blocks.push(["- Planets linked with this: ", "- इस विषय से जुड़े ग्रह: ", "- Is vishay se jude grah: "][i]! + config.karakas
     .flatMap((name) => chart.planets.find(({ planet }) => planet === name) ?? []).map((p) => at(p, i)).join("; "));
 
-  const together = all.map((facts) => lordSentence(facts, topicName, i)).filter(Boolean);
+  const notes = topicNotes(snapshot, topic, i, names);
+  const together = notes.map(({ text }) => text);
+  const varga = !western && config.varga ? snapshot.divisionalCharts.find(({ division }) => division === config.varga) : undefined;
+  const vargaFacts = varga && houseFacts(varga, config.houses[0]!);
+  if (varga && vargaFacts) {
+    const vargaName = config.varga === 10 ? names.d10 : names.d9;
+    blocks.push("", `**${vargaName}**`, [
+      `- ${["Lagna", "लग्न", "Lagna"][i]}: ${varga.ascendantSign}`,
+      ...factLines(varga, vargaFacts, i, false).filter((line) => !/Parashari|पाराशरी/u.test(line)),
+    ].join("\n"));
+  }
+  const focus = all[0]!.lord ? theme(all[0]!.lord.house, i) : theme(all[0]!.house, i);
+  const consultant = topic === "career" && !western ? careerConsultantReading(snapshot, i) : undefined;
+  return blocks.join("\n") + "\n\n**" + ["Putting it together", "सब साथ में देखें तो", "Sab saath mein dekhein to"][i] + "**\n"
+    + (consultant ?? together.join(" ") + "\n\n" + CAUTION[i] + " " + practicalStep(topic, focus, i));
+}
+
+/** The verified sentences behind a topic's detailed reading, each tagged with what it rests on: the house ruler
+ *  ("lord", the link the short readings already give), planets in the house, a planet's strength ("none" when no
+ *  listed planet is strong or weak), an aspect, or the divisional chart. Shared by the detailed reading and by a
+ *  follow-up that must add something new to a short reading already given (28 Dec 2026). */
+export type TopicNoteKind = "lord" | "occupants" | "strength" | "strength-none" | "aspect" | "varga";
+export function topicNotes(snapshot: PrivateKundaliChart, topic: DepthTopic, i: number,
+  names: { d1: string; d9: string; d10: string; western: string }): { kind: TopicNoteKind; text: string }[] {
+  const western = snapshot.provenance.method.startsWith("western-");
+  const config = TOPICS[topic];
+  const chart = snapshot.chart;
+  const all = config.houses.flatMap((house) => houseFacts(chart, house) ?? []);
+  if (!all.length) return [];
+  const topicName = config.name[i]!;
+  const notes: { kind: TopicNoteKind; text: string }[] = all.flatMap((facts) => {
+    const text = lordSentence(facts, topicName, i);
+    return text ? [{ kind: "lord" as const, text }] : [];
+  });
+  let pending: TopicNoteKind = "occupants";
+  const together = { push: (...texts: string[]) => { for (const text of texts) notes.push({ kind: pending, text }); } };
   for (const facts of all) {
     const named = facts.occupants.slice(0, 3).flatMap((p) => {
       const planetTheme = PLANET_THEMES[p.planet]?.[i];
@@ -387,7 +422,10 @@ export function topicDeepReading(snapshot: PrivateKundaliChart, topic: DepthTopi
       `House ${facts.house} mein ${named.length > 1 ? "baithe grah apni baatein jodte hain" : "baitha grah apni baat jodta hai"}: ${list(named, 2)}.`,
     ][i]!);
   }
-  together.push(...strengthSentences(chart, topic, all.flatMap(({ lord }) => lord ?? []), i));
+  const strength = strengthSentences(chart, topic, all.flatMap(({ lord }) => lord ?? []), i);
+  pending = strength.length === 1 && /^(?:Neither the house ruler|Upar bataye grahon|ऊपर बताए ग्रहों)/u.test(strength[0]!) ? "strength-none" : "strength";
+  together.push(...strength);
+  pending = "aspect";
   if (!western) for (const { planet } of aspectsOn(chart, all[0]!.house).slice(0, 2)) {
     const planetTheme = PLANET_THEMES[planet]?.[i];
     if (planetTheme) together.push([
@@ -397,14 +435,11 @@ export function topicDeepReading(snapshot: PrivateKundaliChart, topic: DepthTopi
     ][i]!);
   }
 
+  pending = "varga";
   const varga = !western && config.varga ? snapshot.divisionalCharts.find(({ division }) => division === config.varga) : undefined;
   const vargaFacts = varga && houseFacts(varga, config.houses[0]!);
   if (varga && vargaFacts) {
-    const vargaName = config.varga === 10 ? names.d10 : names.d9;
-    blocks.push("", `**${vargaName}**`, [
-      `- ${["Lagna", "लग्न", "Lagna"][i]}: ${varga.ascendantSign}`,
-      ...factLines(varga, vargaFacts, i, false).filter((line) => !/Parashari|पाराशरी/u.test(line)),
-    ].join("\n"));
+    void names;
     const lord = vargaFacts.lord;
     const d1Lord = all[0]!.lord;
     if (lord && lord.house !== vargaFacts.house) together.push(d1Lord && theme(d1Lord.house, i) === theme(lord.house, i) ? [
@@ -417,10 +452,7 @@ export function topicDeepReading(snapshot: PrivateKundaliChart, topic: DepthTopi
       `D${config.varga} mein ${ordinal(vargaFacts.house, 2)} house ka malik ${planetLabel(lord.planet)} house ${lord.house} mein hai, jo ek aur pehlu jodta hai: ${theme(lord.house, i)}.`,
     ][i]!);
   }
-  const focus = all[0]!.lord ? theme(all[0]!.lord.house, i) : theme(all[0]!.house, i);
-  const consultant = topic === "career" && !western ? careerConsultantReading(snapshot, i) : undefined;
-  return blocks.join("\n") + "\n\n**" + ["Putting it together", "सब साथ में देखें तो", "Sab saath mein dekhein to"][i] + "**\n"
-    + (consultant ?? together.join(" ") + "\n\n" + CAUTION[i] + " " + practicalStep(topic, focus, i));
+  return notes;
 }
 
 /** "Mujhe naukri badalni chahiye?" after the career reading: the reading's main link, no verdict, and what to weigh. */

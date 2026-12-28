@@ -9,7 +9,7 @@ import { chartHeader, planetLabel, projectChartFacts, renderChartSelection, topi
 import { careerDecisionReading, topicDeepReading } from "./topic-depth";
 import { careerConsultation } from "./career-consultation";
 import { moneyConsultation } from "./money-consultation";
-import { mixedTopicConsultation, overviewConsultation } from "./broad-consultation";
+import { mixedTopicConsultation, coveredTopicsFollowUp, overviewConsultation } from "./broad-consultation";
 import { lifeAreaReading } from "./life-area";
 
 const toolNames: Record<PrivateAstrologyTool, string> = {
@@ -317,6 +317,11 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   // A broad "look at my chart and suggest something" or a mixed "money and job" question: a short consultation built from
   // the topics' own verified readings, one line each, then one step and one question. The placement lists stay for
   // "chart details" / "detail mein batao" or a named chart.
+  // The same topics asked again right after a reading that covered them: one new chart detail each, not the same reading.
+  if (!worldLang && intent.alreadyCovered && mixedTopicReading(intent)) {
+    const reading = coveredTopicsFollowUp(snapshot, intent.topics ?? [], intent.alreadyCovered, i, names);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
   if (!worldLang && (broadReading(intent) || mixedTopicReading(intent))) {
     const reading = broadReading(intent) ? overviewConsultation(snapshot, i, consultantId, names)
       : mixedTopicConsultation(snapshot, intent.topics ?? [], i, consultantId, names);

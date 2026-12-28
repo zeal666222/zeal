@@ -9,6 +9,7 @@ import { careerConsultation } from "./career-consultation";
 import { moneyConsultation } from "./money-consultation";
 import { relationshipConsultation } from "./relationship-consultation";
 import { periodOutlook } from "./period-outlook";
+import { topicNotes, type TopicNoteKind } from "./topic-depth";
 
 type Names = Parameters<typeof careerConsultation>[3];
 type Topic = "career" | "wealth" | "relationships";
@@ -91,4 +92,55 @@ export function mixedTopicConsultation(snapshot: PrivateKundaliChart, topics: re
         "आगे की बात उसी हिसाब से होगी: अभी आप नौकरी करते हैं, अपना काम करते हैं, या पढ़ाई कर रहे हैं?",
         "Aage ki baat usi hisaab se hogi: aap abhi naukri karte hain, apna kaam karte hain, ya padhai kar rahe hain?"][i]!
       : ["Which of these should we look at more closely first?", "इनमें से पहले किसे और ध्यान से देखें?", "Inmein se pehle kise aur dhyan se dekhein?"][i]!);
+}
+
+// The verified notes a follow-up may add: never the house-ruler link (the short reading already gave it) and never the
+// "no strong or weak planet" remark, which adds nothing to act on.
+const NEW_DETAIL: readonly TopicNoteKind[] = ["varga", "strength", "aspect", "occupants"];
+const PLANET_NAMES = /\b(?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu|Uranus|Neptune|Pluto)\b/gu;
+
+/** "Mera financial aur job ke baare mein batao" right after a reading that already covered work and money (28 Dec
+ *  2026): said once, briefly, then a chart detail per topic that the earlier reading did not give (a different one
+ *  each time it is asked again; a topic whose only new detail names a planet already used here is left out), then one
+ *  question. When the chart has nothing new left, only the question. */
+export function coveredTopicsFollowUp(snapshot: PrivateKundaliChart, topics: readonly string[], round: number, i: number,
+  names: Names) {
+  const asked = topics.filter((topic): topic is Topic => topic === "career" || topic === "wealth" || topic === "relationships");
+  if (asked.length < 2) return undefined;
+  // Each topic's detail names a different planet where the chart allows, so the two lines do not say the same thing, and
+  // no detail given in an earlier round comes back: the rounds are replayed in order (the same chart gives the same picks).
+  const planetsIn = (text: string) => text.match(PLANET_NAMES) ?? [];
+  const candidates = asked.map((topic) => topicNotes(snapshot, topic, i, names).filter(({ kind }) => NEW_DETAIL.includes(kind))
+    .sort((a, b) => NEW_DETAIL.indexOf(a.kind) - NEW_DETAIL.indexOf(b.kind)).map(({ text }) => text));
+  const given = new Set<string>();
+  let lines: string[] = [];
+  for (let turn = 1; turn <= Math.max(1, round); turn++) {
+    const used = new Set<string>();
+    lines = asked.flatMap((topic, index) => {
+      const note = candidates[index]!.find((text) => !given.has(text) && !planetsIn(text).some((planet) => used.has(planet)));
+      if (!note) return [];
+      given.add(note);
+      for (const planet of planetsIn(note)) used.add(planet);
+      return [`**${LABEL[topic][i]}:** ${note}`];
+    });
+  }
+  const names_ = asked.map((topic) => LABEL[topic][i]!.toLowerCase());
+  const joined = [names_.join(" and "), names_.join(" और "), names_.join(" aur ")][i]!;
+  const either = [names_.join(" or "), names_.join(" या "), names_.join(" ya ")][i]!;
+  const question = [`Which shall we go into properly: ${either}?`, `इनमें से किस पर अच्छे से बात करें: ${either}?`,
+    `Inmein se kis par achhe se baat karein: ${either}?`][i]!;
+  if (!lines.length) {
+    return [[`I've already covered ${joined} from your chart just above, so I won't repeat it.`,
+      `${capital(joined)} पर आपकी कुंडली की बात ऊपर हो चुकी है, इसलिए उसे दोबारा नहीं दोहराते।`,
+      `${capital(joined)} par aapki kundali ki baat upar ho chuki hai, isliye use dobara nahi dohraate.`][i]!, question].join("\n\n");
+  }
+  return [
+    [`I covered ${joined} in the reading just above, so rather than repeat it, here is what else your chart shows.`,
+      `${capital(joined)} पर ऊपर वाली रीडिंग में बात हो चुकी है; उसे दोहराने के बजाय, आपकी कुंडली से आगे की बात।`,
+      `${capital(joined)} par upar wali reading mein baat ho chuki hai; use dohraane ke bajaye, aapki kundali se aage ki baat.`][i]!,
+    lines.join("\n"),
+    (lines.length > 1 ? ["Take these as tendencies, not promises.", "इन्हें संकेत मानिए, वादा नहीं।", "Inhe ishaara maaniye, vaada nahi."]
+      : ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."])[i]!,
+    question,
+  ].join("\n\n");
 }
