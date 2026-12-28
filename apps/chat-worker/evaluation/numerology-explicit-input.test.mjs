@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { offline } from "./worker-fixture.mjs";
 import { reference } from "./numerology-reference.mjs";
-import { CONSENT_PROMPT, NUMEROLOGISTS, SAVED_VALUES, chain, chal, lifePath, pyth, setup } from "./p1-fixture.mjs";
+import { CONSENT_PROMPT, NUMEROLOGISTS, SAVED_VALUES, chain, chal, lifePath, pyth, setup, unconsented } from "./p1-fixture.mjs";
 
 // [case, consultant, question, expected result lines]
 const NUMEROLOGY = [
@@ -81,7 +81,7 @@ test("BUG-002: all six numerologists calculate typed inputs without the saved pr
 
 test("BUG-002: missing, invalid and ambiguous typed inputs are explained, never guessed or replaced by saved values", async () => {
   await offline(async (advance) => {
-    const f = await setup();
+    const f = await setup([], unconsented());
     const cases = [
       ["kwame", "Calculate life path for 03/04/1995", /could mean 3 April 1995 or 4 March 1995/u],
       ["kwame", "Calculate life path for 1995-02-30", /isn’t a valid calendar date/u],

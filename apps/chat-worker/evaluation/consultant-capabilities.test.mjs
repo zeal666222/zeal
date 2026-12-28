@@ -36,6 +36,8 @@ async function setup(person = profile, script = []) {
     serviceMirror: true, idempotency: true, profile: person && { ...person },
     binding: async () => new Response(mockWire.reply(script.shift() ?? `Synthetic consultant reply ${++reply}.`)).body });
 }
+// The one-reply consent step applies while profile consent is unset; a consented profile calculates directly (28 Dec 2026).
+const unconsented = { ...profile, consultant_consent: null };
 const chartOf = (r) => r.events.find(({ type }) => type === "kundali_chart");
 let tick = () => {};
 let count = 0;
@@ -118,7 +120,7 @@ test("a lunar-mansion question reads the nakshatra in Vedic rooms and the Moon i
 test("'name number' is the Expression number for every numerologist, behind the same consent step", async () => {
   await offline(async (advance) => {
     tick = advance;
-    const f = await setup();
+    const f = await setup(unconsented);
     for (const id of NUMEROLOGISTS) {
       // Rooms without the Chaldean table refuse that convention before consent (tested below).
       for (const message of ["What is my name number?", ...(["ai-numero-lakshmi", "ai-numero-priyanka", "ai-numero-sanjay"].includes(id) ? ["Calculate my Chaldean name number"] : [])]) {
@@ -205,7 +207,7 @@ async function scripted(replies, person = profile) {
 test("Chaldean values come only from the Chaldean table, in the rooms that have it", async () => {
   await offline(async (advance) => {
     tick = advance;
-    const f = await setup();
+    const f = await setup(unconsented);
     // "Asha Fictional": Chaldean 1+3+5+1+8+1+3+4+1+7+5+1+3 = 43 → 7; Pythagorean 55 → 10 → 1.
     for (const id of ["ai-numero-lakshmi", "ai-numero-priyanka", "ai-numero-sanjay"]) {
       await turn(f, id, "calculate my chaldean name number");
@@ -369,7 +371,7 @@ test("ordinary words are not mistaken for uncalculated chart systems", async () 
 test("a Chaldean room refuses Chaldean methods it does not calculate before asking consent", async () => {
   await offline(async (advance) => {
     tick = advance;
-    const f = await setup();
+    const f = await setup(unconsented);
     for (const id of ["ai-numero-lakshmi", "ai-numero-sanjay"]) {
       const r = await turn(f, id, "Calculate my Chaldean life path");
       assert.match(r.text, /Chaldean Life Path isn’t calculated here\. The Chaldean table is used for Expression and Birth Day\./u, id);

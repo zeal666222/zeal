@@ -178,6 +178,9 @@ const AMBIGUOUS_PLACE = /\b(?:or|ya|maybe|possibly|either)\b|(?<![\p{L}\p{M}])(?
 const OWN_CHART_OBJECT = /\b(?:my|meri|mera|mere)\s+(?:own\s+|current\s+|moon\s+)?(?:nakshatra|pada|mahadasha|antardasha|dasha|lagna|ascendant|rising(?:\s+sign)?|north\s+node|south\s+node|sun\s+sign|moon\s+sign|rashi|transits?|panchang|(?:sun|moon|mars|mercury|jupiter|venus|saturn|rahu|ketu|surya|chandra|mangal|budh|guru|shukra|shani)(?:\s+(?:placement|position|sign|house))?)\b|(?:मेरी|मेरा|मेरे)\s+(?:नक्षत्र|दशा|महादशा|लग्न|राशि|गोचर|सूर्य|चंद्र|मंगल|बुध|गुरु|शुक्र|शनि|राहु|केतु)/iu;
 const CONVERSATIONAL = /\?|^(?:what|why|how|when|who|which|can|could|should|would|will|is|are|am|do|does|did|tell|explain|kya|kaise|kyun|kyon|kab|kaun|kitna)\b|\b(?:i am|i['’]m|i feel|worried|anxious|stressed|confused|career|job|marriage|love|relationship|health|money|finance|saturn|jupiter|mars|venus|mercury|rahu|ketu|shani|dasha|planet|thank(?:s| you)?|okay|ok|hmm+|sure|alright|accha|achha|theek|thik)\b|^(?:no|nahi|nahin|hello|hi|hey|namaste)[.!\s]*$|क्या|कैसे|क्यों|कब|चिंता|धन्यवाद|ठीक/iu;
 // "What is my date of birth?" asks for saved values; it is not a request to (re)enter them.
+// "What is one strong quality of mine from my name and date of birth?": a reading drawn from the details, not a request
+// to see them (Amara live test, 28 Dec 2026).
+const READING_FROM_DETAILS = /\b(?:qualit(?:y|ies)|strengths?|weakness(?:es)?|personality|traits?|talents?|khoobi(?:yan|yaan)?|khubi|numerology|life path|mulank|bhagyank|naamank)\b|गुण|खूबी|ताकत|ताक़त|स्वभाव|व्यक्तित्व|अंक/iu;
 const RECALL = /\b(?:tell|show|give|remind|what(?:'s| is| are| was| were)|which|do you (?:know|have))\b[\s\S]{0,40}\b(?:my|mera|meri|mere)\b[\s\S]{0,30}(?:date of birth|d\.?o\.?b|birth\s*date|birthday|birth\s*place|place of birth|birth\s*time|time of birth|birth details|jan[am]+m?\s*(?:tithi|tarikh|tareekh|sthan|samay))|(?:मेरी|मेरा)\s*जन्म\s*(?:तिथि|तारीख|स्थान|समय|विवरण)/iu;
 // A question about the seeker's own saved details, in any word order ("Mera birth time kya hai?",
 // "Meri DOB kya thi?", "Mera janm kahan hua?", "Meri details batao"). Answered locally from the saved profile.
@@ -190,7 +193,7 @@ const RECALL_FIELDS: [RecallField, RegExp][] = [
   ["all", /\b(?:birth\s+details|(?:my|meri|mere|saved)\s+(?:details|detail|profile|jaankari|jankari|information|info)|janm\s*vivaran)\b|जन्म\s*विवरण|(?:मेरी|मेरा)\s*(?:डिटेल्स|जानकारी|प्रोफ़ाइल|प्रोफाइल)/iu],
 ];
 // Changing the details, or using them for a reading ("using my saved birth details, explain my Sun sign"), is not recall.
-const RECALL_NOT = /\b(?:update|change|correct|wrong|galat|badal|badlo|save|add|kar\s*do|kar\s*dijiye|hata|delete|remove|using|use|based on|according to|hisaab|hisab|anusaar|sun|moon|rising|ascendant|lagna|signs?|planets?|personality|strengths?|weakness(?:es)?|career|reading|horoscope|predict\w*|nakshatra|dasha|houses?|bhav|rashi|chart|marriage|future)\b|बदल|सुधार|हटा|गलत|लग्न|राशि|ग्रह|दशा|भविष्य|अनुसार|हिसाब/iu;
+const RECALL_NOT = /\b(?:update|change|correct|wrong|galat|badal|badlo|save|add|kar\s*do|kar\s*dijiye|hata|delete|remove|using|use|based on|according to|hisaab|hisab|anusaar|sun|moon|rising|ascendant|lagna|signs?|planets?|personality|strengths?|qualit(?:y|ies)|khoobi|khubi|gun|traits?|talents?|numerology|ank|mulank|bhagyank|weakness(?:es)?|career|reading|horoscope|predict\w*|nakshatra|dasha|houses?|bhav|rashi|chart|marriage|future)\b|बदल|सुधार|हटा|गलत|लग्न|राशि|ग्रह|दशा|भविष्य|अनुसार|हिसाब/iu;
 export type RecallField = "date" | "time" | "place" | "all";
 export function recallField(text: string): RecallField | undefined {
   if (!RECALL_OWNER.test(text) || !RECALL_ASK.test(text) || RECALL_NOT.test(text) || CHART.test(text)) return undefined;
@@ -464,7 +467,7 @@ export function classifyPrivateIntake(text: string, state: IntakeState | null, r
   const declined = declinesChart(normalized);
   const pending = state?.mode === "pending";
   const recall = !declinesDetails(base) && !tokens.dates.length && !tokens.clocks.length && !thirdParty
-    ? (RECALL.test(normalized) ? recallField(normalized) ?? "all" : recallField(normalized)) : undefined;
+    ? (RECALL.test(normalized) && !READING_FROM_DETAILS.test(normalized) ? recallField(normalized) ?? "all" : recallField(normalized)) : undefined;
   if (recall) return { kind: "recall", sensitive: true, field: recall } as const;
   const choice = pending && state?.placeOptions?.length ? PLACE_CHOICE.exec(normalized) : null;
   const chosen = choice ? state?.placeOptions?.[Number(choice[1]) - 1] : undefined;

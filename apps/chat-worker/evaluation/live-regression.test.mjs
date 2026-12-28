@@ -101,11 +101,11 @@ test("P1-4: Arjun answers the exact D9 request in Hinglish ('in simple Hinglish'
 
 test("P1-5: Amara's Life Path reading explains the strengths and areas to work on that were asked for", async () => {
   await offline(async () => {
-    const f = await setup();
+    const f = await setup({ profile: { ...savedProfile(), consultant_consent: null } });
     await f.chat("ai-numero-amara", "Calculate my life path number and explain my strengths and weaknesses in Hinglish.");
     const reply = await f.chat("ai-numero-amara", "Use my saved profile for this numerology reading");
     assert.match(reply.text, /- Life Path — 11\n  Parampara mein 11 se judi khoobiyan: .+\. Sudhar ke area: .+\./u);
-    const plain = await setup();
+    const plain = await setup({ profile: { ...savedProfile(), consultant_consent: null } });
     await plain.chat("ai-numero-amara", "Calculate my life path number");
     const unasked = await plain.chat("ai-numero-amara", "Use my saved profile for this numerology reading");
     assert.match(unasked.text, /- Life Path — 11/u);

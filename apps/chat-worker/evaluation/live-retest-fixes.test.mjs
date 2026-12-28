@@ -151,9 +151,9 @@ test("a numerology method question gets the method with a verified fictional exa
     f = await setup(() => "Life path nikalne ke liye janm tithi ke sabhi ank jodkar ek ank tak ghataaye jaate hain. 11, 22 aur 33 master number hain.");
     reply = await turn(f, "ai-numero-lakshmi", "Life path number kaise nikalte hain?");
     assert.match(reply.text, /^Life path nikalne ke liye/u);
-    // Asking for one's own number still goes through consent.
+    // Asking for one's own number is calculated by the verified tool; this profile has recorded consent (28 Dec 2026).
     reply = await turn(f, "ai-numero-lakshmi", "mera life path number kya hai");
-    assert.match(reply.text, /Use my saved profile for this numerology reading/u);
+    assert.match(reply.text, /- Life Path — 16 → 7/u, reply.text);
   });
 });
 

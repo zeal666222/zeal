@@ -54,7 +54,7 @@ import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, cl
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
   birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, roomChartConsentState, markRoomRefusalGlobal, intakeNudgeReply, acceptsKpChartOffer, correctionSavedNote, savedDetailsQuestion, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, splitSavedDetails, placeConfirmed, type PlaceOption, type RecallField } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
-import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, writeConsultantConsent, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
+import { birthProfileMatches, profileRevision, readConsultantConsent, readSeekerProfile, saveSeekerProfile, writeConsultantConsent, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
 import { asksForGraphSources, graphLocale, graphSourcesReply, withoutGraphGuidance, hasCrossTraditionAdvice, hasUnreviewedAttribution, hasUnsupportedGraphClaim,
   retrieveConsultantGraph } from "./knowledge/consultant-graph";
@@ -757,7 +757,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         if (localRequest?.kind === "numerology") {
           let profile = privateProfile;
           let unavailable = profileUnavailable;
-          const needsSaved = numerologyNeedsProfile(localRequest, persona.id);
+          // The seeker's recorded consent for consultants to use their saved details (the one-time Allow card, the private
+          // form or an explicit grant) is permission here too (28 Dec 2026); unset or withdrawn still asks for this reply.
+          let numerologyRequest = localRequest;
+          if (!localRequest.granted && !localRequest.explicit && await readConsultantConsent(env, userId).catch(() => null) === 1) {
+            numerologyRequest = { ...localRequest, granted: true };
+          }
+          const needsSaved = numerologyNeedsProfile(numerologyRequest, persona.id);
           if (!profile && !unavailable && needsSaved && loadProfile) {
             try { profile = await loadProfile(); }
             catch { unavailable = true; }
@@ -767,7 +773,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               : language === "hi" || language === "mixed" ? "आपकी सेव की हुई प्रोफ़ाइल अभी नहीं खुल पा रही। थोड़ी देर बाद फिर कोशिश कीजिए।"
                 : "Aapki saved profile abhi available nahi hai. Thodi der baad phir koshish karein.";
           } else {
-            const result = localNumerology(localRequest, persona.id, profile, language, worldLang);
+            const result = localNumerology(numerologyRequest, persona.id, profile, language, worldLang);
             finalText = result.text;
             personalProfile = result.profile ?? undefined;
           }
