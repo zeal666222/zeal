@@ -15,6 +15,8 @@ export const roomsOf = (category) => consultants.filter((c) => c.category === ca
 export const saved = { revision: 3, mirror_reconciled: 1, mirrored_revision: 3, consultant_consent: 1, name: "Rhea Sample",
   dob: "1988-11-03", tob: "07:45", pob: "Pune, Maharashtra, India", latitude: 18.5204, longitude: 73.8567, timezone: "Asia/Kolkata" };
 export const SAVED_VALUES = /Rhea Sample|1988-11-03|07:45|Pune|18\.52|73\.85/u;
+// The one-reply consent step applies while profile consent is unset; a consented profile calculates directly (28 Dec 2026).
+export const unconsented = () => ({ profile: { ...saved, consultant_consent: null } });
 export const CONSENT_PROMPT = /May I use your saved name or birth date/u;
 
 let reply = 0;

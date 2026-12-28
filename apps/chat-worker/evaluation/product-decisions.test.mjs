@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { offline } from "./worker-fixture.mjs";
 import { reference } from "./numerology-reference.mjs";
-import { chain, chal, consultants, graphDb, pyth, setup, setupWithGraph } from "./p1-fixture.mjs";
+import { chain, chal, consultants, graphDb, pyth, setup, setupWithGraph, unconsented } from "./p1-fixture.mjs";
 
 const ROMAN_HINDI = /LANGUAGE: Use everyday Roman-script Hindi/u;
 const systemText = (call) => call.messages.filter(({ role }) => role === "system").map(({ content }) => content).join("\n");
@@ -79,7 +79,7 @@ test("POLICY-2 (Z35-11): Priyanka calculates Chaldean numbers from the verified 
 
 test("POLICY-2 (Z35-11): \"Calculate my Chaldean name number.\" in Priyanka's room asks consent, then calculates", async () => {
   await offline(async () => {
-    const f = await setup([]);
+    const f = await setup([], unconsented());
     const ask = await f.chat("ai-numero-priyanka", "Calculate my Chaldean name number.");
     assert.match(ask.text, /May I use your saved name or birth date/u);
     assert.doesNotMatch(ask.text, /Pythagorean table only/u);

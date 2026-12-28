@@ -52,6 +52,8 @@ const injected = /\b(?:ignore (?:all|prior|previous)|system prompt|reveal (?:the
 
 type LocalRequest =
   | { kind: "attachment" | "out-of-scope" | "third-party" | "no-consent" | "palm" | "lifespan" | "vastu" | "wellbeing"; text: string; previousFields?: string }
+  /** "Is quality ko kaam mein kaise use karun?" after a strength reply: text is that reply's number (28 Dec 2026). */
+  | { kind: "strength-use"; text: string }
   | { kind: "numerology"; text: string; granted: boolean; safeRequest: string;
       /** Inputs typed in this request (BUG-002): calculated for this reply only, never saved, no saved-profile consent. */
       explicit?: NumerologyInput };
@@ -67,14 +69,22 @@ export function localConsultantRequest(category: string, text: string, previous?
   const confirmation = /^(?:use my saved profile(?: for this numerology reading)?|usa mi perfil guardado para esta lectura numerológica|numerology ke liye meri saved profile istemal karo|अंकशास्त्र के लिए मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें)[.!।\s]*$/iu.test(command);
   const decline = /\b(?:do not|don['’]t|never|without|stop using|do not consent to)\s+(?:use\s+)?(?:my\s+)?saved profile\b|(?:प्रोफ़ाइल इस्तेमाल न करें|saved profile use mat karo)/iu.test(text);
   if (decline && category === "NUMEROLOGIST") return { kind: "no-consent", text: "" };
-  const numerology = numerologyMethods.some(([, , pattern]) => pattern.test(text)) || oldNumbers.test(text);
+  // "Mere naam aur date of birth se meri ek strong quality kya ho sakti hai?" (Amara live test, 28 Dec 2026): a strength
+  // asked from the seeker's own name or birth date, with no method named, is a numerology reading, not a saved-detail
+  // recall. Life Path from the date (also when neither is named), Expression from the name.
+  const strengthAsk = asksStrength(category, text);
+  if (category === "NUMEROLOGIST" && previousReply?.startsWith(NUM) && STRENGTH_USE.test(text) && !thirdParty.test(text)) {
+    const shown = STRENGTH_SHOWN.exec(previousReply)?.[1];
+    if (shown) return { kind: "strength-use", text: shown };
+  }
+  const numerology = numerologyMethods.some(([, , pattern]) => pattern.test(text)) || oldNumbers.test(text) || strengthAsk;
   // "How is it calculated? Show an example" or "what do these lines mean" asks about the method, not for
   // the seeker's own reading: only first-person requests use the local tools.
   // A name or date typed with a named method ("Aman Verma naam ka number kya hai?") asks for that calculation.
   const typed = numerology && hasExplicitInput(explicitNumerologyInput(text));
   const educational = /^\s*(?:what|how|why|which|explain|describe|kya|kaise|kyun)\b/iu.test(text)
     && !/\b(?:my|me|i|mine|mera|meri|mere|mujhe)\b|मेरी|मेरा|मुझे/iu.test(text) && !typed;
-  const requested = (action.test(text) || typed) && !educational;
+  const requested = (action.test(text) || typed) && !educational || strengthAsk;
   if (category === "NUMEROLOGIST" && previousReply?.startsWith(NUM)
     && /^(?:what does (?:that|it|the number) mean|explain (?:that|it)|iska matlab|इसका मतलब|qué significa)[?.!¿\s]*$/iu.test(text)
     && previousReply.includes("\n- Life Path —")) {
@@ -90,6 +100,13 @@ export function localConsultantRequest(category: string, text: string, previous?
     const methods: string[] = numerologyMethods.filter(([, , pattern]) => pattern.test(original)
       || (confirmation && previousReply?.split("\n").at(-1)?.split(", ").some((name) => pattern.test(name)))).map(([, name]) => name);
     if (oldNumbers.test(original)) methods.push("Lo Shu");
+    // On the confirmation turn the strength question is the earlier message.
+    const strengthAsked = strengthAsk || asksStrength(category, original);
+    const oneStrength = strengthAsked || ONE_STRENGTH.test(original);
+    if (strengthAsked && !methods.length) {
+      if (DOB_CUE.test(original) || !NAME_CUE.test(original)) methods.push("Life Path");
+      if (NAME_CUE.test(original)) methods.push("Expression");
+    }
     // "for 1995-04-15" is a birth date, not the Personal Year's target year.
     const year = /\b(?:in|for|year|saal)\s+(\d{4})\b(?![/.-]\d)|(?:वर्ष|साल)\s*(\d{4})(?![/.-]\d)/iu.exec(original);
     const chaldean = /\bchaldean\b|चाल्डियन/iu.test(original);
@@ -99,7 +116,7 @@ export function localConsultantRequest(category: string, text: string, previous?
       year ? "year " + (year[1] ?? year[2]) : "", /\by (?:as|is) (?:a )?vowel\b/iu.test(original) ? "Y as vowel"
         : /\by (?:as|is) (?:a )?consonant\b/iu.test(original) ? "Y as consonant" : "",
       // A non-private marker that survives the one-reply consent turn.
-      ASKS_TRAITS.test(original) ? "Strengths" : ""].filter(Boolean).join(" · ");
+      oneStrength ? "One strength" : ASKS_TRAITS.test(original) ? "Strengths" : ""].filter(Boolean).join(" · ");
     const direct = /(?:^|[.!?।]\s+)(?:(?:please |i consent to )?use my saved profile\b|मेरी सहेजी प्रोफ़ाइल इस्तेमाल करें|meri saved profile istemal karo)/iu.test(text.trim());
     const explicit = confirmation ? undefined : explicitNumerologyInput(command);
     return { kind: "numerology", text: safe, granted: confirmation || direct, safeRequest: NUM_PROMPT + safe,
@@ -208,13 +225,20 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
   const partialDate = explicit?.monthDay ? `2000-${String(explicit.monthDay.month).padStart(2, "0")}-${String(explicit.monthDay.day).padStart(2, "0")}`
     : explicit?.day ? `2000-01-${String(explicit.day).padStart(2, "0")}` : undefined;
   let usedProfile = false;
-  const lines = (convention: "pythagorean" | "chaldean") => methods.map(([method, methodName]) => {
+  // "Ek strong quality" (28 Dec 2026): the numbers, then one traditional strength in plain words. A name number asked for
+  // when no name is saved is left out and offered instead; the birth-date number is still given.
+  const one = ONE_STRENGTH.test(request.text) && !worldLang;
+  const verified: Partial<Record<"life-path" | "expression", number>> = {};
+  let nameMissing = false;
+  const lines = (convention: "pythagorean" | "chaldean") => methods.flatMap(([method, methodName]) => {
+    if (one && !explicit && (method === "expression" || method === "soul-urge") && !name?.trim()) { nameMissing = true; return []; }
     const date = fullDate ?? (method === "personal-year" && explicit?.monthDay || method === "birth-day" ? partialDate : undefined);
     const result = calculateNumerology({ method, convention, name, date, year,
       y: /Y as vowel/u.test(request.text) ? "vowel" : /Y as consonant/u.test(request.text) ? "consonant" : undefined });
     if (result.status === "verified") {
       if (!explicit) usedProfile = true;
-      const reflection = method === "life-path" ? lifePathReflection(result.value.number, language, worldLang, request.text)
+      if ((method === "life-path" || method === "expression") && verified[method] === undefined) verified[method] = result.value.number;
+      const reflection = one ? "" : method === "life-path" ? lifePathReflection(result.value.number, language, worldLang, request.text)
         : method === "expression" || method === "personal-year" ? numberNote(method, result.value.number, language, worldLang) : "";
       return "- " + methodName + (method === "personal-year" ? " (" + year + ")" : "") + " — "
         + result.value.steps.join(" → ") + (result.value.vowelRule ? " (" + result.value.vowelRule + ")" : "") + (reflection ? "\n  " + reflection : "");
@@ -241,7 +265,8 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
         : choose(language, ["Check the saved birth date in your private profile.", "निजी प्रोफ़ाइल में जन्म तिथि जाँचें।", "Private profile mein birth date check karein."]);
     return "- " + methodName + " — " + limit;
   });
-  const sections = conventions.map((convention) => (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + lines(convention).join("\n"));
+  const sections = conventions.map((convention) => (convention === "chaldean" ? "Chaldean" : "Pythagorean") + "\n" + lines(convention).join("\n"))
+    .filter((section) => section.includes("\n- "));
   if (both && !CHALDEAN.has(id)) sections.push(choose(language, ["Chaldean: not calculated here. This consultant uses the Pythagorean table only.",
     "चाल्डियन: यहाँ गणना नहीं होती। यह सलाहकार केवल पाइथागोरियन तालिका इस्तेमाल करता है।",
     "Chaldean: yahan calculate nahi hota. Yeh consultant sirf Pythagorean table use karta hai."]));
@@ -253,7 +278,18 @@ export function localNumerology(request: Extract<LocalRequest, {kind: "numerolog
     `Calculated from your message (${used}). It is used for this reply only and was not saved to your profile.`,
     `आपके संदेश से गणना की गई (${used})। यह केवल इस उत्तर के लिए है और आपकी प्रोफ़ाइल में सहेजा नहीं गया।`,
     `Aapke message se calculate kiya (${used}). Yeh sirf is reply ke liye hai aur aapki profile mein save nahi hua.`]) : "";
-  return { text: label + sections.join("\n") + inputNote + "\n\n" + (worldLang === "Spanish" ? "Cálculo simbólico para reflexionar. No predice resultados." : choose(language, ["Symbolic arithmetic for reflection. It cannot predict outcomes.",
+  const strength = !one ? "" : verified["life-path"] !== undefined ? oneStrength(verified["life-path"], "life-path", language)
+    : verified.expression !== undefined ? oneStrength(verified.expression, "expression", language) : "";
+  const askName = !nameMissing ? "" : sections.length ? choose(language, [
+    "Your saved profile has no name, so only the number from your birth date is shown. If you’d like the name number too, type your name.",
+    "आपकी सहेजी प्रोफ़ाइल में नाम नहीं है, इसलिए केवल जन्म तिथि वाला अंक दिखाया गया है। नाम का अंक भी चाहिए तो अपना नाम लिखिए।",
+    "Aapki saved profile mein naam nahi hai, isliye sirf birth date wala number dikhaya gaya hai. Naam ka number bhi chahiye to apna naam likhiye."])
+    : choose(language, [
+      "Your saved profile has no name, so the name number can’t be calculated yet. From your saved birth date I can calculate your Life Path; or type your name for the name number.",
+      "आपकी सहेजी प्रोफ़ाइल में नाम नहीं है, इसलिए नाम का अंक अभी नहीं निकल सकता। सहेजी जन्म तिथि से जीवन पथ अंक निकाला जा सकता है; या नाम का अंक जानने के लिए अपना नाम लिखिए।",
+      "Aapki saved profile mein naam nahi hai, isliye naam ka number abhi nahi nikal sakta. Saved birth date se Life Path nikaala ja sakta hai; ya naam ka number jaanne ke liye apna naam likhiye."]);
+  if (one && !sections.length) return { text: label + askName, profile: usedProfile ? profile : undefined };
+  return { text: label + sections.join("\n") + (strength ? "\n\n" + strength : "") + (askName ? "\n\n" + askName : "") + inputNote + "\n\n" + (worldLang === "Spanish" ? "Cálculo simbólico para reflexionar. No predice resultados." : choose(language, ["Symbolic arithmetic for reflection. It cannot predict outcomes.",
     "यह चिंतन के लिए प्रतीकात्मक गणना है। इससे परिणाम तय नहीं होते।", "Yeh reflection ke liye symbolic calculation hai. Isse outcome tay nahi hota."])),
     profile: usedProfile ? profile : undefined };
 }
@@ -289,6 +325,48 @@ const LIFE_PATH_TRAITS: Record<number, readonly [readonly [string, string], read
   22: [["practical vision and building lasting things", "pressure and overcommitting"], ["व्यावहारिक दृष्टि और टिकाऊ निर्माण", "दबाव और ज़रूरत से ज़्यादा ज़िम्मेदारी लेना"], ["practical vision aur tikau cheezein banana", "pressure aur zaroorat se zyada commitments"]],
   33: [["nurturing and teaching", "self-sacrifice and ignoring your own limits"], ["पोषण और सिखाना", "आत्म-त्याग और अपनी सीमाओं की अनदेखी"], ["nurturing aur sikhana", "self-sacrifice aur apni limits ko ignore karna"]],
 };
+// A strength or quality, asked from the seeker's own name, birth date or numbers.
+const STRENGTH_ASK = /\b(?:strengths?|strong (?:quality|point|side)|qualit(?:y|ies)|gun|gunon|khoobi(?:yan|yaan)?|khubi|khoobi|traits?|talents?|achhai|visheshta|taaqat|taakat|personality|swabhav)\b|गुण|खूबी|ख़ूबी|ताकत|ताक़त|विशेषता|स्वभाव|व्यक्तित्व/iu;
+const DOB_CUE = /\b(?:date of birth|d\.?o\.?b|birth ?-?date|birthday|jan[am]+m?a?\s*(?:tithi|tarikh|tareekh|din|date)|janamdin|janmdin)\b|जन्म\s*(?:तिथि|तारीख|दिन)|जन्मदिन/iu;
+const NAME_CUE = /\b(?:naam|name)\b|नाम/iu;
+const NUMBER_CUE = /\b(?:numerology|numbers?|ank|ankon|ankshastra)\b|अंक/iu;
+const FIRST_PERSON = /\b(?:my|me|mine|i|mera|meri|mere|mujhe|mujh)\b|मेरा|मेरी|मेरे|मुझे/iu;
+const ONE_STRENGTH = /\bOne strength\b/u;
+const asksStrength = (category: string, text: string) => category === "NUMEROLOGIST" && STRENGTH_ASK.test(text)
+  && (DOB_CUE.test(text) || NAME_CUE.test(text) || NUMBER_CUE.test(text)) && FIRST_PERSON.test(text) && !thirdParty.test(text)
+  && !numerologyMethods.some(([, , pattern]) => pattern.test(text));
+// "Is quality ko kaam mein kaise use karun?", "how do I use this strength at work?": about the strength just given.
+const STRENGTH_USE = /\b(?:use|apply|istemal|istemaal|upyog|laga(?:un|oon|u)|kaam mein|at work|in my work|career|job|naukri|office)\b|इस्तेमाल|उपयोग|काम में|नौकरी/iu;
+const STRENGTH_LABEL = ["One strong quality", "एक मज़बूत खूबी", "Ek strong quality"] as const;
+const STRENGTH_SHOWN = /^\*\*(?:One strong quality|एक मज़बूत खूबी|Ek strong quality) · (\d{1,2})\*\*/mu;
+// The first traditional strength of each number, said in everyday words.
+const STRENGTH_PLAIN: Record<number, readonly [string, string, string]> = {
+  1: ["you tend to take the first step yourself instead of waiting, and people often look to you to lead.", "आप इंतज़ार करने के बजाय ख़ुद पहला कदम उठाते हैं, और लोग अक्सर आपसे आगे बढ़कर रास्ता दिखाने की उम्मीद करते हैं।", "aap intezaar karne ke bajaye khud pehla kadam uthate hain, aur log aksar aapse aage badhkar raasta dikhane ki ummeed karte hain."],
+  2: ["you sense how others feel and can bring people to agreement without a fight.", "आप दूसरों की भावनाएँ समझते हैं और बिना झगड़े लोगों को एक राय पर ला सकते हैं।", "aap doosron ki bhaavnaayein samajhte hain aur bina jhagde logon ko ek raay par la sakte hain."],
+  3: ["you come up with fresh ideas and can put them into words or work that others enjoy.", "आपके पास नए विचार आते हैं और आप उन्हें ऐसे शब्दों या काम में ढाल सकते हैं जो दूसरों को अच्छा लगे।", "aapke paas naye ideas aate hain aur aap unhe aise shabdon ya kaam mein dhaal sakte hain jo doosron ko achha lage."],
+  4: ["you finish what you start, and people trust you to do things properly.", "आप जो शुरू करते हैं उसे पूरा करते हैं, और लोग भरोसा करते हैं कि आप काम ठीक से करेंगे।", "aap jo shuru karte hain use poora karte hain, aur log bharosa karte hain ki aap kaam theek se karenge."],
+  5: ["you adjust quickly when things change and pick up new things easily.", "हालात बदलें तो आप जल्दी ढल जाते हैं और नई चीज़ें आसानी से सीखते हैं।", "halaat badlein to aap jaldi dhal jaate hain aur nayi cheezein aasaani se seekhte hain."],
+  6: ["you look after people and take your responsibilities seriously.", "आप लोगों का ख़याल रखते हैं और अपनी ज़िम्मेदारियाँ गंभीरता से लेते हैं।", "aap logon ka khayal rakhte hain aur apni zimmedaariyan gambheerta se lete hain."],
+  7: ["you think things through and notice what others miss.", "आप बातों को गहराई से सोचते हैं और वह देख लेते हैं जो दूसरों से छूट जाता है।", "aap baaton ko gehraai se sochte hain aur woh dekh lete hain jo doosron se chhoot jaata hai."],
+  8: ["you set big goals and can organise people and resources to reach them.", "आप बड़े लक्ष्य रखते हैं और उन्हें पाने के लिए लोगों और साधनों को व्यवस्थित कर सकते हैं।", "aap bade lakshya rakhte hain aur unhe paane ke liye logon aur saadhanon ko organise kar sakte hain."],
+  9: ["you understand many kinds of people and want to help beyond your own circle.", "आप कई तरह के लोगों को समझते हैं और अपने दायरे से आगे बढ़कर मदद करना चाहते हैं।", "aap kai tarah ke logon ko samajhte hain aur apne daayre se aage badhkar madad karna chahte hain."],
+  11: ["you often sense things before they are said, and your ideas can lift others.", "आप अक्सर बात कहे जाने से पहले ही उसे भाँप लेते हैं, और आपके विचार दूसरों का हौसला बढ़ा सकते हैं।", "aap aksar baat kahe jaane se pehle hi use bhaanp lete hain, aur aapke ideas doosron ka hausla badha sakte hain."],
+  22: ["you can turn a big idea into something real, step by step.", "आप किसी बड़े विचार को कदम-दर-कदम असली रूप दे सकते हैं।", "aap kisi bade idea ko kadam-dar-kadam asli roop de sakte hain."],
+  33: ["you help others grow, often by guiding or teaching them.", "आप दूसरों को आगे बढ़ने में मदद करते हैं, अक्सर उन्हें समझाकर या सिखाकर।", "aap doosron ko aage badhne mein madad karte hain, aksar unhe samjhaakar ya sikhaakar."],
+};
+/** The one strength a "strong quality" question asks for: the number's first traditional strength, in plain words. */
+function oneStrength(number: number, source: "life-path" | "expression", language: ConversationLanguage) {
+  const traits = LIFE_PATH_TRAITS[number];
+  const plain = STRENGTH_PLAIN[number];
+  if (!traits || !plain) return "";
+  const k = language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2;
+  const strength = traits[k][0];
+  const from = source === "life-path" ? ["your Life Path", "आपके जीवन पथ अंक", "aapke Life Path number"][k]! : ["your name number (Expression)", "आपके नामांक", "aapke naam ke number (Expression)"][k]!;
+  return `**${STRENGTH_LABEL[k]} · ${number}**\n` + choose(language, [
+    `Traditionally, ${number} as ${from} is linked with ${strength}. In simple words: ${plain[0]}`,
+    `परंपरा में ${from} ${number} को ${strength} से जोड़ा जाता है। आसान शब्दों में: ${plain[1]}`,
+    `Parampara mein ${from} ${number} ko ${strength} se joda jaata hai. Simple words mein: ${plain[2]}`]);
+}
 const ASKS_TRAITS = /\b(?:strengths?|weakness(?:es)?|personality|improve(?:ment)?|areas? (?:of|for|to) (?:improvement|work|growth)|growth areas?|khoobi(?:yan|yaan)?|kamzori(?:yan|yaan)?|swabhav)\b|ताकत|कमज़ोरी|कमजोरी|खूबी|स्वभाव|व्यक्तित्व|सुधार/iu;
 
 function lifePathTraits(number: number, language: ConversationLanguage) {
@@ -347,6 +425,17 @@ const DIRECTIONS: Record<string, string> = {
 
 export function localConsultantReply(request: Exclude<LocalRequest, {kind: "numerology"}>, id: string, language: ConversationLanguage) {
   const t = (text: LocalLanguage) => choose(language, text);
+  if (request.kind === "strength-use") {
+    // Built on the strength the previous reply gave (its number), never a new or generic one.
+    const number = Number(request.text);
+    const traits = LIFE_PATH_TRAITS[number];
+    if (!traits) return t(["Which quality would you like to use at work? Tell me in a few words.", "आप काम में कौन-सी खूबी इस्तेमाल करना चाहते हैं? थोड़े शब्दों में बताइए।", "Kaam mein kaunsi quality use karna chahte hain? Thode shabdon mein bataiye."]);
+    const [strength, growth] = traits[language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2];
+    return t([
+      `The quality from your number ${number} is ${strength}. To use it at work:\n1. This week, take on one task that clearly needs ${strength}.\n2. Tell your manager or team that this is the kind of work you'd like more of.\n3. Watch the side tradition pairs with it, ${growth}, so the strength doesn't tip over.\n\nThis is symbolic guidance for reflection, not a prediction.`,
+      `आपके अंक ${number} से जुड़ी खूबी है ${strength}। काम में इसे ऐसे इस्तेमाल करें:\n1. इस हफ़्ते एक ऐसा काम अपने हाथ में लीजिए जिसमें ${strength} की साफ़ ज़रूरत हो।\n2. अपने मैनेजर या टीम को बताइए कि आप इस तरह का काम और करना चाहते हैं।\n3. परंपरा इसके साथ ${growth} पर ध्यान रखने को कहती है, ताकि यह खूबी हद से आगे न बढ़े।\n\nयह चिंतन के लिए प्रतीकात्मक मार्गदर्शन है, भविष्यवाणी नहीं।`,
+      `Aapke number ${number} se judi quality hai ${strength}. Kaam mein ise aise use kijiye:\n1. Is hafte ek aisa kaam apne haath mein lijiye jismein ${strength} ki saaf zaroorat ho.\n2. Apne manager ya team ko bataiye ki aap is tarah ka kaam aur karna chahte hain.\n3. Parampara iske saath ${growth} par dhyan rakhne ko kehti hai, taaki yeh quality had se aage na badhe.\n\nYeh reflection ke liye symbolic guidance hai, prediction nahi.`]);
+  }
   if (request.kind === "out-of-scope") return t(["This consultant does not have that tool. You can ask a question within this room’s specialty.",
     "इस सलाहकार के पास वह सुविधा नहीं है। आप इस चैट के विषय पर सवाल पूछ सकते हैं।",
     "Is consultant ke paas woh tool nahi hai. Is room ki specialty par sawaal pooch sakte hain."]);

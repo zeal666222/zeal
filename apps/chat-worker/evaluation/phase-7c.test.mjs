@@ -38,7 +38,7 @@ test("private profile arithmetic needs one-reply authorization, respects convent
   await offline(async () => {
     const lakshmi = find("numero-lakshmi");
     const amara = find("numero-amara");
-    const f = await setup([lakshmi, amara], { idempotency: true });
+    const f = await setup([lakshmi, amara], { idempotency: true, profile: { ...profile, consultant_consent: null } });
     const turnId = crypto.randomUUID();
     assert.match((await f.chat(lakshmi.id, "Calculate my Life Path, Expression and Personal Year in 2026")).text, /May I use/);
     const answer = await f.chat(lakshmi.id, "Use my saved profile for this numerology reading", { turnId });

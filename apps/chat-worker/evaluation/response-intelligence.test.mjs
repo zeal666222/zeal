@@ -32,7 +32,7 @@ test("chart and consent turns preserve explicitly requested language", async () 
     const a = await setup(priya);
     assert.match((await a.chat(priya, "Analyze my D10 career strengths in Hinglish.")).text, /Aapke sawal ke liye/u);
     const amara = "ai-numero-amara";
-    const b = await setup(amara);
+    const b = await setup(amara, { profile: { ...profile, consultant_consent: null } });
     assert.match((await b.chat(amara, "Calculate my Life Path. Reply in Hindi.")).text, /अनुमति/u);
     assert.match((await b.chat(amara, "Use my saved profile for this numerology reading")).text, /चिंतन/u);
     assert.equal(a.calls.length + b.calls.length, 0);
@@ -77,7 +77,7 @@ test("local Western synthesis and Dashamsha guidance use the displayed calculati
 test("Life Path interpretation uses the verified number and consent remains per reply in Spanish", async () => {
   await offline(async () => {
     const id = "ai-numero-amara";
-    const f = await setup(id);
+    const f = await setup(id, { profile: { ...profile, consultant_consent: null } });
     const ask = await f.chat(id, "Calculate my Life Path in Spanish.");
     assert.match(ask.text, /una sola respuesta/u);
     const confirm = "Usa mi perfil guardado para esta lectura numerológica";
