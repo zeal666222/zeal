@@ -388,7 +388,8 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     // "Mera career kab achha hoga?" leads with the coming time, as the worried answer does.
     const mode = intent.detailsOnly ? "only" : intent.worried ? "worried" : intent.focus && !intent.showDetails && !intent.timing ? "focus"
       : intent.asksDetail || intent.showDetails ? "shown" : "brief";
-    const consultation = careerConsultation(snapshot, i, consultantId, names, mode, Boolean(intent.timing));
+    const consultation = careerConsultation(snapshot, i, consultantId, names, mode, Boolean(intent.timing),
+      { challenge: intent.challenge, month: intent.month, seeking: intent.seeking });
     if (consultation && mode !== "shown" && mode !== "only") return chartHeader(language, worldLang) + "\n" + consultation;
     if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);

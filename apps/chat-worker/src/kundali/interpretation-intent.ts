@@ -80,6 +80,12 @@ export type InterpretationIntent = {
   worried?: boolean;
   /** The seeker asked when ("kab", "when"): the career answer leads with the cautious period indication. */
   timing?: boolean;
+  /** "… kya problem hogi?": the career answer also names the likely work challenge, in everyday words. */
+  challenge?: boolean;
+  /** "Job konse month mein milegi?": a month is asked for, which the chart cannot fix; the answer says so plainly. */
+  month?: boolean;
+  /** "Job kab milegi?": the seeker is looking for work, so the step and question are about finding it. */
+  seeking?: boolean;
   /** The seeker asked for the chart to be looked at ("Analyse my kundali for career", "dekh ke batao"): the full
    *  reading with its chart details, not the short answer a plain "Career ka batao" gets. */
   chartAsked?: boolean;
@@ -188,6 +194,12 @@ const ASKS_TRAITS = new RegExp([ASKS_STRENGTHS, ASKS_WEAKNESSES, ASKS_PERSONALIT
 const WORRY = /\b(?:pareshaa?n|tension|tense|stress(?:ed)?|worried|worry|chinta|anxious|anxiety|dar lag(?:ta|ti|raha|rahi) hai|ghabra\p{L}*)\b|परेशान|चिंता|तनाव|घबरा/iu;
 const ASKS_QUESTION = /\?|\b(?:kab|kaisa|kaisi|kaise|kya hoga|kya karun|kya karu|kya karoon|when|how|will)\b|कब|कैसा|कैसी|क्या होगा|क्या करूँ|क्या करूं/iu;
 const TIMING_ASK = /\b(?:kab|when)\b|कब/iu;
+// "Job konse month mein milegi?", "which month will I get a job": a month or year asked for.
+const MONTH_ASK = /\b(?:kaun ?se|kaun ?si|kon ?se|kon ?si|kis|which|what)\s+(?:month|months|mahine|mahina|maheene|saal|year)\b|किस महीने|कौन से महीने|कौनसे महीने/iu;
+// Getting work: "job kab milegi", "naukri lagegi", "when will I get a job".
+const JOB_GET = /\b(?:mil(?:egi|ega|enge|e ?gi|jayegi|jaegi|jaayegi)|lag(?:egi|ega|jayegi|jaegi)|get (?:a |the )?(?:job|work)|find (?:a )?(?:job|work)|land (?:a )?job|hired)\b|मिलेगी|मिलेगा|लगेगी|लगेगा/iu;
+// "Kya problem hogi?", "kya dikkat aayegi?": the seeker asks what difficulty lies ahead.
+const PROBLEM_ASK = /\b(?:problems?|dikkat\p{L}*|mushkil\p{L}*|pareshani|challenges?|rukaw[ae]t\p{L}*|obstacles?|difficult(?:y|ies))\b|समस्या|दिक्कत|मुश्किल|परेशानी|रुकावट/iu;
 const TRAIT_STATEMENT = /\b(?:hai ki|is that|i am|i'm|hoon|hun)\b|है कि|हूँ|हूं/iu;
 // Someone else's personality is never read from the seeker's chart (mirrors the intake's third-party rule).
 const OTHER_PERSON = /\b(?:his|her|their|uski|uska|unki|unka|sister|brother|mother|father|mom|dad|friend|child|daughter|son|wife|husband|partner|boyfriend|girlfriend|cousin|behen|bahen|bhai|bhaiya|bhaiyya|didi|bhabhi|jiju|saheli|dost|boss|colleague|manager|chacha|chachi|mama|mami|nana|nani|dada|dadi|sasur|saas|devar|nanad|bet[ai]|pati|patni|mummy|papa|maa)\b|\b[\p{L}\p{M}]+(?:'s|’s)\b|उसकी|उसका|उनकी|उनका|बहन|भाई|भैया|दीदी|भाभी|सहेली|बॉस|चाचा|मामा|नाना|नानी|दादा|दादी|सास|ससुर|माँ|पिता|पति|पत्नी|दोस्त|बेटा|बेटी/iu;
@@ -341,9 +353,27 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
       degrees: false, asksDetail: false, money: moneyFacet, moneyAsked: asked, ...(situation ? { moneyContext: situation } : {}) };
     return { kind: "interpret", intent } as const;
   }
+  // "Kya lagta chart dekh ke job konse month mein milegi and kya problem hogi life mein": when the seeker will get work
+  // (and what may get in the way). It went to the model, which gave a generic answer in Devanagari to a Roman Hinglish
+  // question (Priya live UAT, 29 Dec 2026). With a ready chart it is the career answer with the cautious period trend
+  // first, in plain words; a month is never promised. It runs before the follow-up rules
+  // that turn any "kab" into the general no-forecast note, so it also holds mid-conversation. Someone else's job, a guarantee or an exact date keep their paths.
+  if (extended && chartReady && bareTopic && CAREER.test(text) && (TIMING_ASK.test(text) || MONTH_ASK.test(text))
+    && (JOB_GET.test(text) || MONTH_ASK.test(text))
+    && !RELATIONSHIPS.test(text) && !WEALTH.test(text) && !aboutOtherPerson(text) && !CONCEPTUAL.test(text)
+    && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text) && !DECISION.test(text) && !BAD_REQUEST.test(text)
+    && !/\b(?:predict|guarantee|exact date|pakka)\b|गारंटी|भविष्यवाणी|पक्का/iu.test(text)
+    && !ASKS_CHART_DETAILS.test(text) && !planets.length && !includeAscendant && !navamsa && !scope.only && !scope.excluded.size
+    && text.trim().split(/\s+/u).length <= 30) {
+    return { kind: "interpret", intent: { division: 1, tools: isWestern ? ["western"] : ["d10", "d1"], topic: "career", planets: [],
+      degrees: false, timing: true, ...(PROBLEM_ASK.test(text) ? { challenge: true } : {}), ...(MONTH_ASK.test(text) ? { month: true } : {}),
+      ...(JOB_GET.test(text) ? { seeking: true } : {}) } } as const;
+  }
   // "Kis basis par?", "chart details dikhao" after a career or life-area reading: the facts behind it, nothing more.
   if (extended && previous && ASKS_CHART_DETAILS.test(text) && !planets.length && !navamsa && !aboutOtherPerson(text)
     && !previous.stage && !previous.money && (previous.area || previous.topic === "career" && !previous.planets?.length
+      // After the plain overview ("Mere baare mein batao"), the details behind it, not the model (which cannot see them).
+      || previous.topic === "overview" && !previous.planets?.length && !previous.traitsFocus
       || previous.broad || (previous.topics?.length ?? 0) > 1 && !previous.planets?.length)) {
     // The facts behind the reading itself: a guidance round, worry or timing flag of the earlier turn does not carry over.
     const { broad: _broad, guidance: _guidance, worried: _worried, timing: _timing, chartAsked: _asked, ...rest } = previous;
@@ -533,7 +563,8 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
     && !ASKS_CHART_DETAILS.test(text) && !planets.length && !includeAscendant && !navamsa && !scope.only && !scope.excluded.size
     && text.trim().split(/\s+/u).length <= 25) {
     return { kind: "interpret", intent: { division: 1, tools: isWestern ? ["western"] : ["d10", "d1"], topic: "career", planets: [],
-      degrees: false, worried: true, ...(TIMING_ASK.test(text) ? { timing: true } : {}) } } as const;
+      degrees: false, worried: true, ...(TIMING_ASK.test(text) || MONTH_ASK.test(text) ? { timing: true } : {}),
+      ...(PROBLEM_ASK.test(text) ? { challenge: true } : {}), ...(MONTH_ASK.test(text) ? { month: true } : {}) } } as const;
   }
   const readyTopic = chartReady && !previous && (newTopic || adviceAsk) && !aboutOtherPerson(text) && (adviceAsk || (personal || implicitSelf)
     && !HELP_REQUEST.test(text) && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text) || implicitSelf));
