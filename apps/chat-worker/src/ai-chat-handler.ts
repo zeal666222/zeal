@@ -52,7 +52,7 @@ import {
 } from "./kundali/private-interpretation";
 import { birthplaceLookupDecision, birthplaceLookupReply, canUsePrivateChart, classifyPrivateIntake, geocodingQuery, hasIntakeConflict, hasPrivateChartTool, hasVedicCalculator, hasWesternPrivateChartTool, isBirthplaceLookupReply, missingBirthFields, privateToolkitEnabled,
   privateIntakeReply, privateKundaliEnabled, profileOnlyReply, resolveIntakePlace, resolveIntakePlaceWithGeocoder, roomKundaliIntake, sharedAstrologyProfile,
-  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, roomChartConsentState, intakeNudgeReply, acceptsKpChartOffer, correctionSavedNote, savedDetailsQuestion, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, splitSavedDetails, placeConfirmed, type PlaceOption, type RecallField } from "./kundali/private-intake";
+  birthplaceChoiceReply, birthplaceResolvedPrefix, chartMethodNote, roomChartConsentState, markRoomRefusalGlobal, intakeNudgeReply, acceptsKpChartOffer, correctionSavedNote, savedDetailsQuestion, isKpCalculation, isKpPersonalRequest, kpCalculationLimit, kpReadingNote, KP_OFFER_REQUEST, splitSavedDetails, placeConfirmed, type PlaceOption, type RecallField } from "./kundali/private-intake";
 import { lookupGeoNamesPlace } from "./kundali/geonames";
 import { birthProfileMatches, profileRevision, readSeekerProfile, saveSeekerProfile, writeConsultantConsent, type SeekerPatch, type SeekerProfileRow } from "./seeker-profile";
 import { afterProfileWrite } from "./profile-sync";
@@ -300,6 +300,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     || /\b(?:consent|permission|authori[sz]ation|approval|sahmati|sehmati|anumati|ijazat|izazat)\b|सहमति|अनुमति|इजाज़त|इजाजत/iu.test(trimmed);
   const profileConsentWritten = persona.category === "ASTROLOGER" && consentChange && profileLevel && consentState.saved && consentState.applied
     ? await writeConsultantConsent(env, userId, consentChange.decision === "grant" ? 1 : 0).catch(() => false) : false;
+  // Once the profile holds the withdrawal, this room's refusal is marked as profile-wide: a later explicit grant in any
+  // astrology room (or the Allow card) then clears it here too. A room-only refusal is never marked.
+  if (profileConsentWritten && consentChange?.decision === "refuse") await markRoomRefusalGlobal(env, conversationId, userId, consentState.version);
   if (consentRefused) privateProfile = undefined;
   // The saved profile is read only now, after consent: a refused room never reads it, not even to redact text.
   else if (params.readProfile) {
@@ -679,9 +682,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         // A refused room, or a recorded change, reports the consent and its version: a client holds the latest version
         // it has seen (it ignores an older event) and sends it with a grant. An unreadable room reports refused, with no
         // version. A room that was never refused sends nothing: a grant there changes nothing.
-        if (isAstrologer && (consentRefused || consentChange && consentState.saved)) {
+        if (isAstrologer && (consentRefused || consentChange && consentState.saved || consentState.lifted)) {
           write({ type: "chart_consent", refused: consentRefused, ...(consentState.saved ? { version: consentState.version } : {}) });
-          if (consentChange && consentState.saved && consentState.applied) {
+          if (consentChange && consentState.saved && consentState.applied || consentState.lifted) {
             void publishToRoom(env, conversationId, { type: "chart-consent", refused: consentRefused, version: consentState.version });
           }
           // A grant saved to the profile: the client refreshes its one-time authorization card. Value-free.

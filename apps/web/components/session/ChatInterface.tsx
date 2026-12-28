@@ -668,6 +668,9 @@ function ChatInterfaceContent({
   // fetches the chart again. Either way, responses to earlier requests are discarded (consentGeneration).
   useEffect(() => {
     if (!consentEvent || consentEvent.room !== conversationId) return;
+    // A consent choice typed in the conversation is saved on the profile too: re-read it, so the one-time Allow card
+    // goes away once a grant or withdrawal is recorded, without waiting for a focus change.
+    if (authoritativePanel) void refreshPrefill();
     const wasRefused = lastConsentRefused.current;
     lastConsentRefused.current = consentEvent.refused;
     latestConsentVersion.current = Math.max(latestConsentVersion.current, consentEvent.version);
@@ -688,7 +691,7 @@ function ChatInterfaceContent({
     let active = true;
     queueMicrotask(() => { if (active) void refreshPrivateKundali(); });
     return () => { active = false; };
-  }, [consentEvent, conversationId, refreshPrivateKundali]);
+  }, [consentEvent, conversationId, refreshPrivateKundali, authoritativePanel, refreshPrefill]);
 
   // The older in-browser chart (worker panel flags off) is drawn only after the worker confirms that this room's
   // consent stands; if that cannot be verified, nothing is drawn. The returned check also fails once a consent event

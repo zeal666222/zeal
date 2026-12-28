@@ -33,7 +33,8 @@ export class ChatRoom {
     }
     if (url.pathname === "/chart-consent" && req.method === "POST") {
       const { user, action, expectedVersion, confirm } = await req.json() as { user?: string; action?: ChartConsentAction; expectedVersion?: unknown; confirm?: unknown };
-      if (!user || !["get", "refuse", "grant"].includes(action ?? "") || confirm !== undefined && typeof confirm !== "boolean"
+      if (!user || !["get", "refuse", "grant", "mark-global", "lift"].includes(action ?? "") || confirm !== undefined && typeof confirm !== "boolean"
+        || (action === "mark-global" || action === "lift") && expectedVersion === undefined
         || expectedVersion !== undefined && !(Number.isSafeInteger(expectedVersion) && (expectedVersion as number) >= 0)) {
         return Response.json({ error: "Invalid consent request" }, { status: 400 });
       }
