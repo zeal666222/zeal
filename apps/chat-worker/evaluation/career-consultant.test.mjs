@@ -109,7 +109,7 @@ test("English: the first career reading is one consultation, then a deeper layer
     assert.equal(together.includes(repeated), false, repeated);
   }
   assert.match(sections(detail.text).at(-1), /^Which of these feels closest to the work you do now\?$/u);
-  assert.match(decision.text, /^\*\*Your chart\*\*\n\*\*Changing jobs — read against your chart\*\*/u);
+  assert.match(decision.text, /^\*\*Your chart\*\*\nOn changing jobs: your chart links work with /u);
 });
 
 test("Hinglish: the same consultation in Roman Hindi, and a bare 'Naukri badalni chahiye?' stays local", async () => {
@@ -132,7 +132,7 @@ test("Hinglish: the same consultation in Roman Hindi, and a bare 'Naukri badalni
   assert.match(first.text, /- Dasha \(Vimshottari\): Jupiter \/ Saturn 20 Jun 2027 tak, phir Jupiter \/ Mercury 24 Sep 2029 tak/u);
   assert.match(detail.text, /Career chart \(D10\) mein Mercury \(D1 mein 10th house ka malik\) house 9/u);
   assert.match(detail.text, /Saturn ki 3rd nazar \(drishti\) house 11 par padti hai/u);
-  assert.match(decision.text, /^\*\*Aapka chart\*\*\n\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*/u);
+  assert.match(decision.text, /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: Aapki kundali kaam ko /u);
 });
 
 test("Hindi: the consultation in Devanagari carries the same verified values and dates", async () => {
@@ -159,8 +159,10 @@ test("intent: detail wording and a bare job decision continue the career reading
   for (const text of ["Naukri badalni chahiye?", "naukri chhod du?", "Should I change my job?"]) {
     assert.equal(intent(text, career)?.intent?.stage, "decision", text);
   }
-  // Without a career reading in the room a bare decision question is still conversation.
-  assert.equal(intent("Naukri badalni chahiye?", undefined), null);
+  // Without a reading in the room, a ready chart answers the decision too (owner decision, 28 Dec 2026); with no chart
+  // ready it stays conversation.
+  assert.equal(intent("Naukri badalni chahiye?", undefined)?.intent?.stage, "decision");
+  assert.equal(interpretationIntent("Naukri badalni chahiye?", undefined, true, false, false), null);
   // Timing and guarantees stay refused.
   assert.equal(intent("Tell me in detail when I will get promoted in my career", career)?.kind, "unsupported");
 });

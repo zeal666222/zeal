@@ -77,12 +77,15 @@ test("an introduction with general career guidance is a conversation, never a ch
       assert.match(system(f), /THIS TURN: The seeker asked you to introduce yourself/u, message);
       assert.doesNotMatch(reply.text, /Your chart|Aapka chart|आपका चार्ट|D10 · Dashamsha|Western natal/u, message);
     }
-    // General career conversation, paraphrased, also stays a conversation.
+    // Personal career advice on its own, with a consented chart, is answered from that chart (owner decision, 28 Dec
+    // 2026): never generic model advice, and never through the provider.
     for (const message of ["Give me some career guidance", "Should I switch jobs?", "Career mein growth kaise hogi?",
       "Is business good for me?", "मुझे कौन सा करियर चुनना चाहिए?"]) {
-      const reply = await turn(f, PRIYA, message);
-      assert.equal(hasChart(reply), false, message);
-      assert.equal(reply.modelCalls, 1, message);
+      // Each in a fresh room: after a reading, advice continues as conversation rather than repeating the chart.
+      const room = await setup();
+      const reply = await turn(room, PRIYA, message);
+      assert.equal(reply.modelCalls, 0, message);
+      assert.match(reply.text, /^\*\*(?:Your chart|Aapka chart|आपका चार्ट)\*\*/u, message);
     }
     assert.equal(f.profile().consultant_consent, 1);
     noPrivateValuesToModel(f);

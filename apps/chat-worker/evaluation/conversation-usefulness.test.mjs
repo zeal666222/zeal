@@ -134,13 +134,15 @@ test("routing boundaries hold: advice, help, a topic already read, a decline, so
     const missing = await setup({ profile: { revision: 1, mirror_reconciled: 1, mirrored_revision: 1 } });
     const reply = await turn(missing, ARJUN, "mera career kaisa rahega");
     assert.equal(chartOf(reply), undefined);
-    // Advice-shaped requests stay conversation in a fresh room with a saved chart.
+    // In a fresh room with a saved chart, personal advice is answered from the chart (owner decision, 28 Dec 2026);
+    // a voiced worry stays conversation.
     const fresh = await setup();
-    for (const message of ["Suggest a good career for me", "Mujhe career mein stress hai"]) {
-      const advice = await turn(fresh, ARJUN, message);
-      assert.equal(chartOf(advice), undefined, message);
-      assert.equal(advice.modelCalls, 1, message);
-    }
+    const advice = await turn(fresh, ARJUN, "Suggest a good career for me");
+    assert.equal(advice.modelCalls, 0);
+    assert.match(advice.text, /^\*\*Your chart\*\*\nFocus on work that uses /u);
+    const worry = await turn(fresh, ARJUN, "Mujhe career mein stress hai");
+    assert.equal(chartOf(worry), undefined);
+    assert.equal(worry.modelCalls, 1);
     noPrivateValuesToModel(f);
     noPrivateValuesToModel(fresh);
   });
@@ -165,16 +167,18 @@ test("intent: Hinglish personal forms, spelling slips and back-references with a
   }
   // A verified chart but no reading yet: a personal topic question with a reading verb or question form reads it.
   assert.equal(interpretationIntent("mera career kaisa rahega", undefined, true, false, true)?.kind, "interpret");
-  assert.equal(interpretationIntent("Suggest a good career for me", undefined, true, false, true), null);
+  // Personal advice reads the ready chart too (owner decision, 28 Dec 2026); without a ready chart it stays conversation.
+  assert.equal(interpretationIntent("Suggest a good career for me", undefined, true, false, true)?.intent?.focus, true);
+  assert.equal(interpretationIntent("Suggest a good career for me", undefined, true, false, false), null);
   assert.equal(interpretationIntent("meri behen ka career kaisa rahega", previous, true, false, true), null);
 });
 
 test("an invented placement in a chart-ready room points to the reading that answers it, never a dead end", async () => {
   await offline(async (advance) => {
     resume(advance);
-    // Reaches the model (no reading verb), which invents a placement; the reply names the request that reads the chart.
+    // A voiced worry reaches the model, which invents a placement; the reply names the request that reads the chart.
     const f = await setup({ script: () => INVENTED });
-    const guarded = await turn(f, ARJUN, "Mujhe naukri badalni chahiye ya nahi?");
+    const guarded = await turn(f, ARJUN, "Mujhe career mein stress hai");
     assert.equal(guarded.modelCalls, 1);
     assert.doesNotMatch(guarded.text, /Shani dasham bhav/u);
     assert.doesNotMatch(guarded.text, DEAD_END);
@@ -185,15 +189,15 @@ test("an invented placement in a chart-ready room points to the reading that ans
     // and what to weigh; the model, which never sees the chart, is not asked.
     const after = await turn(f, ARJUN, "Mujhe naukri badalni chahiye ya nahi?");
     assert.equal(after.modelCalls, 0);
-    assert.match(after.text, /\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*\n\nAapki reading kaam ko .+ se jodti hai: 10th house ka malik \w+ house \d+/u);
-    assert.match(after.text, /Kundali yeh faisla aapke liye nahi le sakti, aur main yeh nahi bataunga ki badlav ka nateeja kya hoga ya kab karna chahiye\./u);
-    assert.match(after.text, /Faisle se pehle teen baatein toliye:\n1\. /u);
+    assert.match(after.text, /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: Aapki kundali kaam ko .+ se jodti hai\. 10th house \(career ka ghar\) ka malik \w+ house \d+/u);
+    assert.match(after.text, /Kundali yeh faisla aapke liye nahi le sakti, aur badlav ka nateeja kya hoga ya kab karna chahiye, yeh yahan nahi bataya jayega\./u);
+    assert.match(after.text, /Faisle se pehle teen baatein toliye:\n1\. Likhiye ki /u);
     // English, Hindi and Western rooms.
     const en = await setup({ script: () => "Your chart shows Saturn in the 10th house, so your career will grow slowly." });
-    assert.match((await turn(en, "ai-astro-emma", "Should I change my job?")).text,
+    assert.match((await turn(en, "ai-astro-emma", "I'm stressed about my job.")).text,
       /^I won’t state chart placements from guesswork, but your verified chart can answer this\. Ask “What does my chart say about my career\?”/u);
     const hi = await setup({ script: () => "आपकी कुंडली में शनि दसवें भाव में है।" });
-    assert.match((await turn(hi, ARJUN, "क्या मुझे नौकरी बदलनी चाहिए?")).text, /सेव की हुई जन्म जानकारी से रीडिंग के लिए लिखिए “मेरी कुंडली से करियर बताइए”/u);
+    assert.match((await turn(hi, ARJUN, "मुझे नौकरी को लेकर चिंता है।")).text, /सेव की हुई जन्म जानकारी से रीडिंग के लिए लिखिए “मेरी कुंडली से करियर बताइए”/u);
     // A decline, a concept question and a calculation the tools lack keep the general limit.
     const general = await setup({ script: () => "Your composite Sun is in Libra, so your bond is balanced." });
     assert.match((await turn(general, "ai-astro-ananya", "What is my compatibility with my partner?")).text,

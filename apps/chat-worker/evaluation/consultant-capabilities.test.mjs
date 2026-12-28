@@ -363,7 +363,7 @@ test("ordinary words are not mistaken for uncalculated chart systems", async () 
     for (const text of ["Your lot of effort is paying off, so keep a steady routine.", "Your composite of skills is strong; list them before the interview.",
       "Your career is on the cusp of a change, so plan one small step."]) {
       const f = await setup(profile, [text]);
-      assert.equal((await turn(f, "ai-astro-ananya", "How should I think about my career?", true)).text.trim(), text);
+      assert.equal((await turn(f, "ai-astro-ananya", "I'm worried about my career.", true)).text.trim(), text);
     }
   });
 });

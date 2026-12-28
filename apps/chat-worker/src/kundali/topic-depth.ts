@@ -466,12 +466,10 @@ export function careerDecisionReading(snapshot: PrivateKundaliChart, i: number) 
   const strong = TOPICS.career.karakas.flatMap((name) => chart.planets.find(({ planet }) => planet === name) ?? [])
     .find((p) => { const d = dignity(p.planet, p.sign); return d === "exalted" || d === "own"; });
   const chartWord = western ? ["chart", "चार्ट", "chart"][i]! : ["chart", "कुंडली", "kundali"][i]!;
-  const title = [`**Changing jobs — read against your ${chartWord}**`, `**नौकरी बदलने का फ़ैसला — आपकी ${chartWord} के साथ**`,
-    `**Naukri badalne ka faisla — aapki ${chartWord} ke saath**`][i]!;
   const link = [
-    `Your reading links work with ${focus}: the 10th-house ruler ${planetLabel(lord.planet)} is in house ${lord.house} (${withDignity(lord, i)}).`,
-    `आपकी रीडिंग काम को ${focus} से जोड़ती है: 10वें घर का मालिक ${planetLabel(lord.planet)} घर ${lord.house} (${withDignity(lord, i)}) में है।`,
-    `Aapki reading kaam ko ${focus} se jodti hai: 10th house ka malik ${planetLabel(lord.planet)} house ${lord.house} (${withDignity(lord, i)}) mein hai.`,
+    `On changing jobs: your ${chartWord} links work with ${focus}. The ruler of your 10th house (the house of career), ${planetLabel(lord.planet)}, is in house ${lord.house} (${withDignity(lord, i)}).`,
+    `नौकरी बदलने के फ़ैसले पर: ${western ? "आपका चार्ट" : "आपकी कुंडली"} काम को ${focus} से ${western ? "जोड़ता" : "जोड़ती"} है। 10वें घर (करियर का घर) का मालिक ${planetLabel(lord.planet)} घर ${lord.house} (${withDignity(lord, i)}) में है।`,
+    `Naukri badalne ke faisle par: ${western ? "Aapka chart" : "Aapki kundali"} kaam ko ${focus} se ${western ? "jodta" : "jodti"} hai. 10th house (career ka ghar) ka malik ${planetLabel(lord.planet)} house ${lord.house} (${withDignity(lord, i)}) mein hai.`,
   ][i]! + (strong ? " " + [
     `${planetLabel(strong.planet)} is ${dignity(strong.planet, strong.sign) === "own" ? "in its own sign" : "exalted"}, so ${KARAKA_ROLE.career[strong.planet]![0]} is a strength to carry into any role.`,
     `${planetLabel(strong.planet)} ${DIGNITY_LABEL[dignity(strong.planet, strong.sign)!][1]} में है, इसलिए ${KARAKA_ROLE.career[strong.planet]![1]} ऐसी ताक़त है जो किसी भी भूमिका में साथ रहेगी।`,
@@ -479,13 +477,14 @@ export function careerDecisionReading(snapshot: PrivateKundaliChart, i: number) 
   ][i]! : "");
   const limit = [
     `A ${chartWord} cannot make this decision for you, and I won't predict how a switch turns out or when to make it. It does give you one more question for any new role: does it leave more room for ${focus}?`,
-    `${chartWord} यह फ़ैसला आपके लिए नहीं ले ${western ? "सकता" : "सकती"}, और मैं नहीं बताऊँगा कि बदलाव का नतीजा क्या होगा या कब करना चाहिए। हाँ, किसी भी नई भूमिका के लिए एक सवाल और मिलता है: क्या उसमें ${focus} के लिए ज़्यादा जगह है?`,
-    `${western ? "Chart" : "Kundali"} yeh faisla aapke liye nahi le ${western ? "sakta" : "sakti"}, aur main yeh nahi bataunga ki badlav ka nateeja kya hoga ya kab karna chahiye. Haan, kisi bhi naye role ke liye ek sawal aur milta hai: kya usmein ${focus} ke liye zyada jagah hai?`,
+    `${chartWord} यह फ़ैसला आपके लिए नहीं ले ${western ? "सकता" : "सकती"}, और बदलाव का नतीजा क्या होगा या कब करना चाहिए, यह यहाँ नहीं बताया जाएगा। हाँ, किसी भी नई भूमिका के लिए एक सवाल और मिलता है: क्या उसमें ${focus} के लिए ज़्यादा जगह है?`,
+    `${western ? "Chart" : "Kundali"} yeh faisla aapke liye nahi le ${western ? "sakta" : "sakti"}, aur badlav ka nateeja kya hoga ya kab karna chahiye, yeh yahan nahi bataya jayega. Haan, kisi bhi naye role ke liye ek sawal aur milta hai: kya usmein ${focus} ke liye zyada jagah hai?`,
   ][i]!;
   const weigh = [
-    "Before deciding, weigh three things:\n1. What isn't working now: the role, the people, the pay or the room to learn? A move fixes only some of these.\n2. Is the new offer clear in writing (role, pay, joining date), and do you have three to six months of expenses saved?\n3. Talk to someone who does that work now and ask what a normal week looks like.",
-    "फ़ैसले से पहले तीन बातें तौलिए:\n1. अभी क्या ठीक नहीं चल रहा: भूमिका, लोग, वेतन या सीखने की गुंजाइश? नौकरी बदलने से इनमें से कुछ ही बदलते हैं।\n2. क्या नया ऑफ़र लिखित में साफ़ है (भूमिका, वेतन, जॉइनिंग), और क्या तीन से छह महीने के खर्च की बचत है?\n3. उस काम को अभी कर रहे किसी व्यक्ति से पूछिए कि एक आम हफ़्ता कैसा होता है।",
-    "Faisle se pehle teen baatein toliye:\n1. Abhi kya theek nahi chal raha: role, log, salary ya seekhne ki gunjaish? Naukri badalne se inmein se kuch hi badalte hain.\n2. Kya naya offer likhit mein saaf hai (role, salary, joining), aur kya teen se chhe mahine ke kharche ki bachat hai?\n3. Us kaam ko abhi kar rahe kisi insaan se poochiye ki ek normal hafta kaisa hota hai.",
+    "Before deciding, weigh three things:\n1. Name what isn't working now: the role, the people, the pay or the room to learn. A move fixes only some of these.\n2. Make sure any new offer is clear in writing (role, pay, joining date), and keep three to six months of expenses saved.\n3. Talk to someone who does that work now and ask what a normal week looks like.",
+    "फ़ैसले से पहले तीन बातें तौलिए:\n1. लिखिए कि अभी क्या ठीक नहीं चल रहा: भूमिका, लोग, वेतन या सीखने की गुंजाइश। नौकरी बदलने से इनमें से कुछ ही बदलते हैं।\n2. नया ऑफ़र लिखित में साफ़ हो (भूमिका, वेतन, जॉइनिंग), और तीन से छह महीने के खर्च की बचत रखिए।\n3. उस काम को अभी कर रहे किसी व्यक्ति से पूछिए कि एक आम हफ़्ता कैसा होता है।",
+    "Faisle se pehle teen baatein toliye:\n1. Likhiye ki abhi kya theek nahi chal raha: role, log, salary ya seekhne ki gunjaish. Naukri badalne se inmein se kuch hi badalte hain.\n2. Naya offer likhit mein saaf ho (role, salary, joining), aur teen se chhe mahine ke kharche ki bachat rakhiye.\n3. Us kaam ko abhi kar rahe kisi insaan se poochiye ki ek normal hafta kaisa hota hai.",
   ][i]!;
-  return [title, link, limit, weigh].join("\n\n");
+  // No bold title of its own: the plain-language replies carry only the chart header (owner review, 28 Dec 2026).
+  return [link, limit, weigh].join("\n\n");
 }
