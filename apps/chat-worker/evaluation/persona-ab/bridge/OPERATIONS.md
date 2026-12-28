@@ -16,7 +16,7 @@ node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config "$bridge/wr
 sha256sum /tmp/zeal-phase9m2a/worker-bundle/worker.js
 ```
 
-The bridge plan preserves all 216 reviewed turn fingerprints. Its plan hash was refreshed after the fixture monitor cancellation fix, so approval must use the new hash. Use the main file SHA-256 as `EVAL_RELEASE_ID`. Record Wrangler version, bundle hash and Cloudflare deployment/version ID together. Before deploying, verify the target account, exact workers.dev host, current Hello World deployment, and existing Access application's exact hostname scope, audience, and policy. Use a Service Auth policy that includes only the dedicated 24-hour service token. Review Workers Logs and Traces, Logpush, tail consumers, routes, preview URLs and all bindings. Expected bindings are Workers AI `AI` and the bridge's own SQLite-backed Durable Object `ADMISSION`. This Durable Object migration is a new billable-resource dependency and requires inclusion in deployment approval. It stores only an ordinal, approval hash, reserved ceiling, pending ordinal and stop state. The deploy must leave existing production and development services untouched.
+The bridge plan was re-pinned on 28 Dec 2026: case astro-02 now uses audit scenario A16, because a bare greeting is answered locally and no longer reaches the model, and all 216 turn fingerprints were regenerated from the current prompts (the earlier plan no longer matched them). The new plan needs review before any approval. Its plan hash was refreshed after the fixture monitor cancellation fix, so approval must use the new hash. Use the main file SHA-256 as `EVAL_RELEASE_ID`. Record Wrangler version, bundle hash and Cloudflare deployment/version ID together. Before deploying, verify the target account, exact workers.dev host, current Hello World deployment, and existing Access application's exact hostname scope, audience, and policy. Use a Service Auth policy that includes only the dedicated 24-hour service token. Review Workers Logs and Traces, Logpush, tail consumers, routes, preview URLs and all bindings. Expected bindings are Workers AI `AI` and the bridge's own SQLite-backed Durable Object `ADMISSION`. This Durable Object migration is a new billable-resource dependency and requires inclusion in deployment approval. It stores only an ordinal, approval hash, reserved ceiling, pending ordinal and stop state. The deploy must leave existing production and development services untouched.
 
 ## Deploy readiness only after deployment approval
 
@@ -61,7 +61,7 @@ assert.equal(accepted.status, 200);
 const ready = await accepted.json();
 assert.equal(ready.service, "zeal-ai-evaluation-dev");
 assert.equal(ready.model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-assert.equal(ready.planFingerprint, "48b2ffc4e8b8221201daa199b840fd1a57d7bbb0d1409b577b0a48aca3cb86a7");
+assert.equal(ready.planFingerprint, "54ba49d6d3155d38312acec46503d7871a72a961d8594e14c1387811f37ca9dd");
 assert.ok(ready.release === process.env.EVAL_RELEASE_ID);
 assert.equal(ready.configured, false);
 assert.equal(ready.approvalFingerprint, null);
