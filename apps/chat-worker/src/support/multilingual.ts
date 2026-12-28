@@ -144,8 +144,13 @@ export function resolveCommunication(request: string, authorizedTurns: string[] 
   // "Thanks", "ok thanks", "great": an acknowledgement carries no language of its own; the room's language continues.
   const acknowledgementOnly = /^(?:(?:ok(?:ay)?|thanks?|thank you|thx|great|nice|cool|got it|sure|alright)[\s,.!]*)+$/iu.test(request.trim())
     && Boolean(room.length);
-  const current = explicit || previousExplicit || acknowledgementOnly ? undefined : mixedInHinglishRoom ? "hinglish" : inferred;
-  const recent = explicit || previousExplicit || current ? undefined : (established ?? mostRecentLanguage(newest, inferConversationLanguage));
+  // "Hi", "Hello", "Good morning" carry no language either: a greeting in an ongoing room is answered in its language.
+  const greetingOnly = /^(?:hi+|hello+|hey+|good (?:morning|afternoon|evening))(?:[\s,]+(?:there|ji))?[\s,.!]*$/iu.test(request.trim())
+    && Boolean(room.length);
+  const current = explicit || previousExplicit || acknowledgementOnly || greetingOnly ? undefined : mixedInHinglishRoom ? "hinglish" : inferred;
+  const recent = explicit || previousExplicit || current ? undefined
+    : greetingOnly ? mostRecentLanguage(newest, (text) => hinglishImperative(text) ? "hinglish" : inferConversationLanguage(text))
+    : (established ?? mostRecentLanguage(newest, inferConversationLanguage));
   const source: LanguageSource = explicit ? "current-explicit" : previousExplicit ? "room-explicit"
     : current ? "current-message" : recent ? "recent-message" : "default";
   // A preference changes delivery only. The newest recognized correction wins.

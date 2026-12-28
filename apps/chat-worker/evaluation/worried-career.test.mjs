@@ -7,6 +7,8 @@
 // placements only on "chart details"; guidance adds a new detail in plain words with one step and at most one question.
 // Concept questions, someone else's career and a worry with no question stay conversation; without consent or a saved
 // chart no chart fact is shown. Fictional profile only.
+// Owner review (28 Dec 2026): normal consultation names no planets, houses, rulers, periods or dates; the chart is read
+// in the background and the seeker hears the takeaway ("Aapki kundali ko dekhkar lagta hai ki ...").
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bundleWorker, fixture, mockWire, offline } from "./worker-fixture.mjs";
@@ -22,6 +24,10 @@ const WORRIED = "Mera career kab achha hoga? Bahut pareshan hoon.";
 const CHART_FACT = /\b(?:house|lagna|dasha|D10|D9|Mercury|Venus|Jupiter|Saturn|Mars|Moon|Sun)\b/u;
 // Terms the plain answers leave out (or would have to explain): the live reply used every one of these.
 const JARGON = /Vimshottari|D10|Dashamsha|combust|\basta\b|neech|debilitat|mahadasha|kendra|trikona|upachaya|\*\*Chart details\*\*|Method:|विंशोत्तरी|नीच|अस्त/u;
+// Everything else a normal answer leaves to "chart details": planets, signs, house numbers, rulers, periods and dates.
+const PLAIN_JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|ka malik|ruler of)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|दशा|लग्न|शनि|बुध|का मालिक|10वाँ/iu;
+const CHART_READ = /\b(?:kundali|chart)\b|कुंडली|चार्ट/iu;
+const SPAN = /(?:agle kuch mahine|lagbhag agla ek saal|lagbhag agle ek-do saal|agle kuch saal)/u;
 const GENERIC = /skills? (?:ko )?develop|networking karna|goals? (?:ko )?set|apne goals/iu;
 const GENDERED = /\b(?:samajh sakti|samajh sakta|sakti hoon|sakta hoon|bataungi|bataunga|dekhti hoon|dekhta hoon)\b|सकती हूँ|सकता हूँ/u;
 const questions = (text) => (text.match(/\?/gu) ?? []).length;
@@ -42,16 +48,18 @@ async function thread(advance, id, turns, profile = base) {
 }
 const sentences = (text) => text.replace(/^\*\*[^*]+\*\*\n/u, "").split(/(?<=[.?!।])\s+|\n+/u).map((s) => s.trim()).filter((s) => s.length > 25);
 
-test("Priya: the worried career question gets understanding, then the chart and a cautious period indication", async () => {
+test("Priya: the worried career question gets understanding, then a cautious trend read from the chart, in plain words", async () => {
   await offline(async (advance) => {
     const [reply] = await thread(advance, "ai-astro-priya", [WORRIED]);
     assert.equal(reply.model, false, reply.text);
     const text = reply.text;
     assert.match(text, /^\*\*Aapka chart\*\*\nKaam mann mutabik na chal raha ho toh pareshani hona bilkul swabhavik hai\. Chaliye dekhte hain aapki kundali kya kehti hai\.\n\n/u, text);
-    // "Kab" is answered first, from the engine's own dates, and never as a promise.
-    assert.match(text, /\n\nGrahon ke daur ke hisaab se 20 Jun 2027 tak Saturn ka samay hai; Saturn mehnat aur dhairya ka grah hai/u, text);
-    assert.match(text, /Uske baad 24 Sep 2029 tak Mercury ka samay hai, jo aapke career ke ghar ka malik hai, isliye jyotish us samay ko kaam ke liye zyada saath dene wala maanti hai\. Yeh ishaara hai, guarantee nahi\./u, text);
-    assert.match(text, /aapki kundali mein career ke ghar \(10th house\) ka malik Mercury theek usi hisse mein baitha hai/u, text);
+    // "Kab" is answered first: the coming time read from the chart, in everyday words, never as a promise and with no
+    // period names or dates.
+    assert.match(text, new RegExp(String.raw`\n\nAapki kundali ko dekhkar lagta hai ki ${SPAN.source} mehnat aur dhairya ka samay hai: nateeje dheere aate hain, par tikte hain\. Uske baad ka samay kaam ke liye zyada saath dene wala dikhta hai\. Yeh ishaara hai, guarantee nahi\.`, "u"), text);
+    assert.match(text, /\n\nAapka career network, team aur fayda ke zariye sabse achha badhta hai/u, text);
+    assert.match(text, /aap tab sabse achha kaam karte hain jab baatcheet, analysis aur business ka istemaal kar paate hain/u, text);
+    assert.doesNotMatch(text, PLAIN_JARGON, text);
     assert.match(text, /Abhi ke liye ek chhota kadam: /u, text);
     assert.doesNotMatch(text, JARGON, text);
     assert.doesNotMatch(text, GENERIC, text);
@@ -69,7 +77,7 @@ test("Priya: \"Career ka batao\" is a short personal overview; the placements co
     const [overview, details] = await thread(advance, "ai-astro-priya", ["Career ka batao", "Chart details dikhao"]);
     assert.equal(overview.model, false, overview.text);
     assert.match(overview.text, /^\*\*Aapka chart\*\*\nAapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai/u, overview.text);
-    assert.match(overview.text, /career ke ghar \(10th house\) ka malik Mercury/u, overview.text);
+    assert.doesNotMatch(overview.text, PLAIN_JARGON, overview.text);
     assert.match(overview.text, /Yeh ishaara hai, guarantee nahi\./u, overview.text);
     assert.doesNotMatch(overview.text, JARGON, overview.text);
     assert.ok(overview.text.length < 1200, `short: ${overview.text.length}`);
@@ -83,14 +91,14 @@ test("Priya, the live thread: worry, then \"Career ka batao\", then \"Career gui
   await offline(async (advance) => {
     const [worried, again, guidance] = await thread(advance, "ai-astro-priya", [WORRIED, "Career ka batao", "Career guidance do"]);
     for (const reply of [worried, again, guidance]) assert.equal(reply.model, false, reply.text);
-    assert.match(again.text, /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein roz ka kaam aur routine wala hissa \(6th house\) Saturn ke zimme hai/u, again.text);
-    assert.match(guidance.text, /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali mein mehnat aur hunar wala hissa \(3rd house\) Mars ke zimme hai/u, guidance.text);
-    assert.match(guidance.text, /Seedha matlab: .+\n\nEk kadam: .+ Ise ishaara maaniye, vaada nahi\.\n\nAbhi kaam se juda kaunsa faisla mann mein hai\?$/u, guidance.text);
+    assert.match(again.text, /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali ko dekhkar lagta hai ki kaam ke maamle mein nateeje dheere aate hain par tikte hain/u, again.text);
+    assert.match(guidance.text, /^\*\*Aapka chart\*\*\nUpar wali reading se aage ek nayi baat: aapki kundali ko dekhkar lagta hai ki kaam ke maamle mein aap pehal karte hain/u, guidance.text);
+    assert.match(guidance.text, /\n\nEk kadam: .+ Ise ishaara maaniye, vaada nahi\.\n\nAbhi kaam se juda kaunsa faisla mann mein hai\?$/u, guidance.text);
     const shown = new Set(sentences(worried.text));
     for (const reply of [again, guidance]) {
       for (const sentence of sentences(reply.text)) assert.ok(!shown.has(sentence), `repeated: ${sentence}`);
       assert.doesNotMatch(reply.text, JARGON, reply.text);
-      assert.doesNotMatch(reply.text, /house \d+ mein hai|ka malik \w+ house/u, "no raw placement");
+      assert.doesNotMatch(reply.text, PLAIN_JARGON, reply.text);
       assert.ok(reply.text.length < 700, `concise: ${reply.text.length}`);
       assert.ok(questions(reply.text) <= 1, reply.text);
     }
@@ -108,8 +116,9 @@ test("all 12 astrology rooms answer the worried career question from the chart, 
         ["मेरा करियर कब अच्छा होगा? बहुत परेशान हूँ।", /^\*\*आपका चार्ट\*\*\nकाम मन मुताबिक़ न चल रहा हो तो परेशानी होना स्वाभाविक है।/u],
         ["Career ka batao", /^\*\*Aapka chart\*\*\nAapk[ei] (?:kundali|chart) ke hisaab se aapka career /u]]) {
         const [reply] = await thread(advance, id, [message]);
-        const problems = [reply.model && "model", !lead.test(reply.text) && "lead", !CHART_FACT.test(reply.text) && "no chart fact",
-          JARGON.test(reply.text) && `term ${reply.text.match(JARGON)[0]}`, questions(reply.text) > 1 && "questions",
+        const problems = [reply.model && "model", !lead.test(reply.text) && "lead", !CHART_READ.test(reply.text) && "not read from the chart",
+          JARGON.test(reply.text) && `term ${reply.text.match(JARGON)[0]}`, PLAIN_JARGON.test(reply.text) && `chart term ${reply.text.match(PLAIN_JARGON)[0]}`,
+          questions(reply.text) > 1 && "questions",
           !/guarantee|गारंटी/iu.test(reply.text) && "no caution", GENDERED.test(reply.text) && "gendered"].filter(Boolean);
         if (problems.length) missed.push(`${id} · ${message}: ${problems.join(", ")} · ${reply.text.slice(0, 100)}`);
       }

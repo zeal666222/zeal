@@ -24,6 +24,9 @@ const profile = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consu
 const SCREENSHOT = ["Meri kundali dekho", "KYA KYA HAI USME", "JO BHI HAI", "MUJHE CAREER KE REALTED DEKHKE BATAO"];
 const CLARIFY = "Theek hai. Aap kis vishesh kshetra ke baare mein jaanna chahte hain, jaise ki career, relationship, ya kuch aur?";
 const INVENTED = "Aapki kundali mein Shani dasham bhav mein hai, isliye career mein mehnat se safalta milegi.";
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The chart terms a normal answer leaves out.
+const PLAIN_JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|asta|ka malik|ruler of|rules your|Chart details)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक/iu;
+const questions = (text) => (text.match(/\?/gu) ?? []).length;
 const DEAD_END = /verified personal result available nahi|don’t have a verified personal result|सत्यापित व्यक्तिगत गणना उपलब्ध नहीं/u;
 
 async function setup({ script, profile: saved = profile } = {}) {
@@ -79,11 +82,14 @@ test("the production Arjun conversation: every turn after the chart is read from
     // "What's in it" after the overview lists every verified placement rather than repeating the two-line summary.
     assert.match(replies[1].text, /- Lagna — \w+\n(?:- (?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu) — \w+, house \d{1,2}\n?){9}/u);
     assert.ok(replies[1].text.length > replies[0].text.length);
-    // The career question is answered as one consultation from the D1 and D10 tenth houses, with the calculated lords,
-    // each chart named with its own method in the chart detail.
-    assert.match(replies[3].text, /\n\w+ aapke 10th house — career ke ghar — ka malik hai/u);
-    assert.match(replies[3].text, /- D1 · Rashi · Sidereal \(Lahiri\) · Whole-sign houses: 10th house ka malik \w+, house \d{1,2} \(\w+/u);
-    assert.match(replies[3].text, /- D10 · Dashamsha · Sidereal \(Lahiri\) · Whole-sign houses: lagna \w+; 10th house ka malik \w+, house \d{1,2}/u);
+    // The career question is answered as one short consultation from the saved chart, in everyday Hinglish: where the
+    // career grows, a plain trend for the coming time with its caution, one step and at most one question.
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (was: D1/D10 "10th house ka malik" lines).
+    assert.match(replies[3].text, /^\*\*Aapka chart\*\*\nAapki kundali ke hisaab se aapka career /u, replies[3].text);
+    assert.match(replies[3].text, /lagbhag agla ek saal[^\n]+Uske baad[^\n]+Yeh ishaara hai, guarantee nahi\./u, replies[3].text);
+    assert.match(replies[3].text, /chhota kadam:/u, replies[3].text);
+    assert.doesNotMatch(replies[3].text, PLAIN_JARGON, replies[3].text);
+    assert.ok(questions(replies[3].text) <= 1, replies[3].text);
     assert.doesNotMatch(replies[3].text, /Shani dasham bhav/u, "nothing the model invented");
     assert.equal(f.calls.length, 0);
     assert.equal(f.profile().revision, profile.revision, "the saved profile is read, never rewritten");
@@ -194,9 +200,13 @@ test("an invented placement in a chart-ready room points to the reading that ans
     // and what to weigh; the model, which never sees the chart, is not asked.
     const after = await turn(f, ARJUN, "Mujhe naukri badalni chahiye ya nahi?");
     assert.equal(after.modelCalls, 0);
-    assert.match(after.text, /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: Aapki kundali kaam ko .+ se jodti hai\. 10th house \(career ka ghar\) ka malik \w+ house \d+/u);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (was: "10th house (career ka ghar) ka malik").
+    assert.match(after.text, /^\*\*Aapka chart\*\*\nNaukri badalne ke faisle par: Aapki kundali kaam ko .+ se jodti hai\./u);
+    assert.doesNotMatch(after.text, PLAIN_JARGON, after.text);
+    assert.ok(questions(after.text) <= 1, after.text);
     assert.match(after.text, /Kundali yeh faisla aapke liye nahi le sakti, aur badlav ka nateeja kya hoga ya kab karna chahiye, yeh yahan nahi bataya jayega\./u);
-    assert.match(after.text, /Faisle se pehle teen baatein toliye:\n1\. Likhiye ki /u);
+    // The three points stay a numbered list, one per line, as the decision builder writes them.
+    assert.match(after.text, /Faisle se pehle teen baatein toliye:\n1\. Likhiye ki [^\n]+\n2\. Naya offer [^\n]+\n3\. Us kaam ko /u, after.text);
     // English, Hindi and Western rooms.
     const en = await setup({ script: () => "Your chart shows Saturn in the 10th house, so your career will grow slowly." });
     assert.match((await turn(en, "ai-astro-emma", "I'm stressed about my job.")).text,

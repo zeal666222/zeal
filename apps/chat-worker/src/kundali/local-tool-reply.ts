@@ -1,3 +1,4 @@
+import { technicalRequest } from "./plain-speech";
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
@@ -107,7 +108,7 @@ const GROWTH_LABEL = /(?<=[.।])\s+(?=Growth areas:|सुधार के क�
 /** A direct answer to "Meri personality kaisi hai?" / "strengths aur weaknesses": the verified lagna and Moon,
  *  read through the traditional element themes, without repeating the whole chart overview. */
 function traitReading(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["chart"], focus: NonNullable<InterpretationIntent["traitsFocus"]>,
-  i: number, western: boolean) {
+  i: number, western: boolean, plain = false) {
   const asc = chart.ascendantSign;
   const ascIdx = signApproaches[asc as keyof typeof signApproaches];
   const moon = chart.planets.find(({ planet }) => planet === "Moon");
@@ -120,7 +121,17 @@ function traitReading(tool: PrivateAstrologyTool, chart: PrivateKundaliChart["ch
   const approach = approaches[ascIdx!]?.[i];
   const style = moonIdx === undefined ? undefined : MOON_STYLE[moonIdx]?.[i];
   const lines: string[] = [];
-  if (focus === "personality" && approach) {
+  // Normal consultation: the temperament in everyday words, no lagna, sign or house (owner review, 28 Dec 2026).
+  const chartWord = western ? ["your chart", "आपके चार्ट", "aapke chart"][i]! : ["your chart", "आपकी कुंडली", "aapki kundali"][i]!;
+  if (plain && focus === "personality" && approach) {
+    lines.push([
+      `Looking at ${chartWord}, your temperament is built around ${approach}${style ? `, and ${style}` : ""}.`,
+      `${chartWord} को देखकर लगता है कि आपका स्वभाव ${approach} वाला है${style ? `, और ${style}` : ""}।`,
+      `${chartWord.charAt(0).toUpperCase() + chartWord.slice(1)} ko dekhkar lagta hai ki aapka swabhav ${approach} wala hai${style ? `, aur ${style}` : ""}.`,
+    ][i]!);
+  } else if (plain) {
+    // Strengths or growth areas alone: the list itself is the answer, under the chart header.
+  } else if (focus === "personality" && approach) {
     lines.push(moon && style ? [
       `In your ${chartName}, the ${asc} ${rising} points to a temperament built around ${approach}, and the ${moon.sign} Moon in house ${moon.house} suggests ${style}.`,
       `आपकी ${chartName} में ${asc} ${rising} ${approach} वाले स्वभाव की ओर इशारा करता है, और घर ${moon.house} में ${moon.sign} चंद्रमा बताता है कि ${style}।`,
@@ -294,7 +305,7 @@ const briefCareerReading = (intent: InterpretationIntent) => !intent.stage && in
   && !intent.traitsFocus && !intent.includeAscendant && !intent.degrees && !intent.contrast && !intent.explicitTools?.length
   && !intent.asksDetail && !intent.showDetails && !intent.detailsOnly && !intent.guidance && !intent.broad && !intent.area
   && !intent.chartAsked;
-export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !intent.showDetails
+export const quietConsultation = (intent: InterpretationIntent | undefined) => Boolean(intent && !technicalRequest(intent)) || Boolean(intent && !intent.showDetails
   && intent.money !== "details" && (moneyReading(intent) || firstRelationshipReading(intent) || intent.outlook || intent.focus
     || briefCareerReading(intent)
     || mixedTopicReading(intent) || broadReading(intent) || intent.marriageTiming || intent.explainCovered || intent.guidance || intent.field && intent.focus));
@@ -318,15 +329,31 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   const tools = [...new Set(intent.tools ?? [])];
   // "Meri shaadi kab hogi?": the partnership reading with the period tendencies, no date promised.
   if (!worldLang && intent.marriageTiming && !intent.showDetails) {
-    const reading = marriageTimingReading(snapshot, i);
+    const reading = marriageTimingReading(snapshot, i, !technicalRequest(intent));
     if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }
   // A broad "look at my chart and suggest something" or a mixed "money and job" question: a short consultation built from
   // the topics' own verified readings, one line each, then one step and one question. The placement lists stay for
   // "chart details" / "detail mein batao" or a named chart.
   // "Is business good for me?": the field answer, short and plain, from the main chart (no headings or house classes).
-  if (!worldLang && intent.field && intent.focus && !intent.showDetails && intent.comparison !== "job-vs-business") {
-    const reading = careerFieldConsultation(snapshot.chart, intent.field, i, western);
+  // Any field question that does not ask for the chart details gets this answer in everyday words (owner review, 28 Dec).
+  const plain = !technicalRequest(intent);
+  if (!worldLang && intent.field && (intent.focus || plain) && !intent.showDetails && intent.comparison !== "job-vs-business") {
+    const reading = careerFieldConsultation(snapshot.chart, intent.field, i, western, plain);
+    if (reading) return chartHeader(language, worldLang) + "\n" + reading;
+  }
+  // "Job karun ya business?": a chart does not choose; the leaning for business in everyday words, then one step.
+  if (!worldLang && plain && intent.comparison === "job-vs-business") {
+    const reading = careerFieldConsultation(snapshot.chart, "business", i, western, true);
+    if (reading) return chartHeader(language, worldLang) + "\n" + [
+      "A chart can't make this choice for you, but it does show a leaning.",
+      "यह फ़ैसला कुंडली नहीं करती, पर झुकाव ज़रूर दिखाती है।",
+      "Yeh faisla kundali nahi karti, par jhukaav zaroor dikhati hai."][i] + " " + reading;
+  }
+  // "Meri kundali batao": a short personal overview in everyday words; the placements are for "chart details".
+  if (!worldLang && plain && intent.topic === "overview" && !intent.traitsFocus && !intent.area && !intent.topics?.length
+    && !intent.comparison && !intent.field && !intent.outlook && !intent.marriageTiming && !intent.stage) {
+    const reading = overviewConsultation(snapshot, i, consultantId, names);
     if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }
   // "Give me career guidance" after the career reading: one new chart detail, plainly, with one step.
@@ -337,12 +364,12 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   // "Simple words mein iska practical matlab?" after that reply: the detail it gave, explained plainly.
   if (!worldLang && intent.explainCovered && intent.alreadyCovered) {
     const reading = explainCoveredDetail(snapshot, intent.topics ?? [], intent.alreadyCovered,
-      intent.explainCovered === "all" ? undefined : intent.explainCovered, i, names);
+      intent.explainCovered === "all" ? undefined : intent.explainCovered, i, names, plain);
     if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }
   // The same topics asked again right after a reading that covered them: one new chart detail each, not the same reading.
   if (!worldLang && intent.alreadyCovered && !intent.explainCovered && mixedTopicReading(intent)) {
-    const reading = coveredTopicsFollowUp(snapshot, intent.topics ?? [], intent.alreadyCovered, i, names);
+    const reading = coveredTopicsFollowUp(snapshot, intent.topics ?? [], intent.alreadyCovered, i, names, plain);
     if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }
   if (!worldLang && (broadReading(intent) || mixedTopicReading(intent))) {
@@ -358,8 +385,9 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
     && tools.some((tool) => tool === "d10" || tool === "d1" || tool === "western")) {
     // A first career question gets the short answer; the full reading with its placements is for "detail mein" or
     // "chart details" (Priya live review, 28 Dec 2026).
-    const mode = intent.detailsOnly ? "only" : intent.worried ? "worried" : intent.focus && !intent.showDetails ? "focus"
-      : intent.asksDetail || intent.showDetails || intent.chartAsked ? "shown" : "brief";
+    // "Mera career kab achha hoga?" leads with the coming time, as the worried answer does.
+    const mode = intent.detailsOnly ? "only" : intent.worried ? "worried" : intent.focus && !intent.showDetails && !intent.timing ? "focus"
+      : intent.asksDetail || intent.showDetails ? "shown" : "brief";
     const consultation = careerConsultation(snapshot, i, consultantId, names, mode, Boolean(intent.timing));
     if (consultation && mode !== "shown" && mode !== "only") return chartHeader(language, worldLang) + "\n" + consultation;
     if (consultation) return chartHeader(language, worldLang) + "\n" + consultation + "\n\n"
@@ -367,12 +395,12 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   }
   // A first relationship question: one short consultation that reads the combinations, not a house list.
   if (!worldLang && firstRelationshipReading(intent) && tools.some((tool) => tool === "d1" || tool === "d9" || tool === "western")) {
-    const reading = relationshipConsultation(snapshot, i);
+    const reading = relationshipConsultation(snapshot, i, plain);
     if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }
   // "Aane wale do saal kaise rahenge?": the outlook from the verified periods (a Western room says it has none).
   if (!worldLang && intent.outlook) {
-    const reading = generalOutlook(snapshot, i, western ? names.western : names.d1, intent.showDetails);
+    const reading = generalOutlook(snapshot, i, western ? names.western : names.d1, intent.showDetails, plain);
     if (reading) return chartHeader(language, worldLang) + "\n" + reading;
   }
   // A money question is answered as one short consultation from the D1 (or Western) chart, not as D2 and D1 placement
@@ -388,7 +416,8 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
   if (!worldLang && !intent.stage && intent.area && !intent.planets.length && !intent.traitsFocus && !intent.includeAscendant
     && !intent.degrees && !intent.explicitTools?.length && tools.some((tool) => tool === "d1" || tool === "western" || tool === "d9")) {
     const reading = lifeAreaReading(snapshot, intent.area, i, western ? names.western : names.d1,
-      intent.detailsOnly ? "only" : "shown");
+      intent.detailsOnly ? "only" : plain && !worldLang ? "plain" : "shown");
+    if (reading && plain && !worldLang) return chartHeader(language, worldLang) + "\n" + reading;
     if (reading) return chartHeader(language, worldLang) + "\n" + reading + "\n\n"
       + worldDeterministicText("tradition_disclaimer", worldLang, traditions[i]!);
   }
@@ -407,7 +436,7 @@ export function renderLocalTools(snapshot: PrivateKundaliChart, intent: Interpre
         : tool === "western" && (intent.topic === "overview" || intent.contrast) && !intent.planets.length && !intent.includeAscendant
           ? { ...intent, planets: ["Sun", "Moon"], includeAscendant: true } : intent;
       if (chart && intent.traitsFocus && (tool === "d1" || tool === "d9" || tool === "western")) {
-        const focused = traitReading(tool, chart, intent.traitsFocus, i, western);
+        const focused = traitReading(tool, chart, intent.traitsFocus, i, western, plain && !worldLang);
         if (focused) return "**" + names[tool] + "**\n" + focused;
       }
       const placement = chart && projectChartFacts(chart, scoped, snapshot.provenance.version, Math.max(4, scoped.planets.length));

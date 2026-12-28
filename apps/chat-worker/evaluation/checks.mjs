@@ -106,7 +106,7 @@ export const checks = {
       assert.equal(f.history.length + f.calls.length, 0);
     }
     const free = await fixture(worker, [entry]);
-    assert.equal((await free.chat(entry.id, "Hello")).source, "cfBinding");
+    assert.equal((await free.chat(entry.id, "Can you explain symbolic readings?")).source, "cfBinding");
     return "Paid and positive-rate fixtures refused; free room retained generation";
   },
   timezone({ parseBirthDateTime }) {

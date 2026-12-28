@@ -65,7 +65,7 @@ const PARTNER_HOME: Tri[] = [
 ];
 
 /** The first relationship reading; undefined when the chart lacks a partnership-house ruler or Venus. */
-export function relationshipConsultation(snapshot: PrivateKundaliChart, i: number) {
+export function relationshipConsultation(snapshot: PrivateKundaliChart, i: number, plain = false) {
   const chart = snapshot.chart;
   const western = snapshot.provenance.method.startsWith("western-");
   const seventh = houseFacts(chart, 7);
@@ -109,7 +109,7 @@ export function relationshipConsultation(snapshot: PrivateKundaliChart, i: numbe
       `In your Navamsha (D9), the chart read for marriage, Venus is weak in ${d9Venus.sign}, so patience and clear expectations may help a committed bond.`,
       `नवांश (D9), जिसे शादी के लिए देखा जाता है, उसमें Venus ${d9Venus.sign} में कमज़ोर है, तो पक्के रिश्ते में धीरज और साफ़ उम्मीदें मदद कर सकती हैं।`,
       `Navamsha (D9), jo shaadi ke liye dekha jata hai, usmein Venus ${d9Venus.sign} mein kamzor hai, to pakke rishte mein dheeraj aur saaf ummeedein madad kar sakti hain.`][i]! : "";
-  const outlook = western ? "" : periodOutlook(snapshot, i, "relationships") ?? "";
+  const outlook = western ? "" : periodOutlook(snapshot, i, "relationships", plain) ?? "";
   return [
     opening,
     [venusLine, occupantLine].filter(Boolean).join(" "),
@@ -127,21 +127,21 @@ export function relationshipConsultation(snapshot: PrivateKundaliChart, i: numbe
 /** "Meri shaadi kab hogi?" (Priya production case, 28 Dec 2026): no chart gives a wedding date, so the reply says so
  *  once, then gives what the verified chart does show: the partnership reading's main line and, in Vedic charts, the
  *  current and next Vimshottari periods read for relationships (engine dates, as tendencies). One question closes it. */
-export function marriageTimingReading(snapshot: PrivateKundaliChart, i: number) {
-  const reading = relationshipConsultation(snapshot, i);
+export function marriageTimingReading(snapshot: PrivateKundaliChart, i: number, plain = false) {
+  const reading = relationshipConsultation(snapshot, i, plain);
   if (!reading) return undefined;
   const lead = reading.split(/\n\n+/u)[0]!.replace(/^(?:Put simply|Seedhi baat|सीधी बात):\s*/u, "");
   const western = snapshot.provenance.method.startsWith("western-");
   const opening = western ? [
     "No chart can give an exact wedding date, and I won't promise one. What your chart does show is the pattern around partnership.",
-    "कोई भी कुंडली शादी की पक्की तारीख़ नहीं बता सकती, और मैं ऐसा वादा नहीं करूँगी। हाँ, आपकी कुंडली में साझेदारी का रुख़ दिखता है।",
-    "Koi bhi kundali shaadi ki pakki tareekh nahi bata sakti, aur main aisa vaada nahi karungi. Haan, aapki kundali mein partnership ka rukh dikhta hai.",
+    "कोई भी कुंडली शादी की पक्की तारीख़ नहीं बता सकती, और ऐसा वादा नहीं किया जा सकता। हाँ, आपकी कुंडली में साझेदारी का रुख़ दिखता है।",
+    "Koi bhi kundali shaadi ki pakki tareekh nahi bata sakti, aur aisa vaada nahi kiya ja sakta. Haan, aapki kundali mein partnership ka rukh dikhta hai.",
   ][i]! : [
     "No chart can give an exact wedding date, and I won't promise one. What your chart does show is the pattern around partnership and which periods ask more of it.",
-    "कोई भी कुंडली शादी की पक्की तारीख़ नहीं बता सकती, और मैं ऐसा वादा नहीं करूँगी। हाँ, आपकी कुंडली में साझेदारी का रुख़ और कौन-सा दौर रिश्तों पर ज़्यादा ध्यान माँगता है, यह दिखता है।",
-    "Koi bhi kundali shaadi ki pakki tareekh nahi bata sakti, aur main aisa vaada nahi karungi. Haan, aapki kundali mein partnership ka rukh aur kaunsa daur rishton par zyada dhyan maangta hai, yeh dikhta hai.",
+    "कोई भी कुंडली शादी की पक्की तारीख़ नहीं बता सकती, और ऐसा वादा नहीं किया जा सकता। हाँ, आपकी कुंडली में साझेदारी का रुख़ और कौन-सा दौर रिश्तों पर ज़्यादा ध्यान माँगता है, यह दिखता है।",
+    "Koi bhi kundali shaadi ki pakki tareekh nahi bata sakti, aur aisa vaada nahi kiya ja sakta. Haan, aapki kundali mein partnership ka rukh aur kaunsa daur rishton par zyada dhyan maangta hai, yeh dikhta hai.",
   ][i]!;
-  const period = periodOutlook(snapshot, i, "relationships");
+  const period = periodOutlook(snapshot, i, "relationships", plain);
   const question = [
     "Are you looking for a partner right now, or is there someone already and you're thinking about the timing?",
     "अभी आप सही रिश्ता ढूँढ रहे हैं, या कोई है और आप समय को लेकर सोच रहे हैं?",

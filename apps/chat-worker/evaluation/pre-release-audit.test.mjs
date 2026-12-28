@@ -62,10 +62,13 @@ test("a withheld invented placement in a Hinglish or Hindi room gets the pointer
     await turn(f, ARJUN, "Meri kundali dekho");
     assert.match((await turn(f, ARJUN, "mujhe kya karna chahiye yaar batao na")).text, /^Upar wali reading aapki saved birth details se bani hai;/u);
     assert.match((await turn(f, ARJUN, "मुझे क्या करना चाहिए?")).text, /^ऊपर वाली रीडिंग आपकी सेव की हुई जन्म जानकारी से बनी है;/u);
-    // "My future kaisa hai?" is now read from the verified periods (26 Dec 2026): a dated possibility, no model call.
+    // "My future kaisa hai?" is now read from the verified periods (26 Dec 2026): a possibility, no model call.
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (a trend, not "20 Jun 2027 … Jupiter–Saturn").
     const future = await turn(f, ARJUN, "my future kaisa hai yaar batao na");
     assert.equal(future.modelCalls, 0);
-    assert.match(future.text, /20 Jun 2027 tak Jupiter–Saturn ka daur hai; .*Inhe ishaare maaniye, vaade nahi\./u);
+    assert.match(future.text, /^\*\*Aapka chart\*\*\nAapki kundali ko dekhkar lagta hai ki lagbhag agla ek saal [^\n]+ Uske baad [^\n]*Inhe ishaare maaniye, vaade nahi\./u, future.text);
+    assert.doesNotMatch(future.text, /\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|\b(?:Jupiter|Saturn|Mercury|dasha|daur hai)\b/u, future.text);
+    assert.ok((future.text.match(/\?/gu) ?? []).length <= 1, future.text);
   });
 });
 

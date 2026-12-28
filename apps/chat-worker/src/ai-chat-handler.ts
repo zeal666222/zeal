@@ -39,6 +39,8 @@ import { publishToRoom } from "./realtime";
 import { awaitingBirthDetails, birthIntakeReply, offersBirthDetails, partialBirthDetails, privateOnly, unknownBirthField } from "./support/astrology-intake";
 import { buildPrivateKundali } from "./kundali/private-chart";
 import { WESTERN_CHART_VERSION, hasDualTraditionChart, isWesternChart, traditionsOf, type ChartTradition } from "./kundali/chart-tradition";
+import { plainConsultation, technicalRequest } from "./kundali/plain-speech";
+import { GREETING_TURN_NOTE, greetingReply, isGreetingOnly } from "./support/greeting-reply";
 import { quietConsultation, renderLocalTools, renderTraditionComparison, traditionComparisonUnavailable, TRADITION_NOTES, VARGA_NOTES } from "./kundali/local-tool-reply";
 import { explicitNumerologyInput, hasExplicitInput } from "./domain/numerology-input";
 import { numerologyMethodQuestion, numerologyMethodReply } from "./domain/numerology-method";
@@ -398,7 +400,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   // The same follow-ups after a numerology result, answered from that result (its values never reach the model).
   const numberFollowUp = !localRepeat && !opener && !detectedBoundary && persona.category === "NUMEROLOGIST" && Boolean(followUpKind)
     && Boolean(previousAssistant && numberFollowUpReply(previousAssistant.content, followUpKind!, "en"));
-  const briefTurn = localRepeat || simplerChart || numberFollowUp;
+  // "Hi" in an astrology room is answered as a greeting, never with a reading or the previous topic (Priya live, 28 Dec 2026).
+  const greetingTurn = isAstrologer && !opener && !detectedBoundary && !localRepeat && isGreetingOnly(trimmed, persona.name);
+  const briefTurn = localRepeat || simplerChart || numberFollowUp || greetingTurn;
   const pendingLookup = intakeState?.placeLookup;
   const lookupDecision = privateKundali && !opener ? birthplaceLookupDecision(trimmed, Boolean(pendingLookup)) : undefined;
   // The room keeps what was asked (value-free intent) across a profile edit or correction; every reply rebuilds
@@ -588,7 +592,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
     ? practiceCalculation(privateText, multilingual) : undefined;
   const briefLocal = localRepeat ? repeatReply(trimmed, language)
     : simplerChart && lastChartReply ? (followUpKind === "step" ? stepChartReply : simplerChartReply)(lastChartReply, language)
-    : numberFollowUp && previousAssistant ? numberFollowUpReply(previousAssistant.content, followUpKind!, language) : undefined;
+    : numberFollowUp && previousAssistant ? numberFollowUpReply(previousAssistant.content, followUpKind!, language)
+    : greetingTurn && !worldLang ? greetingReply(trimmed, language, /^[\p{L}\p{M} .'-]{1,60}$/u.test(persona.name) ? persona.name : "Zeal AI",
+      !priorMessages.some(({ sender_id }) => sender_id === persona.userId)) : undefined;
   const soul = soulCommand && !detectedBoundary && persona.category === "NUMEROLOGIST"
     ? soulUrgePractice(trimmed) : undefined;
   const birth = !reset && !detectedBoundary && !practice && !consentRefused ? possibleBirth : null;
@@ -960,7 +966,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 const western = isWesternChart(chart);
                 if (interpretation.tools || western || interpretation.area) {
                   const tools = interpretation.tools ?? (interpretation.division === 9 ? ["d9"] : western ? ["western"] : ["d1"]);
-                  const rendered = renderLocalTools(chart, { ...interpretation, tools }, language, worldLang, persona.id);
+                  // A KP/Nadi request answered with the Parashari reading keeps its method label and the chart it names.
+                  const full = renderLocalTools(chart, { ...interpretation, tools, ...(kpReading || chartOfferAccepted ? { chartNamed: true } : {}) },
+                    language, worldLang, persona.id);
+                  // Normal consultation speaks in everyday words; the chart terms stay for an explicit request for them.
+                  const rendered = worldLang || kpReading || chartOfferAccepted || technicalRequest(interpretation) ? full
+                    : plainConsultation(full, language === "en" ? 0 : language === "hi" || language === "mixed" ? 1 : 2, western) ?? full;
                   if (screenReply(rendered, persona, multilingual) && !hasRenderArtifact(rendered)) interpreted = rendered;
                 } else {
                   const evidence = projectVerifiedChart(chart, interpretation);
@@ -1213,7 +1224,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 ? "\nTHIS TURN: The seeker changed only the language or style. Re-explain your most recent reply (the last assistant message above) that way, without asking what to explain or adding new facts." : "")
               // Value-free conversation shape: answer first, stay specific, never restart an ongoing conversation.
               // Tarot turns carry their own card-focused instruction; both notes stay out of them, within the input budget.
-              + (!introduction && !isTarot && (previousAssistant || history.some(({ role }) => role === "assistant")) ? "\nTHIS TURN: Don't greet or reintroduce yourself again." : "")
+              + (greetingTurn ? GREETING_TURN_NOTE
+                : !introduction && !isTarot && (previousAssistant || history.some(({ role }) => role === "assistant")) ? "\nTHIS TURN: Don't greet or reintroduce yourself again." : "")
               // The compact turn already leads with the answer; this adds specificity and one personalising question.
               + (multilingual && !legacyMemory && !isTarot ? "\nIf the seeker names a specific field, option or situation, address it by name, not a general overview. End with at most one specific question, only if it helps personalise the next reply." : "");
             const domainKnowledge = legacyDomain ? undefined

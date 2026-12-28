@@ -3,7 +3,8 @@
 // in 7fdcdbc: the intent classifier needed a chart word for a personal topic question, so the turn went to the blind
 // model; with "kundli" added it hit MARRIAGE_WHEN and got the generic "no chart gives a date" decision text. Now:
 // a marriage-timing question in an astrologer room gets the verified partnership reading with the period tendencies
-// (no date promised); without a chart or consent the intake asks for that step; and every room's model replies are
+// (no date promised; owner review 28 Dec 2026: normal answers are plain, the tendencies a trend without period names
+// or dates, details on request); without a chart or consent the intake asks for that step; and every room's model replies are
 // repaired so they never claim to see a chart the room does not have, nor deny one it has. Fictional profile only.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -19,6 +20,8 @@ const profile = { revision: 2, mirror_reconciled: 1, mirrored_revision: 2, consu
 const CONSENT = "Confirm: you can use my saved birth details";
 const VEDIC = new Set(["ai-astro-arjun", "ai-astro-devika", "ai-astro-priya", "ai-astro-rohan", "ai-astro-swati"]);
 const hindi = (c) => c.supportedLanguages.includes("Hindi");
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The chart terms a normal answer leaves out.
+const PLAIN_JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|asta|ka malik|ruler of|rules your|Chart details)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|जून|सितंबर) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक/iu;
 const NO_DATE = /exact wedding date|pakki tareekh nahi|पक्की तारीख़ नहीं/u;
 const PROMISE = /\b(?:will (?:definitely|surely) (?:get )?marr|guarantee[ds]?|pakka hogi|zaroor hogi|in (?:20\d\d|\d+ (?:months|years)) you will)\b|निश्चित रूप से होगी/iu;
 // What a contradictory model reply looks like: a claim to see the chart, and a denial.
@@ -58,8 +61,14 @@ function assertTimingReading(c, { message, text, model }) {
   assert.match(text, NO_DATE, `${where}\nsays once that no date can be given`);
   assert.doesNotMatch(text, PROMISE, `${where}\nno promised outcome`);
   assert.match(text, /partnership|साझेदारी/u, `${where}\nthe partnership reading`);
-  if (VEDIC.has(c.id)) assert.match(text, /20 (?:Jun|जून) 2027[\s\S]*24 (?:Sep|सितंबर) 2029/u, `${where}\nengine period dates`);
-  else assert.match(text, /no planetary periods|dasha nahi hoti|दशा नहीं होती/u, `${where}\nWestern: says it has no periods`);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request (was: "20 Jun 2027 … 24 Sep 2029" periods;
+  // Western "dasha nahi hoti"). The engine's periods now read as a plain trend, with their caution.
+  if (VEDIC.has(c.id)) {
+    assert.match(text, /lagbhag agla ek saal[^\n]+Uske baad|लगभग अगला एक साल[^\n]+उसके बाद|roughly the next year[^\n]+After that/u, `${where}\nthe period trend`);
+    assert.match(text, /vaade nahi|वादा नहीं|not promises/u, `${where}\ntendencies, not promises`);
+  } else assert.match(text, /no calculation of life periods|samay ke daur ka hisaab nahi hota|समय के दौर का हिसाब नहीं होता/u, `${where}\nWestern: says it has no periods`);
+  assert.doesNotMatch(text, PLAIN_JARGON, `${where}\neveryday words`);
+  assert.equal((text.match(/\?/gu) ?? []).length, 1, `${where}\none question`);
   assert.match(text, /\?\s*$/u, `${where}\nends with one question`);
   assert.doesNotMatch(text, /\*\*Chart details\*\*|^- House \d/mu, `${where}\nno placement list`);
   assert.doesNotMatch(text, DENIAL, where);

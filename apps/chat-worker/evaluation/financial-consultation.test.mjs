@@ -6,6 +6,8 @@
 // chart: each reply short, plain and different from the last; the facts and period dates are the engine's own; no
 // product, amount, gain or date of gain is named; a date or a product question keeps its boundary. Fictional profile;
 // every model reply is a scripted fixture.
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The answers name no planet, house, ruler,
+// period or date; the outlook is a plain trend; the chart facts and period dates are shown when the details are asked.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bundleWorker, fixture, mockWire, offline } from "./worker-fixture.mjs";
@@ -51,7 +53,8 @@ const ABOUT = [
   /kamai|कमाई|earning/u,
   /kaam|काम|work/u,
   /kharch|ख़र्च|spending/u,
-  /daur|दौर|period|dasha|दशा/iu,
+  // Owner review 28 Dec 2026: normal answers are plain; details on request (the outlook is a trend, not named periods).
+  /lagbhag agla ek saal|लगभग अगला एक साल|roughly the next year|samay ke daur ka hisaab nahi|no calculation of life periods/iu,
   /pehla step|पहला कदम|first step/iu,
 ];
 // Spending and income conclusions are the chart's reading, offered to check against real life, never a statement of fact.
@@ -61,6 +64,10 @@ const DATE = /\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|जन�
 const DETAILS_BLOCK = /\*\*(?:Chart details|चार्ट की जानकारी)\*\*/u;
 const METHOD = /^(?:Method|तरीका):/mu;
 const DISCLAIMER = /astrology ise aise padhti|ज्योतिष इसे ऐसे पढ़ता|how astrology reads it/u;
+// Owner review 28 Dec 2026: normal answers are plain; details on request. The chart terms a normal answer leaves out.
+const PLAIN_JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|asta|ka malik|ruler of|rules your|Chart details)\b|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक/iu;
+// A reading sentence cut down to its lead-in, e.g. "From your chart: for the kind of work."
+const CUT_LEAD = /^(?:Aapki kundali ko dekhkar|From your chart|Looking at your chart|आपकी कुंडली को देखकर):[^.।\n]{0,40}[.।]$/mu;
 const HOUSE_NUMBER = /\b\d{1,2}(?:st|nd|rd|th) house|घर \d|ghar \d|house \d/u;
 // Paid work or a money action is never suggested without the seeker's situation.
 const PAID = /\bpaid\b|पेड|paisa lagaiye|\binvest (?:in|your|some)\b/iu;
@@ -121,6 +128,9 @@ function checkConversation(replies, lang, western = false) {
     assert.doesNotMatch(reply.text, METHOD, `${label}: no method note unless asked\n${reply.text}`);
     assert.doesNotMatch(reply.text, DISCLAIMER, `${label}: no repeated disclaimer\n${reply.text}`);
     assert.doesNotMatch(body, HOUSE_NUMBER, `${label}: houses named by meaning, not number\n${reply.text}`);
+    assert.doesNotMatch(body, PLAIN_JARGON, `${label}: everyday words, no chart terms\n${reply.text}`);
+    assert.doesNotMatch(body, DATE, `${label}: no period dates in a normal answer\n${reply.text}`);
+    assert.doesNotMatch(body, CUT_LEAD, `${label}: every sentence is complete\n${reply.text}`);
     assert.ok((body.match(/astrology|ज्योतिष|jyotish/giu) ?? []).length === 0, `${label}: "astrology" is not repeated\n${reply.text}`);
     if (lang === "hi") {
       const latin = (body.match(/[A-Za-z]/gu) ?? []).length;
@@ -137,23 +147,27 @@ function checkConversation(replies, lang, western = false) {
   assert.match(replies[0].text, /^\*\*[^\n]+\*\*\n(?:Seedhi baat|सीधी बात|Put simply):/u);
   assert.match(replies[0].text, /naukri karte hain|नौकरी करते हैं|working a job/u);
   // Without the seeker's situation, the work advice covers both cases instead of assuming one.
-  assert.match(replies[1].text, /Naukri mein hain to|नौकरी में हैं तो|If you're in a job/u);
+  // Owner review 28 Dec 2026: after the chart lead the advice may start in lower case.
+  assert.match(replies[1].text, /Naukri mein hain to|नौकरी में हैं तो|If you're in a job/iu);
   assert.match(replies[1].text, /apna kaam hai to|अपना काम है तो|if you run your own/u);
   // "Simple words" is genuinely short: at most three sentences, one step, no earlier advice brought back.
   assert.match(replies[4].text, /^\*\*[^\n]+\*\*\n(?:Simple words mein|आसान शब्दों में|In simple words):/u);
-  assert.ok(sentences(replies[4].text).length <= 3 && bodyOf(replies[4].text).length < 260, `simple words is short\n${replies[4].text}`);
+  // Owner review 28 Dec 2026: every chart answer carries its one-line caution, so the limit allows that one sentence.
+  assert.ok(sentences(replies[4].text).length <= 4 && bodyOf(replies[4].text).length < 300, `simple words is short\n${replies[4].text}`);
   assert.doesNotMatch(replies[4].text, /naukri|नौकरी|job|client|zimmedari|ज़िम्मेदारी|alag rakhiye|अलग रखिए|set a small part aside/iu);
   // Stability names no product and leaves where to invest to a registered adviser.
   assert.match(replies[3].text, /registered financial adviser|रजिस्टर्ड फ़ाइनेंशियल एडवाइज़र/u);
   // The spending reading is offered for the seeker to check, and the first step's summary is hedged.
   assert.match(bodyOf(replies[2].text), /mel khata hai ya nahi|मेल खाता है या नहीं|matches your actual spending/u);
   assert.match(bodyOf(replies[4].text), /sakta hai|सकता है|may/u);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request (was: dated periods; "no dasha periods").
   if (western) {
-    assert.match(replies[3].text, /no dasha periods|दशा नहीं होती|dasha nahi hoti/u);
+    assert.match(replies[3].text, /no calculation of life periods|samay ke daur ka hisaab nahi hota|समय के दौर का हिसाब नहीं होता/u);
     assert.doesNotMatch(replies[3].text, DATE);
   } else {
-    // The outlook is a possibility from the periods, with the engine's dates, never a promise.
-    assert.ok((bodyOf(replies[3].text).match(DATE) ?? []).length >= 1);
+    // The outlook is a possibility from the periods, as a plain trend without dates, never a promise.
+    assert.match(replies[3].text, /lagbhag agla ek saal[^\n]+Uske baad|लगभग अगला एक साल[^\n]+उसके बाद|roughly the next year[^\n]+After that/u);
+    assert.doesNotMatch(replies[3].text, DATE);
     assert.match(replies[3].text, /ho sakta hai|हो सकता है|may be/u);
     assert.match(replies[3].text, /vaade nahi|वादा नहीं|not promises/u);
   }
@@ -165,16 +179,18 @@ test("the production money conversation (Hinglish) is short, plain, fitted to th
   checkConversation(replies, "hinglish");
   const chart = chartOf(replies)?.chart;
   assert.ok(chart, "the verified chart is attached");
-  // Every fact is the engine's: the income, savings, spending and work rulers.
+  // Every fact is the engine's: the income, savings, spending and work rulers, read in everyday words.
+  // Owner review 28 Dec 2026: normal answers are plain; details on request (was: "kamai wale ghar ka malik Moon …",
+  // "20 Jun 2027 tak Jupiter–Saturn ka daur"); the rulers and period dates are checked in the details below.
   const [income, savings, spending, work] = [11, 2, 12, 10].map((house) => lordOf(chart, house));
-  assert.match(replies[0].text, new RegExp(`kamai wale ghar ka malik ${income.planet} padhai aur salah wale ghar mein hai`, "u"));
-  assert.match(replies[0].text, new RegExp(`bachat wale ghar ka malik ${savings.planet} kharch wale ghar mein hai`, "u"));
-  assert.match(replies[1].text, new RegExp(`career wale ghar ka malik ${work.planet} seedhe kamai wale ghar mein hai`, "u"));
-  // The overview already read the savings ruler: the savings answer moves on to spending instead of repeating it.
-  assert.doesNotMatch(replies[2].text, /bachat wale ghar ka malik/u);
-  // The period dates are the engine's Vimshottari dates for this profile, each with what its ruler governs here.
-  assert.match(replies[3].text, /20 Jun 2027 tak Jupiter–Saturn ka daur hai; aapki kundali mein Saturn /u);
-  assert.match(replies[3].text, /Uske baad 24 Sep 2029 tak Jupiter–Mercury ka daur aata hai: aapki kundali mein Mercury career/u);
+  // The income ruler sits in the house of learning and advice: earning is linked to learning and advising.
+  assert.match(replies[0].text, /^\*\*Aapka chart\*\*\nSeedhi baat: aapki kundali mein kamai padhai, creative kaam aur salah dene wale kaam se judti dikhti hai\./u);
+  // The savings ruler sits in the house of spending: saving takes effort.
+  assert.match(replies[0].text, /Bachat thodi mehnat maangti hai\./u);
+  assert.match(replies[1].text, /baatcheet, analysis, likhna ya business/u);
+  // The overview already read savings: the savings answer moves on to spending instead of repeating it.
+  assert.doesNotMatch(replies[2].text, /Bachat thodi mehnat/u);
+  assert.match(replies[2].text, /Kharch ka rukh doston aur mel-jol par dikhta hai/u);
   // Told the situation, the advice is for a job, with no question and nothing read before repeated.
   const [context, details] = replies.slice(5);
   assert.equal(context.modelCalls, 0);
@@ -185,7 +201,11 @@ test("the production money conversation (Hinglish) is short, plain, fitted to th
   assert.match(details.text, /\*\*Chart details\*\* \(D1 · Rashi\)/u);
   assert.match(details.text, new RegExp(`- Kamai, 11th house: Cancer; malik ${income.planet}, ${income.house}th house; ismein Sun, Mars aur Mercury`, "u"));
   assert.match(details.text, new RegExp(`- Kharch, 12th house: Leo; malik ${spending.planet}, ${spending.house}th house`, "u"));
-  assert.deepEqual(details.text.match(DATE), replies[3].text.match(DATE), "the details give the answer's period dates");
+  assert.match(details.text, new RegExp(`- Bachat, 2nd house: Libra; malik ${savings.planet}, ${savings.house}th house`, "u"));
+  assert.match(details.text, new RegExp(`- Kaam, 10th house: Gemini; malik ${work.planet}, ${work.house}th house`, "u"));
+  // Owner review 28 Dec 2026: normal answers are plain; details on request. The engine's period dates behind the
+  // outlook's trend are shown here.
+  assert.match(details.text, /Jupiter–Saturn 20 Jun 2027 tak, phir Jupiter–Mercury 24 Sep 2029 tak/u);
   assert.match(details.text, /^Method: .*KP aur Nadi yahan calculate nahi hote\.$/mu);
 });
 
@@ -193,7 +213,8 @@ test("the same money conversation in Hindi and in English", async () => {
   checkConversation(await conversation("ai-astro-arjun", CONVERSATION.hi), "hi");
   const english = await conversation("ai-astro-priya", CONVERSATION.en);
   checkConversation(english, "en");
-  assert.match(english[3].text, /Until 20 Jun 2027 you are in the Jupiter–Saturn period; .* After that, until 24 Sep 2029, comes Jupiter–Mercury/u);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request (was: "Until 20 Jun 2027 … Jupiter–Saturn").
+  assert.match(english[3].text, /for roughly the next year the focus is on [^\n]+ After that, the focus moves to /u);
 });
 
 test("a Western room answers the money conversation from the Western chart, with no dasha dates", async () => {

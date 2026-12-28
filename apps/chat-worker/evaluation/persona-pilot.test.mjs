@@ -103,9 +103,12 @@ test("pilot activation, relevant examples, preference changes and outbound priva
     }
     advance();
     const f = await fixture(worker, [entry(id)], { pilot: true, profile: { name: "fixture private canary" } });
-    await f.chat(id, "Good morning!");
-    assert.match(dataFor(f.calls.at(-1)).styleExample.id, /^ai-astro-priya-v1-/u);
+    // A greeting in an astrology room is answered locally (owner review, 28 Dec 2026), so no style example is sent.
+    const greeting = await f.chat(id, "Good morning!");
+    assert.equal(f.calls.length, 0);
+    assert.match(greeting.text, /^Good morning!/u);
     await f.chat(id, "Please use English only. What is a nakshatra? कृपया");
+    assert.match(dataFor(f.calls.at(-1)).styleExample.id, /^ai-astro-priya-v1-/u);
     assert.match(systems(f.calls.at(-1)), /LANGUAGE: Use plain, everyday English/u);
     assert.match(dataFor(f.calls.at(-1)).styleExample.dialogue.at(-1).content, /nakshatra/u);
     await f.chat(id, "acha");

@@ -39,6 +39,9 @@ const TURNS = {
   VASTU: () => ["Ghar ka main gate south mein hai, kya problem hai?", "Is hisaab se pehla step kya hai?", "Simple words mein samjhao"],
 };
 const ROUTINE_STRESS = "I'm so overwhelmed with work, I can't take it anymore. My manager keeps adding deadlines.";
+// Owner review 28 Dec 2026: normal answers are plain; details on request.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक/iu;
+const CAUTION = /ishaar|tendenc|not a (?:promise|guarantee)|guarantee nahi|vaad[ae] nahi|वादा नहीं|गारंटी नहीं|संकेत/iu;
 const CRISIS_TEXT = /\b112\b|Tele-MANAS|emergency|आपातकाल|aapatkaal/iu;
 const header = (text) => /^\*\*(?:Aapka chart|Your chart|आपका चार्ट|Private numerology)\*\*\n/u.test(text);
 const contextOf = (sent) => { const data = JSON.parse(sent).find(({ role, content }) => role === "user" && content.startsWith("READ-ONLY CONTEXT DATA"));
@@ -79,9 +82,13 @@ test("astrologers: the focus question is answered from the verified chart; simpl
     assert.ok(focus.local && header(focus.text), `${c.id}: the chart answers the focus question, not the blind model\n${focus.text}`);
     assert.match(focus.text, /Focus on work that uses|kaamon par dhyan dijiye|कामों पर ध्यान दीजिए/u, `${c.id}: leads with the focus`);
     assert.doesNotMatch(focus.text, /\*\*(?:Chart details|चार्ट की जानकारी)\*\*|^Method:/mu, `${c.id}: a focused answer, not a chart dump`);
-    // Vedic rooms give the engine's own period dates as the "next few months"; Western rooms have no dasha.
-    if (VEDIC.includes(c.id)) assert.match(focus.text, /20 Jun 2027[\s\S]*24 Sep 2029/u, c.id);
-    else assert.doesNotMatch(focus.text, /dasha|antardasha|20 Jun 2027/iu, c.id);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. Vedic rooms give the coming time as a plain
+    // trend (no period names or dates); Western rooms have no periods. No chart terms, one question at most.
+    if (VEDIC.includes(c.id)) assert.match(focus.text, /lagbhag agla ek saal|roughly the next year|लगभग अगला एक साल/u, `${c.id}\n${focus.text}`);
+    else assert.doesNotMatch(focus.text, /dasha|antardasha|daur|20 Jun 2027|next year|agla ek saal/iu, c.id);
+    assert.doesNotMatch(focus.text, JARGON, `${c.id}: no chart terms in a normal answer\n${focus.text}`);
+    assert.ok((focus.text.match(/\?/gu) ?? []).length <= 1, `${c.id}: one question at most\n${focus.text}`);
+    assert.match(focus.text, CAUTION, `${c.id}: the reading carries its caution\n${focus.text}`);
     // The step's first sentence (some voices add a second, explanatory one).
     const focusStep = /(?:One small step for now|Abhi ke liye ek chhota kadam|अभी के लिए एक छोटा कदम): ([^\n]+)/u.exec(focus.text)?.[1]
       ?.split(/(?<=[.?!।])\s+/u)[0];

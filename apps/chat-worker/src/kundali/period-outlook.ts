@@ -4,7 +4,7 @@
 // the chart, so it answered in general terms. A Western chart has no periods: the outlook says so and gives no dates.
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import { planetLabel } from "./private-interpretation";
-import { type Tri, day, houseFacts, list } from "./topic-depth";
+import { type Tri, day, houseFacts, list, plainSpan } from "./topic-depth";
 
 type Chart = PrivateKundaliChart["chart"];
 export type OutlookFocus = "general" | "money" | "relationships";
@@ -59,12 +59,12 @@ export function periodAreas(chart: Chart, planet: string, focus: OutlookFocus) {
 }
 
 /** Two or three sentences on the current and the next period; undefined when the engine gave no period dates. */
-export function periodOutlook(snapshot: PrivateKundaliChart, i: number, focus: OutlookFocus): string | undefined {
+export function periodOutlook(snapshot: PrivateKundaliChart, i: number, focus: OutlookFocus, plain = false): string | undefined {
   const chart = snapshot.chart;
   if (snapshot.provenance.method.startsWith("western-")) return [
-    "A Western chart has no planetary periods (dasha), so I can't give a dated outlook from it; what I can read is the lasting pattern in your chart for work, money or relationships.",
-    "Western चार्ट में दशा नहीं होती, इसलिए इससे तारीख़ वाला आगे का अंदाज़ा नहीं दिया जा सकता; हाँ, काम, पैसे या रिश्तों के लिए आपके चार्ट का स्थायी पैटर्न पढ़ा जा सकता है।",
-    "Western chart mein dasha nahi hoti, isliye isse tareekh wala aage ka andaaza nahi diya ja sakta; haan, kaam, paise ya rishton ke liye aapke chart ka lasting pattern padha ja sakta hai.",
+    "A Western chart has no calculation of life periods, so I can't give a dated outlook from it; what I can read is the lasting pattern in your chart for work, money or relationships.",
+    "Western चार्ट में समय के दौर का हिसाब नहीं होता, इसलिए इससे तारीख़ वाला आगे का अंदाज़ा नहीं दिया जा सकता; हाँ, काम, पैसे या रिश्तों के लिए आपके चार्ट का स्थायी पैटर्न पढ़ा जा सकता है।",
+    "Western chart mein samay ke daur ka hisaab nahi hota, isliye isse tareekh wala aage ka andaaza nahi diya ja sakta; haan, kaam, paise ya rishton ke liye aapke chart ka lasting pattern padha ja sakta hai.",
   ][i]!;
   const periods = snapshot.summaries?.periods;
   if (!periods?.antardashaEnds) return undefined;
@@ -79,6 +79,29 @@ export function periodOutlook(snapshot: PrivateKundaliChart, i: number, focus: O
   };
   const now = describe(periods.antardasha);
   const next = periods.next ? describe(periods.next.antardasha) : undefined;
+  // Normal consultation (owner review, 28 Dec 2026): roughly how long, which part of life and what to expect, with no
+  // period names, planets or dates; those stay for the chart details.
+  if (plain) {
+    const theme = (planet: string) => {
+      const areas = periodAreas(chart, planet, focus);
+      if (!areas.length) return undefined;
+      return { names: list(areas.map((house) => ((focus === "relationships" && LOVE_AREA[house]) || AREA[house - 1]!)[i]!), i),
+        tone: TONE[focus](areas[0]!)[i]! };
+    };
+    const span = plainSpan(periods.date, periods.antardashaEnds, i);
+    const a = theme(periods.antardasha);
+    const b = periods.next ? theme(periods.next.antardasha) : undefined;
+    const first = a ? [`Looking at your chart, for ${span} the focus is on ${a.names}, so ${a.tone}.`,
+      `आपकी कुंडली को देखकर लगता है कि ${span} ध्यान ${a.names} पर रहेगा, इसलिए ${a.tone}।`,
+      `Aapki kundali ko dekhkar lagta hai ki ${span} dhyan ${a.names} par rahega, isliye ${a.tone}.`][i]!
+      : [`Looking at your chart, building steadily matters more than big moves for ${span}.`,
+        `आपकी कुंडली को देखकर लगता है कि ${span} बड़े बदलाव से ज़्यादा धीरे-धीरे नींव बनाने का समय है।`,
+        `Aapki kundali ko dekhkar lagta hai ki ${span} bade badlav se zyada dheere-dheere neev banane ka samay hai.`][i]!;
+    const then = b && b.names !== a?.names ? [` After that, the focus moves to ${b.names}, so ${b.tone}.`,
+      ` उसके बाद ध्यान ${b.names} की ओर जाता है, इसलिए ${b.tone}।`, ` Uske baad dhyan ${b.names} ki taraf jaata hai, isliye ${b.tone}.`][i]! : "";
+    return first + then + [" Take these as tendencies to watch for, not promises.", " इन्हें संकेत मानिए, वादा नहीं।",
+      " Inhe ishaare maaniye, vaade nahi."][i]!;
+  }
   const current = [
     `Until ${day(periods.antardashaEnds, 0)} you are in the ${planetLabel(periods.mahadasha)}–${planetLabel(periods.antardasha)} period${now ? `; ${now}` : ""}.`,
     `${day(periods.antardashaEnds, 1)} तक ${planetLabel(periods.mahadasha)}–${planetLabel(periods.antardasha)} का दौर है${now ? `; ${now}` : ""}।`,
@@ -105,11 +128,11 @@ export function periodDetail(snapshot: PrivateKundaliChart, i: number) {
 }
 
 /** "Aane wale do saal kaise rahenge?": the outlook alone, short, with one question. */
-export function generalOutlook(snapshot: PrivateKundaliChart, i: number, chartLabel: string, showDetails = false) {
-  const outlook = periodOutlook(snapshot, i, "general");
+export function generalOutlook(snapshot: PrivateKundaliChart, i: number, chartLabel: string, showDetails = false, plain = false) {
+  const outlook = periodOutlook(snapshot, i, "general", plain);
   if (!outlook) return undefined;
   const western = snapshot.provenance.method.startsWith("western-");
-  const lead = western ? "" : [
+  const lead = western || plain ? "" : [
     "Here's how the next couple of years look from your chart's periods.",
     "आपकी कुंडली की दशा से आने वाले एक-दो साल ऐसे दिखते हैं।",
     "Aapki kundali ki dasha se aane wale ek-do saal aise dikhte hain.",
@@ -120,7 +143,10 @@ export function generalOutlook(snapshot: PrivateKundaliChart, i: number, chartLa
   const step = ["One small step: write the dates above in your calendar and choose one thing to start before the current period ends.",
     "एक छोटा कदम: ऊपर की तारीख़ें अपने कैलेंडर में लिखिए और एक काम चुनिए जो अभी के दौर के ख़त्म होने से पहले शुरू करना है।",
     "Ek chhota kadam: upar ki tareekhein apne calendar mein likhiye aur ek kaam chuniye jo abhi ke daur ke khatam hone se pehle shuru karna hai."][i]!;
-  return [lead ? `${lead} ${outlook}` : outlook, ...(western ? [] : [step]), question,
+  const plainStep = ["One small step: choose one thing you want to start in the next three months, and write it down today.",
+    "एक छोटा कदम: एक काम चुनिए जो आप अगले तीन महीने में शुरू करना चाहते हैं, और आज ही उसे लिख लीजिए।",
+    "Ek chhota kadam: ek kaam chuniye jo aap agle teen mahine mein shuru karna chahte hain, aur aaj hi use likh lijiye."][i]!;
+  return [lead ? `${lead} ${outlook}` : outlook, ...(western ? [] : [plain ? plainStep : step]), question,
     ...(showDetails && detail ? [`**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}** (${chartLabel.split(" · ").slice(0, 2).join(" · ")})\n${detail}`] : []),
   ].join("\n\n");
 }

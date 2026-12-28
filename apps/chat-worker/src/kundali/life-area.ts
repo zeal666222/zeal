@@ -133,7 +133,7 @@ const FEELING: Tri = ["Feeling tense so much of the time is draining, so let's l
 
 /** The answer to a chart question about one area of life, read only from the verified snapshot. */
 export function lifeAreaReading(snapshot: PrivateKundaliChart, area: LifeArea, i: number, chartLabel: string,
-  show: "hidden" | "shown" | "only" = "hidden") {
+  show: "hidden" | "shown" | "only" | "plain" = "hidden") {
   const config = CONFIG[area];
   // "D1 · Rashi" or "Western natal · Tropical": the method itself is in the method note, once per conversation.
   const chartName = chartLabel.split(" · ").slice(0, 2).join(" · ");
@@ -199,6 +199,40 @@ export function lifeAreaReading(snapshot: PrivateKundaliChart, area: LifeArea, i
 
   const detailBlock = `**${["Chart details", "चार्ट की जानकारी", "Chart details"][i]}**\n${details.join("\n")}`;
   if (show === "only") return detailBlock;
+  // Normal consultation (owner review, 28 Dec 2026): what the chart shows for this area in everyday words, with no
+  // house, ruler, planet or sign; those stay for "chart details".
+  if (show === "plain") {
+    const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+    const western = snapshot.provenance.method.startsWith("western-");
+    // The part of life the chart reads the area from, and what it shows there.
+    const plainOpening = [
+      `Your chart reads ${config.name[0]} from the part about ${primaryMeaning[0]}, and ${ownHouse
+        ? "there this part of life stands fairly well on its own"
+        : `there it shows a close link with ${topicOf(lord.house, 0)}`}.`,
+      `${western ? "आपके चार्ट" : "आपकी कुंडली"} में ${config.name[1]} को '${primaryMeaning[1]}' वाले हिस्से से देखा जाता है, और वहाँ ${ownHouse
+        ? "ज़िंदगी का यह हिस्सा अपने दम पर चलता दिखता है"
+        : `इसका गहरा जुड़ाव ${topicOf(lord.house, 1)} से दिखता है`}।`,
+      `${western ? "Aapke chart" : "Aapki kundali"} mein ${config.name[2]} ko '${primaryMeaning[2]}' wale hisse se dekha jata hai, aur wahan ${ownHouse
+        ? "zindagi ka yeh hissa apne dum par chalta dikhta hai"
+        : `iska gehra judaav ${topicOf(lord.house, 2)} se dikhta hai`}.`,
+    ][i]!;
+    const plainPlanet = !planet ? "" : strength ? [
+      `When it comes to ${planetRole[0]}, ${state === "debilitated" ? "this is something you build with care rather than something that comes easily" : "this is a natural strength for you"}.`,
+      `${planetRole[1]} के मामले में ${state === "debilitated" ? "यह अपने आप नहीं आता, इसे ध्यान से बनाना पड़ता है" : "यह आपकी एक स्वाभाविक ताक़त है"}।`,
+      `${cap(planetRole[2])} ke maamle mein ${state === "debilitated" ? "yeh apne aap nahi aata, ise dhyan se banana padta hai" : "yeh aapki ek natural taqat hai"}.`,
+    ][i]! : planet.house === primary ? "" : [
+      `Your chart also links ${planetRole[0]} with ${topicOf(planet.house, 0)}.`,
+      `${western ? "चार्ट" : "कुंडली"} ${planetRole[1]} को ${topicOf(planet.house, 1)} से भी जोड़${western ? "ता" : "ती"} है।`,
+      `${western ? "Chart" : "Kundali"} ${planetRole[2]} ko ${topicOf(planet.house, 2)} se bhi jod${western ? "ta" : "ti"} hai.`,
+    ][i]!;
+    const caution = ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."][i]!;
+    return [
+      (area === "mind" ? FEELING[i] + " " : "") + plainOpening + (plainPlanet ? " " + plainPlanet : ""),
+      [config.limit?.[i] ?? "", caution].filter(Boolean).join(" "),
+      STEP[i] + config.step[i],
+      config.question[i],
+    ].filter(Boolean).join("\n\n");
+  }
   return [
     (area === "mind" ? FEELING[i] + " " : "") + opening,
     [inHouse, planetLine].filter(Boolean).join(" "),

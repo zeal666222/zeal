@@ -313,8 +313,15 @@ test("an explicitly scoped D10 request returns D10 only", async () => {
       assert.match(reply.text, /D10 · Dashamsha/u, message);
       assert.doesNotMatch(reply.text, /D1 · Rashi|D9 · Navamsha/u, message);
     }
-    assert.match((await turn(f, PRIYA, "Analyse my kundali for career")).text, /- D1 · Rashi[^\n]*: [\s\S]*- D10 · Dashamsha[^\n]*: /u,
-      "an unscoped kundali career request keeps D10 and D1");
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. An unscoped kundali career request still
+    // reads D10 and D1 (both attached to the chart event), but answers as a short plain career consultation.
+    const unscoped = await turn(f, PRIYA, "Analyse my kundali for career");
+    const divisions = unscoped.events.find(({ type }) => type === "kundali_chart")?.divisionalCharts?.map(({ division }) => division) ?? [];
+    assert.ok(divisions.includes(10), "an unscoped kundali career request keeps D10: " + JSON.stringify(divisions));
+    assert.match(unscoped.text, /^\*\*Your chart\*\*\nReading your chart, your career /u, unscoped.text);
+    assert.match(unscoped.text, /not a guarantee/u, unscoped.text);
+    assert.doesNotMatch(unscoped.text, /D1 · Rashi|D10 · Dashamsha|\bD-?\d{1,2}\b|\b(?:house \d|\d(?:st|nd|rd|th) house|rules your|ruler of|lagna|dasha)\b|\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu)\b/u, unscoped.text);
+    assert.ok((unscoped.text.match(/\?/gu) ?? []).length <= 1, unscoped.text);
     assert.equal(f.calls.length, 0);
   });
 });

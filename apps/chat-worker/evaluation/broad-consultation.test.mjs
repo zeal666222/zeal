@@ -23,6 +23,11 @@ const DUMP = /\*\*D(?:1|2|9|10) · |Aapke chart mein grah|Planets in your chart|
 const QUESTION = /\?\s*$/u;
 const NO_PROMISE = /\b(?:guarantee[ds]?|will definitely|you will (?:get|become|earn)|pakka|zaroor milega|निश्चित रूप से)\b/iu;
 const words = (text) => text.split(/\s+/u).filter(Boolean).length;
+// Owner review 28 Dec 2026: normal answers are plain; details on request. No planet, sign, house, ruler, divisional
+// chart, period name or date in a normal answer; the coming time is a plain trend.
+const JARGON = /\b(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Rahu|Ketu|Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces)\b|\bD-?\d{1,2}\b|\b(?:house|ghar) \d|\d(?:st|nd|rd|th) house|\b(?:lagna|dasha|mahadasha|antardasha|vimshottari|combust|debilitat\w*|neech|ka malik|ruler of|rules your|Chart details)\b|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}|विंशोत्तरी|दशा|लग्न|शनि|बुध|का मालिक/iu;
+const TREND = /lagbhag agla ek saal|roughly the next year|लगभग अगला एक साल/u;
+const CAUTION = /ishaar|tendenc|not a (?:promise|guarantee)|guarantee nahi|vaad[ae] nahi|वादा नहीं|गारंटी नहीं|संकेत/iu;
 
 const BROAD = (c) => hindi(c) ? ["Meri kundli dekh ke mere liye kuch suggest karo madam ji", "Meri kundali mein kya important hai?"]
   : ["Can you look at my chart and suggest something?", "What does my chart say?"];
@@ -59,11 +64,15 @@ function assertConsultation(c, { message, text, model }, kind) {
   assert.match(text, QUESTION, `${where}\nends with one focused question`);
   assert.equal((text.match(/\?/gu) ?? []).length, 1, `${where}\none question`);
   assert.doesNotMatch(text, NO_PROMISE, `${where}\nno promised outcome`);
-  // Work and money both appear for a mixed question; an overview names what stands out (work and money).
-  assert.match(text, /\*\*(?:Work|Kaam|काम):\*\*/u, where);
-  assert.match(text, /\*\*(?:Money|Paisa|पैसा):\*\*/u, where);
-  if (VEDIC.has(c.id)) assert.match(text, /20 (?:Jun|जून) 2027/u, `${where}\nVedic rooms give the current period from the engine`);
-  else assert.doesNotMatch(text, /dasha|daur|दौर/iu, `${where}\nno periods in a Western room`);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request. Work and money both appear for a mixed
+  // question, and an overview names what stands out (work and money), in everyday words rather than labelled blocks.
+  assert.doesNotMatch(text, JARGON, `${where}\nno chart terms in a normal answer`);
+  assert.match(text, /career|work|kaam|करियर|काम/iu, where);
+  assert.match(text, /kamai|earning|income|कमाई/iu, where);
+  if (VEDIC.has(c.id)) {
+    assert.match(text, TREND, `${where}\nVedic rooms give the coming time as a plain trend`);
+    assert.match(text, CAUTION, `${where}\nthe trend is an indication, not a promise`);
+  } else assert.doesNotMatch(text, /dasha|daur|दौर/iu, `${where}\nno periods in a Western room`);
   if (kind === "broad") assert.match(text, /(?:work, money or relationships|kaam, paisa ya rishte|काम, पैसा या रिश्ते)/u, where);
 }
 
@@ -133,7 +142,9 @@ test("after the mixed answer, the seeker's work situation and a savings question
     assert.match(situation.text, /Naukri mein/u, situation.text);
     assert.equal(savings.model, false, savings.text);
     // The mixed reply showed only the earning line, so the savings point is still new here.
-    assert.match(savings.text, /Bachat thodi mehnat maangti hai/u, savings.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (the sentence may follow a plain lead-in).
+    assert.match(savings.text, /[Bb]achat thodi mehnat maangti hai/u, savings.text);
+    assert.doesNotMatch(savings.text, JARGON, savings.text);
   });
 });
 
@@ -168,9 +179,12 @@ function assertBuildsOn(c, overview, followUp) {
   assert.match(followUp.text.split("\n").at(-1), /(?:paisa ya kaam|kaam ya paisa|पैसा या काम|काम या पैसा|money or work|work or money)/u, `${where}\nasks which to explore`);
   assert.ok(words(followUp.text) <= 120, `${where}\nbrief: ${words(followUp.text)} words`);
   assert.doesNotMatch(followUp.text, NO_PROMISE, where);
-  // A new detail where the chart has one: a line naming a house, an aspect, a strength or the divisional chart.
-  const details = followUp.text.split("\n").filter((line) => /^\*\*(?:Kaam|Paisa|Work|Money|काम|पैसा):\*\*/u.test(line));
-  for (const line of details) assert.match(line, /D10|house \d|House \d|घर \d|nazar|नज़र|aspect|own sign|apni rashi|अपनी राशि|exalted|uchch|उच्च|neech|नीच|debilitated/u, `${where}\nchart-grounded: ${line}`);
+  // Owner review 28 Dec 2026: normal answers are plain; details on request. The follow-up still adds something new from
+  // the chart, now in everyday words: at least one sentence that is not the acknowledgement, the caution or the question.
+  assert.doesNotMatch(followUp.text, JARGON, `${where}\nno chart terms in a normal answer`);
+  const details = followUp.text.replace(/^\*\*[^*]+\*\*\n/u, "").split(/(?<=[.?!।])\s+|\n+/u).map((s) => s.trim())
+    .filter((s) => words(s) >= 5 && !ACK.test(s) && !CAUTION.test(s) && !/\?$/u.test(s));
+  assert.ok(details.length >= 1, `${where}\nadds something new from the chart`);
   return details;
 }
 
@@ -181,10 +195,9 @@ test("Priya: after the broad overview, “Mera financial aur job ke baare mein b
       ["Meri kundli dekh ke mere liye kuch suggest karo madam ji", "Mera financial aur job ke baare mein batao"]);
     assertConsultation(priya, overview, "broad");
     const details = assertBuildsOn(priya, overview, followUp);
-    assert.equal(details.length, 2, followUp.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (no "House 2 par Mars ki nazar").
+    assert.ok(details.length >= 1, followUp.text);
     assert.match(followUp.text, /^\*\*Aapka chart\*\*\nPaisa aur kaam par upar wali reading mein baat ho chuki hai/u, followUp.text);
-    assert.match(followUp.text, /\*\*Paisa:\*\* House 2 par Mars ki nazar/u, followUp.text);
-    assert.match(followUp.text, /\*\*Kaam:\*\* House 10 mein baitha grah apni baat jodta hai: Rahu/u, followUp.text);
   });
 });
 
@@ -206,7 +219,10 @@ test("only topics the earlier reading covered count: relationships, chart detail
     // Relationships were not in the overview: the mixed reading answers them.
     const [, love] = await conversation(advance, priya.id, ["Meri kundli dekh ke mere liye kuch suggest karo", "Paisa aur rishte ke baare mein batao"]);
     assert.doesNotMatch(love.text, ACK, love.text);
-    assert.match(love.text, /\*\*Rishte:\*\*/u, love.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (no "**Rishte:**" block label).
+    assert.match(love.text, /^\*\*Aapka chart\*\*\nAapki kundali se paisa aur rishte, dono chhote mein\./u, love.text);
+    assert.match(love.text, /partner|rishte/u, love.text);
+    assert.doesNotMatch(love.text, JARGON, love.text);
     // Chart details asked after the overview keep the D2 and D10 placements.
     const [, details] = await conversation(advance, priya.id, ["Meri kundli dekh ke mere liye kuch suggest karo", "Mera paisa aur job detail mein batao"]);
     assert.doesNotMatch(details.text, ACK, details.text);
@@ -214,7 +230,9 @@ test("only topics the earlier reading covered count: relationships, chart detail
     // After a single-topic career reading, money and work together still get the mixed reading (money was not covered).
     const [, mixed] = await conversation(advance, priya.id, ["Mera career kaisa hai?", "Mera financial aur job ke baare mein batao"]);
     assert.doesNotMatch(mixed.text, ACK, mixed.text);
-    assert.match(mixed.text, /\*\*Paisa:\*\*/u, mixed.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request (no "**Paisa:**" block label).
+    assert.match(mixed.text, /^\*\*Aapka chart\*\*\nAapki kundali se paisa aur kaam, dono chhote mein\./u, mixed.text);
+    assert.match(mixed.text, /kamai/u, mixed.text);
   });
 });
 
@@ -226,22 +244,25 @@ const OLD_MONEY = /30 din|30 days|30 दिन|kamai ke raaste dikhte|kamai aur 
 const EXPLAIN = (c) => hindi(c) ? "Paisa par detail mein batao—simple words mein iska mere liye practical matlab kya hai?"
   : "Tell me more about the money part: in simple words, what does it mean for me practically?";
 
-test("Priya: “simple words … practical matlab” after the new money detail explains that Mars detail, not the old money reading", async () => {
+test("Priya: “simple words … practical matlab” after the new money detail explains that money detail, not the old money reading", async () => {
   await offline(async (advance) => {
     const [, details, explained, kaam] = await conversation(advance, "ai-astro-priya", ["Meri kundli dekh ke mere liye kuch suggest karo madam ji",
       "Mera financial aur job ke baare mein batao", "Paisa par detail mein batao—simple words mein iska mere liye practical matlab kya hai?",
       "Aur kaam ka practical matlab?"]);
-    assert.match(details.text, /\*\*Paisa:\*\* House 2 par Mars ki nazar/u, details.text);
+    // Owner review 28 Dec 2026: normal answers are plain; details on request. The money detail and its explanation are in
+    // everyday words: the meaning ("aap pehal karte hain") without the planet, then the practical line.
+    assert.doesNotMatch(details.text, JARGON, details.text);
     assert.equal(explained.model, false, explained.text);
-    assert.match(explained.text, /^\*\*Aapka chart\*\*\nUpar wali Mars ki baat, simple words mein: Paise ke maamle mein aap pehal karte hain/u, explained.text);
+    assert.match(explained.text, /^\*\*Aapka chart\*\*\n[^\n]*Paise ke maamle mein aap pehal karte hain/u, explained.text);
     assert.match(explained.text, /\nPractical matlab: Paise se juda koi bada faisla lene se pehle ek din rukiye/u, explained.text);
+    assert.doesNotMatch(explained.text, JARGON, explained.text);
     assert.doesNotMatch(explained.text, OLD_MONEY, `no return to the older money reading:\n${explained.text}`);
     assert.doesNotMatch(explained.text, /\*\*Kaam:\*\*|Rahu/u, `only the money detail was asked:\n${explained.text}`);
     assert.doesNotMatch(explained.text, NO_PROMISE, explained.text);
     assert.ok(words(explained.text) <= 80, `brief: ${words(explained.text)} words`);
     // The work detail from the same reply, when asked about next.
-    assert.match(kaam.text, /^\*\*Aapka chart\*\*\nUpar wali Rahu ki baat, simple words mein: Kaam ke maamle mein/u, kaam.text);
-    assert.doesNotMatch(kaam.text, /Mars/u, kaam.text);
+    assert.match(kaam.text, /^\*\*Aapka chart\*\*\n[^\n]*Kaam ke maamle mein/u, kaam.text);
+    assert.doesNotMatch(kaam.text, JARGON, kaam.text);
   });
 });
 
@@ -252,10 +273,11 @@ test("all 12 astrologers: a simple-words follow-up explains the money detail jus
       const where = `${c.id}:\n${details.text}\n---\n${explained.text}`;
       assert.equal(explained.model, false, where);
       assert.doesNotMatch(explained.text, OLD_MONEY, where);
-      assert.match(explained.text, /(?:Practical matlab|In practice|व्यावहारिक मतलब): /u, where);
-      const moneyLine = details.text.split("\n").find((line) => /^\*\*(?:Paisa|Money|पैसा):\*\*/u.test(line));
-      const planet = moneyLine?.match(/\b(?:Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu|North Node|South Node|Uranus|Neptune|Pluto)\b/u)?.[0];
-      if (planet) assert.match(explained.text, new RegExp(`(?:Upar wali|The|ऊपर वाली) ${planet} (?:ki baat|detail above|की बात)`, "u"), where);
+      // Owner review 28 Dec 2026: normal answers are plain; details on request. The practical line starts its own line,
+      // and neither reply names a planet or house.
+      assert.match(explained.text, /(?:^|\n)(?:Practical matlab|In practice|व्यावहारिक मतलब): /u, where);
+      assert.doesNotMatch(details.text, JARGON, where);
+      assert.doesNotMatch(explained.text, JARGON, where);
     }
   });
 });

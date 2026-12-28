@@ -221,6 +221,17 @@ const MONTHS: readonly [string[], string[]] = [
   ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
 ];
+/** Roughly how long from the chart's own date to the end of a period, in everyday words (no dates). */
+export function plainSpan(from: string, to: string, i: number): string {
+  const [fy, fm] = from.split("-").map(Number);
+  const [ty, tm] = to.split("-").map(Number);
+  const months = (ty! - fy!) * 12 + (tm! - fm!);
+  return months <= 6 ? ["the next few months", "अगले कुछ महीने", "agle kuch mahine"][i]!
+    : months <= 15 ? ["roughly the next year", "लगभग अगला एक साल", "lagbhag agla ek saal"][i]!
+    : months <= 30 ? ["roughly the next year or two", "लगभग अगले एक-दो साल", "lagbhag agle ek-do saal"][i]!
+    : ["the next few years", "अगले कुछ साल", "agle kuch saal"][i]!;
+}
+
 export const day = (iso: string, i: number) => {
   const [year, month, date] = iso.split("-").map(Number);
   return `${date} ${MONTHS[i === 1 ? 1 : 0][month! - 1]} ${year}`;

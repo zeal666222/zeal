@@ -51,9 +51,9 @@ function compose(snapshot: PrivateKundaliChart, topics: readonly Topic[], i: num
   const lines = topics.map((topic) => ({ topic, ...topicLine(snapshot, topic, i, consultantId, names) })).filter(({ line }) => line);
   if (!lines.length) return undefined;
   const western = snapshot.provenance.method.startsWith("western-");
-  // Vedic rooms: the current and next period in one or two sentences, with the engine's dates.
+  // Vedic rooms: the coming time in one sentence, in everyday words (no period names or dates).
   const period = western ? undefined
-    : sentences(periodOutlook(snapshot, i, topics.includes("wealth") ? "money" : topics.includes("relationships") && !topics.includes("career") ? "relationships" : "general") ?? "")
+    : sentences(periodOutlook(snapshot, i, topics.includes("wealth") ? "money" : topics.includes("relationships") && !topics.includes("career") ? "relationships" : "general", true) ?? "")
       .slice(0, 1).join(" ");
   // One short step: a topic's own step when it fits in one short sentence, otherwise a plain general one.
   const step = lines.map(({ step }) => step && sentences(step)[0]).find((line) => line && line.split(/\s+/u).length <= 28)
@@ -62,7 +62,9 @@ function compose(snapshot: PrivateKundaliChart, topics: readonly Topic[], i: num
       "is hafte kaam ki ek baat aur paise ki ek aadat likhiye jise aap badalna chahte hain, aur chhoti wali se shuru kijiye."][i]!;
   return [
     opening,
-    lines.map(({ topic, line }) => `**${LABEL[topic][i]}:** ${capital(line!.replace(LEAD_PREFIX, ""))}`).join("\n"),
+    lines.map(({ topic, line }) => `**${LABEL[topic][i]}:** ${capital(line!.replace(LEAD_PREFIX, ""))}`).join("\n")
+      // Without a period line (Western rooms) the reading still says once that it is no promise.
+      + (period ? "" : "\n" + ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."][i]),
     period ? `${["Right now", "अभी का दौर", "Abhi ka daur"][i]}: ${period} ${["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."][i]}` : "",
     ["One small step: ", "एक छोटा कदम: ", "Ek chhota kadam: "][i] + step,
     question,
@@ -128,10 +130,14 @@ function coveredPicks(snapshot: PrivateKundaliChart, asked: readonly Topic[], ro
  *  each time it is asked again; a topic whose only new detail names a planet already used here is left out), then one
  *  question. When the chart has nothing new left, only the question. */
 export function coveredTopicsFollowUp(snapshot: PrivateKundaliChart, topics: readonly string[], round: number, i: number,
-  names: Names) {
+  names: Names, plain = false) {
   const asked = topics.filter((topic): topic is Topic => topic === "career" || topic === "wealth" || topic === "relationships");
   if (asked.length < 2) return undefined;
-  const lines = coveredPicks(snapshot, asked, round, i, names).map(({ topic, text }) => `**${LABEL[topic][i]}:** ${text}`);
+  // Normal consultation: what the new detail means for the topic, in everyday words; the placement is for "chart details".
+  const lines = coveredPicks(snapshot, asked, round, i, names).map(({ topic, text }) => `**${LABEL[topic][i]}:** ${plain
+    ? capital(["looking at your chart, ", "कुंडली को देखकर लगता है कि ", "kundali ko dekhkar lagta hai ki "][i]!
+      + ((planetsIn(text)[0] && PLAIN[planetsIn(text)[0]!]) || PLAIN_DEFAULT).means[i]!.replaceAll("{area}", AREA[topic][i]!))
+    : text}`);
   const names_ = asked.map((topic) => LABEL[topic][i]!.toLowerCase());
   const joined = [names_.join(" and "), names_.join(" और "), names_.join(" aur ")][i]!;
   const either = [names_.join(" or "), names_.join(" या "), names_.join(" ya ")][i]!;
@@ -187,7 +193,7 @@ const PLAIN_DEFAULT = { means: ["this is one more influence on {area}, best read
  *  the practical habit that follows from it. The detail is recomputed from the chart and the round, so it is the one
  *  the seeker just read, not the older broad reading. */
 export function explainCoveredDetail(snapshot: PrivateKundaliChart, topics: readonly string[], round: number,
-  topic: string | undefined, i: number, names: Names) {
+  topic: string | undefined, i: number, names: Names, plain = false) {
   const asked = topics.filter((t): t is Topic => t === "career" || t === "wealth" || t === "relationships");
   const picks = coveredPicks(snapshot, asked, round, i, names).filter((pick) => !topic || pick.topic === topic);
   if (!picks.length) return undefined;
@@ -198,7 +204,7 @@ export function explainCoveredDetail(snapshot: PrivateKundaliChart, topics: read
     const area = AREA[t][i]!;
     const means = capital(fill(plain.means[i]!, area));
     const habit = capital(fill(plain.habit[i]!, area));
-    const said = planet ? [`The ${planet} detail above`, `ऊपर वाली ${planet} की बात`, `Upar wali ${planet} ki baat`][i]! : ["The detail above", "ऊपर वाली बात", "Upar wali baat"][i]!;
+    const said = planet && !plain ? [`The ${planet} detail above`, `ऊपर वाली ${planet} की बात`, `Upar wali ${planet} ki baat`][i]! : ["The detail above", "ऊपर वाली बात", "Upar wali baat"][i]!;
     return (picks.length > 1 ? `**${LABEL[t][i]}:** ` : "")
       + [`${said}, in simple words: ${means}`, `${said}, आसान शब्दों में: ${means}`, `${said}, simple words mein: ${means}`][i]!
       + "\n" + [`In practice: ${habit}`, `व्यावहारिक मतलब: ${habit}`, `Practical matlab: ${habit}`][i]!;
@@ -214,18 +220,24 @@ export function explainCoveredDetail(snapshot: PrivateKundaliChart, topics: read
 // expenses); for relationships the 5th (affection and romance) and the 11th (friends and social circle).
 const SUPPORT: Record<Topic, readonly (readonly [number, Tri3])[]> = {
   career: [[6, ["daily work and routine", "रोज़ का काम और रूटीन", "roz ka kaam aur routine"]],
-    [3, ["effort and skills", "मेहनत और हुनर", "mehnat aur hunar"]]],
+    [3, ["effort and skills", "मेहनत और हुनर", "mehnat aur hunar"]],
+    [11, ["networks and gains", "नेटवर्क और फ़ायदा", "network aur fayda"]],
+    [2, ["earnings and savings", "कमाई और बचत", "kamai aur bachat"]],
+    [1, ["your own nature", "आपका अपना स्वभाव", "aapka apna swabhav"]]],
   wealth: [[9, ["support and good fortune", "साथ और भाग्य", "saath aur bhagya"]],
-    [6, ["loans and daily expenses", "क़र्ज़ और रोज़ के खर्च", "karz aur roz ke kharche"]]],
+    [6, ["loans and daily expenses", "क़र्ज़ और रोज़ के खर्च", "karz aur roz ke kharche"]],
+    [11, ["gains and earnings", "फ़ायदा और कमाई", "fayda aur kamai"]],
+    [12, ["spending", "खर्च", "kharche"]]],
   relationships: [[5, ["affection and romance", "प्यार और लगाव", "pyaar aur lagaav"]],
-    [11, ["friends and social circle", "दोस्त और मेल-जोल", "dost aur mel-jol"]]],
+    [11, ["friends and social circle", "दोस्त और मेल-जोल", "dost aur mel-jol"]],
+    [4, ["home and family", "घर और परिवार", "ghar aur parivaar"]],
+    [1, ["your own nature", "आपका अपना स्वभाव", "aapka apna swabhav"]]],
 };
 const GUIDANCE_QUESTION: Record<Topic, Tri3> = {
   career: ["Which work decision is on your mind right now?", "अभी काम से जुड़ा कौन-सा फ़ैसला मन में है?", "Abhi kaam se juda kaunsa faisla mann mein hai?"],
   wealth: ["Which money decision is on your mind right now?", "अभी पैसे से जुड़ा कौन-सा फ़ैसला मन में है?", "Abhi paise se juda kaunsa faisla mann mein hai?"],
   relationships: ["What is on your mind about this relationship right now?", "अभी रिश्ते को लेकर मन में क्या है?", "Abhi rishte ko lekar mann mein kya hai?"],
 };
-const ordinalEn = (n: number) => n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`;
 
 /** "Give me career guidance" after the career reading (owner review, 28 Dec 2026): before, the blind model answered
  *  with generic advice. Now: said once that the reading is above, then one chart fact it did not give (a supporting
@@ -236,9 +248,17 @@ export function guidanceFollowUp(snapshot: PrivateKundaliChart, topic: string, r
   const western = snapshot.provenance.method.startsWith("western-");
   const name = AREA[topic][i]!;
   const promise = ["Take this as a tendency, not a promise.", "इसे संकेत मानिए, वादा नहीं।", "Ise ishaara maaniye, vaada nahi."][i]!;
-  const support = SUPPORT[topic][Math.max(1, round) - 1];
-  const facts = support && houseFacts(snapshot.chart, support[0]);
-  const lord = facts?.lord;
+  // Each round reads a part of the chart whose ruler has not been read in an earlier round, so no point repeats.
+  const used = new Set<string>();
+  const fresh = SUPPORT[topic].flatMap((entry) => {
+    const ruler = houseFacts(snapshot.chart, entry[0])?.lord;
+    if (!ruler || used.has(ruler.planet)) return [];
+    used.add(ruler.planet);
+    return [{ entry, ruler }];
+  });
+  const pick = fresh[Math.max(1, round) - 1];
+  const support = pick?.entry;
+  const lord = pick?.ruler;
   const fill = (text: string) => capital(text.replaceAll("{area}", name));
   if (!support || !lord) {
     const tenth = houseFacts(snapshot.chart, topic === "career" ? 10 : topic === "wealth" ? 2 : 7)?.lord?.planet;
@@ -248,17 +268,16 @@ export function guidanceFollowUp(snapshot: PrivateKundaliChart, topic: string, r
       `${capital(name)} ki reading upar hai, use dohraate nahi. Usi se ek practical kadam: ${habit}`][i]!,
       promise, GUIDANCE_QUESTION[topic][i]!].join("\n\n");
   }
-  const [house, label] = support;
-  const where = HOUSE_TOPICS[lord.house - 1]?.[i] ?? "";
-  const planet = planetLabel(lord.planet);
-  // One new fact in everyday words, the house number only in brackets: the Priya live review (28 Dec 2026) found the
-  // earlier "6th house ka malik Saturn house 9 mein hai" wording long and technical.
+  // One new point in everyday words, read from that part of the chart: no house numbers, planets or rulers in normal
+  // consultation (owner review, 28 Dec 2026); the placement stays for "chart details".
   const chart = western ? ["your chart", "आपके चार्ट", "aapke chart"][i]! : ["your chart", "आपकी कुंडली", "aapki kundali"][i]!;
-  const fact = [`One new thing beyond the reading above: in ${chart}, the part about ${label[0]} (the ${ordinalEn(house)} house) is looked after by ${planet}, and ${planet} sits in the part about ${where}.`,
-    `ऊपर की रीडिंग से आगे एक नई बात: ${chart} में ${label[1]} वाला हिस्सा (${house}वाँ घर) ${planet} के ज़िम्मे है, और ${planet} उस हिस्से में बैठा है जिसका विषय है ${where}।`,
-    `Upar wali reading se aage ek nayi baat: ${chart} mein ${label[2]} wala hissa (${ordinalEn(house)} house) ${planet} ke zimme hai, aur ${planet} us hisse mein baitha hai jiska vishay hai ${where}.`][i]!;
   const plain = PLAIN[lord.planet] ?? PLAIN_DEFAULT;
-  const means = [`Put simply: ${fill(plain.means[i]!)}`, `सीधा मतलब: ${fill(plain.means[i]!)}`, `Seedha matlab: ${fill(plain.means[i]!)}`][i]!;
+  const meaning = fill(plain.means[i]!);
+  const lower = i === 1 ? meaning : meaning.charAt(0).toLowerCase() + meaning.slice(1);
+  const fact = [`One new thing beyond the reading above: looking at ${chart}, ${lower}`,
+    `ऊपर की रीडिंग से आगे एक नई बात: ${chart} को देखकर लगता है कि ${lower}`,
+    `Upar wali reading se aage ek nayi baat: ${chart} ko dekhkar lagta hai ki ${lower}`][i]!;
+  const means = "";
   const step = [`One step: ${fill(plain.habit[i]!)}`, `एक कदम: ${fill(plain.habit[i]!)}`, `Ek kadam: ${fill(plain.habit[i]!)}`][i]!;
-  return [fact + " " + means, step + " " + promise, GUIDANCE_QUESTION[topic][i]!].join("\n\n");
+  return [fact + means, step + " " + promise, GUIDANCE_QUESTION[topic][i]!].join("\n\n");
 }
