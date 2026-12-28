@@ -428,7 +428,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
   const savedRecall = !privateKundali && !opener && !detailsSplit && !suppressDetails && !otherPersonRequest && !consentRefused ? savedDetailsQuestion(trimmed) : undefined;
   const requestedPrivate = privateKundali && !opener
     ? classifyPrivateIntake(chartOfferAccepted ? KP_OFFER_REQUEST : routed, currentChartContext, birthRedaction.disclosed, privateToolkitEnabled(env), isWestern, dualTradition,
-      Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob)) : null;
+      Boolean(chartTool && !consentRefused && privateProfile?.dob && privateProfile.tob && privateProfile.pob),
+      // "Meri DOB batao aur career ke baare mein bhi batao": the part after the saved details stays the conversation.
+      !detailsSplit) : null;
   // In a refused room a request that would read the saved profile or build a chart is answered locally instead.
   const classified = consentRefused ? null : requestedPrivate;
   const consentBlockedRequest = consentRefused && !consentChange && !otherPersonRequest
