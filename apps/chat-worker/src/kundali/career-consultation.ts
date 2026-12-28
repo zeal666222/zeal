@@ -349,8 +349,12 @@ export function careerConsultation(snapshot: PrivateKundaliChart, i: number, con
       `उन कामों पर ध्यान दीजिए जिनमें ${role[1]} लगे${visible ? ", और उस काम को सबके सामने लाने पर" : ""}।`,
       `Un kaamon par dhyan dijiye jinmein ${role[2]} lage${visible ? ", aur us kaam ko sabke saamne laane par" : ""}.`];
     const why = opening.split(/(?<=[.?!।])\s+/u)[0]!.replace(/^Reading your chart,\s*/u, "");
+    // The chart indicator behind the advice, in plain words, so the answer is visibly read from the chart.
+    const indicator: Tri = [`In your chart, ${name} rules the 10th house (the house of career) and sits in house ${h}.`,
+      `${western ? "आपके चार्ट" : "आपकी कुंडली"} में 10वें घर (करियर का घर) का मालिक ${name} घर ${h} में है।`,
+      `${western ? "Aapke chart" : "Aapki kundali"} mein 10th house (career ka ghar) ka malik ${name} house ${h} mein hai.`];
     return [
-      `${focus[i]} ${["Why, from your chart:", "कुंडली से वजह:", "Kundali se wajah:"][i]} ${why.charAt(0).toLowerCase() + why.slice(1)}`,
+      `${focus[i]} ${["Why, from your chart:", "कुंडली से वजह:", "Kundali se wajah:"][i]} ${why.charAt(0).toLowerCase() + why.slice(1)} ${indicator[i]}`,
       timing,
       STEP[i] + voice.step(role, end)[i],
       voice.question[i],

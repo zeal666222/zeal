@@ -69,7 +69,9 @@ test("intent: the live strings route to the chart from every reading state", () 
   for (const previous of [career, areas, overview, deep]) {
     assert.equal(intent("mujhe naukri badalni chahiye?", previous)?.intent.stage, "decision");
   }
-  assert.equal(intent("Mujhe naukri badalni chahiye ya nahi?", undefined), null);
+  // With no reading yet, a ready chart answers it too (owner decision, 28 Dec 2026); with no chart ready it stays conversation.
+  assert.equal(intent("Mujhe naukri badalni chahiye ya nahi?", undefined)?.intent.stage, "decision");
+  assert.equal(interpretationIntent("Mujhe naukri badalni chahiye ya nahi?", undefined, true, false, false), null);
   for (const text of ["Should I change my job?", "should i switch my job", "Should I switch jobs?", "should I change jobs", "kya mujhe naukri chhod deni chahiye", "क्या मुझे नौकरी बदलनी चाहिए?"]) {
     assert.equal(intent(text, career)?.intent.stage, "decision", text);
   }
@@ -137,7 +139,7 @@ test("the live thread: every personal turn is read from the verified chart, deep
     assert.match(detail.text, /\*\*D10 · Dashamsha[^\n]*\*\*\n- Lagna: \w+/u);
     assert.match(detail.text, /\*\*Sab saath mein dekhein to\*\*\n\w+, jo [^\n]+ se juda grah hai, house \d{1,2} mein hai/u);
     assert.match(detail.text, /inse koi nateeja ya tareekh tay nahi hoti\. Isse ek chhota kadam: /u);
-    assert.match(decision.text, /\*\*Naukri badalne ka faisla — aapki kundali ke saath\*\*/u);
+    assert.match(decision.text, /Naukri badalne ke faisle par: Aapki kundali kaam ko /u);
     // Every reply is new, and the notes said once in the room are not repeated.
     assert.equal(new Set(replies.map(({ text }) => text)).size, replies.length);
     const all = replies.map(({ text }) => text).join("\n");
@@ -236,7 +238,7 @@ test("\"jobs\" in a live room: the career reading, then the switch answered agai
     assert.match(reading.text, /\*\*Chart details\*\*\n[\s\S]*- D10 · Dashamsha/u);
     const decision = await turn(f, ARJUN, "Should I switch jobs?");
     assert.equal(decision.modelCalls, 0);
-    assert.match(decision.text, /\*\*Changing jobs — read against your chart\*\*/u);
+    assert.match(decision.text, /On changing jobs: your chart links work with /u);
     noPrivateValuesToModel(f);
   });
 });

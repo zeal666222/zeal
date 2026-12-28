@@ -49,7 +49,7 @@ test("a withheld invented placement in a Hinglish or Hindi room gets the pointer
     // got "Chat turn unavailable" with no reply.
     for (const [script, message, expected] of [
       [INVENTED, "mujhe kya karna chahiye yaar batao na", /^Kundali ki baatein andaaze se nahi batayi jaatin\./u],
-      [INVENTED, "naukri badlu kya?", /^Kundali ki baatein andaaze se nahi batayi jaatin\./u],
+      [INVENTED, "naukri ko lekar tension hai yaar", /^Kundali ki baatein andaaze se nahi batayi jaatin\./u],
       ["आपकी कुंडली में शनि दसवें भाव में है।", "मुझे क्या करना चाहिए?", /^कुंडली की बातें अंदाज़े से नहीं बताई जातीं।/u],
     ]) {
       const f = await setup({ script: () => script });

@@ -130,6 +130,11 @@ const TOPIC_ASK = /\b(?:kaisa|kaisi|kaise|kya|kab tak|how(?:'s| is| will| does| 
 // A topic asked about without "my" ("career kaisa rahega", "love life kaisi hai", "how is career looking"); "career kaise
 // banaye" (how to build one) and "growth kaise hogi" (how will it happen) are advice, not a reading.
 const IMPLICIT_TOPIC_ASK = /\b(?:kaisa|kaisi|kaise\s+(?:rahega|rahegi|hai)|how(?:'s| is| will)|what about)\b|कैसा|कैसी/iu;
+// Personal advice about a life topic: "Career guidance do", "Should I switch jobs?", "Is business good for me?",
+// "Career mein growth kaise hogi?", "मुझे कौन सा करियर चुनना चाहिए?".
+const ADVICE_ASK = /\b(?:guidance|guide|advice|advise|salah|sujhav|suggest\p{L}*|tips?|kya kar(?:u|un|oon|na chahiye)|kaise (?:hogi|hoga|badhe|badhega|badhegi|banega|banegi)|(?:good|right|better|best) for me|suits? me|which (?:career|field|job|line)|kaun\s*sa|kaunsa|chun(?:u|un|oon|na|ni)|choose|should i|chahiye|chaiye|badlu|badlun|badloon|chhodu|chhodun|chhod (?:du|doon|dun)|switch kar(?:u|un|oon))\b|सलाह|सुझाव|मार्गदर्शन|चाहिए|कौन सा|कौनसा|चुनूँ|चुनूं|चुनना|क्या करूँ|क्या करूं/iu;
+// An introduction, or a worry the seeker is voicing, stays conversation even with an advice word in it.
+const INTRO_OR_FEELING = /\b(?:introduce|yourself|who are you|parichay|confus(?:ed|ion)|stress(?:ed)?|worried|pareshan|anxious|anxiety)\b|परिचय|परेशान|चिंता/iu;
 // "Dekhke batao", "check karke batao", "look at it and tell me": the seeker asks the consultant to consult something.
 // Live chats also spell it "dhek ke", "dhekh ke" (25 Dec: Arjun).
 const LOOK_AND_TELL = /\b(?:dh?ekh?\s*(?:ke|kar|ker)|check\s*kar\s*(?:ke|kar)|look(?:ing)? (?:at|into))\b|देखकर|देखके|देख कर/iu;
@@ -179,7 +184,7 @@ const TRAIT_TOPIC = /\b(?:careers?|jobs?|work|business|marriage|relationships?|l
 const ASKS_DETAIL = /\b(?:in (?:more |full |greater )?detail|detailed|deep(?:er)?|elaborate|step[- ]by[- ]step|thorough(?:ly)?)\b|विस्तार|गहराई|detail mein/iu;
 // "Mujhe naukri badalni chahiye?", "should I switch jobs": a decision to change work, not a request for its chart again.
 // "Career ke liye kya karna chahiye?" asks for guidance and stays conversation.
-const DECISION = /\b(?:badal\p{L}*|switch\p{L}*|chhod\p{L}*|chod(?:ni|na|un|oon|du|doon|dun|kar|ke)|quit\p{L}*|resign\p{L}*|leave (?:my|this|the) (?:jobs?|work|company)|change (?:my |this |the )?(?:jobs?|careers?|company|field|line))\b|बदल|छोड़|छोड़/iu;
+const DECISION = /\b(?:badal\p{L}*|badl(?:u|un|oon|ni|na|ne)|switch\p{L}*|chhod\p{L}*|chod(?:ni|na|un|oon|du|doon|dun|kar|ke)|quit\p{L}*|resign\p{L}*|leave (?:my|this|the) (?:jobs?|work|company)|change (?:my |this |the )?(?:jobs?|careers?|company|field|line))\b|बदल|छोड़|छोड़/iu;
 // Money follow-ups, checked in this order: "simple words mein, pehla step kya?" before "savings", "stability" before
 // "income" ("aane wale samay mein financial stability ke liye kya karoon").
 const MONEY_FOLLOW_UPS: readonly [MoneyFacet, RegExp][] = [
@@ -454,8 +459,22 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
   const implicitSelf = chartReady && bareTopic && !previous && !personal && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
     && !CONCEPTUAL.test(text) && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text) && text.trim().split(/\s+/u).length <= 8
     && (READ_VERB.test(text) || IMPLICIT_TOPIC_ASK.test(text) || text.trim().split(/\s+/u).length <= 2);
-  const readyTopic = chartReady && !previous && (personal || implicitSelf) && newTopic && !aboutOtherPerson(text) && !HELP_REQUEST.test(text)
-    && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text) || implicitSelf);
+  // Personal advice about a topic ("Career guidance do", "Should I switch jobs?") is answered from the ready chart too: the
+  // short focus reading, or the job-change decision read against the chart. Before, these got generic model advice even
+  // with a consented chart (owner review of ec6fbd6, 28 Dec 2026). Introductions and voiced worries stay conversation.
+  const adviceAsk = chartReady && bareTopic && !previous && newTopic && !aboutOtherPerson(text) && !INTRO_OR_FEELING.test(text)
+    && !CONCEPTUAL.test(text) && !/\bastrolog\p{L}*|ज्योतिष/iu.test(text) && ADVICE_ASK.test(text)
+    // "Career ke liye kaunsa bhav dekha jaata hai?": an impersonal question about a chart term is a concept question.
+    && (personal || !CHART_REFERENCE.test(text) && !/\b(?:dekha|dekhi|dekhe|maana|mana|padha) (?:jaata|jata|jaati|jati|jaate|jate) (?:hai|hain)\b/iu.test(text))
+    && (personal || text.trim().split(/\s+/u).length <= 10);
+  if (adviceAsk && DECISION.test(text) && CAREER.test(text) && !RELATIONSHIPS.test(text) && !WEALTH.test(text)
+    && !planets.length && !includeAscendant && !navamsa && !scope.only && !scope.excluded.size) {
+    if (BAD_REQUEST.test(text)) return { kind: "private" } as const;
+    if (/\b(?:predict|guarantee|exact date|when|kab)\b|गारंटी|भविष्यवाणी|कब/iu.test(text)) return { kind: "unsupported" } as const;
+    return deeper("career", "decision");
+  }
+  const readyTopic = chartReady && !previous && newTopic && !aboutOtherPerson(text) && (adviceAsk || (personal || implicitSelf)
+    && !HELP_REQUEST.test(text) && (READ_VERB.test(text) || TOPIC_ASK.test(text) || FOCUS_ASK.test(text) || implicitSelf));
   const followUp = calculatedChart || everything || backReference || topicFollowUp || readyTopic || Boolean(previous && (FOLLOWUP.test(text)
     || elaboration || placementShorthand || placementMeaning
     || extended && /^(?:and\b|aur\b|और|फिर)/iu.test(text.trim()))
@@ -550,7 +569,7 @@ export function interpretationIntent(value: string, previous?: InterpretationInt
         ...(traitsFocus ? { traitsFocus } : {}),
         ...(asksDetail || topics.length > 1 && CHART_DETAIL_ASK.test(text) ? { asksDetail: true } : {}),
         ...(asksPractical ? { asksPractical } : {}),
-        ...(FOCUS_ASK.test(text) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
+        ...((FOCUS_ASK.test(text) || adviceAsk) && !ASKS_DETAIL.test(text) && topics.length === 1 && !previous?.stage ? { focus: true } : {}),
         ...(broad && !explicitTools.length ? { broad: true } : {}),
         ...(topics.length > 1 ? { topics } : !topics.length && !placement && followUp ? { topics: previous?.topics } : {}),
         ...(comparison ? { comparison } : {}),
