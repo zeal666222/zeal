@@ -6,7 +6,21 @@ import { HomeFooter } from "./HomeFooter";
 
 export const revalidate = 60;
 
+function warnOnQueryError(source: string, error: { code?: string } | null) {
+  if (error) console.warn(`[home] ${source} query failed`, { code: error.code });
+}
+
 async function fetchHomeData() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+    return {
+      aiConsultants: [],
+      experts: [],
+      posts: [],
+      refreshPosts: false,
+      stats: { traditions: 0, consultants: 0, aiConsultants: 0 },
+    };
+  }
+
   const admin = createAdminClient();
 
   const expertRows = (withCount: boolean) => admin
@@ -29,6 +43,7 @@ async function fetchHomeData() {
   async function loadExperts() {
     const result = await expertRows(true);
     if (!result.error && result.count !== null) return result;
+    warnOnQueryError("experts with count", result.error);
 
     // Keep the rows and total independently recoverable when the combined
     // request fails or does not return a total.
@@ -36,6 +51,8 @@ async function fetchHomeData() {
       result.error ? expertRows(false) : result,
       countExperts(),
     ]);
+    warnOnQueryError("expert rows", rows.error);
+    warnOnQueryError("expert count", total.error);
     return { data: rows.data, count: total.count };
   }
 
@@ -66,6 +83,10 @@ async function fetchHomeData() {
         .eq("is_active", true),
     ]);
 
+  warnOnQueryError("AI consultants", aiRes.error);
+  warnOnQueryError("posts", postsRes.error);
+  warnOnQueryError("category count", catCountRes.error);
+
   const aiConsultants = aiRes.data ?? [];
   const experts = expertsRes.data ?? [];
   const posts = (postsRes.data ?? [])
@@ -80,6 +101,7 @@ async function fetchHomeData() {
     aiConsultants,
     experts,
     posts,
+    refreshPosts: true,
     stats: {
       traditions: catCountRes.count ?? 0,
       consultants: expertsRes.count ?? 0,
