@@ -39,15 +39,50 @@ function getImpersonationHeader(): { key: string; value: string } | null {
 
 let _originalFetch: typeof window.fetch | null = null;
 
+export function shouldAttachImpersonationHeader(url: string, origin: string): boolean {
+  let pathname: string;
+  if (url.startsWith("/")) {
+    pathname = url.split(/[?#]/, 1)[0] ?? "";
+  } else {
+    try {
+      const parsed = new URL(url);
+      if (parsed.origin !== origin) return false;
+      pathname = parsed.pathname;
+    } catch {
+      return false;
+    }
+  }
+
+  if (!pathname.startsWith("/api/")) return false;
+  // Never inject target-user impersonation headers into admin or auth endpoints.
+  // Admin APIs must run under the original authenticated administrator identity.
+  if (pathname.startsWith("/api/admin/") || pathname === "/api/admin") return false;
+  if (pathname.startsWith("/api/auth/") || pathname === "/api/auth") return false;
+
+  return true;
+}
+
+function resolveRequestUrl(input: RequestInfo | URL): string {
+  return typeof input === "string"
+    ? input
+    : input instanceof URL
+      ? input.href
+      : input.url;
+}
+
 export function impersonatedFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
   const headers = new Headers(init?.headers);
-  const impersonationHeader = getImpersonationHeader();
+  const url = resolveRequestUrl(input);
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
 
-  if (impersonationHeader) {
-    headers.set(impersonationHeader.key, impersonationHeader.value);
+  if (origin && shouldAttachImpersonationHeader(url, origin)) {
+    const impersonationHeader = getImpersonationHeader();
+    if (impersonationHeader) {
+      headers.set(impersonationHeader.key, impersonationHeader.value);
+    }
   }
 
   const base = _originalFetch ?? window.fetch;
@@ -64,13 +99,9 @@ export function patchGlobalFetch(): void {
     input: RequestInfo | URL,
     init?: RequestInit,
   ): Promise<Response> {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-        ? input.href
-        : input.url;
+    const url = resolveRequestUrl(input);
 
-    if (url.startsWith("/api/") || url.startsWith(`${window.location.origin}/api/`)) {
+    if (shouldAttachImpersonationHeader(url, window.location.origin)) {
       return impersonatedFetch(input, init);
     }
 

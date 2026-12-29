@@ -116,3 +116,55 @@ export const DELETE = withErrorHandler(
     return NextResponse.json({ success: true });
   },
 );
+
+export const PATCH = withErrorHandler(
+  async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+    const userId = await getUserId();
+    if (!userId) throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
+    const { id } = await params;
+
+    if (!isAiConversationId(id)) {
+      throw new AppError("Only AI conversations support metadata updates here", 400, ErrorCode.VALIDATION_INPUT);
+    }
+
+    let body: { title?: unknown; isPinned?: unknown; isArchived?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      throw new AppError("Invalid JSON", 400, ErrorCode.VALIDATION_INPUT);
+    }
+
+    const patch: { title?: string; isPinned?: boolean; isArchived?: boolean } = {};
+    if (typeof body.title === "string") {
+      const trimmed = body.title.trim();
+      if (!trimmed || trimmed.length > 120) {
+        throw new AppError("Title must be 1–120 characters", 422, ErrorCode.VALIDATION_INPUT);
+      }
+      patch.title = trimmed;
+    }
+    if (typeof body.isPinned === "boolean") patch.isPinned = body.isPinned;
+    if (typeof body.isArchived === "boolean") patch.isArchived = body.isArchived;
+
+    const auth = await resolveWorkerAuth();
+    if (!auth.accessToken) {
+      throw new AppError("Worker auth failed", 503, ErrorCode.AI_SERVICE_UNAVAILABLE);
+    }
+
+    const workerRes = await fetchChatWorker(`/api/conversations/${id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(patch),
+    });
+
+    if (!workerRes.ok) {
+      const text = await workerRes.text().catch(() => "");
+      throw new AppError(text || `Worker returned ${workerRes.status}`, workerRes.status, ErrorCode.INTERNAL_SERVER);
+    }
+
+    const data = await workerRes.json().catch(() => ({ success: true }));
+    return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
+  },
+);

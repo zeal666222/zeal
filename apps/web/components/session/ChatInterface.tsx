@@ -11,7 +11,7 @@ import {
   AlertTriangle, ArrowLeft, CheckCheck, ChevronUp, Coins, Heart, Home,
   Loader2, MessageCircle, Moon, Paperclip, Send, ShieldCheck, Sparkles,
   Briefcase, Clock, BarChart3, WifiOff, X, Trash2, MapPin, Calendar,
-  Timer, Star, Zap, Crown, Sun, Sunrise, ChevronDown, Pencil,
+  Timer, Star, Zap, Crown, Sun, Sunrise, ChevronDown, Pencil, Eraser, RotateCcw, Square, FileText,
 } from "lucide-react";
 import Image from "next/image";
 import { useChat, type BillingInfo, type ChatMessage, type StageEvent, type Suggestion } from "@/hooks/useChat";
@@ -19,6 +19,7 @@ import { useTyping } from "@/hooks/useTyping";
 import { useHumanChatReceipts } from "@/hooks/use-human-chat-receipts";
 import { useHumanAttachments } from "@/hooks/use-human-attachments";
 import { AttachmentDrafts, AttachmentPicker, HumanAttachments } from "@/components/chat/HumanAttachments";
+import { AiChatAttachmentsPanel } from "@/components/chat/AiChatAttachments";
 import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { humanMessageText } from "@/lib/chat/attachment-types";
 import { hasSeenMessage, type HumanReadCursor } from "@/lib/chat/human-messages";
@@ -238,7 +239,7 @@ function MessageContent({ content, streaming = false }: { content: string; strea
 }
 
 const TranscriptMessage = memo(function TranscriptMessage({
-  msg, isMe, newDay, seen, delay, partnerAvatar, partnerName, isAI,
+  msg, isMe, newDay, seen, delay, partnerAvatar, partnerName, isAI, onDeleteMessage, onEditMessage, onRegenerateMessage,
 }: {
   msg: ChatMessage;
   isMe: boolean;
@@ -248,6 +249,9 @@ const TranscriptMessage = memo(function TranscriptMessage({
   partnerAvatar?: string | null;
   partnerName: string;
   isAI: boolean;
+  onDeleteMessage?: (messageId: string) => void;
+  onEditMessage?: (msg: ChatMessage) => void;
+  onRegenerateMessage?: (msg: ChatMessage) => void;
 }) {
   const tarotData = isAI && msg.type === "tarot_spread" ? parseTarotFromContent(msg.content) : null;
   const displayContent = isAI ? (tarotData ? stripTarotPrefix(msg.content) : msg.content)
@@ -274,7 +278,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
           damping: isMe ? 35 : 30,
           delay,
         }}
-        className={cn("flex gap-2", isMe ? "flex-row-reverse" : "flex-row")}
+        className={cn("group flex gap-2", isMe ? "flex-row-reverse" : "flex-row")}
       >
         {/* Avatar */}
         {!isMe && (
@@ -319,6 +323,39 @@ const TranscriptMessage = memo(function TranscriptMessage({
             {isMe && !msg._optimistic && seen && (
               <CheckCheck size={12} className="text-sky-400" />
             )}
+            {isAI && isMe && !msg._optimistic && onEditMessage && (
+              <button
+                type="button"
+                onClick={() => onEditMessage(msg)}
+                className="opacity-0 group-hover:opacity-100 focus:opacity-100 ml-1 p-0.5 rounded hover:text-amber-300 transition-opacity"
+                aria-label="Edit message"
+                title="Edit message"
+              >
+                <Pencil size={11} />
+              </button>
+            )}
+            {isAI && !isMe && !msg._optimistic && onRegenerateMessage && (
+              <button
+                type="button"
+                onClick={() => onRegenerateMessage(msg)}
+                className="opacity-0 group-hover:opacity-100 focus:opacity-100 ml-1 p-0.5 rounded hover:text-amber-300 transition-opacity"
+                aria-label="Regenerate response"
+                title="Regenerate response"
+              >
+                <RotateCcw size={11} />
+              </button>
+            )}
+            {isAI && !msg._optimistic && onDeleteMessage && (
+              <button
+                type="button"
+                onClick={() => onDeleteMessage(msg.id)}
+                className="opacity-0 group-hover:opacity-100 focus:opacity-100 ml-1 p-0.5 rounded hover:text-rose-400 transition-opacity"
+                aria-label="Delete message"
+                title="Delete message"
+              >
+                <Trash2 size={11} />
+              </button>
+            )}
           </span>
         </div>
       </motion.div>
@@ -327,7 +364,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
 });
 
 const ChatTranscript = memo(function ChatTranscript({
-  messages, currentUserId, partnerName, partnerAvatar, partnerReadAt, isAI,
+  messages, currentUserId, partnerName, partnerAvatar, partnerReadAt, isAI, onDeleteMessage, onEditMessage, onRegenerateMessage,
 }: {
   messages: ChatMessage[];
   currentUserId: string;
@@ -335,6 +372,9 @@ const ChatTranscript = memo(function ChatTranscript({
   partnerAvatar?: string | null;
   partnerReadAt: HumanReadCursor | null;
   isAI: boolean;
+  onDeleteMessage?: (messageId: string) => void;
+  onEditMessage?: (msg: ChatMessage) => void;
+  onRegenerateMessage?: (msg: ChatMessage) => void;
 }) {
   let lastMine: ChatMessage | undefined;
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -364,6 +404,9 @@ const ChatTranscript = memo(function ChatTranscript({
             partnerAvatar={partnerAvatar}
             partnerName={partnerName}
             isAI={isAI}
+            onDeleteMessage={onDeleteMessage}
+            onEditMessage={onEditMessage}
+            onRegenerateMessage={onRegenerateMessage}
           />
         );
       })}
@@ -505,6 +548,7 @@ function ChatInterfaceContent({
   const { refreshPrefill } = intake;
   const { typingUsers, onlineUsers, setTyping } = useTyping(conversationId, currentUserId, !isAI);
   const [scrollRoom, setScrollRoom] = useState(conversationId);
+  const [aiAttachmentIds, setAiAttachmentIds] = useState<string[]>([]);
   const [atLatest, setAtLatest] = useState(true);
   if (scrollRoom !== conversationId) {
     setScrollRoom(conversationId);
@@ -529,6 +573,14 @@ function ChatInterfaceContent({
   const [sendError, setSendError] = useState<string | null>(null);
   const [failedText, setFailedText] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [pendingDeleteMessageId, setPendingDeleteMessageId] = useState<string | null>(null);
+  const [deletingMessage, setDeletingMessage] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryData, setSummaryData] = useState<{ summary: string; version: number; message_count: number; updated_at: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [chartType, setChartType] = useState<PrivateChartTab>("D1");
   const [kundaliBarExpanded, setKundaliBarExpanded] = useState(false);
@@ -553,6 +605,7 @@ function ChatInterfaceContent({
   const panelTraditionRef = useRef<{ room: string; value: "western" | "vedic" } | null>(null);
   const observedRevision = useRef(-1);
   const chartRequest = useRef<AbortController | null>(null);
+  const activeStreamAbortRef = useRef<AbortController | null>(null);
   // BUG-001: bumped on every chart-consent event; a chart request from an earlier generation is discarded on arrival.
   const consentGeneration = useRef(0);
   const latestConsentVersion = useRef(-1);
@@ -893,7 +946,7 @@ function ChatInterfaceContent({
     }
   };
 
-  const streamAI = async (content: string, isOpener: boolean) => {
+  const streamAI = async (content: string, isOpener: boolean, signal?: AbortSignal) => {
     setStreamingText("");
     setFillerText(null);
     setStreamingStage(null);
@@ -901,18 +954,21 @@ function ChatInterfaceContent({
     setSuggestions([]);
     setTransientTarot(null);
     await sendToAI(partnerId, content, {
-      onDelta: (acc) => { setStreamingText(acc); setFillerText(null); },
-      onFiller: (f) => setFillerText(f),
+      signal,
+      attachmentIds: aiAttachmentIds.length > 0 ? aiAttachmentIds : undefined,
+      onDelta: (acc) => { if (signal?.aborted) return; setStreamingText(acc); setFillerText(null); },
+      onFiller: (f) => { if (signal?.aborted) return; setFillerText(f); },
       onBilling: handleBilling,
       onStage: (stage) => {
+        if (signal?.aborted) return;
         setStreamingStage(stage);
         setCompletedStages((prev) => {
           if (prev.some((p) => p.index === stage.index)) return prev;
           return [...prev, stage];
         });
       },
-      onStageDone: () => setStreamingStage(null),
-      onSuggestions: (s) => setSuggestions(s),
+      onStageDone: () => { if (signal?.aborted) return; setStreamingStage(null); },
+      onSuggestions: (s) => { if (signal?.aborted) return; setSuggestions(s); },
       onProfileUpdated: (update) => {
         intake.applyProfileUpdate(update);
         if (authoritativePanel) {
@@ -993,23 +1049,26 @@ function ChatInterfaceContent({
     })();
   }, [isAI, isLoading, messages.length, intake.ready, intake.open]);
 
-  const deliver = async (messageText: string, restoreText: string, includeDraft = false) => {
-    if (inFlightRef.current || isSending) return;
+  const deliver = async (messageText: string, restoreText: string, includeDraft = false): Promise<boolean> => {
+    if (inFlightRef.current || isSending) return false;
     if (needsRateConfirmation && !acceptedRate) {
       setInput((current) => current || restoreText);
       setSendError("Confirm the per-minute rate before sending.");
-      return;
+      return false;
     }
     inFlightRef.current = true;
+    const controller = new AbortController();
+    activeStreamAbortRef.current = controller;
     try {
       if (isAI) {
-        await streamAI(messageText, false);
+        await streamAI(messageText, false, controller.signal);
+        if (controller.signal.aborted) return false;
       } else {
         const attached = includeDraft && attachmentDraft.files.length ? await attachmentDraft.upload() : [];
         if (!attached) {
           setInput((cur) => cur || restoreText);
           setSendError("Some files could not be uploaded. Try sending again.");
-          return;
+          return false;
         }
         const result = await send(messageText, acceptedRate && rate > 0 ? Math.round(rate * 100) : undefined, attached);
         if (!result) throw new Error("Could not confirm the message was sent.");
@@ -1018,13 +1077,15 @@ function ChatInterfaceContent({
         if (b && b.success === false) {
           setInput((cur) => (cur ? cur : restoreText));
           if (b.error === "resume_required") setSendError("Resume your paid chat before sending again.");
-          return;
+          return false;
         }
         attachmentDraft.clearSent(attached.map(({ id }) => id));
       }
       setSendError(null);
       setFailedText(null);
+      return true;
     } catch (err) {
+      if (controller.signal.aborted) return false;
       const msg = err instanceof Error ? err.message : "";
       setSendError(
         msg.includes("insufficient_balance")
@@ -1037,9 +1098,22 @@ function ChatInterfaceContent({
       setFailedText(messageText);
       setStreamingText(null);
       setFillerText(null);
+      return false;
     } finally {
-      inFlightRef.current = false;
+      if (activeStreamAbortRef.current === controller) {
+        activeStreamAbortRef.current = null;
+        inFlightRef.current = false;
+      }
     }
+  };
+
+  const handleStopGeneration = () => {
+    activeStreamAbortRef.current?.abort();
+    activeStreamAbortRef.current = null;
+    inFlightRef.current = false;
+    setStreamingText(null);
+    setFillerText(null);
+    setStreamingStage(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1093,6 +1167,154 @@ function ChatInterfaceContent({
     } finally {
       setDeleting(false);
       setShowDeleteConfirm(false);
+    }
+  };
+
+  const handleClearChat = async () => {
+    setClearing(true);
+    try {
+      const res = await fetch(`/api/chat/${conversationId}/messages`, { method: "DELETE" });
+      if (!res.ok) {
+        throw new Error("Failed to clear chat");
+      }
+      window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+      router.refresh();
+    } catch (err) {
+      console.error("[ChatInterface] Clear chat failed:", err);
+      setSendError("Failed to clear conversation. Please try again.");
+    } finally {
+      setClearing(false);
+      setShowClearConfirm(false);
+    }
+  };
+
+  const handleToggleSummary = async () => {
+    const next = !summaryOpen;
+    setSummaryOpen(next);
+    if (!next || summaryData || summaryLoading) return;
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      const res = await fetch(`/api/chat/${conversationId}/summary`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not load summary");
+      const data = (await res.json()) as { summary?: typeof summaryData };
+      setSummaryData(data.summary ?? null);
+    } catch {
+      setSummaryError("Could not load summary.");
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleGenerateSummary = async () => {
+    if (summaryLoading) return;
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      const res = await fetch(`/api/chat/${conversationId}/summary`, { method: "POST" });
+      if (res.status === 422) {
+        setSummaryError("At least 2 messages are required to generate a summary.");
+        return;
+      }
+      if (!res.ok) throw new Error("Could not generate summary");
+      const data = (await res.json()) as { summary?: typeof summaryData };
+      setSummaryData(data.summary ?? null);
+    } catch {
+      setSummaryError("Could not generate summary.");
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleDeleteMessage = async () => {
+    if (!pendingDeleteMessageId) return;
+    setDeletingMessage(true);
+    try {
+      const res = await fetch(
+        `/api/chat/${conversationId}/messages/${encodeURIComponent(pendingDeleteMessageId)}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) {
+        throw new Error("Failed to delete message");
+      }
+      window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+      router.refresh();
+    } catch (err) {
+      console.error("[ChatInterface] Delete message failed:", err);
+      setSendError("Failed to delete message. Please try again.");
+    } finally {
+      setDeletingMessage(false);
+      setPendingDeleteMessageId(null);
+    }
+  };
+
+  const handleEditMessage = async (msg: ChatMessage) => {
+    const next = window.prompt("Edit message (1–8000 characters):", msg.content);
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!trimmed || trimmed.length > 8000) {
+      setSendError("Message must be between 1 and 8000 characters.");
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/chat/${conversationId}/messages/${encodeURIComponent(msg.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: trimmed }),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to edit message");
+      window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+      router.refresh();
+    } catch (err) {
+      console.error("[ChatInterface] Edit message failed:", err);
+      setSendError("Failed to edit message. Please try again.");
+    }
+  };
+
+  const handleRegenerateMessage = async (targetMsg: ChatMessage) => {
+    if (inFlightRef.current || isSending || showStreaming) return;
+    const idx = messages.findIndex((m) => m.id === targetMsg.id);
+    let promptText = "";
+    for (let i = idx - 1; i >= 0; i--) {
+      const prev = messages[i];
+      if (prev && prev.senderId === currentUserId) {
+        promptText = prev.content;
+        break;
+      }
+    }
+    if (!promptText) {
+      setSendError("Could not find the preceding prompt to regenerate.");
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/chat/${conversationId}/messages/${encodeURIComponent(targetMsg.id)}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) throw new Error("Failed to remove previous response");
+      window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+      const ok = await deliver(promptText, promptText, false);
+      if (!ok) {
+        const restoreRes = await fetch(
+          `/api/chat/${conversationId}/messages/${encodeURIComponent(targetMsg.id)}/restore`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: "regeneration" }),
+          },
+        ).catch(() => null);
+        if (!restoreRes?.ok) {
+          setSendError("Regeneration did not complete and the previous response could not be restored.");
+        }
+      }
+      window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+      router.refresh();
+    } catch (err) {
+      console.error("[ChatInterface] Regenerate failed:", err);
+      setSendError("Failed to regenerate response. Please try again.");
     }
   };
 
@@ -1228,6 +1450,24 @@ function ChatInterfaceContent({
         {isAI && <div className="flex items-center gap-2">
           <button
             type="button"
+            onClick={() => void handleToggleSummary()}
+            className="p-2 rounded-xl hover:bg-amber-500/10 text-amber-100/50 hover:text-amber-300 transition-all"
+            aria-label="Conversation summary"
+            title="Conversation summary"
+          >
+            <FileText size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowClearConfirm(true)}
+            className="p-2 rounded-xl hover:bg-amber-500/10 text-amber-100/50 hover:text-amber-300 transition-all"
+            aria-label="Clear chat history"
+            title="Clear chat history"
+          >
+            <Eraser size={16} />
+          </button>
+          <button
+            type="button"
             onClick={() => setShowDeleteConfirm(true)}
             className="p-2 rounded-xl hover:bg-rose-500/10 text-amber-100/50 hover:text-rose-400 transition-all"
             aria-label="Delete conversation"
@@ -1236,6 +1476,35 @@ function ChatInterfaceContent({
           </button>
         </div>}
       </motion.div>
+
+      {isAI && summaryOpen && (
+        <div className="flex-none border-b border-amber-500/10 bg-[#0f0f1a]/95 px-4 py-3 text-xs text-amber-100/90 space-y-2 z-10">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-amber-200 flex items-center gap-1.5">
+              <FileText size={13} /> Conversation Summary
+              {summaryData && (
+                <span className="text-[10px] font-normal text-amber-100/50">
+                  v{summaryData.version} · {summaryData.message_count} msgs
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleGenerateSummary()}
+              disabled={summaryLoading}
+              className="px-2.5 py-1 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 font-bold hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              {summaryLoading ? "Generating…" : summaryData ? "Regenerate" : "Generate"}
+            </button>
+          </div>
+          {summaryError && <p className="text-rose-300">{summaryError}</p>}
+          {summaryData ? (
+            <p className="whitespace-pre-wrap text-amber-100/80 leading-relaxed">{summaryData.summary}</p>
+          ) : !summaryLoading && !summaryError ? (
+            <p className="text-amber-100/50">No summary generated yet.</p>
+          ) : null}
+        </div>
+      )}
 
       {/* Private profile and chart controls. */}
       {showKundali && (
@@ -1475,6 +1744,9 @@ function ChatInterfaceContent({
             partnerAvatar={partnerAvatar}
             partnerReadAt={isAI ? null : partnerReadAt}
             isAI={isAI}
+            onDeleteMessage={isAI ? setPendingDeleteMessageId : undefined}
+            onEditMessage={isAI ? (msg) => void handleEditMessage(msg) : undefined}
+            onRegenerateMessage={isAI ? (msg) => void handleRegenerateMessage(msg) : undefined}
           />
         )}
 
@@ -1655,6 +1927,13 @@ function ChatInterfaceContent({
           {!isAI && <div className="text-amber-100"><AttachmentDrafts draft={attachmentDraft} disabled={attachmentDraft.busy || isSending} /></div>}
           <div className="flex items-center gap-2">
             {!isAI && <span className="text-amber-100"><AttachmentPicker draft={attachmentDraft} disabled={attachmentDraft.busy || isSending} /></span>}
+            {isAI && (
+              <AiChatAttachmentsPanel
+                conversationId={conversationId}
+                disabled={isSending || !(conversationId?.startsWith("ai-") || conversationId?.startsWith("ai_"))}
+                onSelectionChange={setAiAttachmentIds}
+              />
+            )}
             <textarea
               dir="auto"
               value={input}
@@ -1674,14 +1953,26 @@ function ChatInterfaceContent({
               style={{ height: "auto" }}
               ref={composerRef}
             />
-            <button
-              type="submit"
-              aria-label="Send message"
-              disabled={(!input.trim() && !attachmentDraft.files.length) || attachmentDraft.busy || isSending || showStreaming || (needsRateConfirmation && !acceptedRate)}
-              className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all"
-            >
-              {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} className="ml-0.5" />}
-            </button>
+            {isAI && (isSending || showStreaming) ? (
+              <button
+                type="button"
+                aria-label="Stop generating"
+                title="Stop generating"
+                onClick={handleStopGeneration}
+                className="w-12 h-12 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 hover:bg-rose-500/30 flex items-center justify-center active:scale-95 transition-all"
+              >
+                <Square size={16} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                aria-label="Send message"
+                disabled={(!input.trim() && !attachmentDraft.files.length) || attachmentDraft.busy || isSending || showStreaming || (needsRateConfirmation && !acceptedRate)}
+                className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shadow-lg shadow-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all"
+              >
+                {isSending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} className="ml-0.5" />}
+              </button>
+            )}
           </div>
         </form>
       </motion.div>
@@ -1737,6 +2028,30 @@ function ChatInterfaceContent({
         destructive
         onConfirm={handleDeleteConversation}
         loading={deleting}
+      />
+
+      <ConfirmDialog
+        open={showClearConfirm}
+        onOpenChange={setShowClearConfirm}
+        title="Clear this conversation?"
+        description="This will permanently remove the messages from this conversation. This action cannot be undone."
+        confirmLabel="Clear Chat"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={handleClearChat}
+        loading={clearing}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteMessageId !== null}
+        onOpenChange={(open) => { if (!open) setPendingDeleteMessageId(null); }}
+        title="Delete this message?"
+        description="This will permanently remove this message from the conversation. This action cannot be undone."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={handleDeleteMessage}
+        loading={deletingMessage}
       />
     </div>
   );

@@ -62,29 +62,43 @@ export default async function PublicProfilePage({
     getUserId(),
   ]);
 
-  // The user row exists but the stats RPC faulted — a transient DB error, not a
-  // missing profile. Show a retryable error instead of a misleading 404.
-  if (statsError) {
-    return (
-      <div className="min-h-screen-app bg-background flex items-center justify-center p-6">
-        <div className="max-w-sm w-full">
-          <ProfileUnavailable />
-          <div className="text-center">
-            <Link
-              href="/explore"
-              className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
-            >
-              ← Back to Explore
-            </Link>
+  let payload = (raw ?? {}) as ProfilePayload;
+  let profile = payload.user;
+
+  if (statsError || !profile) {
+    if (statsError) {
+      console.warn("[u/[username]] get_profile_stats failed, falling back to basic profile:", statsError.code, statsError.message);
+    }
+    const { data: fallbackUser } = await admin
+      .from("User")
+      .select('id, name, username, avatar, bio, website, location, role, "isVerified", is_online, sparks')
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!fallbackUser) {
+      return (
+        <div className="min-h-screen-app bg-background flex items-center justify-center p-6">
+          <div className="max-w-sm w-full">
+            <ProfileUnavailable />
+            <div className="text-center">
+              <Link
+                href="/explore"
+                className="text-xs font-bold text-muted-foreground hover:text-foreground transition-colors"
+              >
+                ← Back to Explore
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
-    );
+      );
+    }
+    profile = fallbackUser as ProfileUser;
+    payload = {
+      user: profile,
+      stats: { posts: 0, cheers: 0, comments: 0, followers: 0, following: 0 },
+      isConsultant: false,
+    };
   }
-
-  const payload = (raw ?? {}) as ProfilePayload;
-  const profile = payload.user;
-  if (!profile) notFound();
 
   const isSelf = viewerId !== null && viewerId === userId;
 

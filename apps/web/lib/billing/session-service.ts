@@ -13,7 +13,6 @@ import {
   type SessionStartResult,
   type WalletState,
 } from "./types";
-import { withSessionLock } from "./concurrency";
 import { publishWalletBalance } from "@/lib/realtime/wallet";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -203,17 +202,25 @@ export async function heartbeatSession(params: {
   userId: string;
 }): Promise<HeartbeatResult> {
   const { sessionId, userId } = params;
+  const admin = createAdminClient();
 
-  // Wrap the entire heartbeat in an advisory lock to prevent concurrent
-  // heartbeats for the same session from double-billing.
-  const lockResult = await withSessionLock(sessionId, () =>
-    heartbeatSessionInner(sessionId, userId),
+  // Transaction-scoped row-level lock (SA-08) replaces cross-HTTP session-level
+  // advisory locks, which cannot guarantee connection affinity over PostgREST.
+  const { data: claimData, error: claimErr } = await admin.rpc(
+    "claim_session_heartbeat_slot",
+    { p_session_id: sessionId, p_user_id: userId },
   );
 
-  if (!lockResult.acquired) {
-    // Another heartbeat is already processing for this session.
-    // Return success to avoid confusing the client — the other beat
-    // will catch up on billing.
+  if (claimErr) {
+    return { success: false, error: claimErr.message };
+  }
+
+  const claim = claimData as
+    | { acquired?: boolean; contended?: boolean; ended?: boolean; error?: string }
+    | null;
+
+  if (claim?.contended) {
+    // Another heartbeat is currently holding the row lock for this session.
     return {
       success: true,
       sessionId,
@@ -225,11 +232,15 @@ export async function heartbeatSession(params: {
     };
   }
 
-  if (!lockResult.success || !lockResult.result) {
-    return { success: false, error: lockResult.error ?? "Heartbeat lock failed." };
+  if (claim?.ended) {
+    return { success: false, error: "Session ended.", terminate: true };
   }
 
-  return lockResult.result;
+  if (!claim?.acquired) {
+    return { success: false, error: claim?.error ?? "Session not found." };
+  }
+
+  return heartbeatSessionInner(sessionId, userId);
 }
 
 async function heartbeatSessionInner(
@@ -446,7 +457,7 @@ export async function endSession(params: {
   const heldAmount = Number(session.amount ?? 0);
 
   let refunded = 0;
-  if (heldAmount > 0 && !isAI) {
+  if (heldAmount > 0) {
     const { data: relData, error: relErr } = await admin.rpc("release_session_escrow", {
       p_session_id: sessionId,
       p_held_amount: heldAmount,
@@ -470,7 +481,7 @@ export async function endSession(params: {
     })
     .eq("id", sessionId);
 
-  if (refunded > 0 || (heldAmount > 0 && !isAI)) void publishWalletBalance(session.userId);
+  if (refunded > 0 || heldAmount > 0) void publishWalletBalance(session.userId);
 
   return {
     success: true, sessionId, durationSeconds,

@@ -52,6 +52,7 @@ async function call<T>(
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
   });
 
   const text = await res.text().catch(() => "");

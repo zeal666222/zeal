@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 import { toast } from "@/components/ui/toaster";
 import { useState, useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import {
@@ -64,6 +64,7 @@ interface SessionLogEntry {
 
 export default function ImpersonatePage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabType>("users");
   const [search, setSearch] = useState("");
   const [starting, setStarting] = useState<string | null>(null);
@@ -115,6 +116,7 @@ export default function ImpersonatePage() {
     targetId: string,
     targetType: "user" | "consultant" | "ai",
     targetName: string,
+    targetUsername?: string | null,
   ) => {
     setStarting(targetId);
     try {
@@ -156,8 +158,20 @@ export default function ImpersonatePage() {
         description: "15-minute session started. All actions are audited.",
       });
 
-      // Redirect based on type using client-side routing (no full page reload)
-      router.push("/admin/consultant/dashboard");
+      // SA-13: Cancel in-flight admin queries and clear cache before switching identity.
+      void queryClient.cancelQueries();
+      queryClient.clear();
+
+      // SA-12: Route strictly by verified target type allowlist.
+      // Open the actual target user's account page (/u/<username>) when available
+      // so the admin immediately sees the impersonated user instead of their own
+      // Super Admin cookie-backed /profile.
+      const DESTINATION_BY_TYPE: Record<"user" | "consultant" | "ai", string> = {
+        user: targetUsername ? `/u/${encodeURIComponent(targetUsername)}` : "/profile",
+        consultant: targetUsername ? `/u/${encodeURIComponent(targetUsername)}` : "/profile",
+        ai: `/ai-astrologers/${encodeURIComponent(String(r.targetId ?? r.targetUserId ?? targetId))}`,
+      };
+      router.push(DESTINATION_BY_TYPE[targetType] ?? "/profile");
     } finally {
       setStarting(null);
     }
@@ -274,7 +288,7 @@ export default function ImpersonatePage() {
                     <span className="text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-md bg-surface-raised text-muted-foreground border border-border">
                       {u.role}
                     </span>
-                    <button onClick={(e) => { e.stopPropagation(); startImpersonation(u.id, tab === "consultants" ? "consultant" : "user", u.name || u.email); }}
+                    <button onClick={(e) => { e.stopPropagation(); startImpersonation(u.id, tab === "consultants" ? "consultant" : "user", u.name || u.email, u.username); }}
                       disabled={starting === u.id}
                       className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-700 text-white text-xs font-bold hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5">
                       {starting === u.id ? <Loader2 size={12} className="animate-spin" /> : <UserCheck size={12} />}

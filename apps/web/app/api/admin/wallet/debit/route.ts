@@ -86,7 +86,7 @@ export async function POST(req: Request) {
   }
 
   const result = data as
-    | { success?: boolean; error?: string; code?: string; balance?: number }
+    | { success?: boolean; error?: string; code?: string; balance?: number; idempotent?: boolean }
     | null;
 
   if (result && result.success === false) {
@@ -94,7 +94,12 @@ export async function POST(req: Request) {
       adminId: g.userId, action: "WALLET_DEBIT_REJECTED", targetType: "user", targetId: userId,
       metadata: { amount, error: result.error, code: result.code, ip: meta.ip, ua: meta.ua, balanceBefore },
     });
-    const status = result.code === "INSUFFICIENT_FUNDS" ? 402 : 500;
+    const status =
+      result.code === "INSUFFICIENT_FUNDS"
+        ? 402
+        : result.code === "REFERENCE_CONFLICT"
+          ? 409
+          : 500;
     return NextResponse.json(
       { error: result.error || "Debit failed", code: result.code ?? null },
       { status },

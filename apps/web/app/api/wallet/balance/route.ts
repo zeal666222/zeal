@@ -26,7 +26,10 @@ export const GET = withErrorHandler(async () => {
     "wallet.balance",
   );
 
-  return NextResponse.json({
-    wallet: wallet ?? { balance: 0, escrow: 0, pendingIn: 0, pendingOut: 0, blocked: 0 },
-  });
+  return NextResponse.json(
+    {
+      wallet: wallet ?? { balance: 0, escrow: 0, pendingIn: 0, pendingOut: 0, blocked: 0 },
+    },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 });

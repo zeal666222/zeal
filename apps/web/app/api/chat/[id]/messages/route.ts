@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient, createServerClientFromCookies } from "@zeal/database/server";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
-import { isAiConversationId, readMessages } from "@/lib/chat/worker";
+import { fetchChatWorker, isAiConversationId, readMessages } from "@/lib/chat/worker";
 import { withChatAttachments } from "@/lib/chat/attachment-storage";
 import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
 
@@ -145,4 +145,32 @@ export async function POST(
     ? "End your other paid chat before starting this one."
     : data.error === "message_conflict" ? "Could not confirm this message." : "Paid chat is currently unavailable." }, { status: 409 });
   return NextResponse.json({ message: data.message, billing: data.billing });
+}
+
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id: conversationId } = await params;
+
+  if (!isAiConversationId(conversationId) || !isChatRoomUuid(conversationId.slice(3))) {
+    return NextResponse.json({ error: "Invalid conversation ID" }, { status: 400 });
+  }
+
+  const auth = await resolveWorkerAuth();
+  if (!auth.userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!auth.accessToken) {
+    return NextResponse.json({ error: "Worker auth failed" }, { status: 503 });
+  }
+
+  const workerRes = await fetchChatWorker(`/api/conversations/${conversationId}/messages`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${auth.accessToken}` },
+  });
+  if (!workerRes.ok) {
+    const text = await workerRes.text().catch(() => "");
+    return NextResponse.json({ error: text || "Could not clear conversation" }, { status: workerRes.status });
+  }
+  const data = await workerRes.json().catch(() => ({ success: true }));
+  return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }
