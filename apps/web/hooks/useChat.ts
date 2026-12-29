@@ -361,6 +361,8 @@ export function useChat({
     onFiller?: (filler: string) => void;
     onBilling?: (billing: BillingInfo) => void;
     onStage?: (stage: StageEvent) => void;
+    /** Optional uploaded AI chat attachment IDs (max 5). */
+    attachmentIds?: string[];
     onStageDone?: () => void;
     onSuggestions?: (suggestions: Suggestion[]) => void;
     /** The turn contained birth details the worker just saved to this seeker's
@@ -379,6 +381,8 @@ export function useChat({
     onPrivateKundali?: () => void;
     /** Worker drew tarot cards — client renders the interactive spread. */
     onTarotSpread?: (spread: TarotSpreadEvent) => void;
+    /** Optional external AbortSignal so Stop Generation aborts the active fetch. */
+    signal?: AbortSignal;
   }
 
   const sendToAI = useCallback(
@@ -387,12 +391,17 @@ export function useChat({
       const onFiller = typeof handlers === "function" ? undefined : handlers.onFiller;
       const onBilling = typeof handlers === "function" ? undefined : handlers.onBilling;
       const onStage = typeof handlers === "function" ? undefined : handlers.onStage;
+      const rawAttachmentIds = typeof handlers === "function" ? undefined : handlers.attachmentIds;
+      const attachmentIds = Array.isArray(rawAttachmentIds)
+        ? [...new Set(rawAttachmentIds.filter((id) => typeof id === "string" && id.trim().length > 0))].slice(0, 5)
+        : undefined;
       const onStageDone = typeof handlers === "function" ? undefined : handlers.onStageDone;
       const onSuggestions = typeof handlers === "function" ? undefined : handlers.onSuggestions;
       const onProfileUpdated = typeof handlers === "function" ? undefined : handlers.onProfileUpdated;
       const onPrivateKundali = typeof handlers === "function" ? undefined : handlers.onPrivateKundali;
       const onKundaliChart = typeof handlers === "function" ? undefined : handlers.onKundaliChart;
       const onTarotSpread = typeof handlers === "function" ? undefined : handlers.onTarotSpread;
+      const externalSignal = typeof handlers === "function" ? undefined : handlers.signal;
 
       const trimmed = content.trim();
       if ((!trimmed && !isOpener) || !conversationId || !consultantId) return;
@@ -477,11 +486,16 @@ export function useChat({
           armIdle();
           try {
           const headers: Record<string, string> = { "Content-Type": "application/json" };
+          if (externalSignal) {
+            if (externalSignal.aborted) attemptCtrl.abort();
+            else externalSignal.addEventListener("abort", () => attemptCtrl.abort(), { once: true });
+          }
 
           const res = await until(fetch(`/api/chat/ai/${consultantId}`, {
             method: "POST",
             headers,
             body: JSON.stringify({ conversationId, content: trimmed, opener: isOpener, turnId,
+              ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
               ...(consentVersion.current.room === conversationId && consentVersion.current.version >= 0
                 ? { consentVersion: consentVersion.current.version } : {}) }),
             signal: attemptCtrl.signal,

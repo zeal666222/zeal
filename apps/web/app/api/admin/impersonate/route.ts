@@ -76,6 +76,9 @@ export const POST = withErrorHandler(async (req: Request) => {
     "impersonate.user",
   );
   if (!target) throw new AppError("Target user not found", 404, ErrorCode.NOT_FOUND);
+  if (target.role === "SUPER_ADMIN") {
+    throw new AppError("Cannot impersonate another SUPER_ADMIN", 403, ErrorCode.AUTH_FORBIDDEN);
+  }
 
   await logAdminAction(admin, {
     adminId, action: targetType === "consultant" ? "IMPERSONATE_CONSULTANT_START" : "IMPERSONATE_START",
@@ -86,4 +89,50 @@ export const POST = withErrorHandler(async (req: Request) => {
     success: true, targetType, targetUserId: targetId, targetEmail: target.email,
     targetName: target.name ?? target.username, expiresAt,
   });
+});
+
+// SA-11: Audit-only termination event. Because ZEAL impersonation uses a
+// client-held context (localStorage["zeal-impersonate"]) rather than a
+// persistent server-side session row, DELETE records termination in
+// AdminAuditLog without pretending to revoke a server session.
+const StopSchema = z.object({
+  targetId: z.string().min(1).max(200).optional(),
+  targetType: z.enum(["user", "consultant", "ai"]).default("user"),
+});
+
+export const DELETE = withErrorHandler(async (req: Request) => {
+  const guard = await requireAdminAPI("SUPER_ADMIN");
+  if (!guard.ok) return guard.response;
+  const { admin, userId: adminId } = guard;
+
+  let body: unknown = {};
+  try {
+    const text = await req.text();
+    if (text.trim()) body = JSON.parse(text);
+  } catch {
+    throw new AppError("Invalid JSON", 400, ErrorCode.VALIDATION_INPUT);
+  }
+
+  const parsed = StopSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new AppError("Invalid stop payload", 400, ErrorCode.VALIDATION_INPUT);
+  }
+
+  const { targetType, targetId } = parsed.data;
+  const action =
+    targetType === "ai"
+      ? "IMPERSONATE_AI_STOP"
+      : targetType === "consultant"
+        ? "IMPERSONATE_CONSULTANT_STOP"
+        : "IMPERSONATE_STOP";
+
+  await logAdminAction(admin, {
+    adminId,
+    action,
+    targetType: targetType === "ai" ? "ai_consultant" : targetType,
+    targetId: targetId ?? "unknown",
+    metadata: { stoppedAt: new Date().toISOString() },
+  });
+
+  return NextResponse.json({ success: true, action });
 });

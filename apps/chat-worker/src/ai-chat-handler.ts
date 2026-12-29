@@ -108,6 +108,8 @@ export interface ChatHandlerParams {
   repairChartProfile?: (profile: SeekerProfileRow) => Promise<SeekerProfileRow>;
   waitUntil?: (job: Promise<unknown>) => void;
   /** First assistant message, without a synthetic user turn in storage. */
+  /** Optional owner-scoped attachment IDs (max 5) to include as untrusted document context. */
+  attachmentIds?: string[];
   opener?: boolean;
   turn?: ChatTurn;
   requestStarted?: number;
@@ -1235,12 +1237,51 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             suppliedSources = [...(domainKnowledge?.entries ?? []).flatMap((entry) => [entry.source, entry.topic, entry.tradition]),
               ...(graph?.evidence ?? []).flatMap(({ title, sources }) => [title, ...sources.map(({ publication }) => publication)])]
               .filter((name): name is string => typeof name === "string" && Boolean(name));
+            const [{ buildSavedMemoriesContextBlock }, { buildPersonalInstructionsContextBlock }] = await Promise.all([
+              import("./saved-memories"),
+              import("./personal-instructions"),
+            ]);
+            const [savedMemoriesBlock, personalInstructionsBlock] = await Promise.all([
+              buildSavedMemoriesContextBlock(env, userId),
+              buildPersonalInstructionsContextBlock(env, userId),
+            ]);
+            let attachmentsBlock = "";
+            if (Array.isArray(params.attachmentIds) && params.attachmentIds.length > 0) {
+              const sanitizedIds = [
+                ...new Set(
+                  params.attachmentIds.filter(
+                    (id): id is string => typeof id === "string" && id.trim().length > 0 && id.length <= 128,
+                  ),
+                ),
+              ].slice(0, 5);
+              if (sanitizedIds.length > 0) {
+                const { buildAttachmentsContextBlock } = await import("./document-extraction");
+                const attCtx = await buildAttachmentsContextBlock(env, {
+                  userId,
+                  conversationId,
+                  attachmentIds: sanitizedIds,
+                });
+                const failed = attCtx.items.filter((item) => item.status !== "included");
+                if (failed.length > 0) {
+                  const detail = failed
+                    .map((item) => `${item.filename || "Attachment"}: ${item.error || item.status}`)
+                    .join("; ");
+                  throw new Error(`Unable to process attachment(s) — ${detail}`);
+                }
+                attachmentsBlock = attCtx.block;
+              }
+            }
+            const userRequestWithAttachments = attachmentsBlock
+              ? `${privateText}\n\n${attachmentsBlock}`
+              : privateText;
+            const savedMemoriesNote = (savedMemoriesBlock ? `\n\n${savedMemoriesBlock}` : "")
+              + (personalInstructionsBlock ? `\n\n${personalInstructionsBlock}` : "");
             const messages = PersonaEngine.buildMessages({
-              contract: privateKundali || isTarot || turnNote ? { ...persona, systemPrompt: persona.systemPrompt
+              contract: privateKundali || isTarot || turnNote || savedMemoriesNote ? { ...persona, systemPrompt: persona.systemPrompt
                 + (privateKundali ? "\nAfter the room opener, continue the conversation without reintroducing yourself unless asked who you are." : "")
-                + (chartDeclined && !consentRefused ? "" : chartStateNote) + turnNote
+                + (chartDeclined && !consentRefused ? "" : chartStateNote) + turnNote + savedMemoriesNote
                 + (isTarot ? "\nThe supplied deck is Rider–Waite–Smith. Use the exact cards, positions, and orientations. Treat editorial meanings as symbolic prompts. On follow-ups, if focusCardIds is supplied, discuss only those cards. Offer a fresh reflection grounded in the requested card or angle. Do not claim a draw from another deck or make predictions." : "") } : persona,
-              consultantId: persona.id, history: memory?.history ?? history, memory, request: privateText, preferences, tarotIntent,
+              consultantId: persona.id, history: memory?.history ?? history, memory, request: userRequestWithAttachments, preferences, tarotIntent,
               tarot: spreadFacts,
               references: legacyDomain ? retrieveKnowledge(privateText, persona.category, 2, persona.specialties,
                 persona.pilotVersion ? PILOT_REFERENCE_DOMAINS[persona.category] : undefined) : [],

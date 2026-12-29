@@ -176,3 +176,160 @@ export async function deleteConversation(
 
   return (result.meta.changes ?? 0) > 0;
 }
+
+/** Soft-delete a single message from a conversation owned by userId (eligible for undo). */
+export async function deleteConversationMessage(
+  env: Env,
+  conversationId: string,
+  messageId: string,
+  userId: string,
+): Promise<{ found: boolean; deleted: boolean; deletedAt?: string }> {
+  const conv = await loadConversation(env, conversationId);
+  if (!conv || conv.user_id !== userId) {
+    return { found: false, deleted: false };
+  }
+  const deletedAt = new Date().toISOString();
+  const result = await env.DB
+    .prepare(`UPDATE message SET deleted_at = ? WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL`)
+    .bind(deletedAt, messageId, conversationId)
+    .run();
+  const deleted = (result.meta.changes ?? 0) > 0;
+  return { found: true, deleted, ...(deleted ? { deletedAt } : {}) };
+}
+
+/** Restore a soft-deleted message within the undo retention window (default 30s). */
+export async function restoreConversationMessage(
+  env: Env,
+  conversationId: string,
+  messageId: string,
+  userId: string,
+  windowMs = 30_000,
+): Promise<{ found: boolean; restored: boolean; expired?: boolean }> {
+  const conv = await loadConversation(env, conversationId);
+  if (!conv || conv.user_id !== userId) {
+    return { found: false, restored: false };
+  }
+  const row = await env.DB
+    .prepare(`SELECT deleted_at FROM message WHERE id = ? AND conversation_id = ?`)
+    .bind(messageId, conversationId)
+    .first<{ deleted_at: string | null }>();
+  if (!row || !row.deleted_at) {
+    return { found: true, restored: false };
+  }
+  const ageMs = Date.now() - new Date(row.deleted_at).getTime();
+  if (Number.isFinite(windowMs) && (!Number.isFinite(ageMs) || ageMs > windowMs)) {
+    return { found: true, restored: false, expired: true };
+  }
+  const result = await env.DB
+    .prepare(`UPDATE message SET deleted_at = NULL WHERE id = ? AND conversation_id = ? AND deleted_at IS NOT NULL`)
+    .bind(messageId, conversationId)
+    .run();
+  return { found: true, restored: (result.meta.changes ?? 0) > 0 };
+}
+
+/** Edit a non-deleted message owned by userId. */
+export async function editConversationMessage(
+  env: Env,
+  conversationId: string,
+  messageId: string,
+  userId: string,
+  content: string,
+): Promise<{ found: boolean; updated: boolean }> {
+  const conv = await loadConversation(env, conversationId);
+  if (!conv || conv.user_id !== userId) {
+    return { found: false, updated: false };
+  }
+  const trimmed = content.trim();
+  if (!trimmed || trimmed.length > 8000) {
+    return { found: true, updated: false };
+  }
+  const result = await env.DB
+    .prepare(`UPDATE message SET content = ? WHERE id = ? AND conversation_id = ? AND sender_id = ? AND deleted_at IS NULL`)
+    .bind(trimmed, messageId, conversationId, userId)
+    .run();
+  return { found: true, updated: (result.meta.changes ?? 0) > 0 };
+}
+
+/** Clear all messages in a conversation owned by userId while preserving the conversation. */
+export async function clearConversationMessages(
+  env: Env,
+  conversationId: string,
+  userId: string,
+): Promise<{ found: boolean; clearedCount: number }> {
+  const conv = await loadConversation(env, conversationId);
+  if (!conv || conv.user_id !== userId) {
+    return { found: false, clearedCount: 0 };
+  }
+  const result = await env.DB
+    .prepare(`DELETE FROM message WHERE conversation_id = ?`)
+    .bind(conversationId)
+    .run();
+  await env.DB
+    .prepare(`UPDATE conversation SET last_message_text = NULL, last_message_at = NULL WHERE id = ?`)
+    .bind(conversationId)
+    .run();
+  return { found: true, clearedCount: result.meta.changes ?? 0 };
+}
+
+/** Rename, pin/unpin, or archive/unarchive a conversation owned by userId. */
+export async function updateConversationMeta(
+  env: Env,
+  conversationId: string,
+  userId: string,
+  patch: { title?: string; isPinned?: boolean; isArchived?: boolean },
+): Promise<{ found: boolean; updated: boolean }> {
+  const conv = await loadConversation(env, conversationId);
+  if (!conv || conv.user_id !== userId) {
+    return { found: false, updated: false };
+  }
+  const sets: string[] = [];
+  const binds: unknown[] = [];
+  if (patch.title !== undefined) {
+    sets.push(`title = ?`);
+    binds.push(patch.title.trim().slice(0, 120));
+  }
+  if (patch.isPinned !== undefined) {
+    sets.push(`is_pinned = ?`);
+    binds.push(patch.isPinned ? 1 : 0);
+  }
+  if (patch.isArchived !== undefined) {
+    sets.push(`is_archived = ?`);
+    binds.push(patch.isArchived ? 1 : 0);
+  }
+  if (sets.length === 0) return { found: true, updated: false };
+  binds.push(conversationId, userId);
+  const result = await env.DB
+    .prepare(`UPDATE conversation SET ${sets.join(", ")} WHERE id = ? AND user_id = ?`)
+    .bind(...binds)
+    .run();
+  return { found: true, updated: (result.meta.changes ?? 0) > 0 };
+}
+
+/** Search the authenticated user's conversations by title or non-deleted message content. */
+export async function searchConversations(
+  env: Env,
+  userId: string,
+  opts: { q: string; archived?: boolean; limit?: number; offset?: number },
+) {
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 20), 1), 100);
+  const offset = Math.max(Math.trunc(opts.offset ?? 0), 0);
+  const archived = opts.archived ? 1 : 0;
+  const pattern = `%${opts.q.trim()}%`;
+
+  const rows = await env.DB
+    .prepare(
+      `SELECT DISTINCT c.id, c.user_id, c.title, c.is_pinned, c.is_archived,
+              c.last_message_text, c.last_message_at, c.created_at
+       FROM conversation c
+       LEFT JOIN message m ON m.conversation_id = c.id AND m.deleted_at IS NULL
+       WHERE c.user_id = ?
+         AND c.is_archived = ?
+         AND (c.title LIKE ? OR m.content LIKE ?)
+       ORDER BY c.is_pinned DESC, c.last_message_at DESC
+       LIMIT ? OFFSET ?`,
+    )
+    .bind(userId, archived, pattern, pattern, limit, offset)
+    .all();
+
+  return rows.results ?? [];
+}

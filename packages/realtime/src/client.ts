@@ -397,14 +397,22 @@ function startBroadcastChannel(topic: string, entry: ChannelEntry, sb: SupabaseC
 
     const subscribeStart = Date.now();
     try {
-      channel.subscribe((status) => {
+      channel.subscribe((status, err) => {
         if (channels.get(topic) !== entry) return;
+        const prevStatus = entry.status;
         if (status === "SUBSCRIBED") {
           if (entry.status === "error") totalReconnects++;
           if (entry.status === "pending") recordLatency(Date.now() - subscribeStart);
           entry.status = "subscribed";
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           entry.status = "error";
+          console.warn("[realtime] channel error", {
+            topic,
+            prevStatus,
+            status,
+            isPrivate: !isPublicChannel(topic),
+            reason: err instanceof Error ? err.message : undefined,
+          });
         } else if (status === "CLOSED") {
           entry.status = "closed";
         }

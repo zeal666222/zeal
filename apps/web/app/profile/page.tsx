@@ -26,6 +26,12 @@ const ProfileImageViewer = dynamic(() =>
 const AccountDataSettings = dynamic(() =>
   import("@/components/profile/AccountDataSettings").then((m) => m.AccountDataSettings),
 );
+const SavedMemoriesPanel = dynamic(() =>
+  import("@/components/chat/SavedMemoriesPanel").then((m) => m.SavedMemoriesPanel),
+);
+const PersonalInstructionsPanel = dynamic(() =>
+  import("@/components/chat/PersonalInstructionsPanel").then((m) => m.PersonalInstructionsPanel),
+);
 
 interface SelfProfile {
   id: string;
@@ -509,6 +515,8 @@ function ProfileContent() {
               </div>
 
               <AccountDataSettings />
+              <SavedMemoriesPanel />
+              <PersonalInstructionsPanel />
               <div className="p-5 rounded-3xl border border-rose-500/20 bg-rose-500/[0.04]">
                 <div className="flex items-center justify-between gap-4">
                   <div>

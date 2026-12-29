@@ -92,6 +92,110 @@ export default {
       return handleChatRequest(req, env, ctx, chatMatch[1], corsHeaders);
     }
 
+    // ── Personal Instructions (Phase 4B: user-scoped, separate from memories) ──
+    if (url.pathname === "/api/personal-instructions/settings" && req.method === "PATCH") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      let body: { enabled?: unknown } = {};
+      try { body = await req.json(); } catch {
+        return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+      }
+      if (typeof body.enabled !== "boolean") {
+        return Response.json({ error: "enabled must be a boolean" }, { status: 422, headers: corsHeaders });
+      }
+      const { setPersonalInstructionsEnabled } = await import("./personal-instructions");
+      const settings = await setPersonalInstructionsEnabled(env, userId, body.enabled);
+      return Response.json(settings, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+    if (url.pathname === "/api/personal-instructions" && req.method === "GET") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      const { getPersonalInstructions } = await import("./personal-instructions");
+      const instructions = await getPersonalInstructions(env, userId);
+      return Response.json({ instructions }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+    if (url.pathname === "/api/personal-instructions" && req.method === "PUT") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      let body: Record<string, unknown> = {};
+      try { body = await req.json(); } catch {
+        return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+      }
+      const { upsertPersonalInstructions } = await import("./personal-instructions");
+      const instructions = await upsertPersonalInstructions(env, userId, body);
+      return Response.json({ instructions }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+
+    // ── Saved Memories (Phase 4A: user-scoped, separate from consultant memory) ──
+    if (url.pathname === "/api/memories/settings" && req.method === "PATCH") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      let body: { enabled?: unknown } = {};
+      try { body = await req.json(); } catch {
+        return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+      }
+      if (typeof body.enabled !== "boolean") {
+        return Response.json({ error: "enabled must be a boolean" }, { status: 422, headers: corsHeaders });
+      }
+      const { setMemorySettings } = await import("./saved-memories");
+      const settings = await setMemorySettings(env, userId, body.enabled);
+      return Response.json(settings, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+    if (url.pathname === "/api/memories" && req.method === "GET") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      const { listSavedMemories, getMemorySettings } = await import("./saved-memories");
+      const [memories, settings] = await Promise.all([
+        listSavedMemories(env, userId),
+        getMemorySettings(env, userId),
+      ]);
+      return Response.json({ memories, enabled: settings.enabled }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+    if (url.pathname === "/api/memories" && req.method === "POST") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      let body: { content?: unknown } = {};
+      try { body = await req.json(); } catch {
+        return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+      }
+      if (typeof body.content !== "string") {
+        return Response.json({ error: "content is required" }, { status: 422, headers: corsHeaders });
+      }
+      const { createSavedMemory } = await import("./saved-memories");
+      const result = await createSavedMemory(env, userId, body.content);
+      if (!result.ok) {
+        const status = result.code === "duplicate" ? 409 : 422;
+        return Response.json({ error: result.code }, { status, headers: corsHeaders });
+      }
+      return Response.json({ memory: result.memory }, { status: 201, headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+    const memoryMatch = url.pathname.match(/^\/api\/memories\/([A-Za-z0-9_-]+)$/);
+    if (memoryMatch && req.method === "PATCH") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      let body: { content?: unknown } = {};
+      try { body = await req.json(); } catch {
+        return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+      }
+      if (typeof body.content !== "string") {
+        return Response.json({ error: "content is required" }, { status: 422, headers: corsHeaders });
+      }
+      const { updateSavedMemory } = await import("./saved-memories");
+      const result = await updateSavedMemory(env, userId, memoryMatch[1], body.content);
+      if (!result.ok) {
+        return Response.json({ error: result.code }, { status: result.code === "not_found" ? 404 : 422, headers: corsHeaders });
+      }
+      return Response.json({ success: true }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+    if (memoryMatch && req.method === "DELETE") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      const { deleteSavedMemory } = await import("./saved-memories");
+      const deleted = await deleteSavedMemory(env, userId, memoryMatch[1]);
+      if (!deleted) return Response.json({ error: "not_found" }, { status: 404, headers: corsHeaders });
+      return Response.json({ success: true }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+
     // ── Conversations (D1 owns AI rooms end to end) ──
     if (url.pathname === "/api/conversations" && req.method === "POST") {
       return handleCreateConversation(req, env, corsHeaders);
@@ -103,6 +207,99 @@ export default {
     // ── Seeker birth profile (the intake form's answers) ──
     if (url.pathname === "/api/profile/birth" && (req.method === "GET" || req.method === "PUT")) {
       return handleBirthProfile(req, env, ctx, corsHeaders);
+    }
+
+    if (url.pathname === "/api/conversations/search" && req.method === "GET") {
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      const q = (url.searchParams.get("q") ?? "").trim();
+      const archived = url.searchParams.get("archived") === "1" || url.searchParams.get("archived") === "true";
+      const limit = Number(url.searchParams.get("limit") ?? 20);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const { searchConversations } = await import("./conversation-store");
+      const results = await searchConversations(env, userId, {
+        q,
+        archived,
+        limit: Number.isFinite(limit) ? limit : 20,
+        offset: Number.isFinite(offset) ? offset : 0,
+      });
+      return Response.json({ conversations: results }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+
+    const messageRestoreMatch = url.pathname.match(/^\/api\/conversations\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/restore$/);
+    if (messageRestoreMatch && req.method === "POST") {
+      const conversationId = messageRestoreMatch[1];
+      const messageId = messageRestoreMatch[2];
+      if (!isAiConversationId(conversationId)) {
+        return Response.json({ error: "Not an AI conversation" }, { status: 404, headers: corsHeaders });
+      }
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      let windowMs = 30_000;
+      try {
+        const text = await req.text();
+        if (text.trim()) {
+          const body = JSON.parse(text) as { reason?: unknown };
+          if (body.reason === "regeneration") windowMs = Infinity;
+        }
+      } catch {
+        // Non-fatal: keep default 30s undo window.
+      }
+      const { restoreConversationMessage } = await import("./conversation-store");
+      const res = await restoreConversationMessage(env, conversationId, messageId, userId, windowMs);
+      if (!res.found) return Response.json({ error: "Conversation not found" }, { status: 404, headers: corsHeaders });
+      if (res.expired) return Response.json({ error: "Undo window expired", expired: true }, { status: 410, headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+      return Response.json({ success: true, restored: res.restored }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+
+    const messageDeleteMatch = url.pathname.match(/^\/api\/conversations\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)$/);
+    if (messageDeleteMatch && req.method === "PATCH") {
+      const conversationId = messageDeleteMatch[1];
+      const messageId = messageDeleteMatch[2];
+      if (!isAiConversationId(conversationId)) {
+        return Response.json({ error: "Not an AI conversation" }, { status: 404, headers: corsHeaders });
+      }
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      let body: { content?: unknown } = {};
+      try { body = await req.json(); } catch {
+        return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+      }
+      if (typeof body.content !== "string" || !body.content.trim() || body.content.trim().length > 8000) {
+        return Response.json({ error: "Content must be 1–8000 characters" }, { status: 422, headers: corsHeaders });
+      }
+      const { editConversationMessage } = await import("./conversation-store");
+      const res = await editConversationMessage(env, conversationId, messageId, userId, body.content);
+      if (!res.found) return Response.json({ error: "Conversation not found" }, { status: 404, headers: corsHeaders });
+      if (!res.updated) return Response.json({ error: "Message not found or cannot be edited" }, { status: 404, headers: corsHeaders });
+      return Response.json({ success: true, updated: true }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+    if (messageDeleteMatch && req.method === "DELETE") {
+      const conversationId = messageDeleteMatch[1];
+      const messageId = messageDeleteMatch[2];
+      if (!isAiConversationId(conversationId)) {
+        return Response.json({ error: "Not an AI conversation" }, { status: 404, headers: corsHeaders });
+      }
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      const { deleteConversationMessage } = await import("./conversation-store");
+      const res = await deleteConversationMessage(env, conversationId, messageId, userId);
+      if (!res.found) return Response.json({ error: "Conversation not found" }, { status: 404, headers: corsHeaders });
+      return Response.json({ success: true, deleted: res.deleted }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+    }
+
+    const messagesClearMatch = url.pathname.match(/^\/api\/conversations\/([A-Za-z0-9_-]+)\/messages$/);
+    if (messagesClearMatch && req.method === "DELETE") {
+      const conversationId = messagesClearMatch[1];
+      if (!isAiConversationId(conversationId)) {
+        return Response.json({ error: "Not an AI conversation" }, { status: 404, headers: corsHeaders });
+      }
+      const userId = await requireUserId(req, env);
+      if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+      const { clearConversationMessages } = await import("./conversation-store");
+      const res = await clearConversationMessages(env, conversationId, userId);
+      if (!res.found) return Response.json({ error: "Conversation not found" }, { status: 404, headers: corsHeaders });
+      return Response.json({ success: true, clearedCount: res.clearedCount }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
     }
 
     const conversationMatch = url.pathname.match(/^\/api\/conversations\/([A-Za-z0-9_-]+)(\/[a-z-]+)?$/);
@@ -117,6 +314,130 @@ export default {
       }
       if (!sub && req.method === "DELETE") {
         return handleDeleteConversation(req, env, conversationId, corsHeaders);
+      }
+      if (sub === "/summary" && req.method === "GET") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        const { getConversationSummary } = await import("./conversation-summaries");
+        const summary = await getConversationSummary(env, conversationId, userId);
+        return Response.json({ summary }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+      }
+      if (sub === "/summary" && req.method === "POST") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        const { generateConversationSummary } = await import("./conversation-summaries");
+        const result = await generateConversationSummary(env, conversationId, userId);
+        if (!result.ok) {
+          return Response.json(
+            { error: result.code },
+            { status: result.code === "not_found" ? 404 : 422, headers: corsHeaders },
+          );
+        }
+        return Response.json({ summary: result.summary }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+      }
+      if (sub === "/attachments" && req.method === "GET") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        const { listAttachments } = await import("./attachments");
+        const result = await listAttachments(env, conversationId, userId);
+        if (!result.ok) {
+          return Response.json({ error: result.error }, { status: result.status, headers: corsHeaders });
+        }
+        return Response.json(
+          { attachments: result.attachments },
+          { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } },
+        );
+      }
+      if (sub === "/attachments" && req.method === "POST") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        let form: FormData;
+        try {
+          form = await req.formData();
+        } catch {
+          return Response.json({ error: "Expected multipart/form-data" }, { status: 400, headers: corsHeaders });
+        }
+        const file = form.get("file") as File | string | null;
+        if (!file || typeof file === "string") {
+          return Response.json({ error: "Missing file field" }, { status: 400, headers: corsHeaders });
+        }
+        const body = await file.arrayBuffer();
+        const { createAttachment } = await import("./attachments");
+        const result = await createAttachment(env, {
+          conversationId,
+          userId,
+          filename: file.name,
+          mimeType: file.type,
+          body,
+        });
+        if (!result.ok) {
+          return Response.json({ error: result.error }, { status: result.status, headers: corsHeaders });
+        }
+        return Response.json(
+          { attachment: result.attachment },
+          { status: 201, headers: { ...corsHeaders, "Cache-Control": "private, no-store" } },
+        );
+      }
+      const attachmentMatch = sub.match(/^\/attachments\/([^/]+)$/);
+      if (attachmentMatch && req.method === "GET") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        const attachmentId = decodeURIComponent(attachmentMatch[1]!);
+        const { getAttachmentForUser } = await import("./attachments");
+        const record = await getAttachmentForUser(env, attachmentId, userId);
+        if (!record || record.conversation_id !== conversationId) {
+          return Response.json({ error: "Attachment not found" }, { status: 404, headers: corsHeaders });
+        }
+        const obj = await env.BUCKET.get(record.storage_key);
+        if (!obj) {
+          return Response.json({ error: "File not found in storage" }, { status: 404, headers: corsHeaders });
+        }
+        return new Response(obj.body, {
+          headers: {
+            ...corsHeaders,
+            "Content-Type": record.mime_type,
+            "Content-Disposition": `attachment; filename="${record.original_filename.replace(/"/g, "_")}"`,
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+      if (attachmentMatch && req.method === "DELETE") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        const attachmentId = decodeURIComponent(attachmentMatch[1]!);
+        const { getAttachmentForUser, deleteAttachment } = await import("./attachments");
+        const record = await getAttachmentForUser(env, attachmentId, userId);
+        if (!record || record.conversation_id !== conversationId) {
+          return Response.json({ error: "Attachment not found" }, { status: 404, headers: corsHeaders });
+        }
+        const result = await deleteAttachment(env, attachmentId, userId);
+        if (!result.ok) {
+          return Response.json({ error: result.error }, { status: result.status, headers: corsHeaders });
+        }
+        return Response.json({ ok: true }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
+      }
+      if (!sub && req.method === "PATCH") {
+        const userId = await requireUserId(req, env);
+        if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
+        let body: { title?: unknown; isPinned?: unknown; isArchived?: unknown } = {};
+        try { body = await req.json(); } catch {
+          return Response.json({ error: "Invalid JSON" }, { status: 400, headers: corsHeaders });
+        }
+        const patch: { title?: string; isPinned?: boolean; isArchived?: boolean } = {};
+        if (typeof body.title === "string") {
+          const trimmed = body.title.trim();
+          if (!trimmed || trimmed.length > 120) {
+            return Response.json({ error: "Title must be 1–120 characters" }, { status: 422, headers: corsHeaders });
+          }
+          patch.title = trimmed;
+        }
+        if (typeof body.isPinned === "boolean") patch.isPinned = body.isPinned;
+        if (typeof body.isArchived === "boolean") patch.isArchived = body.isArchived;
+        const { updateConversationMeta } = await import("./conversation-store");
+        const res = await updateConversationMeta(env, conversationId, userId, patch);
+        if (!res.found) return Response.json({ error: "Conversation not found" }, { status: 404, headers: corsHeaders });
+        return Response.json({ success: true, updated: res.updated }, { headers: { ...corsHeaders, "Cache-Control": "private, no-store" } });
       }
       // The room's chart consent for the seeker's own client (BUG-001), whatever the chart feature flags: the panel and
       // the older in-browser chart both show a chart only when this says the room is not refused. Only the decision
@@ -226,7 +547,7 @@ async function handleChatRequest(
   // 2. Parse body. Birth details are deliberately NOT accepted here: an
   //    `astro` object in the request used to be injected into the system
   //    prompt verbatim, which is how one seeker's chart reached another's.
-  let body: { conversationId?: string; content?: string; opener?: boolean; turnId?: string; consentVersion?: unknown };
+  let body: { conversationId?: string; content?: string; opener?: boolean; turnId?: string; consentVersion?: unknown; attachmentIds?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -251,6 +572,23 @@ async function handleChatRequest(
   }
   if (content && content.length > 4000) {
     return Response.json({ error: "Message too long (max 4000 chars)" }, { status: 400, headers: corsHeaders });
+  }
+  let attachmentIds: string[] | undefined;
+  if (body.attachmentIds !== undefined) {
+    if (!Array.isArray(body.attachmentIds)) {
+      return Response.json({ error: "attachmentIds must be an array" }, { status: 400, headers: corsHeaders });
+    }
+    if (body.attachmentIds.length > 5) {
+      return Response.json({ error: "Maximum 5 attachments per message" }, { status: 400, headers: corsHeaders });
+    }
+    const cleaned: string[] = [];
+    for (const rawId of body.attachmentIds) {
+      if (typeof rawId !== "string" || !rawId.trim() || rawId.length > 128) {
+        return Response.json({ error: "Invalid attachmentId" }, { status: 400, headers: corsHeaders });
+      }
+      if (!cleaned.includes(rawId.trim())) cleaned.push(rawId.trim());
+    }
+    if (cleaned.length > 0) attachmentIds = cleaned;
   }
 
   // 3. Room: the caller's id if it is genuinely theirs, else this seeker's
@@ -334,6 +672,7 @@ async function handleChatRequest(
       conversationId,
       userId,
       content: content ?? "",
+      attachmentIds,
       persona,
       callAI: (options) => callAI(env, options),
       privateValues,

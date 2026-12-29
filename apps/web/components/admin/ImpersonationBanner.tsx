@@ -4,16 +4,19 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { ShieldAlert, X } from "lucide-react";
 
 interface ImpersonationState {
   targetUserId: string;
   targetName: string;
+  targetType?: "user" | "consultant" | "ai";
   expiresAt: string;
 }
 
 export function ImpersonationBanner() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [state, setState] = useState<ImpersonationState | null>(null);
 
   useEffect(() => {
@@ -24,6 +27,8 @@ export function ImpersonationBanner() {
         const parsed = JSON.parse(raw) as ImpersonationState;
         if (new Date(parsed.expiresAt).getTime() < Date.now()) {
           localStorage.removeItem("zeal-impersonate");
+          void queryClient.cancelQueries();
+          queryClient.clear();
           setState(null);
           return;
         }
@@ -37,6 +42,9 @@ export function ImpersonationBanner() {
     // Listen for storage changes (cross-tab sync - works with localStorage)
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "zeal-impersonate") {
+        // SA-13: cancel in-flight requests and clear cached data on cross-tab identity change.
+        void queryClient.cancelQueries();
+        queryClient.clear();
         read();
       }
     };
@@ -50,13 +58,28 @@ export function ImpersonationBanner() {
       clearInterval(interval);
       window.removeEventListener("storage", handleStorage);
     };
-  }, []);
+  }, [queryClient]);
 
   if (!state) return null;
 
-  const stop = () => {
-    localStorage.removeItem("zeal-impersonate");
-    router.push("/admin/impersonate");
+  const stop = async () => {
+    const targetId = state.targetUserId;
+    const targetType = state.targetType ?? "user";
+    try {
+      await fetch("/api/admin/impersonate", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetId, targetType }),
+      });
+    } catch {
+      // Non-fatal: always clear client state so the admin can exit impersonation.
+    } finally {
+      localStorage.removeItem("zeal-impersonate");
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      setState(null);
+      router.push("/admin/impersonate");
+    }
   };
 
   return (

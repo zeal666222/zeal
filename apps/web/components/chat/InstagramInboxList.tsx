@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -14,6 +14,8 @@ import {
   Bot,
   CircleDot,
   Pin,
+  Archive,
+  Pencil,
 } from "lucide-react";
 import { useConversations, type ConversationItem } from "@/hooks/useConversations";
 import { humanMessageText } from "@/lib/chat/attachment-types";
@@ -26,13 +28,14 @@ interface Props {
   initialConversations: ConversationItem[];
 }
 
-type TabKey = "all" | "ai" | "human" | "unread";
+type TabKey = "all" | "ai" | "human" | "unread" | "archived";
 
 const TABS: { key: TabKey; label: string; icon: typeof MessageCircle }[] = [
   { key: "all", label: "All", icon: MessageCircle },
   { key: "ai", label: "AI", icon: Bot },
   { key: "human", label: "Experts", icon: Users },
   { key: "unread", label: "Unread", icon: CircleDot },
+  { key: "archived", label: "Archived", icon: Archive },
 ];
 
 function formatRelative(ts: string | null): string {
@@ -71,6 +74,59 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [browsingExperts, setBrowsingExperts] = useState(false);
+  const [remoteResults, setRemoteResults] = useState<{
+    id: string;
+    title: string | null;
+    is_pinned?: number;
+    is_archived?: number;
+    last_message_text: string | null;
+    last_message_at: string | null;
+  }[]>([]);
+  const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+
+  // Debounced backend search for Archived view and message-content search.
+  useEffect(() => {
+    const isArchived = activeTab === "archived";
+    const trimmed = query.trim();
+    if (!isArchived && trimmed.length < 2) {
+      setRemoteResults([]);
+      setRemoteError(null);
+      setRemoteLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setRemoteLoading(true);
+      setRemoteError(null);
+      try {
+        const qs = new URLSearchParams({ q: trimmed, limit: "30", offset: "0" });
+        if (isArchived) qs.set("archived", "1");
+        const res = await fetch(`/api/chat/conversations/search?${qs.toString()}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (res.status === 404) {
+          setRemoteResults([]);
+          return;
+        }
+        if (!res.ok) throw new Error("Search failed");
+        const data = (await res.json()) as { conversations?: typeof remoteResults };
+        setRemoteResults(Array.isArray(data.conversations) ? data.conversations : []);
+      } catch (err) {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        setRemoteError("Could not load conversations.");
+      } finally {
+        if (!controller.signal.aborted) setRemoteLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeTab, query]);
   const browseExperts = () => {
     setActiveTab("human");
     setBrowsingExperts(true);
@@ -84,14 +140,18 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
     }
     switch (activeTab) {
       case "ai":
-        return list.filter((c) => c.isAI);
+        list = list.filter((c) => c.isAI);
+        break;
       case "human":
-        return list.filter((c) => !c.isAI);
+        list = list.filter((c) => !c.isAI);
+        break;
       case "unread":
-        return list.filter((c) => (c.unreadCount ?? 0) > 0);
+        list = list.filter((c) => (c.unreadCount ?? 0) > 0);
+        break;
       default:
-        return list;
+        break;
     }
+    return [...list].sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
   }, [conversations, query, activeTab]);
 
   const grouped = useMemo(() => {
@@ -205,6 +265,57 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
               </div>
             ))}
           </div>
+        ) : activeTab === "archived" || query.trim().length >= 2 ? (
+          remoteLoading ? (
+            <div className="flex items-center justify-center py-10 text-xs text-muted-foreground gap-2">
+              <Loader2 size={14} className="animate-spin" />
+              {activeTab === "archived" ? "Loading archived chats…" : "Searching conversations…"}
+            </div>
+          ) : remoteError ? (
+            <div className="px-5 py-8 text-center text-xs text-rose-400">{remoteError}</div>
+          ) : remoteResults.length === 0 ? (
+            <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} onBrowseExperts={browseExperts} />
+          ) : (
+            <div className="pb-4 divide-y divide-border/40">
+              {remoteResults.map((item) => (
+                <div key={item.id} className="flex items-center gap-3 px-5 py-3 hover:bg-surface-raised transition-colors group">
+                  <Link href={`/chat/${item.id}`} className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-foreground truncate flex items-center gap-1.5">
+                        {item.is_pinned ? <Pin size={11} className="text-amber-400 shrink-0" fill="currentColor" /> : null}
+                        {item.title || "AI Consultation"}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground shrink-0">
+                        {formatRelative(item.last_message_at)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate mt-0.5">
+                      {item.last_message_text || "No messages yet"}
+                    </p>
+                  </Link>
+                  {activeTab === "archived" && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch(`/api/chat/${item.id}`, {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ isArchived: false }),
+                        });
+                        if (res.ok) {
+                          setRemoteResults((prev) => prev.filter((r) => r.id !== item.id));
+                          window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-border hover:bg-surface text-foreground transition-colors shrink-0"
+                    >
+                      Unarchive
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )
         ) : filtered.length === 0 ? (
           error ? null : <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} onBrowseExperts={browseExperts} />
         ) : (
@@ -376,6 +487,72 @@ function ConversationRow({
           </div>
         </div>
 
+        {/* Quick actions for AI conversations */}
+        {conv.isAI && (
+          <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const next = window.prompt("Rename conversation (1–120 characters):", conv.partnerName);
+                if (next === null) return;
+                const trimmed = next.trim();
+                if (!trimmed || trimmed.length > 120) return;
+                const res = await fetch(`/api/chat/${conv.sessionId}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ title: trimmed }),
+                });
+                if (res.ok) {
+                  window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+                }
+              }}
+              className="p-1 rounded-lg hover:bg-surface-raised text-muted-foreground hover:text-foreground transition-colors"
+              aria-label="Rename conversation"
+              title="Rename"
+            >
+              <Pencil size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                await fetch(`/api/chat/${conv.sessionId}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ isPinned: !conv.isPinned }),
+                });
+                window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+              }}
+              className="p-1 rounded-lg hover:bg-amber-500/15 text-muted-foreground hover:text-amber-400 transition-colors"
+              aria-label={conv.isPinned ? "Unpin conversation" : "Pin conversation"}
+              title={conv.isPinned ? "Unpin" : "Pin"}
+            >
+              <Pin size={12} fill={conv.isPinned ? "currentColor" : "none"} />
+            </button>
+            <button
+              type="button"
+              onClick={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                await fetch(`/api/chat/${conv.sessionId}`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ isArchived: true }),
+                });
+                window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
+              }}
+              className="p-1 rounded-lg hover:bg-surface-raised text-muted-foreground hover:text-foreground transition-colors"
+              aria-label="Archive conversation"
+              title="Archive"
+            >
+              <Archive size={12} />
+            </button>
+          </div>
+        )}
+
         {/* Chevron */}
         <ChevronRight
           size={14}
@@ -417,6 +594,11 @@ function EmptyState({ tab, hasQuery, onBrowseExperts }: { tab: TabKey; hasQuery:
       title: "All caught up!",
       desc: "No unread messages. You're all set.",
       icon: CircleDot,
+    },
+    archived: {
+      title: "No archived chats",
+      desc: "Archived AI conversations will appear here.",
+      icon: Archive,
     },
   };
 
