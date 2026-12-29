@@ -175,6 +175,14 @@ function abortable<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
 async function readCandidate(response: Response, signal: AbortSignal, onContent: () => void) {
   if (!response.body || !response.ok) throw new Error("Missing provider response");
   const reader = response.body.getReader();
+  const onAbort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  if (signal.aborted) {
+    await reader.cancel().catch(() => {});
+    signal.throwIfAborted();
+  }
+  signal.addEventListener("abort", onAbort, { once: true });
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
   let bytes = 0;
   let remainder = "";
@@ -223,7 +231,8 @@ async function readCandidate(response: Response, signal: AbortSignal, onContent:
     if (!complete) throw new Error("Provider stream ended before completion");
     return { candidate: candidate.trim(), refused };
   } finally {
-    void reader.cancel().catch(() => {});
+    signal.removeEventListener("abort", onAbort);
+    await reader.cancel().catch(() => {});
   }
 }
 
@@ -1300,14 +1309,20 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             // Keep the existing ceiling for substantive or complex questions.
             outputBudget = isAstrologer && plainAcknowledgment ? Math.min(maxTokens, 384) : maxTokens;
             generationStarted = performance.now();
-            const result = await abortable(callAI({
+            const aiPromise = callAI({
               messages, stream: true, temperature, maxTokens: outputBudget, signal,
               onEvent: (event) => {
                 if (event.type !== "provider:attempt") return;
                 attemptsStarted++;
                 if (event.attempt > 0) retryCount++;
               },
-            }), signal);
+            });
+            void aiPromise.then((res) => {
+              if (signal.aborted) {
+                void res.response.body?.cancel().catch(() => {});
+              }
+            }, () => {});
+            const result = await abortable(aiPromise, signal);
             provider = result.provider;
             attempts = result.attempts;
             const read = await readCandidate(result.response, signal, () => {
