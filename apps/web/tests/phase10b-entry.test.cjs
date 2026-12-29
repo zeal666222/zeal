@@ -48,6 +48,7 @@ function load(file, stubs = {}, env = {}, fetch = assert.fail) {
     if (key === "server-only") return {};
     if (key === "@/lib/config/payment-maintenance") return load("lib/config/payment-maintenance.ts", stubs, env);
     if (key === "@/lib/chat/maintenance") return load("lib/chat/maintenance.ts", stubs, env);
+    if (key === "@/lib/api/request-timing") return load("lib/api/request-timing.ts", stubs, env);
     if (key === "@/components/chat/HumanChatMaintenance") return load("components/chat/HumanChatMaintenance.tsx", stubs, env);
     if (key === "@/lib/chat/conversation-id" || key === "./conversation-id") return load("lib/chat/conversation-id.ts");
     return Object.hasOwn(stubs, key) ? stubs[key] : require(key);

@@ -161,6 +161,7 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
   deps["@/lib/chat/conversation-id"] = load("lib/chat/conversation-id.ts", deps);
   deps["@/lib/chat/fetch-conversations"] = load(inboxPath, deps);
   deps["@/lib/chat/maintenance"] = load("lib/chat/maintenance.ts", deps);
+  deps["@/lib/api/request-timing"] = load("lib/api/request-timing.ts", deps, { process, performance });
   const { GET } = load(file, deps, { URL });
   return { get: () => GET(new Request(`${origin}/api/chat/conversations`)), calls };
 }

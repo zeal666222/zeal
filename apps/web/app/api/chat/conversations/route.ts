@@ -24,6 +24,7 @@ import {
 import type { ConversationItem } from "@/hooks/useConversations";
 import type { HumanInboxSummary } from "@/lib/chat/read-rpc";
 import { humanChatMaintenanceResponse } from "@/lib/chat/maintenance";
+import { requestTiming } from "@/lib/api/request-timing";
 
 export const dynamic = "force-dynamic";
 
@@ -60,30 +61,35 @@ async function loadWorkerInbox(accessToken: string | null): Promise<Conversation
 }
 
 export async function GET(req: Request) {
+  const timing = requestTiming();
   const headers = { "Cache-Control": "private, no-store" };
   if (new URL(req.url).searchParams.get("humanUnread") === "1") {
-    const supabase = await createServerClientFromCookies();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
-    const { data, error } = await supabase.rpc("human_chat_inbox_summary");
-    if (error || !Array.isArray(data)) return NextResponse.json({ error: "Unread count unavailable" }, { status: 503, headers });
+    const { supabase, user } = await timing.measure("auth", async () => {
+      const supabase = await createServerClientFromCookies();
+      const { data: { user } } = await supabase.auth.getUser();
+      return { supabase, user };
+    });
+    if (!user) return timing.response(NextResponse.json({ error: "Unauthorized" }, { status: 401, headers }));
+    const { data, error } = await timing.measure("db_unread", () => supabase.rpc("human_chat_inbox_summary"));
+    if (error || !Array.isArray(data)) return timing.response(NextResponse.json({ error: "Unread count unavailable" }, { status: 503, headers }));
     const unreadCount = (data as HumanInboxSummary[]).reduce((total, item) => total + Number(item.unreadCount), 0);
-    return NextResponse.json({ unreadCount }, { headers });
+    return timing.response(NextResponse.json({ unreadCount }, { headers }));
   }
-  const auth = await resolveWorkerAuth();
+  const auth = await timing.measure("auth", resolveWorkerAuth);
   if (!auth.userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
+    return timing.response(NextResponse.json({ error: "Unauthorized" }, { status: 401, headers }));
   }
 
   try {
+    const userId = auth.userId;
     const [human, ai] = await Promise.all([
-      fetchUserConversations(auth.userId),
-      loadWorkerInbox(auth.accessToken),
+      timing.measure("human_inbox", () => fetchUserConversations(userId)),
+      timing.measure("worker_inbox", () => loadWorkerInbox(auth.accessToken)),
     ]);
-    return NextResponse.json({ items: newestFirst([...ai, ...human]) }, { headers });
+    return timing.response(NextResponse.json({ items: newestFirst([...ai, ...human]) }, { headers }));
   } catch (err) {
     console.error("[chat/conversations] human inbox fetch failed:", errMessage(err));
-    return NextResponse.json({ error: "Unable to load conversations" }, { status: 503, headers });
+    return timing.response(NextResponse.json({ error: "Unable to load conversations" }, { status: 503, headers }));
   }
 }
 

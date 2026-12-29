@@ -17,7 +17,7 @@ const featuredCategories = [
 
 export default function ZealHubClient() {
  const router = useRouter();
- const { user } = useAppStore();
+ const user = useAppStore((state) => state.user);
  return (
  <div className="max-w-4xl mx-auto px-4 py-6 space-y-8">
  <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[var(--color-primary)]/20 via-[var(--color-primary-hover)]/10 to-[var(--color-primary)]/20 p-6 md:p-8">

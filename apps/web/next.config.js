@@ -108,6 +108,10 @@ const securityHeaders = [
 const nextConfig = {
   ...(!IS_PROD && process.env.ZEAL_NEXT_DEV_DIST_DIR ? { distDir: process.env.ZEAL_NEXT_DEV_DIST_DIR } : {}),
   experimental: {
+    // Keep the experimental compiler opt-in and scoped to the Turbopack dev script.
+    ...(!IS_PROD && reactCompiler && process.env.npm_lifecycle_event === "dev:rust-compiler"
+      ? { turbopackRustReactCompiler: true }
+      : {}),
     optimizePackageImports: ["lucide-react", "framer-motion", "date-fns", "@tanstack/react-query"],
   },
   reactStrictMode: true,

@@ -75,6 +75,9 @@ test("editor API reads only the authenticated row and never substitutes a blank 
     require(name) {
       if (name === "next/server") return { NextResponse: Response };
       if (name === "@zeal/database/server") return { createServerClientFromCookies: async () => supabase };
+      if (name === "@/lib/api/request-timing") {
+        return load(readFileSync(resolve(web, "lib/api/request-timing.ts"), "utf8"), { process });
+      }
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });

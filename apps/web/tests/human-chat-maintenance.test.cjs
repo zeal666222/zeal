@@ -82,6 +82,7 @@ function fixture({ flag = "true", user = customer, role = user === consultant ? 
     "@/lib/admin/chat/fetch-conversations": { fetchConsultantConversations: assert.fail },
   };
   const modules = {
+    "@/lib/api/request-timing": "lib/api/request-timing.ts",
     "@/lib/chat/maintenance": "lib/chat/maintenance.ts",
     "./maintenance": "lib/chat/maintenance.ts",
     "@/lib/chat/maintenance-legacy-billing": "lib/chat/maintenance-legacy-billing.ts",

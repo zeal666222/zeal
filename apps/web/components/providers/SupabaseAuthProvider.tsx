@@ -11,7 +11,7 @@ import {
 import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { purgeLegacyChatCache } from "@/lib/chat/transcript-privacy";
-import { useAppStore, type User as StoreUser, type Wallet } from "@/lib/store/appStore";
+import { startAppStoreSync, useAppStore, type User as StoreUser, type Wallet } from "@/lib/store/appStore";
 
 import { createSelfProfileRequest } from "@/lib/profile/self-profile-request";
 
@@ -215,6 +215,10 @@ export function SupabaseAuthProvider({
       }
     })();
   }, [user, isLoading, setStoreUser, setStoreWallet, updateUser, supabase, profileRequest]);
+
+  useEffect(() => {
+    if (!isLoading && userId) return startAppStoreSync(userId);
+  }, [isLoading, userId]);
 
   const value: AuthContextValue = useMemo(
     () => ({

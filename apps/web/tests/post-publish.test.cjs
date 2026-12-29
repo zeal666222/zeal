@@ -90,6 +90,9 @@ test("composer preserves the draft, blocks concurrent submits, and reuses a conf
           },
         };
         case "next/navigation": return { useRouter: () => ({ back() {} }) };
+        case "@/components/providers/SupabaseAuthProvider": return {
+          useAuth: () => ({ isLoading: false, requestSelfProfile: async () => ({ ok: true, data: {} }) }),
+        };
         case "framer-motion": return { motion: { div: "animated-div" } };
         case "@/lib/storage/post-image": return {
           POST_IMAGE_TYPES: ["image/png"], preparePostImage: async (image) => image,

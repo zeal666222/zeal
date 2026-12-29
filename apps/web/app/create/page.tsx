@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { createPostAction, type PostActionState } from "@/actions/profile";
 import { toast } from "@/components/ui/toaster";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 import { preparePostImage, POST_IMAGE_TYPES } from "@/lib/storage/post-image";
 
 interface LimitInfo {
@@ -51,6 +52,7 @@ async function uploadPostImage(file: File): Promise<string> {
 
 export default function CreatePage() {
   const router = useRouter();
+  const { isLoading: authLoading, requestSelfProfile } = useAuth();
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
@@ -90,20 +92,21 @@ export default function CreatePage() {
   );
 
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch("/api/users/me/profile", { cache: "no-store" });
-        if (res.ok) {
-          const data = (await res.json()) as { canPost: LimitInfo };
-          setLimit(data.canPost);
-        }
-      } catch {
+    if (authLoading) return;
+    let active = true;
+    void requestSelfProfile<{ canPost: LimitInfo }>()
+      .then((result) => {
+        if (active) setLimit(result.ok ? result.data.canPost : null);
+      })
+      .catch(() => {
         // The server checks the posting limit when the draft is submitted.
-      } finally {
-        setLoadingLimit(false);
-      }
-    })();
-  }, []);
+        if (active) setLimit(null);
+      })
+      .finally(() => {
+        if (active) setLoadingLimit(false);
+      });
+    return () => { active = false; };
+  }, [authLoading, requestSelfProfile]);
 
   useEffect(() => {
     if (previewUrl) return () => URL.revokeObjectURL(previewUrl);

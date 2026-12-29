@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { AsyncLocalStorage } = require("node:async_hooks");
 const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const test = require("node:test");
@@ -14,7 +15,7 @@ function load(path, imports = {}) {
     compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
   });
   runInNewContext(outputText, {
-    exports, Response, TextDecoder, URL, crypto, process,
+    exports, Response, TextDecoder, URL, crypto, process, performance,
     console: { error() {}, warn() {} },
     require: (module) => imports[module] ?? require(module),
   });
@@ -133,28 +134,57 @@ test("comment cursor uses the last returned row and rejects invalid cursor pairs
 test("public post and author reads preserve visibility without anonymous access to User", async () => {
   const errors = load("lib/errors.ts");
   const base = { "@/lib/errors": errors };
-  const row = { id, mediaUrls: [], author: { id, username: "public" }, cheerCount: 3, commentCount: 2 };
+  const createdAt = "2026-12-18T12:00:00.000Z";
+  const row = { id, createdAt, mediaUrls: [], author: { id, username: "public" }, cheerCount: 3, commentCount: 2 };
+  let feedRows = [row];
   const calls = [];
   let authReads = 0;
+  let feedReads = 0;
+  const viewerContext = new AsyncLocalStorage();
+  const cheerReads = [];
   const query = {
     from(table) { assert.equal(table, "Post"); return this; },
     select(columns) { assert.match(columns, /User!authorId(?:!inner)?\(id, username, name, avatar\)|User!authorId!inner \(id, username, name, avatar\)/); return this; },
     or(filter) { calls.push(["or", filter]); return this; },
     eq(column, value) { calls.push([column, value]); return this; },
     is(column, value) { calls.push([column, value]); return this; },
+    lte(column, value) { calls.push(["lte", column, value]); return this; },
     order() { return this; },
-    limit() { return Promise.resolve({ data: [row], error: null }); },
+    limit() { feedReads++; return this; },
+    then(onFulfilled, onRejected) { return Promise.resolve({ data: feedRows, error: null }).then(onFulfilled, onRejected); },
     maybeSingle() { return Promise.resolve({ data: row, error: null }); },
   };
   const dependencies = {
     ...base,
     "@/lib/posts/engagement": load("lib/posts/engagement.ts", base),
     "@/lib/storage": { normalizeMediaUrl: (url) => url },
+    "@/lib/api/request-timing": load("lib/api/request-timing.ts"),
     "@zeal/database/server": {
-      createAdminClient: () => query,
+      createAdminClient: () => ({
+        from(table) {
+          if (table === "Post") return query.from(table);
+          assert.equal(table, "Cheer");
+          let queriedViewerId;
+          return {
+            select() { return this; },
+            eq(column, viewerId) {
+              assert.equal(column, "userId");
+              queriedViewerId = viewerId;
+              cheerReads.push(viewerId);
+              return this;
+            },
+            async in(column, ids) {
+              assert.equal(column, "postId");
+              assert.equal(ids.join(), id);
+              return { data: queriedViewerId === "viewer-a" ? [{ postId: id }] : [], error: null };
+            },
+          };
+        },
+      }),
       createServerClientFromCookies: async () => ({ auth: { async getUser() {
         authReads++;
-        return { data: { user: null } };
+        const viewerId = viewerContext.getStore();
+        return { data: { user: viewerId ? { id: viewerId } : null } };
       } } }),
     },
   };
@@ -168,4 +198,47 @@ test("public post and author reads preserve visibility without anonymous access 
   assert.equal((await (await detail(new Request(`http://test.local/posts/${id}`), context)).json()).post.author.username, "public");
   assert.deepEqual(calls, [["id", id], ...visible]);
   assert.equal(authReads, 1);
+
+  const requestFeed = (query = "") => feed(new Request(`http://test.local/posts/feed?${query}`));
+  const joined = await Promise.all([
+    requestFeed("viewer=false"),
+    requestFeed(),
+    requestFeed("viewer=false&limit=12"),
+  ]);
+  assert.equal(feedReads, 3, "same-size first pages share a read");
+  assert.equal(authReads, 2, "viewer auth remains per request");
+  assert.ok(joined.every((response) => response.status === 200 && response.headers.get("cache-control") === "private, no-store"));
+  await requestFeed("viewer=false");
+  assert.equal(feedReads, 4, "a later request reads fresh rows");
+
+  const [viewerA, viewerB, guest] = await Promise.all([
+    viewerContext.run("viewer-a", () => requestFeed()),
+    viewerContext.run("viewer-b", () => requestFeed()),
+    requestFeed(),
+  ]);
+  assert.equal(feedReads, 5, "a mixed-account burst shares only the public query");
+  assert.equal(authReads, 5);
+  assert.deepEqual(cheerReads.sort(), ["viewer-a", "viewer-b"]);
+  for (const [response, cheered] of [[viewerA, true], [viewerB, false], [guest, false]]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal((await response.json()).posts[0].cheered, cheered);
+  }
+
+  calls.length = 0;
+  const cursorId = "10000000-0000-4000-8000-000000000003";
+  const nextId = "10000000-0000-4000-8000-000000000002";
+  feedRows = [{ ...row, id: nextId }, row];
+  const page = await (await requestFeed(new URLSearchParams({
+    viewer: "false", limit: "1", cursor: createdAt, cursorId,
+  }))).json();
+  assert.equal(feedReads, 6, "the bounded cursor still reads one page");
+  assert.deepEqual(calls, [
+    ...visible,
+    ["lte", "createdAt", createdAt],
+    ["or", `createdAt.lt.${createdAt},and(createdAt.eq.${createdAt},id.lt.${cursorId})`],
+  ]);
+  assert.deepEqual(page.posts.map((post) => post.id), [nextId]);
+  assert.equal(page.nextCursor, createdAt);
+  assert.equal(page.nextCursorId, nextId);
 });

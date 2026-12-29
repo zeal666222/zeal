@@ -3,19 +3,19 @@
 // GET  ?action=check-username&q=... → username availability
 import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
+import { requestTiming } from "@/lib/api/request-timing";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const t0 = performance.now();
-  const supabase = await createServerClientFromCookies();
-  const { data: { user } } = await supabase.auth.getUser();
-  const authMs = Math.round(performance.now() - t0);
+  const timing = requestTiming();
+  const { supabase, user } = await timing.measure("auth", async () => {
+    const supabase = await createServerClientFromCookies();
+    const { data: { user } } = await supabase.auth.getUser();
+    return { supabase, user };
+  });
   if (!user) {
-    if (process.env.NODE_ENV !== "production") {
-      console.info("[auth-diag] me/profile", { status: 401, authMs, totalMs: Math.round(performance.now() - t0) });
-    }
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return timing.response(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
 
   const url = new URL(req.url);
@@ -82,30 +82,31 @@ export async function GET(req: Request) {
   }
 
   // ─── Self profile ────────────────────────────────────────────────────────
-  const [profileRes, walletRes, canPostRes] = await Promise.all([
-    supabase
-      .from("User")
-      .select(
-        "id, email, username, name, avatar, bio, website, location, role, sparks, is_online, isVerified, post_count, createdAt",
-      )
-      .eq("id", user.id)
-      .maybeSingle(),
-    supabase
+  const [me, walletRes, canPostRes] = await Promise.all([
+    timing.measure("db_profile", async () => {
+      const profile = await supabase
+        .from("User")
+        .select(
+          "id, email, username, name, avatar, bio, website, location, role, sparks, is_online, isVerified, post_count, createdAt",
+        )
+        .eq("id", user.id)
+        .maybeSingle();
+      // Start the legacy-schema fallback as soon as the profile read fails.
+      return profile.data ?? (profile.error ? (await readEditableProfile()).data : null);
+    }),
+    timing.measure("db_wallet", () => supabase
       .from("Wallet")
       .select("id, balance, escrow, pendingIn, pendingOut, blocked")
       .eq("userId", user.id)
-      .maybeSingle(),
-    supabase.rpc("can_create_post"),
+      .maybeSingle()),
+    timing.measure("db_post_quota", () => supabase.rpc("can_create_post")),
   ]);
 
-  // The summary can include editable fields even if a legacy schema or
-  // column grants prevent reading the wider profile projection.
-  const editableFallback = profileRes.error ? (await readEditableProfile()).data : null;
-  const me = (profileRes.data ?? editableFallback) as
+  const profile = me as
     | { id: string; email?: string | null; role?: string | null; post_count?: number | null }
     | null;
-  const fallbackLimit = me?.role === "CLIENT_ADMIN" ? 6 : 3;
-  const fallbackCurrent = me?.post_count ?? 0;
+  const fallbackLimit = profile?.role === "CLIENT_ADMIN" ? 6 : 3;
+  const fallbackCurrent = profile?.post_count ?? 0;
   const canPostFallback = {
     canPost: fallbackCurrent < fallbackLimit,
     limit: fallbackLimit,
@@ -113,9 +114,9 @@ export async function GET(req: Request) {
     remaining: Math.max(0, fallbackLimit - fallbackCurrent),
   };
 
-  return NextResponse.json({
+  return timing.response(NextResponse.json({
     user: me ?? { id: user.id, email: user.email },
     wallet: walletRes.data ?? { balance: 0, escrow: 0, pendingIn: 0, pendingOut: 0, blocked: 0 },
     canPost: canPostRes.data ?? canPostFallback,
-  }, { headers: { "Cache-Control": "no-store" } });
+  }, { headers: { "Cache-Control": "no-store" } }));
 }
