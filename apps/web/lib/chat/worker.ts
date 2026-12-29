@@ -15,11 +15,33 @@ import "server-only";
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import { requireLocalOrigin } from "../../../../packages/local-ai/mock";
 
+const DEFAULT_WORKER_ORIGIN = "https://zeal-chat.zeal666-app.workers.dev";
+let loggedTarget = false;
+
 function workerOrigin() {
-  const configured = process.env.CHAT_WORKER_URL;
-  return process.env.AI_PROVIDER_MODE === "mock"
+  const configured = process.env.CHAT_WORKER_URL?.trim();
+  const origin = process.env.AI_PROVIDER_MODE === "mock"
     ? requireLocalOrigin(configured ?? "http://127.0.0.1:8788", 8788)
-    : configured ?? "https://zeal-chat.zeal666-app.workers.dev";
+    : configured || DEFAULT_WORKER_ORIGIN;
+
+  if (process.env.NODE_ENV === "production" && process.env.AI_PROVIDER_MODE !== "mock") {
+    try {
+      const host = new URL(origin).hostname.toLowerCase();
+      if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
+        throw new Error("CHAT_WORKER_URL must not point to localhost in production.");
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("localhost in production")) throw err;
+      throw new Error("CHAT_WORKER_URL is not a valid URL.");
+    }
+  }
+
+  if (!loggedTarget) {
+    loggedTarget = true;
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(origin);
+    console.info(`[chat-worker] target=${isLocal ? "local" : "remote"}`);
+  }
+  return origin;
 }
 
 export function fetchChatWorker(path: `/${string}`, init?: RequestInit) {
