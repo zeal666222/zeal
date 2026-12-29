@@ -5,6 +5,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { useEffect, useRef, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity, ArrowDown, ArrowUp, CheckCircle2, Circle, Clock,
@@ -90,8 +91,7 @@ function StatCard({
 export default function RealtimeMonitorPage() {
   const liveConnState = useConnection();
   const liveQuality = useConnectionQuality();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useHydrated();
   const connState: ConnectionState = mounted ? liveConnState : "disconnected";
   const quality = mounted
     ? liveQuality

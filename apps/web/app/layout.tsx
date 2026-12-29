@@ -17,6 +17,7 @@ import { ThemeScript } from "@zeal/ui/theme-script";
 import { Toaster } from "@/components/ui/toaster";
 import { OrganizationSchema, WebSiteSchema, SoftwareApplicationSchema } from "@/components/seo/StructuredData";
 import { ImpersonationProvider } from "@/components/providers/ImpersonationProvider";
+import { env, hasSupabaseEnv } from "@/lib/env";
 
 const GlobalCallListener = dynamic(() =>
   import("@/components/global/GlobalCallListener").then((m) => m.GlobalCallListener),
@@ -116,11 +117,13 @@ export const viewport: Viewport = {
   ],
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+async function loadLayoutProfile() {
   const cookieStore = await cookies();
+  if (!hasSupabaseEnv()) return { user: null, profile: null };
+
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    env.supabaseUrl,
+    env.supabaseAnonKey,
     { cookies: { getAll() { return cookieStore.getAll(); }, setAll() {} } },
   );
 
@@ -149,6 +152,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       };
     }
   }
+
+  return { user, profile };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { user, profile } = await loadLayoutProfile();
 
   return (
     <html

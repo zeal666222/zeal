@@ -123,6 +123,7 @@ interface HomeProps {
   aiConsultants: AIConsultant[];
   experts: Expert[];
   posts: Post[];
+  refreshPosts: boolean;
   stats: {
     traditions: number;
     consultants: number;
@@ -974,6 +975,7 @@ export function HomeClient({
   aiConsultants,
   experts: initialExperts,
   posts: initialPosts,
+  refreshPosts,
   footer,
   stats,
 }: HomeProps) {
@@ -1093,6 +1095,7 @@ export function HomeClient({
   });
 
   useEffect(() => {
+    if (!refreshPosts) return;
     let request: AbortController | undefined;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
@@ -1117,7 +1120,7 @@ export function HomeClient({
       window.removeEventListener("online", refresh);
       request?.abort();
     };
-  }, []);
+  }, [refreshPosts]);
 
   const onlineCount = useMemo(
     () => experts.filter((e) => e.user?.is_online).length,

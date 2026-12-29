@@ -67,7 +67,7 @@ const reserved = [
 ];
 export const reservedText = new Set(reserved.filter(Boolean).map(normalizedText));
 
-const frozenDigests = new Set(heldOutDigests.hashes);
+const frozenDigests = new Set([...heldOutDigests.hashes, ...heldOutDigests.retiredHashes]);
 export async function matchesFrozenEvaluation(config: TrainingConfig) {
   const texts = config.examples.flatMap(({ turns }) => turns.map(({ content }) => content));
   const hashes = await Promise.all(texts.map((text) => fingerprint(normalizedText(text))));
