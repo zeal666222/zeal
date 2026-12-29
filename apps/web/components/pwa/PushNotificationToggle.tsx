@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Bell, BellOff, Loader2 } from "lucide-react";
 
-type Status =
-  | "checking"
-  | "unsupported"
-  | "unconfigured"
-  | "denied"
-  | "subscribed"
-  | "idle";
+type SubscriptionStatus = "checking" | "denied" | "subscribed" | "idle";
+
+const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() ?? "";
+const subscribeToCapability = () => () => {};
+const getServerCapability = () => "checking" as const;
+
+function getCapability() {
+  if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return "unsupported";
+  }
+  if (!publicKey) return "unconfigured";
+  if (Notification.permission === "denied") return "denied";
+  return "supported";
+}
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -21,30 +28,14 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export function PushNotificationToggle() {
-  const [status, setStatus] = useState<Status>("checking");
+  const capability = useSyncExternalStore(subscribeToCapability, getCapability, getServerCapability);
+  const [subscriptionStatus, setStatus] = useState<SubscriptionStatus>("checking");
+  const status = capability === "supported" ? subscriptionStatus : capability;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() ?? "";
-
   useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !("Notification" in window) ||
-      !("serviceWorker" in navigator) ||
-      !("PushManager" in window)
-    ) {
-      setStatus("unsupported");
-      return;
-    }
-    if (!publicKey) {
-      setStatus("unconfigured");
-      return;
-    }
-    if (Notification.permission === "denied") {
-      setStatus("denied");
-      return;
-    }
+    if (capability !== "supported") return;
 
     let cancelled = false;
     navigator.serviceWorker.ready
@@ -58,7 +49,7 @@ export function PushNotificationToggle() {
     return () => {
       cancelled = true;
     };
-  }, [publicKey]);
+  }, [capability]);
 
   const subscribe = async () => {
     setBusy(true);

@@ -1,19 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
 
+function subscribeToNetwork(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+const getOfflineSnapshot = () => !navigator.onLine;
+const getServerOfflineSnapshot = () => false;
+
 export function PwaLifecycleBanner() {
-  const [offline, setOffline] = useState(false);
+  const offline = useSyncExternalStore(subscribeToNetwork, getOfflineSnapshot, getServerOfflineSnapshot);
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
 
   useEffect(() => {
-    setOffline(!navigator.onLine);
-    const onOnline = () => setOffline(false);
-    const onOffline = () => setOffline(true);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-
     let cleanupSw = () => {};
     if ("serviceWorker" in navigator) {
       let reloading = false;
@@ -44,11 +50,7 @@ export function PwaLifecycleBanner() {
       };
     }
 
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-      cleanupSw();
-    };
+    return cleanupSw;
   }, []);
 
   const applyUpdate = () => {

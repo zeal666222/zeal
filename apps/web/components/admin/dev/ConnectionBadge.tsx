@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useHydrated } from "@/hooks/useHydrated";
 import {useConnection, type ConnectionState} from "@zeal/realtime";
 
 const COLOR: Record<ConnectionState, string> = {
@@ -19,8 +19,7 @@ const LABEL: Record<ConnectionState, string> = {
 
 export function ConnectionBadge() {
   const liveState = useConnection();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useHydrated();
   const state: ConnectionState = mounted ? liveState : "disconnected";
   return (
     <span

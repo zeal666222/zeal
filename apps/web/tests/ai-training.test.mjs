@@ -144,6 +144,8 @@ test("draft validation rejects protected fields, private inputs, unsafe examples
     (draft) => { draft.examples[0].turns[0].role = "system"; },
     (draft) => { draft.examples[1].turns[0].content = draft.examples[0].turns[0].content; },
     (draft) => { draft.examples[0].turns[0].content = work.find(({ frozenReply }) => frozenReply).frozenReply; },
+    (draft) => { draft.examples[0].turns[0].content = work.find(({ id }) => id === "astro-02").gold; },
+    (draft) => { draft.examples[0].turns[0].content = "Natural short greeting. Any introduction needs clear AI identity and no fictional background."; },
     (draft) => { draft.examples[0].turns[1].content = "H".repeat(1000); },
     (draft) => { draft.examples[0].split = "held-out"; },
     (draft) => { draft.knowledge = [{ ...baseKnowledge, evidence: "established-fact" }]; },
