@@ -18,7 +18,7 @@ export function BookingModal({ healerId, healerName, perMinuteRate, onClose }: B
   const router = useRouter();
   const [duration, setDuration] = useState(15);
 
-  const totalAmount = (duration / 60) * perMinuteRate;
+  const totalAmount = Math.round(duration * perMinuteRate * 100) / 100;
 
   const handleBook = () => {
     if (!user) {

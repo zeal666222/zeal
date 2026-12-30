@@ -316,6 +316,13 @@ export default function ConsultantEarningsPage() {
                     />
                   </div>
 
+                  <div className="rounded-xl bg-[var(--color-surface-raised)] border border-[var(--color-border)] p-3 space-y-1 text-[11px] text-[var(--color-muted-foreground)]">
+                    <p className="font-bold text-[var(--color-foreground)]">Payout Rules &amp; Eligibility</p>
+                    <p>• Minimum balance &amp; valid UPI ID required for withdrawal.</p>
+                    <p>• Applicable platform commission and statutory taxes/TDS are deducted before settlement.</p>
+                    <p>• Withdrawals are processed to your verified UPI ID after review.</p>
+                  </div>
+
                   {withdrawErr && (
                     <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-bold">
                       {withdrawErr}

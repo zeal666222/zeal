@@ -27,11 +27,24 @@ export const GET = withErrorHandler(async (req: Request) => {
 
   const supabase = createAdminClient();
 
-  const { data: consultant } = await supabase
-    .from("Consultant")
-    .select("availability, bufferMinutes, isActive")
-    .eq("id", params.consultantId)
-    .maybeSingle();
+  const targetDate = new Date(params.date + "T00:00:00");
+  const dayEnd = new Date(targetDate);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+
+  const [{ data: consultant }, { data: raw }] = await Promise.all([
+    supabase
+      .from("Consultant")
+      .select("availability, bufferMinutes, isActive")
+      .eq("id", params.consultantId)
+      .maybeSingle(),
+    supabase
+      .from("Booking")
+      .select("scheduledAt, durationMinutes")
+      .eq("consultantId", params.consultantId)
+      .in("status", ["PENDING", "CONFIRMED", "IN_PROGRESS"])
+      .gte("scheduledAt", targetDate.toISOString())
+      .lt("scheduledAt", dayEnd.toISOString()),
+  ]);
 
   if (!consultant || !consultant.isActive) {
     return NextResponse.json({
@@ -40,18 +53,6 @@ export const GET = withErrorHandler(async (req: Request) => {
       hasAvailability: false,
     });
   }
-
-  const targetDate = new Date(params.date + "T00:00:00");
-  const dayEnd = new Date(targetDate);
-  dayEnd.setDate(dayEnd.getDate() + 1);
-
-  const { data: raw } = await supabase
-    .from("Booking")
-    .select("scheduledAt, durationMinutes")
-    .eq("consultantId", params.consultantId)
-    .in("status", ["PENDING", "CONFIRMED", "IN_PROGRESS"])
-    .gte("scheduledAt", targetDate.toISOString())
-    .lt("scheduledAt", dayEnd.toISOString());
 
   const rows = (raw ?? []) as BookingRow[];
   const existingBookings = rows.map((b) => ({

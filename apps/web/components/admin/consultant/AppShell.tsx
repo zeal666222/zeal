@@ -251,6 +251,15 @@ export function AppShell({
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Open all dashboard sections"
+          className="relative flex flex-col items-center gap-0.5 flex-1 min-w-0 py-2 min-h-[52px] justify-center"
+        >
+          <Menu className="w-5 h-5 text-slate-500" />
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-600">More</span>
+        </button>
       </nav>
 
       {/* Main content */}

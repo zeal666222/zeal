@@ -66,6 +66,18 @@ const DEFAULT_BLOCKS: TimeBlock[] = [
 export function generateSlots(params: SlotGenerationParams): SlotGenerationResult {
   const { availability, date, durationMinutes, bufferMinutes, existingBookings } = params;
 
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  const dateKey = `${y}-${m}-${d}`;
+  const blockedDates =
+    availability && typeof availability === "object" && Array.isArray((availability as Record<string, unknown>).blockedDates)
+      ? ((availability as Record<string, unknown>).blockedDates as unknown[]).filter((x): x is string => typeof x === "string")
+      : [];
+  if (blockedDates.includes(dateKey)) {
+    return { slots: [], hasAvailability: false };
+  }
+
   let blocks = getBlocksForDate(availability, date);
   if (blocks.length === 0) {
     blocks = DEFAULT_BLOCKS;

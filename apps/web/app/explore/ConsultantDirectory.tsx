@@ -48,7 +48,7 @@ function toProfile(m: MvRow): ConsultantProfile {
     avatar: m.avatar_url ?? "", category: (m.category ?? "HEALER") as never,
     isVerified: Boolean(m.isVerified), isOnline: Boolean(m.is_online),
     perMinuteRate: m.perMinuteRate ?? 0, experience: 0,
-    rating: m.rating ?? 4.5, totalConsultations: m.totalConsultations ?? 0,
+    rating: m.rating ?? 0, totalConsultations: m.totalConsultations ?? 0,
     sparks: m.sparkScore ?? 0, languages: m.languages ?? [],
     specialties: m.specialties ?? [], faith: "OTHER" as never, isAI: Boolean(m.isAI),
   };
@@ -641,7 +641,7 @@ function ListCard({
         <div className="flex items-center gap-3 mt-1 text-xs">
           <span className="inline-flex items-center gap-1 text-amber-400">
             <Star size={11} className="fill-amber-400" />
-            {(consultant.rating || 0).toFixed(1)}
+            {(consultant.rating ?? 0) > 0 ? (consultant.rating ?? 0).toFixed(1) : "New"}
           </span>
           {consultant.specialties?.slice(0, 2).map((s) => (
             <span key={s} className="text-muted-foreground truncate">{s}</span>
