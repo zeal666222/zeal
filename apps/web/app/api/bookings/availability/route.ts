@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import {createServerClientFromCookies} from "@zeal/database/server";
+import {createAdminClient} from "@zeal/database/server";
 import {withErrorHandler, AppError, ErrorCode} from "@/lib/errors";
 import {generateSlots} from "@/lib/scheduling";
 import {z} from "zod";
@@ -25,7 +25,7 @@ export const GET = withErrorHandler(async (req: Request) => {
     durationMinutes: url.searchParams.get("durationMinutes") || "30",
   });
 
-  const supabase = await createServerClientFromCookies();
+  const supabase = createAdminClient();
 
   const { data: consultant } = await supabase
     .from("Consultant")

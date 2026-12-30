@@ -42,6 +42,8 @@ function RegisterContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
 
   const nameOk = fullName.trim().length >= 2;
   const emailOk = useMemo(
@@ -102,12 +104,43 @@ function RegisterContent() {
             We sent a confirmation link to <strong className="text-foreground">{email}</strong>.
             Open it in this browser to confirm your account and continue setup.
           </p>
-          <Link
-            href="/login?registered=1"
-            className="inline-flex items-center gap-2 mt-8 px-6 py-3.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-2xl font-black text-sm"
-          >
-            Go to Sign In <ArrowRight size={15} />
-          </Link>
+          <div className="mt-8 flex flex-col items-center gap-3">
+            <Link
+              href="/login?registered=1"
+              className="inline-flex items-center gap-2 px-6 py-3.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-2xl font-black text-sm"
+            >
+              Go to Sign In <ArrowRight size={15} />
+            </Link>
+            <button
+              type="button"
+              disabled={resending}
+              onClick={async () => {
+                setResending(true);
+                setResendStatus(null);
+                try {
+                  const { createClient } = await import("@zeal/database");
+                  const { error: resendErr } = await createClient().auth.resend({
+                    type: "signup",
+                    email: email.trim(),
+                  });
+                  if (resendErr) throw resendErr;
+                  setResendStatus("Confirmation email resent. Check your inbox.");
+                } catch (err) {
+                  setResendStatus(
+                    err instanceof Error ? err.message : "Could not resend confirmation email.",
+                  );
+                } finally {
+                  setResending(false);
+                }
+              }}
+              className="text-xs font-semibold text-purple-400 hover:text-purple-300 underline disabled:opacity-50"
+            >
+              {resending ? "Resending…" : "Resend confirmation email"}
+            </button>
+            {resendStatus && (
+              <p className="text-xs text-muted-foreground">{resendStatus}</p>
+            )}
+          </div>
         </motion.div>
       </div>
     );

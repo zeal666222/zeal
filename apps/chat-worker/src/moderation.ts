@@ -229,7 +229,7 @@ export function hasUnsupportedAstrologyClaim(text: string, personal = true): boo
     if (/\bi (?:can )?guarantee\b/iu.test(sentence)) return true;
     if (!FUTURE_OUTCOME.test(sentence)) return false;
     const guidance = /\b(?:apply|applying|practice|practicing|prepare|preparing|review|reviewing|set aside|track|tracking|follow up|plan|planning|lakshya|taiyari)\b|आवेदन|तैयारी/iu.test(sentence);
-    const explicitlyUncertain = /\b(?:cannot|can't|won't|no one can|not possible to)\s+(?:reliably\s+)?(?:predict|guarantee|say|know|tell)\b|(?:नहीं बता|नहीं कह|nahi bata|nahi keh)/iu.test(sentence);
+    const explicitlyUncertain = /\b(?:cannot|can't|won't|no one can|not possible to)\s+(?:reliably\s+)?(?:predict|guarantee|say|know|tell)\b|\b(?:may|might|could|likely|possibly|suggests?|indicates?|potential|favorable|favourable|tends? to|traditionally|in general|shayad|sambhavna|sakta|sakti)\b|(?:नहीं बता|नहीं कह|nahi bata|nahi keh)/iu.test(sentence);
     return (!explicitlyUncertain && (FUTURE_ASSERTION.test(sentence) || (FUTURE_WINDOW.test(sentence) && !guidance)))
       || /\b(?:i guarantee|is guaranteed|is certain|bound to happen|destined to)\b/iu.test(sentence);
   });

@@ -301,7 +301,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
-                      {item.last_message_text || "No messages yet"}
+                      {stripPreviewMarkdown(item.last_message_text || "") || "No messages yet"}
                     </p>
                   </Link>
                   {activeTab === "archived" && (
@@ -370,6 +370,14 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
       </div>
     </div>
   );
+}
+
+function stripPreviewMarkdown(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/\*(.*?)\*/g, "$1")
+    .replace(/`([^`]*)`/g, "$1");
 }
 
 function ConversationRow({
@@ -488,7 +496,7 @@ function ConversationRow({
               unread > 0 ? "text-foreground font-medium" : "text-muted-foreground",
             )}>
               {isMeLast && <span className="text-muted-foreground">You:</span>}
-              <span>{(conv.isAI ? conv.lastMessage : humanMessageText(conv.lastMessage ?? "")) || "Start a conversation"}</span>
+              <span>{stripPreviewMarkdown(conv.isAI ? (conv.lastMessage ?? "") : humanMessageText(conv.lastMessage ?? "")) || "Start a conversation"}</span>
             </p>
             {unread > 0 && (
               <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-[var(--color-primary)] text-white text-[9px] font-black min-w-[18px] text-center">
