@@ -116,7 +116,8 @@ const NAMED_D1 = /\bd\s*-?\s*1\b/iu;
 // In a Western room "kundali"/"kundli" is the everyday word for the seeker's birth chart, so it reads the verified
 // Western natal chart. Only a named sidereal division (D1, Rashi chart) asks for the Vedic D1 these rooms do not calculate.
 const EXPLICIT_D1 = /\bd\s*-?\s*1\b|\brashi\b|राशि/iu;
-const ACTION = /\b(?:analy[sz]e|analysis|explain|interpret|meaning|mean|suggest|tell|read|check|compare|calculate|show|give|samjha(?:o|iye)|bata(?:o|iye)|vishleshan|dikha(?:o|iye)?|dh?ekh?(?:o|iye|na))\b|समझा(?:ओ|इए)|समझाइए|बताइए|बताओ|विश्लेषण|मतलब|अर्थ|दिखा|गणना/iu;
+// "Create D9 chart", "D9 chart banao", "D10 bhi kar do": making the chart is asking for it (live, 30 Dec 2026).
+const ACTION = /\b(?:analy[sz]e|analysis|explain|interpret|meaning|mean|suggest|tell|read|check|compare|calculate|show|give|create|make|generate|draw|build|bana(?:o|iye|\s*do)|kar(?:o|iye|\s*do|\s*dijiye)|samjha(?:o|iye)|bata(?:o|iye)|vishleshan|dikha(?:o|iye)?|dh?ekh?(?:o|iye|na))\b|समझा(?:ओ|इए)|समझाइए|बताइए|बताओ|विश्लेषण|मतलब|अर्थ|दिखा|गणना|बनाओ|बनाइए|बना\s*दो|करो|कर\s*दो|कर\s*दीजिए/iu;
 // "Mujhe ... batao" / "humein batao" (to me / to us) is as personal as "my" (production, 24 Dec: Arjun).
 const PERSONAL = /\b(?:my|mine|meri|mera|mere|mujhe|mujhko|mujhse|hume|humein|hamein|humko|hamko|i am|am i|you just calculated|for me|suits? me|should i|do i)\b|मेरी|मेरा|मेरे|मैं|मुझे|मुझको|हमें/iu;
 const FOLLOWUP = /\b(?:the chart|this chart|that chart|you(?: just)? calculated|that placement|what about|us kundali|uski vyakhya|phir samjhao)\b|इस कुंडली|उस कुंडली|जो कुंडली|वही कुंडली|उसका मतलब/iu;
@@ -140,7 +141,7 @@ const MORE = /^(?:(?:ok(?:ay)?|theek hai|haan|achha|accha)[,\s]+)?(?:aur(?:\s+(?
 // "Meri kundli dekh ke kuch suggest karo", "what does my chart say?": advice from the chart, not the chart itself.
 const BROAD_ASK = /\b(?:suggest(?:ion)?s?|salah|sujhav|advice|advise|guide|guidance|kuch (?:batao|bataiye|boliye)|batao kuch|kya (?:kehti|kahti|kehta|bolti) hai|kya important|what(?:'s| is)? important|what (?:does|do) (?:my )?(?:kundli|kundali|chart|stars) (?:say|show)|what stands out|overall|dekh(?:\s*(?:ke|kar|kr))|look at my (?:chart|kundli|kundali)|tell me (?:something|about me)|mere liye)\b|सुझाव|सलाह|क्या कहती है|देखकर|देख के/iu;
 // An explicit request for the chart itself ("kundli dikhao", "read my chart", "placements") keeps the chart view.
-const SHOW_CHART = /\b(?:dikhao|dikhaiye|dikha do|show|display|read|padho|placements?|positions?|planets? (?:list|positions?)|houses?|bhav|chart details?)\b|दिखाओ|दिखाइए|ग्रहों की स्थिति/iu;
+const SHOW_CHART = /\b(?:dikhao|dikhaiye|dikha do|show|display|read|padho|create|make|generate|draw|banao|banaiye|bana\s*do|placements?|positions?|planets? (?:list|positions?)|houses?|bhav|chart details?)\b|दिखाओ|दिखाइए|बनाओ|बनाइए|ग्रहों की स्थिति/iu;
 // "Paisa aur job ke chart details dikhao": the placements themselves, for a question that names several topics.
 const CHART_DETAIL_ASK = /\b(?:chart details?|placements?|houses?|bhav|dikhao|dikhaiye|dikha do|show (?:me )?(?:the |my )?(?:chart|placements|houses))\b|दिखाओ|दिखाइए|ग्रहों की स्थिति/iu;
 // "Career ke liye kis cheez par focus karun?", "what should I focus on in my career?": a personal topic question too.

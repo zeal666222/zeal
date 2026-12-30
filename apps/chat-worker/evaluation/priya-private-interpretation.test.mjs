@@ -320,3 +320,15 @@ test("the planet-pronoun exception covers transliterations and Hindi but stays c
     assert.equal(result.sensitive, true, message);
   }
 });
+
+test("a request to create or make a D1/D9 chart opens that chart, not a general reply (live, 30 Dec 2026)", () => {
+  const classify = (text) => classifyPrivateIntake(text, null, false, true);
+  for (const [message, division] of [["Create D9 chart", 9], ["D9 chart banao", 9], ["Generate navamsha chart", 9],
+    ["navamsha chart bana do", 9], ["D9 चार्ट बनाओ", 9], ["Make D1 chart", 1], ["Create my D9 chart", 9]]) {
+    const result = classify(message);
+    assert.equal(result?.kind, "start", message);
+    assert.equal(result.interpretation.division, division, message);
+  }
+  // A refusal or a concept question names the chart without asking for it.
+  for (const message of ["chart mat banao, bas career batao", "What is a D9 chart?"]) assert.notEqual(classify(message)?.kind, "start", message);
+});

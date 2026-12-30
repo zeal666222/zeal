@@ -151,7 +151,8 @@ export async function roomChartConsent(env: Env, room: string, user: string) {
 
 const CHART = /\b(?:d\s*-?\s*[19]|navam(?:sha|sa|sh)|kundal[iy]|kundli|(?:birth|natal|rashi) chart)\b|कुंडली|कुण्डली|नवांश|नवमांश/iu;
 const PERSONAL = /\b(?:my|mine|meri|mera|mere)\b|मेरी|मेरा|मेरे/iu;
-const ACTION = /\b(?:calculate|analyse|analyze|analysis|show|read|dekho|dekhiye|batao|bataiye)\b|देखिए|दिखाइए|बताइए|विश्लेषण/iu;
+// "Create D9 chart", "D9 chart banao": a request to make the chart is a request to see it (live, 30 Dec 2026).
+const ACTION = /\b(?:calculate|analyse|analyze|analysis|show|read|create|make|generate|draw|build|dekho|dekhiye|batao|bataiye|banao|banaiye|bana\s*do|dikhao|dikhaiye|nikalo)\b|देखिए|दिखाइए|दिखाओ|बताइए|विश्लेषण|बनाओ|बनाइए|बना\s*दो/iu;
 const CHART_KIND = /\b(?:d\s*-?\s*[19]|navam(?:sha|sa|sh))\b|नवांश|नवमांश/iu;
 // A pronoun alone ("uska kya significance hai?") can point back at the seeker's own planet; relations and names cannot.
 const THIRD_PARTY_PRONOUN = /\b(?:his|her|their|uski|uska|unki|unka)\b|उसकी|उसका|उनकी|उनका/iu;
