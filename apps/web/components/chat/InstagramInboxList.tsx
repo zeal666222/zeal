@@ -214,7 +214,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-surface-raised rounded-xl border border-border overflow-x-auto">
+        <div className="flex gap-1 p-1 bg-surface-raised rounded-xl border border-border overflow-x-auto hide-scrollbar">
           {TABS.filter((tab) => tab.key !== "unread" || hasUnreadCounts || activeTab === "unread").map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
@@ -237,7 +237,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
                 aria-label={tab.label}
                 onClick={() => setActiveTab(tab.key)}
                 className={cn(
-                  "flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all",
+                  "flex-1 shrink-0 flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-[0.04em] whitespace-nowrap transition-all",
                   isActive
                     ? "bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-primary-hover)] text-white shadow-md"
                     : "text-muted-foreground hover:text-foreground",
