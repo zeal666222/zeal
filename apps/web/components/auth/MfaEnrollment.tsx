@@ -11,16 +11,18 @@
 // Reference: Supabase Auth MFA docs + buildthisnow guide
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@zeal/database";
-import { AlertCircle, Check, CheckCircle2, Copy, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Copy, KeyRound, Loader2, ShieldCheck, ShieldOff } from "lucide-react";
 
 type State =
+  | { kind: "loading" }
   | { kind: "idle" }
+  | { kind: "enabled"; factorId: string; friendlyName?: string | null }
   | { kind: "enrolling" }
   | { kind: "verifying"; factorId: string; qr: string; secret: string }
-  | { kind: "recovery"; codes: string[] }
-  | { kind: "done" };
+  | { kind: "recovery"; codes: string[]; factorId: string }
+  | { kind: "done"; factorId: string };
 
 interface Factor {
   id: string;
@@ -30,12 +32,61 @@ interface Factor {
 }
 
 export function MfaEnrollment() {
-  const [state, setState] = useState<State>({ kind: "idle" });
+  const [state, setState] = useState<State>({ kind: "loading" });
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [disabling, setDisabling] = useState(false);
 
   const supabase = createClient();
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.mfa
+      .listFactors()
+      .then(({ data, error: listErr }: { data: { all?: Factor[] } | null; error: { message?: string } | null }) => {
+        if (!active) return;
+        if (listErr) {
+          setError(listErr.message ?? "Could not check 2FA status");
+          setState({ kind: "idle" });
+          return;
+        }
+        const verified = ((data?.all ?? []) as Factor[]).find(
+          (f) => f.factor_type === "totp" && f.status === "verified",
+        );
+        if (verified) {
+          setState({ kind: "enabled", factorId: verified.id, friendlyName: verified.friendly_name });
+        } else {
+          setState({ kind: "idle" });
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setState({ kind: "idle" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
+
+  async function disableMfa(factorId: string) {
+    if (disabling) return;
+    if (!window.confirm("Disable two-factor authentication? Your account will be less secure.")) {
+      return;
+    }
+    setError(null);
+    setDisabling(true);
+    try {
+      const { error: unenrollErr } = await supabase.auth.mfa.unenroll({ factorId });
+      if (unenrollErr) throw unenrollErr;
+      setCode("");
+      setState({ kind: "idle" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to disable 2FA");
+    } finally {
+      setDisabling(false);
+    }
+  }
 
   async function startEnrollment() {
     setError(null);
@@ -93,7 +144,7 @@ export function MfaEnrollment() {
         return `${hex.slice(0, 5)}-${hex.slice(5)}`;
       });
 
-      setState({ kind: "recovery", codes });
+      setState({ kind: "recovery", codes, factorId: state.factorId });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Verification failed");
     }
@@ -106,6 +157,47 @@ export function MfaEnrollment() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch { /* ignore */ }
+  }
+
+  // ─── Render: loading ───────────────────────────────────────────────────────
+  if (state.kind === "loading") {
+    return (
+      <div className="p-6 rounded-2xl bg-surface border border-border flex items-center gap-3 text-muted-foreground">
+        <Loader2 className="w-5 h-5 animate-spin text-[var(--color-primary)]" />
+        <span className="text-sm font-medium">Checking 2FA status…</span>
+      </div>
+    );
+  }
+
+  // ─── Render: enabled (verified factor present) ────────────────────────────
+  if (state.kind === "enabled") {
+    return (
+      <div className="p-6 rounded-2xl bg-surface border border-emerald-500/30 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="w-5 h-5 text-emerald-400" />
+            <div>
+              <h3 className="font-bold text-foreground">Two-Factor Authentication</h3>
+              <p className="text-xs text-emerald-400 font-semibold">Enabled</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void disableMfa(state.factorId)}
+            disabled={disabling}
+            className="px-4 py-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+          >
+            {disabling ? <Loader2 size={13} className="animate-spin" /> : <ShieldOff size={13} />}
+            {disabling ? "Disabling…" : "Disable 2FA"}
+          </button>
+        </div>
+        {error && (
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-center gap-2">
+            <AlertCircle size={12} /> {error}
+          </div>
+        )}
+      </div>
+    );
   }
 
   // ─── Render: idle ──────────────────────────────────────────────────────────
@@ -219,7 +311,7 @@ export function MfaEnrollment() {
           {copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy all</>}
         </button>
         <button
-          onClick={() => setState({ kind: "done" })}
+          onClick={() => setState({ kind: "enabled", factorId: state.factorId })}
           className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-bold"
         >
           I&apos;ve saved my codes

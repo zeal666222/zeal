@@ -2,7 +2,7 @@
 // Impersonation-aware fetch wrapper
 // ─────────────────────────────────────────────────────────────────────────────
 // Wraps the native fetch() to automatically inject impersonation headers when
-// an admin is impersonating a user. Reads from sessionStorage.
+// an admin is impersonating a user. Reads non-authoritative state from localStorage.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 interface ImpersonationState {
@@ -58,6 +58,12 @@ export function shouldAttachImpersonationHeader(url: string, origin: string): bo
   // Admin APIs must run under the original authenticated administrator identity.
   if (pathname.startsWith("/api/admin/") || pathname === "/api/admin") return false;
   if (pathname.startsWith("/api/auth/") || pathname === "/api/auth") return false;
+  // P0 Sensitive action blocking: never inject impersonation headers into
+  // destructive account deletion, data export, or wallet funding/debit routes.
+  if (pathname === "/api/users/me/delete" || pathname.startsWith("/api/users/me/delete/")) return false;
+  if (pathname === "/api/users/me/export" || pathname.startsWith("/api/users/me/export/")) return false;
+  if (pathname === "/api/wallet/topup" || pathname.startsWith("/api/wallet/topup/")) return false;
+  if (pathname === "/api/wallet/debit" || pathname.startsWith("/api/wallet/debit/")) return false;
 
   return true;
 }

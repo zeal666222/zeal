@@ -14,6 +14,9 @@ export async function GET() {
     method: "GET",
     headers: { Authorization: `Bearer ${auth.accessToken}` },
   });
+  if (workerRes.status === 404) {
+    return NextResponse.json({ instructions: null }, { status: 200, headers: { "Cache-Control": "private, no-store" } });
+  }
   const data = await workerRes.json().catch(() => ({ instructions: null }));
   return NextResponse.json(data, { status: workerRes.status, headers: { "Cache-Control": "private, no-store" } });
 }

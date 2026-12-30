@@ -10,7 +10,7 @@
 //   - Session log recording all actions during impersonation
 // ═══════════════════════════════════════════════════════════════════════════════
 import { toast } from "@/components/ui/toaster";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -118,6 +118,16 @@ export default function ImpersonatePage() {
     targetName: string,
     targetUsername?: string | null,
   ) => {
+    const rawReason = window.prompt(`Reason for impersonating ${targetName} (min 5 chars):`, "");
+    if (rawReason === null) return;
+    const reason = rawReason.trim();
+    if (reason.length < 5) {
+      toast({ title: "Reason must be at least 5 characters", variant: "destructive" });
+      return;
+    }
+    const rawTicket = window.prompt("Optional support ticket reference (leave blank to skip):", "");
+    const ticketRef = rawTicket?.trim() || undefined;
+
     setStarting(targetId);
     try {
       const res = await fetch("/api/admin/impersonate", {
@@ -127,6 +137,9 @@ export default function ImpersonatePage() {
           targetUserId: targetId,
           targetId,
           targetType,
+          reason,
+          ...(ticketRef ? { ticketRef } : {}),
+          mode: "readonly",
         }),
       });
       if (!res.ok) {
@@ -366,9 +379,27 @@ export default function ImpersonatePage() {
                 <Activity size={12} /> Quick Actions
               </h3>
               <div className="space-y-1.5">
-                <QuickAction icon={MessageSquare} label="Send message as this user" href={`/chat?impersonate=${previewUser.id}`} />
-                <QuickAction icon={Calendar} label="Make a booking" href={`/admin/consultants?impersonate=${previewUser.id}`} />
-                <QuickAction icon={Wallet} label="Top up wallet" href={`/admin/wallet?impersonate=${previewUser.id}`} />
+                <QuickAction
+                  icon={MessageSquare}
+                  label="Send message as this user"
+                  onClick={async () => {
+                    await startImpersonation(previewUser.id, "user", previewUser.name || previewUser.email);
+                    router.push("/chat");
+                  }}
+                />
+                <QuickAction
+                  icon={Calendar}
+                  label="Make a booking as this user"
+                  onClick={async () => {
+                    await startImpersonation(previewUser.id, "user", previewUser.name || previewUser.email);
+                    router.push("/explore");
+                  }}
+                />
+                <QuickAction
+                  icon={Wallet}
+                  label="Manage wallet (Admin)"
+                  href="/admin/wallet"
+                />
               </div>
             </motion.div>
           )}
@@ -394,7 +425,161 @@ export default function ImpersonatePage() {
           )}
         </div>
       </div>
+
+      {/* AUDIT-17: Server-side Impersonation History */}
+      <ImpersonationHistory />
     </motion.div>
+  );
+}
+
+function ImpersonationHistory() {
+  const [rows, setRows] = useState<Array<{
+    id: string;
+    target_id: string;
+    target_type: string;
+    reason: string;
+    status: string;
+    created_at: string;
+    termination_reason?: string | null;
+  }>>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  const revoke = async (sessionId: string) => {
+    setRevokingId(sessionId);
+    try {
+      const res = await fetch(`/api/admin/impersonate?sessionId=${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setRows((prev) => prev.map((r) => (r.id === sessionId ? { ...r, status: "revoked" } : r)));
+        toast({ title: "Session revoked", variant: "success" });
+      } else {
+        toast({ title: "Could not revoke session", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Network error revoking session", variant: "destructive" });
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/impersonate?history=1", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.history)) setRows(data.history);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!loaded || rows.length === 0) return null;
+
+  const downloadFile = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportJson = () => {
+    downloadFile(JSON.stringify(rows, null, 2), `impersonation-history-${Date.now()}.json`, "application/json");
+  };
+
+  const exportCsv = () => {
+    const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = ["id", "target_type", "target_id", "reason", "status", "created_at", "termination_reason"].join(",");
+    const lines = rows.map((r) =>
+      [r.id, r.target_type, r.target_id, r.reason, r.status, r.created_at, r.termination_reason ?? ""].map(escape).join(","),
+    );
+    downloadFile([header, ...lines].join("\n"), `impersonation-history-${Date.now()}.csv`, "text/csv;charset=utf-8");
+  };
+
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-4">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
+          <Clock size={12} /> Recent Impersonation Sessions
+        </h3>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={exportCsv}
+            className="px-2 py-1 rounded-md border border-border bg-surface-raised text-[10px] font-bold text-foreground hover:bg-surface-overlay"
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={exportJson}
+            className="px-2 py-1 rounded-md border border-border bg-surface-raised text-[10px] font-bold text-foreground hover:bg-surface-overlay"
+          >
+            Export JSON
+          </button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs text-left">
+          <thead>
+            <tr className="border-b border-border text-muted-foreground">
+              <th className="py-1.5 pr-3 font-medium">Type</th>
+              <th className="py-1.5 pr-3 font-medium">Target</th>
+              <th className="py-1.5 pr-3 font-medium">Reason</th>
+              <th className="py-1.5 pr-3 font-medium">Status</th>
+              <th className="py-1.5 pr-3 font-medium">Started</th>
+              <th className="py-1.5 font-medium text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-border/50 last:border-0">
+                <td className="py-2 pr-3 uppercase text-[10px] font-bold text-muted-foreground">{r.target_type}</td>
+                <td className="py-2 pr-3 font-mono text-[11px] text-foreground">{r.target_id.slice(0, 12)}…</td>
+                <td className="py-2 pr-3 text-foreground/80 truncate max-w-[200px]">{r.reason}</td>
+                <td className="py-2 pr-3">
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    r.status === "active"
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : r.status === "expired"
+                        ? "bg-amber-500/15 text-amber-400"
+                        : "bg-slate-500/15 text-slate-400"
+                  }`}>
+                    {r.status}
+                  </span>
+                </td>
+                <td className="py-2 pr-3 text-muted-foreground whitespace-nowrap">
+                  {new Date(r.created_at).toLocaleString()}
+                </td>
+                <td className="py-2 text-right">
+                  {r.status === "active" && (
+                    <button
+                      type="button"
+                      disabled={revokingId === r.id}
+                      onClick={() => void revoke(r.id)}
+                      className="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 text-[10px] font-bold disabled:opacity-40"
+                    >
+                      {revokingId === r.id ? "…" : "Revoke"}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -406,7 +591,20 @@ function EmptyState({ text }: { text: string }) {
   );
 }
 
-function QuickAction({ icon: Icon, label, href }: { icon: typeof MessageSquare; label: string; href: string }) {
+function QuickAction({ icon: Icon, label, href, onClick }: { icon: typeof MessageSquare; label: string; href?: string; onClick?: () => void }) {
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-raised transition-all group text-left"
+      >
+        <Icon size={13} className="text-muted-foreground group-hover:text-rose-400" />
+        <span className="flex-1">{label}</span>
+        <ArrowRight size={11} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+      </button>
+    );
+  }
   return (
     <a href={href}
       className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-surface-raised transition-all group">

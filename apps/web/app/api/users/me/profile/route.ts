@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
 import { requestTiming } from "@/lib/api/request-timing";
+import { resolveEffectiveUser } from "@/lib/auth/impersonation-server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,13 +18,19 @@ export async function GET(req: Request) {
   if (!user) {
     return timing.response(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
+  const callerRole = (user.app_metadata as { role?: string } | undefined)?.role ?? null;
+  const identity = await resolveEffectiveUser(user.id, callerRole);
+  if (identity.status === "unavailable") {
+    return timing.response(NextResponse.json({ error: "Impersonation service unavailable" }, { status: 503 }));
+  }
+  const effectiveUserId = identity.effectiveUserId;
 
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
   const readEditableProfile = () => supabase
     .from("User")
     .select("id, name, username, bio, website, location, avatar")
-    .eq("id", user.id)
+    .eq("id", effectiveUserId)
     .maybeSingle();
 
   if (action === "edit") {
@@ -36,7 +43,7 @@ export async function GET(req: Request) {
         { status: error.code === "42501" ? 403 : 500, headers },
       );
     }
-    if (!data || data.id !== user.id) {
+    if (!data || data.id !== effectiveUserId) {
       return NextResponse.json(
         { code: "PROFILE_NOT_FOUND", error: "Your profile could not be found." },
         { status: 404, headers },

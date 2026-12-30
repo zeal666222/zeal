@@ -11,6 +11,7 @@ interface ImpersonationState {
   targetUserId: string;
   targetName: string;
   targetType?: "user" | "consultant" | "ai";
+  mode?: "readonly" | "full";
   expiresAt: string;
 }
 
@@ -38,6 +39,20 @@ export function ImpersonationBanner() {
     
     // Initial read
     read();
+
+    // AUDIT-17: Verify active impersonation against the server on mount so
+    // stale localStorage cannot keep the banner alive after revocation/expiry.
+    void fetch("/api/admin/impersonate", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.active === false) {
+          localStorage.removeItem("zeal-impersonate");
+          void queryClient.cancelQueries();
+          queryClient.clear();
+          setState(null);
+        }
+      })
+      .catch(() => {});
     
     // Listen for storage changes (cross-tab sync - works with localStorage)
     const handleStorage = (e: StorageEvent) => {
@@ -88,6 +103,9 @@ export function ImpersonationBanner() {
         <div className="flex items-center gap-2 text-sm font-bold">
           <ShieldAlert size={16} className="animate-pulse" />
           <span>Acting as: {state.targetName}</span>
+          <span className="px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-black uppercase tracking-wider">
+            {state.mode === "full" ? "Full" : "Read-Only"}
+          </span>
           <span className="text-white/60 text-xs font-mono hidden md:inline">
             (expires {new Date(state.expiresAt).toLocaleTimeString()})
           </span>

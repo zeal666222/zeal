@@ -2,12 +2,23 @@ import {getUserId} from "@/lib/auth";
 import { NextResponse } from "next/server";
 import {createServerClientFromCookies} from "@zeal/database/server";
 import {withErrorHandler, AppError, ErrorCode, HTTP_STATUS} from "@/lib/errors";
+import { resolveEffectiveUser } from "@/lib/auth/impersonation-server";
 
 export const dynamic = "force-dynamic";
 
 export const GET = withErrorHandler(async (req: Request) => {
-  const userId = await getUserId();
-  if (!userId) throw new AppError("Unauthorized", HTTP_STATUS.UNAUTHORIZED, ErrorCode.AUTH_UNAUTHORIZED);
+  const supabase = await createServerClientFromCookies();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new AppError("Unauthorized", HTTP_STATUS.UNAUTHORIZED, ErrorCode.AUTH_UNAUTHORIZED);
+  const callerRole = (user.app_metadata as { role?: string } | undefined)?.role ?? null;
+  const identity = await resolveEffectiveUser(user.id, callerRole);
+  if (identity.status === "unavailable") {
+    return NextResponse.json(
+      { error: "Impersonation service unavailable" },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+  const userId = identity.effectiveUserId;
 
   const url = new URL(req.url);
   const rawLimit = Number(url.searchParams.get("limit"));
@@ -20,7 +31,6 @@ export const GET = withErrorHandler(async (req: Request) => {
     : 0;
   const type = url.searchParams.get("type");
 
-  const supabase = await createServerClientFromCookies();
   const { data: wallet } = await supabase
     .from("Wallet").select("id").eq("userId", userId).maybeSingle();
 

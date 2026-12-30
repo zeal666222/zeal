@@ -33,37 +33,36 @@ export async function GET() {
   }
 
   // ─── Chat worker probe ──────────────────────────────────────────────────
-  const workerBase = process.env.CHAT_WORKER_URL;
+  // fetchChatWorker() resolves CHAT_WORKER_URL or the default production origin
+  // (https://zeal-chat.zeal666-app.workers.dev). Always probe /api/health.
   let worker: {
     configured: boolean;
     status: "ok" | "down" | "unconfigured";
     latencyMs: number;
     error?: string;
     detail?: unknown;
-  } = {configured: !!workerBase, status: "unconfigured", latencyMs: 0};
-  if (workerBase) {
-    const wStart = Date.now();
-    try {
-      const res = await fetchChatWorker("/health", {
-        cache: "no-store",
-        signal: AbortSignal.timeout(5000),
-      });
-      let detail: unknown;
-      try { detail = await res.json(); } catch { /* non-JSON health is fine */ }
-      worker = {
-        configured: true,
-        status: res.ok ? "ok" : "down",
-        latencyMs: Date.now() - wStart,
-        detail,
-      };
-    } catch (err) {
-      worker = {
-        configured: true,
-        status: "down",
-        latencyMs: Date.now() - wStart,
-        error: err instanceof Error ? err.message : "worker unreachable",
-      };
-    }
+  };
+  const wStart = Date.now();
+  try {
+    const res = await fetchChatWorker("/api/health", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    let detail: unknown;
+    try { detail = await res.json(); } catch { /* non-JSON health is fine */ }
+    worker = {
+      configured: true,
+      status: res.ok ? "ok" : "down",
+      latencyMs: Date.now() - wStart,
+      detail,
+    };
+  } catch (err) {
+    worker = {
+      configured: true,
+      status: "down",
+      latencyMs: Date.now() - wStart,
+      error: err instanceof Error ? err.message : "worker unreachable",
+    };
   }
 
   // ─── Recent admin audit entries (ops feed) ──────────────────────────────

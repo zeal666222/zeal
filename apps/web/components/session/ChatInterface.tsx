@@ -514,7 +514,7 @@ function MoonPhaseBar({ date }: { date: Date }) {
 
 export function ChatInterface(props: Props) {
   const { user, isLoading } = useAuth();
-  if (!props.isAI && isLoading) return <BrandLoader variant="chat-bubble" label="Loading conversation…" />;
+  if (!props.isAI && isLoading) return <BrandLoader variant="chat-bubble" label="Opening the reading room…" />;
   if (!props.isAI && user?.id !== props.currentUserId) return <p role="status">This conversation is unavailable for the current account.</p>;
   return <ChatInterfaceContent {...props} key={props.isAI ? "ai:" + props.currentUserId : props.currentUserId + ":" + props.conversationId} />;
 }

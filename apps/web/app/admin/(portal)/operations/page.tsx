@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useChannel, useConnectionQuality, channels, type BroadcastChange } from "@zeal/realtime";
 import { ActiveVisitors } from "@/components/admin/ActiveVisitors";
+import { useHydrated } from "@/hooks/useHydrated";
 import { cn } from "@zeal/ui";
 
 interface AiSnapshot {
@@ -99,6 +100,7 @@ function StatusCard({
 
 export default function AdminOperationsPage() {
   const qc = useQueryClient();
+  const hydrated = useHydrated();
   const quality = useConnectionQuality();
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
@@ -176,9 +178,9 @@ export default function AdminOperationsPage() {
         <StatusCard
           label="Realtime"
           icon={Zap}
-          status={quality.quality === "offline" ? "down" : quality.quality === "poor" ? "warn" : "ok"}
-          primary={`${quality.latencyMs}ms`}
-          secondary={`${quality.quality} · ${quality.activeChannels} channels · ${quality.reconnectCount} reconnects`}
+          status={!hydrated ? "idle" : quality.quality === "offline" ? "down" : quality.quality === "poor" ? "warn" : "ok"}
+          primary={!hydrated ? "—" : `${quality.latencyMs}ms`}
+          secondary={!hydrated ? "connecting…" : `${quality.quality} · ${quality.activeChannels} channels · ${quality.reconnectCount} reconnects`}
         />
         <StatusCard
           label="AI Engine"

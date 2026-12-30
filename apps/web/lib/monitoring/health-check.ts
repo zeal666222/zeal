@@ -129,12 +129,16 @@ async function checkAIEngine(): Promise<HealthCheck> {
       providers?: Record<string, unknown>;
     } | null;
 
-    // Shape from the worker: { providers: { cloudflareAi: true, groqPro: true,
-    // zhipu: false, keylessFallbacks: ["pollinations", ...] } }. The keyless
-    // list is an array, so the `=== true` filter below skips it.
-    const ready = Object.entries(body?.providers ?? {})
+    // Current schema: { providers: { approved: ["cfBinding"], lastResort: "..." } }
+    // Legacy schema:  { providers: { cloudflareAi: true, keylessFallbacks: [...] } }
+    const approvedRaw = body?.providers?.approved;
+    const approved = Array.isArray(approvedRaw)
+      ? approvedRaw.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+      : [];
+    const legacyReady = Object.entries(body?.providers ?? {})
       .filter(([, v]) => v === true)
       .map(([k]) => k);
+    const ready = approved.length > 0 ? approved : legacyReady;
     const keylessRaw = body?.providers?.keylessFallbacks;
     const fallbacks = Array.isArray(keylessRaw) ? keylessRaw.length : 0;
 

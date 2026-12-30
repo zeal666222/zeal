@@ -67,16 +67,20 @@ export function CategoryGridRealtime({
     },
   });
 
+  const visibleCategories = categories.some((c) => c.count > 0)
+    ? categories.filter((c) => c.count > 0)
+    : categories;
+
   return (
     <motion.div
       ref={ambientRegion}
       variants={staggerContainer}
-      initial="hidden"
+      initial={false}
       whileInView="show"
-      viewport={{ once: true, margin: "-50px" }}
+      viewport={{ once: true, margin: "0px" }}
       className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"
     >
-      {categories.map((c) => (
+      {visibleCategories.map((c) => (
         <motion.div key={c.id} variants={fadeUp}>
           <BubbleCard category={c} />
         </motion.div>

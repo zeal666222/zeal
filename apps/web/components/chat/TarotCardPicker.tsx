@@ -40,8 +40,8 @@ function CardFace({ card, revealed, index, onReveal }: {
   return (
     <motion.button
       layout
-      initial={{ opacity: 0, y: 30, rotateY: 180 }}
-      animate={{ opacity: 1, y: 0, rotateY: revealed ? 0 : 180 }}
+      initial={{ opacity: 0, y: 30 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{
         delay: index * 0.12,
         type: "spring",

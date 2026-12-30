@@ -300,6 +300,22 @@ export function ConsultantDirectory({
           }}>
             Human consultants
           </Chip>
+          {!humanOnly && [
+            { label: "Islamic", term: "Islamic" },
+            { label: "Christian", term: "Christian" },
+            { label: "Vedic", term: "Vedic" },
+          ].map((t) => (
+            <Chip
+              key={t.term}
+              active={category === "all" && query.toLowerCase() === t.term.toLowerCase()}
+              onClick={() => {
+                setCategory("all");
+                setQuery(query.toLowerCase() === t.term.toLowerCase() ? "" : t.term);
+              }}
+            >
+              {t.label}
+            </Chip>
+          ))}
           {!humanOnly && categories.slice(0, 14).map((c) => (
             <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>
               {c.display_name}
@@ -573,6 +589,7 @@ function ListCard({
   const displayName = consultant.name || consultant.username || "Guide";
   const initial = displayName.charAt(0).toUpperCase();
   const avatar = getImageUrl(consultant.avatar, "avatar-sm");
+  const [imgFailed, setImgFailed] = useState(false);
   const thumbnail = getSeededAvatarThumbnail(avatar);
   const chatEnabled = Boolean(consultant.isAI || consultant.isOnline);
   const rateLabel = consultant.perMinuteRate > 0 ? `₹${consultant.perMinuteRate}/min` : "Free";
@@ -586,7 +603,7 @@ function ListCard({
     >
       {/* Avatar */}
       <Link href={href} className="shrink-0">
-        {avatar ? (
+        {avatar && !imgFailed ? (
           <picture>
             {thumbnail && <source type="image/webp" srcSet={thumbnail} />}
             <img
@@ -596,6 +613,7 @@ function ListCard({
               height={56}
               loading="lazy"
               decoding="async"
+              onError={() => setImgFailed(true)}
               className="h-14 w-14 rounded-full object-cover"
             />
           </picture>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminAPI, logAdminAction, hasAPIScope, type GuardSuccess } from "@/lib/auth/api-guard";
+import { getSession } from "@/lib/auth/dal";
 import { withErrorHandler, AppError, ErrorCode } from "@/lib/errors";
 import { safeQueryOne } from "@/lib/infra/guards";
 import { z } from "zod";
@@ -12,6 +13,68 @@ const BodySchema = z.object({
   targetUserId: z.string().min(1).optional(),
   targetId: z.string().min(1).optional(),
   targetType: z.enum(["user", "consultant", "ai"]).default("user"),
+  reason: z.string().trim().min(5, "Reason must be at least 5 characters").max(300),
+  ticketRef: z.string().trim().max(80).optional(),
+  mode: z.enum(["readonly", "full"]).default("readonly"),
+});
+
+// AUDIT-17E: Server-authoritative impersonation session status (+ ?history=1).
+export const GET = withErrorHandler(async (req: Request) => {
+  const guard = await requireAdminAPI("SUPER_ADMIN");
+  if (!guard.ok) return guard.response;
+  const { admin, userId: adminId } = guard;
+
+  const url = new URL(req.url);
+  if (url.searchParams.get("history") === "1") {
+    const { data: history, error: histErr } = await admin
+      .from("ImpersonationSession")
+      .select("id, admin_id, target_id, target_type, reason, ticket_ref, mode, status, created_at, expires_at, ended_at, termination_reason")
+      .order("created_at", { ascending: false })
+      .limit(25);
+    if (histErr) {
+      return NextResponse.json(
+        { history: [] },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+    return NextResponse.json(
+      { history: history ?? [] },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
+  const { data: session, error } = await admin
+    .from("ImpersonationSession")
+    .select("id, target_id, target_type, reason, mode, status, created_at, expires_at")
+    .eq("admin_id", adminId)
+    .eq("status", "active")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !session) {
+    return NextResponse.json(
+      { active: false, session: null },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
+  if (new Date(session.expires_at).getTime() <= Date.now()) {
+    await admin
+      .from("ImpersonationSession")
+      .update({ status: "expired", ended_at: new Date().toISOString(), termination_reason: "expired" })
+      .eq("id", session.id)
+      .eq("admin_id", adminId);
+    return NextResponse.json(
+      { active: false, session: null },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+
+  return NextResponse.json(
+    { active: true, session },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 });
 
 export const POST = withErrorHandler(async (req: Request) => {
@@ -23,6 +86,10 @@ export const POST = withErrorHandler(async (req: Request) => {
   if (!hasAPIScope(guard as GuardSuccess, "impersonate:session")) {
     throw new AppError("API key missing scope impersonate:session", 403, ErrorCode.AUTH_FORBIDDEN);
   }
+  const session = await getSession();
+  if (session.kind === "authenticated" && session.mfaRequired && session.aal !== "aal2") {
+    throw new AppError("Two-factor verification required before starting impersonation.", 403, ErrorCode.AUTH_FORBIDDEN);
+  }
   const { admin, userId: adminId } = guard;
 
   let body: unknown;
@@ -32,10 +99,11 @@ export const POST = withErrorHandler(async (req: Request) => {
 
   const parsed = BodySchema.safeParse(body);
   if (!parsed.success) {
-    throw new AppError("targetUserId or targetId is required", 400, ErrorCode.VALIDATION_INPUT);
+    const msg = parsed.error.issues[0]?.message ?? "Invalid impersonation payload";
+    throw new AppError(msg, 400, ErrorCode.VALIDATION_INPUT);
   }
 
-  const { targetType } = parsed.data;
+  const { targetType, mode, reason, ticketRef } = parsed.data;
   const targetId = parsed.data.targetUserId ?? parsed.data.targetId;
   if (!targetId) throw new AppError("targetUserId or targetId is required", 400, ErrorCode.VALIDATION_INPUT);
   // AI consultants are keyed by a TEXT slug (`ai-astro-arjun`), not a User uuid;
@@ -80,13 +148,44 @@ export const POST = withErrorHandler(async (req: Request) => {
     throw new AppError("Cannot impersonate another SUPER_ADMIN", 403, ErrorCode.AUTH_FORBIDDEN);
   }
 
+  // Close any prior active session for this admin so two active sessions cannot coexist.
+  await admin
+    .from("ImpersonationSession")
+    .update({
+      status: "stopped",
+      ended_at: new Date().toISOString(),
+      termination_reason: "superseded",
+    })
+    .eq("admin_id", adminId)
+    .eq("status", "active");
+
+  const { data: created, error: insertErr } = await admin
+    .from("ImpersonationSession")
+    .insert({
+      admin_id: adminId,
+      target_id: targetId,
+      target_type: targetType,
+      reason,
+      ticket_ref: ticketRef || null,
+      mode,
+      status: "active",
+      expires_at: expiresAt,
+    })
+    .select("id")
+    .maybeSingle();
+
+  if (insertErr || !created?.id) {
+    throw new AppError("Failed to persist impersonation session", 500);
+  }
+  const sessionId = created.id;
+
   await logAdminAction(admin, {
     adminId, action: targetType === "consultant" ? "IMPERSONATE_CONSULTANT_START" : "IMPERSONATE_START",
-    targetType, targetId, metadata: { startedAt: new Date().toISOString(), expiresAt, targetEmail: target.email },
+    targetType, targetId, metadata: { startedAt: new Date().toISOString(), expiresAt, reason, ticketRef: ticketRef || null, mode, sessionId, targetEmail: target.email },
   });
 
   return NextResponse.json({
-    success: true, targetType, targetUserId: targetId, targetEmail: target.email,
+    success: true, sessionId, mode, targetType, targetUserId: targetId, targetEmail: target.email,
     targetName: target.name ?? target.username, expiresAt,
   });
 });
@@ -104,6 +203,35 @@ export const DELETE = withErrorHandler(async (req: Request) => {
   const guard = await requireAdminAPI("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
   const { admin, userId: adminId } = guard;
+
+  // P1: Remote per-ID session revocation for Super Admins.
+  const url = new URL(req.url);
+  const revokeSessionId = url.searchParams.get("sessionId")?.trim();
+  if (revokeSessionId) {
+    if (!UUID_RE.test(revokeSessionId)) {
+      throw new AppError("Invalid sessionId", 400, ErrorCode.VALIDATION_INPUT);
+    }
+    const { error: revErr } = await admin
+      .from("ImpersonationSession")
+      .update({
+        status: "revoked",
+        ended_at: new Date().toISOString(),
+        termination_reason: "remote_admin_revoke",
+      })
+      .eq("id", revokeSessionId)
+      .eq("status", "active");
+    if (revErr) {
+      throw new AppError("Failed to revoke session", 500);
+    }
+    await logAdminAction(admin, {
+      adminId,
+      action: "IMPERSONATE_REVOKE",
+      targetType: "impersonation_session",
+      targetId: revokeSessionId,
+      metadata: { revokedAt: new Date().toISOString() },
+    });
+    return NextResponse.json({ success: true, action: "IMPERSONATE_REVOKE", sessionId: revokeSessionId });
+  }
 
   let body: unknown = {};
   try {
@@ -125,6 +253,20 @@ export const DELETE = withErrorHandler(async (req: Request) => {
       : targetType === "consultant"
         ? "IMPERSONATE_CONSULTANT_STOP"
         : "IMPERSONATE_STOP";
+
+  try {
+    await admin
+      .from("ImpersonationSession")
+      .update({
+        status: "stopped",
+        ended_at: new Date().toISOString(),
+        termination_reason: "admin_stop",
+      })
+      .eq("admin_id", adminId)
+      .eq("status", "active");
+  } catch {
+    // Non-fatal if migration 20261230000100_impersonation_sessions.sql is not yet applied.
+  }
 
   await logAdminAction(admin, {
     adminId,

@@ -2,6 +2,7 @@
 import {NextResponse} from "next/server";
 import {createAdminClient, createServerClientFromCookies} from "@zeal/database/server";
 import {getPlatformSettings} from "@/lib/config/platform-settings";
+import { resolveEffectiveUser } from "@/lib/auth/impersonation-server";
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +16,18 @@ export async function GET() {
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const callerRole = (user.app_metadata as { role?: string } | undefined)?.role ?? null;
+  const identity = await resolveEffectiveUser(user.id, callerRole);
+  if (identity.status === "unavailable") {
+    return NextResponse.json({ error: "Impersonation service unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+  }
+  const effectiveUserId = identity.effectiveUserId;
 
   // The payout form enforces this floor, so it has to come from the same place
   // the API checks it — a client-side constant drifts the moment an operator
   // raises the minimum in Admin Settings.
   const [{ data: walletRaw, error: walletError }, settings] = await Promise.all([
-    supabase.from("Wallet").select("id, balance, escrow, pendingOut").eq("userId", user.id).maybeSingle(),
+    supabase.from("Wallet").select("id, balance, escrow, pendingOut").eq("userId", effectiveUserId).maybeSingle(),
     getPlatformSettings(createAdminClient()),
   ]);
   if (walletError) return NextResponse.json({ error: "Could not load earnings" }, { status: 503 });
@@ -28,7 +35,7 @@ export async function GET() {
   const wallet = walletRaw as WalletRow | null;
   if (!wallet) {
     return NextResponse.json({
-      userId: user.id,
+      userId: effectiveUserId,
       balance: 0,
       escrow: 0,
       pendingOut: 0,

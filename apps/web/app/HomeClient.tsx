@@ -435,7 +435,7 @@ function AICard({
   const initial = consultant.name.charAt(0).toUpperCase();
   return (
     <motion.article
-      initial={{ opacity: 0, y: 16 }}
+      initial={false}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "0px", amount: "some" }}
       transition={{ duration: 0.5, delay: Math.min(index * 0.06, 0.3) }}
@@ -716,7 +716,7 @@ function PostCard({ post }: { post: Post }) {
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 10 }}
+      initial={false}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "0px", amount: "some" }}
       transition={{ duration: 0.5 }}
@@ -814,7 +814,7 @@ function HowItWorks() {
       {steps.map(({ n, title, body, Icon }, i) => (
         <motion.div
           key={n}
-          initial={{ opacity: 0, y: 16 }}
+          initial={false}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "0px", amount: "some" }}
           transition={{ duration: 0.5, delay: i * 0.1 }}
@@ -1452,7 +1452,7 @@ export function HomeClient({
           />
         ) : (
           <motion.div
-            initial="hidden"
+            initial={false}
             whileInView="show"
             viewport={{ once: true, margin: "0px", amount: "some" }}
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
@@ -1460,7 +1460,7 @@ export function HomeClient({
             {experts.slice(0, 8).map((ex, i) => (
               <motion.div
                 key={ex.id}
-                initial={{ opacity: 0, y: 16 }}
+                initial={false}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "0px", amount: "some" }}
                 transition={{

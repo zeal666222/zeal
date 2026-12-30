@@ -32,6 +32,12 @@ const SavedMemoriesPanel = dynamic(() =>
 const PersonalInstructionsPanel = dynamic(() =>
   import("@/components/chat/PersonalInstructionsPanel").then((m) => m.PersonalInstructionsPanel),
 );
+const MfaEnrollment = dynamic(() =>
+  import("@/components/auth/MfaEnrollment").then((m) => m.MfaEnrollment),
+);
+const ChangePasswordCard = dynamic(() =>
+  import("@/components/profile/ChangePasswordCard").then((m) => m.ChangePasswordCard),
+);
 
 interface SelfProfile {
   id: string;
@@ -506,13 +512,8 @@ function ProfileContent() {
               transition={{ duration: 0.25 }}
               className="max-w-2xl space-y-4"
             >
-              <div className="flex items-center gap-3 p-5 rounded-3xl border border-border bg-surface hover:border-[var(--color-primary)]/40 transition-colors">
-                <Shield size={20} className="text-[var(--color-primary)]" />
-                <div className="flex-1">
-                  <p className="text-sm font-black text-foreground">Two-factor authentication</p>
-                  <p className="text-xs text-muted-foreground">Add an extra layer of security</p>
-                </div>
-              </div>
+              <MfaEnrollment />
+              <ChangePasswordCard />
 
               <AccountDataSettings />
               <SavedMemoriesPanel />

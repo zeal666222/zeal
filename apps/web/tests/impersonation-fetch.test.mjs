@@ -30,3 +30,10 @@ test("allows intended same-origin target-user and consultant API requests", () =
   assert.equal(shouldAttachImpersonationHeader("/api/chat/messages", ORIGIN), true);
   assert.equal(shouldAttachImpersonationHeader("/api/notifications", ORIGIN), true);
 });
+
+test("blocks sensitive delete, export, and wallet mutation endpoints during impersonation", () => {
+  assert.equal(shouldAttachImpersonationHeader("/api/users/me/delete", "https://zeal.app"), false);
+  assert.equal(shouldAttachImpersonationHeader("/api/users/me/export", "https://zeal.app"), false);
+  assert.equal(shouldAttachImpersonationHeader("/api/wallet/topup", "https://zeal.app"), false);
+  assert.equal(shouldAttachImpersonationHeader("/api/wallet/debit", "https://zeal.app"), false);
+});

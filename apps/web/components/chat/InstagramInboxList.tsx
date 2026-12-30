@@ -214,11 +214,22 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-surface-raised rounded-xl border border-border">
+        <div className="flex gap-1 p-1 bg-surface-raised rounded-xl border border-border overflow-x-auto">
           {TABS.filter((tab) => tab.key !== "unread" || hasUnreadCounts || activeTab === "unread").map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
-            const count = tab.key === "ai" ? aiCount : tab.key === "human" ? humanCount : tab.key === "unread" ? totalUnread : conversations.length;
+            const count =
+              tab.key === "ai"
+                ? aiCount
+                : tab.key === "human"
+                  ? humanCount
+                  : tab.key === "unread"
+                    ? totalUnread
+                    : tab.key === "archived"
+                      ? activeTab === "archived"
+                        ? remoteResults.length
+                        : 0
+                      : conversations.length;
             return (
               <button
                 key={tab.key}
@@ -249,7 +260,7 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
       </div>
 
       {/* Conversation list */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
+      <div className="flex-1 overflow-y-auto custom-scrollbar pb-[calc(max(env(safe-area-inset-bottom),12px)+100px)] md:pb-6">
         {error && <p className="px-5 py-3 text-sm text-muted-foreground" role="status">
           {error} <button type="button" className="underline" onClick={() => void refresh()}>Retry</button>
         </p>}
