@@ -175,7 +175,12 @@ export const POST = withErrorHandler(async (req: Request) => {
     .maybeSingle();
 
   if (insertErr || !created?.id) {
-    throw new AppError("Failed to persist impersonation session", 500);
+    throw new AppError(
+      insertErr?.message
+        ? `Failed to persist impersonation session: ${insertErr.message}`
+        : "Failed to persist impersonation session",
+      500,
+    );
   }
   const sessionId = created.id;
 

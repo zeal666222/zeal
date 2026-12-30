@@ -144,7 +144,9 @@ export default function ImpersonatePage() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        toast({ title: (err as { error?: string }).error || "Failed", variant: "destructive" });
+        const rawErr = (err as { error?: string | { message?: string } }).error;
+      const errMsg = typeof rawErr === "string" ? rawErr : rawErr?.message || "Failed";
+      toast({ title: errMsg, variant: "destructive" });
         return;
       }
       const r = await res.json();
