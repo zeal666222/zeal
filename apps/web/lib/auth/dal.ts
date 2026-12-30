@@ -25,7 +25,14 @@ export type AppRole =
 
 export type AuthState =
   | { kind: "anonymous" }
-  | { kind: "authenticated"; user: User; role: AppRole; hasMfa: boolean };
+  | {
+      kind: "authenticated";
+      user: User;
+      role: AppRole;
+      hasMfa: boolean;
+      aal: "aal1" | "aal2";
+      mfaRequired: boolean;
+    };
 
 const ROLE_LEVEL: Record<AppRole, number> = {
   VIEWER: 10,
@@ -49,11 +56,6 @@ function readRoleFromClaims(user: User): AppRole {
   return "USER";
 }
 
-function readAal(user: User): string {
-  const anyUser = user as unknown as { aal?: string };
-  return String(anyUser.aal ?? "aal1");
-}
-
 /**
  * getSession — memoized per request.
  * One Supabase auth.getUser() call per request regardless of how many
@@ -65,11 +67,27 @@ export const getSession = cache(async (): Promise<AuthState> => {
 
   if (error || !user) return { kind: "anonymous" };
 
+  let aal: "aal1" | "aal2" = "aal1";
+  let mfaRequired = false;
+  try {
+    const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aalData?.currentLevel === "aal2") {
+      aal = "aal2";
+    }
+    if (aalData?.nextLevel === "aal2" && aalData?.currentLevel !== "aal2") {
+      mfaRequired = true;
+    }
+  } catch {
+    // Fail closed to aal1 if assurance check cannot be completed.
+  }
+
   return {
     kind: "authenticated",
     user,
     role: readRoleFromClaims(user),
-    hasMfa: readAal(user) === "aal2",
+    hasMfa: aal === "aal2",
+    aal,
+    mfaRequired,
   };
 });
 
@@ -102,12 +120,14 @@ export async function requireRole(minRole: AppRole) {
 }
 
 /**
- * requireMfa — AAL2 step-up check. Redirects to /mfa-challenge if AAL1 only.
- * Use before destructive actions (wallet withdraw, admin mutations).
+ * requireMfa — AAL2 step-up check.
+ * Redirects to /mfa-challenge only when the user has an enrolled verified MFA
+ * factor (nextLevel === "aal2") and the current session is still AAL1.
+ * Users without enrolled MFA are not sent into an unusable challenge loop.
  */
 export async function requireMfa() {
   const state = await requireSession();
-  if (!state.hasMfa) {
+  if (state.mfaRequired && state.aal !== "aal2") {
     redirect("/mfa-challenge");
   }
   return state;

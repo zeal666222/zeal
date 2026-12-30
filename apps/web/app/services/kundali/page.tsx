@@ -311,14 +311,10 @@ function buildShareUrl(k: KundaliResult): string {
   return `${base}?${DEEP_LINK_KEY}=${encodeDeepLink(k)}`;
 }
 
-function writeDeepLink(k: KundaliResult): void {
-  try {
-    const url = new URL(window.location.href);
-    url.searchParams.set(DEEP_LINK_KEY, encodeDeepLink(k));
-    window.history.replaceState(null, "", url.toString());
-  } catch {
-    // URL update is best-effort — never break the flow for it.
-  }
+function writeDeepLink(_k: KundaliResult): void {
+  // Privacy fix (#8): do not automatically write personal birth details
+  // (name, DOB, time, place) into the browser URL query string.
+  clearDeepLink();
 }
 
 function clearDeepLink(): void {

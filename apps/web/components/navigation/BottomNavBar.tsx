@@ -91,7 +91,7 @@ function DockItem({ href, icon: Icon, label, active, badge = 0 }: DockItemProps)
       </motion.span>
 
       <span
-        className="relative z-10 text-[9.5px] font-black uppercase tracking-[0.14em] transition-colors duration-200"
+        className="relative z-10 text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.06em] sm:tracking-[0.14em] transition-colors duration-200 whitespace-nowrap"
         style={{ color: active ? "var(--appdock-accent)" : "var(--appdock-muted)" }}
       >
         {label}
@@ -261,7 +261,7 @@ function AccountBottomNav({ userId }: { userId?: string | null }) {
             />
 
             {/* Tab row */}
-            <div className="relative flex h-full items-center px-2">
+            <div className="relative flex h-full items-center px-1 sm:px-2">
               <DockItem href="/" icon={Home} label="Home" active={isHome && !isServices} />
               <DockItem href="/explore" icon={Compass} label="Explore" active={isExplore} />
 
@@ -269,10 +269,9 @@ function AccountBottomNav({ userId }: { userId?: string | null }) {
                   The brand orb itself is drawn in a non-clipped overlay below. */}
               <div className="relative flex h-full flex-1 items-center justify-center">
                 <span
-                  className="relative z-10 text-[9.5px] font-black uppercase tracking-[0.14em] transition-colors duration-200"
+                  className="relative z-10 text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-[0.06em] sm:tracking-[0.14em] transition-colors duration-200 whitespace-nowrap"
                   style={{
                     color: isServices ? "var(--appdock-accent)" : "var(--appdock-muted)",
-                    letterSpacing: "0.14em",
                   }}
                 >
                   Services

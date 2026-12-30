@@ -10,7 +10,7 @@ export function PWAInstallBanner() {
   if (!isInstallable || dismissed) return null;
 
   return (
-    <div className="fixed bottom-20 left-3 right-3 sm:bottom-4 sm:left-auto sm:right-4 sm:w-80 z-[60] animate-in slide-in-from-bottom-4 fade-in duration-300">
+    <div className="fixed bottom-[calc(max(env(safe-area-inset-bottom),12px)+112px)] left-3 right-3 sm:bottom-4 sm:left-auto sm:right-4 sm:w-80 z-[60] animate-in slide-in-from-bottom-4 fade-in duration-300">
       <div className="bg-surface-raised border border-border rounded-2xl p-4 shadow-2xl backdrop-blur-xl flex items-start gap-3">
         <div className="w-10 h-10 rounded-xl bg-[var(--color-primary)]/15 flex items-center justify-center shrink-0">
           <Download size={18} className="text-[var(--color-primary)]" />

@@ -54,7 +54,7 @@ export function SlotPicker({
 
   const dateStr = useMemo(() => date.toISOString().slice(0, 10), [date]);
 
-  const { data, error, isFetching: loading, refetch } = useQuery({
+  const { data, error, isLoading: loading, refetch } = useQuery({
     queryKey: ["booking-availability", consultantId, dateStr, durationMinutes],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ consultantId, date: dateStr, durationMinutes: String(durationMinutes) });

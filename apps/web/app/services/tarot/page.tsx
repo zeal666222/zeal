@@ -34,7 +34,7 @@ const SPREAD_DESCRIPTIONS: Record<SpreadName, string> = {
   single: "One card. One truth. Perfect for everyday guidance.",
   three: "Past, Present, Future — the classic timeline reading.",
   love: "5 cards to understand the depth of love and relationships.",
-  celtic: "A focused 5-card Celtic Cross for deeper insight.",
+  celtic: "A full 10-card Celtic Cross for deeper insight.",
 };
 
 const GALLERY_IMAGE_SIZES = [
@@ -276,10 +276,10 @@ export default function TarotPage() {
             return (
               <motion.div
                 key={card.id}
-                initial={{ opacity: 0, y: 20 }}
+                initial={false}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ delay: card.number * 0.05 }}
+                transition={{ delay: Math.min(card.number * 0.02, 0.2) }}
                 whileHover={{ y: -8, scale: 1.03 }}
                 className="group relative"
               >

@@ -98,6 +98,22 @@ export async function POST(req: Request) {
   if (!auth.userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const supabaseCheck = await createServerClientFromCookies();
+  const { data: { user: authUser } } = await supabaseCheck.auth.getUser();
+  const callerRole = (authUser?.app_metadata as { role?: string } | undefined)?.role ?? null;
+  if (callerRole === "SUPER_ADMIN") {
+    const { resolveEffectiveUser, isReadOnlyMutationBlocked } = await import("@/lib/auth/impersonation-server");
+    const identity = await resolveEffectiveUser(auth.userId, callerRole);
+    if (identity.status === "unavailable") {
+      return NextResponse.json({ error: "Impersonation service unavailable" }, { status: 503 });
+    }
+    if (isReadOnlyMutationBlocked(identity, "POST")) {
+      return NextResponse.json(
+        { error: "Read-only impersonation cannot modify data", code: "IMPERSONATION_READ_ONLY" },
+        { status: 403 },
+      );
+    }
+  }
   const userId = auth.userId;
 
   let body: unknown;

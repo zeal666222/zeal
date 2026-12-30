@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUserAPI } from "@/lib/auth/api-guard";
+import { resolveEffectiveUser } from "@/lib/auth/impersonation-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -62,6 +63,16 @@ export async function POST(req: Request) {
   const guard = await requireUserAPI();
   if (!guard.ok) return guard.response;
   const { userId, admin } = guard;
+  const identity = await resolveEffectiveUser(userId, guard.role);
+  if (identity.status === "unavailable") {
+    return NextResponse.json({ error: "Impersonation service unavailable" }, { status: 503 });
+  }
+  if (identity.impersonating) {
+    return NextResponse.json(
+      { error: "Push subscriptions cannot be modified during impersonation", code: "IMPERSONATION_SENSITIVE_ACTION_BLOCKED" },
+      { status: 403 },
+    );
+  }
 
   let raw: unknown;
   try {
@@ -121,6 +132,16 @@ export async function DELETE(req: Request) {
   const guard = await requireUserAPI();
   if (!guard.ok) return guard.response;
   const { userId, admin } = guard;
+  const identity = await resolveEffectiveUser(userId, guard.role);
+  if (identity.status === "unavailable") {
+    return NextResponse.json({ error: "Impersonation service unavailable" }, { status: 503 });
+  }
+  if (identity.impersonating) {
+    return NextResponse.json(
+      { error: "Push subscriptions cannot be modified during impersonation", code: "IMPERSONATION_SENSITIVE_ACTION_BLOCKED" },
+      { status: 403 },
+    );
+  }
 
   let raw: unknown;
   try {

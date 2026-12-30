@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import { useEffect, useState } from "react";
 import {motion} from "framer-motion";
 import { Check, Loader2, Megaphone } from "lucide-react";
 
@@ -15,9 +15,30 @@ export default function AdminBroadcastPage() {
   const [segment, setSegment] = useState("all");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [counts, setCounts] = useState<{ all: number; users: number; consultants: number } | null>(null);
+  const [recipients, setRecipients] = useState<Array<{ id: string; name: string; role: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/admin/broadcast?segment=${encodeURIComponent(segment)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (data.counts) setCounts(data.counts);
+        if (Array.isArray(data.recipients)) setRecipients(data.recipients);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [segment]);
 
   const handleSend = async () => {
-    if (!message.trim()) return;
+    const trimmed = message.trim();
+    if (!trimmed || sending) return;
+    if (segment === "all" && !window.confirm("Send this broadcast to ALL users on the platform?")) {
+      return;
+    }
     setSending(true);
     setResult(null);
 
@@ -25,18 +46,24 @@ export default function AdminBroadcastPage() {
       const res = await fetch("/api/admin/broadcast", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: message.trim(), segment }),
+        body: JSON.stringify({ message: trimmed, segment }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error("Broadcast failed");
+        throw new Error(typeof data.error === "string" ? data.error : `Broadcast failed (HTTP ${res.status})`);
       }
 
-      const data = await res.json();
-      setResult(`Sent to ${data.sent} recipient${data.sent !== 1 ? "s" : ""}`);
+      if (data.sent === 0) {
+        setResult("No eligible recipients found for this audience.");
+      } else {
+        setResult(
+          `Sent to ${data.sent} recipient${data.sent !== 1 ? "s" : ""}${data.pushDispatched ? " (push dispatch started)" : ""}`,
+        );
+      }
       setMessage("");
     } catch (err) {
-      setResult("Failed to send broadcast");
+      setResult(err instanceof Error ? err.message : "Failed to send broadcast");
     } finally {
       setSending(false);
     }
@@ -86,9 +113,34 @@ export default function AdminBroadcastPage() {
                 }`}
               >
                 {s.label}
+                {counts && (
+                  <span className="ml-1.5 text-xs opacity-75">
+                    ({counts[s.value as keyof typeof counts]})
+                  </span>
+                )}
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="rounded-xl bg-surface border border-border p-3">
+          <p className="text-xs font-medium text-muted-foreground mb-2">
+            Recipients ({recipients.length}{counts && counts[segment as keyof typeof counts] > recipients.length ? ` of ${counts[segment as keyof typeof counts]}` : ""})
+          </p>
+          {recipients.length === 0 ? (
+            <p className="text-xs text-muted-foreground/70">No recipients found for this audience.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+              {recipients.map((r) => (
+                <span
+                  key={r.id}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-raised border border-border text-[11px] text-foreground"
+                >
+                  {r.name}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <motion.button

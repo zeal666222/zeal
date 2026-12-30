@@ -850,7 +850,12 @@ function ReadingPhase({
         </div>
         {aiSynthesis ? (
           <div className="prose prose-sm prose-invert max-w-none">
-            <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{aiSynthesis}</p>
+            <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
+              {aiSynthesis
+                .replace(/^#{1,6}\s+/gm, "")
+                .replace(/\*\*(.*?)\*\*/g, "$1")
+                .replace(/\*(.*?)\*/g, "$1")}
+            </p>
           </div>
         ) : loadingAI ? (
           <div className="space-y-2">

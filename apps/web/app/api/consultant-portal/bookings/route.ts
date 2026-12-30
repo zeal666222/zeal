@@ -1,6 +1,7 @@
 // apps/admin/app/api/consultant/bookings/route.ts
 import {NextResponse} from "next/server";
 import {createServerClientFromCookies} from "@zeal/database/server";
+import { resolveEffectiveUser } from "@/lib/auth/impersonation-server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +15,14 @@ export async function GET() {
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const callerRole = (user.app_metadata as { role?: string } | undefined)?.role ?? null;
+  const identity = await resolveEffectiveUser(user.id, callerRole);
+  if (identity.status === "unavailable") {
+    return NextResponse.json({ error: "Impersonation service unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+  }
 
   const { data: consultant, error: consultantError } = await supabase
-    .from("Consultant").select("id").eq("userId", user.id).maybeSingle();
+    .from("Consultant").select("id").eq("userId", identity.effectiveUserId).maybeSingle();
   if (consultantError) return NextResponse.json({ error: "Could not load bookings" }, { status: 503 });
   if (!consultant) return NextResponse.json({ bookings: [] });
 

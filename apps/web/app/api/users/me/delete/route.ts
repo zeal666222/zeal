@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import {createAdminClient} from "@zeal/database/server";
-import {getUserId} from "@/lib/auth";
+import {getSession} from "@/lib/auth/dal";
 import {withErrorHandler, AppError, ErrorCode} from "@/lib/errors";
 import {audit, requestMeta} from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
 export const POST = withErrorHandler(async (req: Request) => {
-  const userId = await getUserId();
-  if (!userId) throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
+  const session = await getSession();
+  if (session.kind === "anonymous") throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
+  if (session.mfaRequired && session.aal !== "aal2") {
+    throw new AppError("Two-factor verification required before deleting your account.", 403, ErrorCode.AUTH_FORBIDDEN);
+  }
+  const userId = session.user.id;
 
   if (req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     throw new AppError("Expected a JSON request.", 415, ErrorCode.VALIDATION_INPUT);

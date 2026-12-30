@@ -92,18 +92,7 @@ export default async function ChatIndexPage({ searchParams }: ChatIndexProps) {
 
   const supabase = await createServerClientFromCookies();
   const { data: { user } } = await supabase.auth.getUser();
-  if (user) {
-    const { InstagramInboxList } = await import("@/components/chat/InstagramInboxList");
-    const inbox = <InstagramInboxList currentUserId={user.id} initialConversations={[]} />;
-    return isHumanChatMaintenanceEnabled()
-      ? <div className="flex h-full min-h-0 flex-col">
-          <HumanChatMaintenance />
-          <div className="min-h-0 flex-1">{inbox}</div>
-        </div>
-      : inbox;
-  }
-
-  return (
+  const emptyState = (
     <div className="flex-1 h-full flex flex-col items-center justify-center p-8 text-center bg-background relative overflow-hidden">
       {/* Subtle Background Glow */}
       <div className="absolute w-[450px] h-[450px] bg-purple-600/10 blur-[140px] rounded-full pointer-events-none" />
@@ -130,4 +119,15 @@ export default async function ChatIndexPage({ searchParams }: ChatIndexProps) {
       </div>
     </div>
   );
+
+  if (user && isHumanChatMaintenanceEnabled()) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <HumanChatMaintenance />
+        <div className="min-h-0 flex-1">{emptyState}</div>
+      </div>
+    );
+  }
+
+  return emptyState;
 }

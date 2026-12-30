@@ -6,15 +6,16 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Sparkles } from "lucide-react";
 import { SkeletonGrid } from "@zeal/ui";
-import { createServerClientFromCookies } from "@zeal/database/server";
+import { createClient } from "@supabase/supabase-js";
 import { CATEGORY_ID_TO_NAME } from "@/lib/services/slug";
 import { ZealChat } from "@/components/zeal/ZealChat";
 import { CategoryGridRealtime } from "./CategoryGridRealtime";
 import { FreeServicesGrid } from "@/components/shared/FreeServicesGrid";
 import { SEO } from "@/lib/seo/metadata";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+// AUDIT-26.4: category_counts() is strictly public, non-personalized aggregate
+// data — cache via ISR (60s) using an anonymous cookie-less Supabase client.
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: SEO.services.title,
@@ -24,7 +25,12 @@ export const metadata: Metadata = {
 
 async function getCategoryCounts() {
   try {
-    const supabase = await createServerClientFromCookies();
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !anonKey) return null;
+    const supabase = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const { data, error } = await supabase.rpc("category_counts");
     if (error) return null;
     const rows = (data ?? []) as Array<{

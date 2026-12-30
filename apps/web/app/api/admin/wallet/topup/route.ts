@@ -1,5 +1,6 @@
 import {NextResponse} from "next/server";
 import {requireAdminAPI, logAdminAction, hasAPIScope, type GuardSuccess} from "@/lib/auth/api-guard";
+import {getSession} from "@/lib/auth/dal";
 import {publishWalletBalance} from "@/lib/realtime/wallet";
 import {sendAdminBus} from "@/lib/realtime/admin-bus";
 import {isPaymentMaintenance, paymentMaintenanceResponse} from "@/lib/config/payment-maintenance";
@@ -40,6 +41,13 @@ export async function POST(req: Request) {
   if (!hasAPIScope(g as GuardSuccess, "wallet:credit")) {
     return NextResponse.json(
       { error: "API key missing scope wallet:credit", code: "SCOPE_DENIED" },
+      { status: 403 },
+    );
+  }
+  const session = await getSession();
+  if (session.kind === "authenticated" && session.mfaRequired && session.aal !== "aal2") {
+    return NextResponse.json(
+      { error: "Two-factor verification required before crediting a wallet.", code: "MFA_REQUIRED" },
       { status: 403 },
     );
   }
