@@ -25,6 +25,9 @@ export interface Env {
   AI_MOCK_SCENARIO?: string;
   // Opt in to the six source-versioned personas with the exact version.
   AI_CHAT_PERSONA_PILOT_VERSION?: string;
+  /** Guarded production test: "<persona version>:<user id>[,<user id>…]" gives that version to the named test
+   *  accounts only; every other user keeps the default persona. Set as a secret, never in wrangler.toml. */
+  AI_CHAT_PERSONA_TEST_SCOPE?: string;
   AI_CHAT_PRIVATE_KUNDALI?: string;
   AI_CHAT_SHARED_PROFILE?: string;
   /** "online" enables consented third-party geocoding; anything else stays offline. */
@@ -37,7 +40,8 @@ export interface Env {
   AI_LIVE_TEST_MAX_TOKENS_PER_DAY?: string;
   AI_LIVE_TEST_MAX_OUTPUT_TOKENS?: string;
   AI_CHART_INTERPRETATION_MODE?: string;
-  /** "approved-v1" enables LLM narration of verified D1/D9 facts; also needs DB approval + consent receipts. */
+  /** "approved-v1" enables LLM narration of verified D1/D9 facts; "consultation-v1" instead answers a chart turn with
+   *  the one persona call carrying those facts (template as fallback). Both need DB approval + consent receipts. */
   AI_CHART_NARRATION?: string;
   AI_CHART_INTERPRETATION_POLICY?: string;
   AI_CHART_INTERPRETATION_APPROVED_MODEL?: string;

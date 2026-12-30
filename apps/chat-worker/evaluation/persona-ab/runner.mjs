@@ -378,7 +378,7 @@ const maxCostMicrousd9j = 7_000_000;
 function graphDb9j() {
   const db = new DatabaseSync(":memory:");
   for (const file of ["001_schema.sql", "003_consultant_identity.sql", "008_consultant_knowledge_graph.sql",
-    "009_consultant_graph_roster.sql", "010_consultant_graph_release.sql"]) {
+    "009_consultant_graph_roster.sql", "010_consultant_graph_release.sql", "014_platform_hinglish.sql"]) {
     db.exec(readFileSync(new URL("../../migrations/" + file, import.meta.url), "utf8"));
   }
   return db;

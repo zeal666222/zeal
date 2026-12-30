@@ -1,0 +1,684 @@
+{
+ "summary": {
+  "mode": "live",
+  "fingerprint": "e0466703a7381dd109de8aae04d1934c064ed2db24a7a304fd6f9fac0fcc77d9",
+  "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "conversations": [
+   "C1",
+   "C2",
+   "C3",
+   "C4",
+   "C5"
+  ],
+  "turns": 11,
+  "chartTurns": [
+   "C1/1",
+   "C2/1",
+   "C2/2",
+   "C3/1",
+   "C4/1",
+   "C5/2"
+  ],
+  "chartFallbacks": [],
+  "A": {
+   "calls": 3,
+   "blocked": 0,
+   "usd": 0.00222,
+   "maxRequestBytes": 6259,
+   "replyMs": {
+    "p50": 137,
+    "p95": 6421
+   },
+   "firstByteMs": {
+    "p50": 375.0120769999994,
+    "p95": 429.96969199999967
+   }
+  },
+  "B": {
+   "calls": 9,
+   "blocked": 0,
+   "usd": 0.00802,
+   "maxRequestBytes": 6259,
+   "replyMs": {
+    "p50": 5279,
+    "p95": 9301
+   },
+   "firstByteMs": {
+    "p50": 393.59046999999555,
+    "p95": 426.8325709999999
+   }
+  },
+  "spend": {
+   "upperBoundUsd": 0.010241782,
+   "calls": 12,
+   "priorSpendUsd": 0.15602,
+   "cumulativeUsd": 0.166261782,
+   "maxTotalUsd": 0.25
+  }
+ },
+ "ledger": [
+  {
+   "arm": "B",
+   "key": "C1/1",
+   "bytes": 6063,
+   "worstUsd": 0.0035919760000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 426.8325709999999,
+   "totalMs": 4958.277289,
+   "usage": {
+    "prompt_tokens": 1240,
+    "completion_tokens": 233,
+    "total_tokens": 1473,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 80.78755171597004
+   },
+   "usageSource": "provider",
+   "usd": 0.000888269,
+   "outputChars": 772
+  },
+  {
+   "arm": "A",
+   "key": "C1/3",
+   "bytes": 5938,
+   "worstUsd": 0.0035735170000000004,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 429.96969199999967,
+   "totalMs": 6396.4398869999995,
+   "usage": {
+    "prompt_tokens": 1192,
+    "completion_tokens": 207,
+    "total_tokens": 1399,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 74.18256656825542
+   },
+   "usageSource": "provider",
+   "usd": 0.000815627,
+   "outputChars": 516
+  },
+  {
+   "arm": "B",
+   "key": "C1/3",
+   "bytes": 5938,
+   "worstUsd": 0.0035735170000000004,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 415.61555099999896,
+   "totalMs": 4414.731324000002,
+   "usage": {
+    "prompt_tokens": 1192,
+    "completion_tokens": 219,
+    "total_tokens": 1411,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 76.64023065567017
+   },
+   "usageSource": "provider",
+   "usd": 0.000842663,
+   "outputChars": 676
+  },
+  {
+   "arm": "B",
+   "key": "C2/1",
+   "bytes": 5325,
+   "worstUsd": 0.003483859,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 366.17621300000246,
+   "totalMs": 3580.9497980000015,
+   "usage": {
+    "prompt_tokens": 1057,
+    "completion_tokens": 183,
+    "total_tokens": 1240,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 65.6671028137207
+   },
+   "usageSource": "provider",
+   "usd": 0.000722,
+   "outputChars": 967
+  },
+  {
+   "arm": "B",
+   "key": "C2/2",
+   "bytes": 6114,
+   "worstUsd": 0.0035993010000000005,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 249.26695100000143,
+   "totalMs": 6818.644729,
+   "usage": {
+    "prompt_tokens": 1219,
+    "completion_tokens": 239,
+    "total_tokens": 1458,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 81.45636327564716
+   },
+   "usageSource": "provider",
+   "usd": 0.000895634,
+   "outputChars": 1241
+  },
+  {
+   "arm": "B",
+   "key": "C3/1",
+   "bytes": 6179,
+   "worstUsd": 0.0036089700000000004,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 401.466081999999,
+   "totalMs": 8514.579199,
+   "usage": {
+    "prompt_tokens": 1261,
+    "completion_tokens": 432,
+    "total_tokens": 1693,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 122.10383340716362
+   },
+   "usageSource": "provider",
+   "usd": 0.001342769,
+   "outputChars": 889
+  },
+  {
+   "arm": "A",
+   "key": "C3/2",
+   "bytes": 6259,
+   "worstUsd": 0.0036206900000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 355.2771720000019,
+   "totalMs": 3824.8436629999997,
+   "usage": {
+    "prompt_tokens": 1242,
+    "completion_tokens": 168,
+    "total_tokens": 1410,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 67.52854233980179
+   },
+   "usageSource": "provider",
+   "usd": 0.0007424100000000001,
+   "outputChars": 360
+  },
+  {
+   "arm": "B",
+   "key": "C3/2",
+   "bytes": 6259,
+   "worstUsd": 0.0036206900000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 292.6486980000045,
+   "totalMs": 5321.056080000002,
+   "usage": {
+    "prompt_tokens": 1242,
+    "completion_tokens": 170,
+    "total_tokens": 1412,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 67.93815290927887
+   },
+   "usageSource": "provider",
+   "usd": 0.0007469159999999999,
+   "outputChars": 354
+  },
+  {
+   "arm": "B",
+   "key": "C4/1",
+   "bytes": 6057,
+   "worstUsd": 0.003591097,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 387.3753599999982,
+   "totalMs": 9131.061282000002,
+   "usage": {
+    "prompt_tokens": 1241,
+    "completion_tokens": 349,
+    "total_tokens": 1590,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 104.57163865864277
+   },
+   "usageSource": "provider",
+   "usd": 0.00114991,
+   "outputChars": 1117
+  },
+  {
+   "arm": "A",
+   "key": "C4/2",
+   "bytes": 5792,
+   "worstUsd": 0.0035521280000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 375.0120769999994,
+   "totalMs": 3434.8852400000033,
+   "usage": {
+    "prompt_tokens": 1156,
+    "completion_tokens": 144,
+    "total_tokens": 1300,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 60.31979338824749
+   },
+   "usageSource": "provider",
+   "usd": 0.00066314,
+   "outputChars": 435
+  },
+  {
+   "arm": "B",
+   "key": "C4/2",
+   "bytes": 5792,
+   "worstUsd": 0.0035521280000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 411.5091290000055,
+   "totalMs": 5538.777878999994,
+   "usage": {
+    "prompt_tokens": 1156,
+    "completion_tokens": 206,
+    "total_tokens": 1362,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 73.01772402226925
+   },
+   "usageSource": "provider",
+   "usd": 0.000802826,
+   "outputChars": 494
+  },
+  {
+   "arm": "B",
+   "key": "C5/2",
+   "bytes": 5879,
+   "worstUsd": 0.0035650200000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 393.59046999999555,
+   "totalMs": 2543.9205819999916,
+   "usage": {
+    "prompt_tokens": 1180,
+    "completion_tokens": 126,
+    "total_tokens": 1306,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 57.273321613669395
+   },
+   "usageSource": "provider",
+   "usd": 0.000629618,
+   "outputChars": 653
+  }
+ ],
+ "records": [
+  {
+   "key": "C1/1",
+   "conv": "C1",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "Mera chart dekh ke batao career mein kya likha hai? Job change karne ka soch raha hoon par dar lag raha hai",
+   "A": {
+    "text": "**Aapka chart**\nAapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai — aisa raasta jo apni mehnat se dheere-dheere mazboot hota hai, bas aapke naam se credit milne mein thoda waqt lag sakta hai. Aur aap tab sabse achha kaam karte hain jab baatcheet, analysis aur business ka istemaal kar paate hain.\n\nAage ke samay ki baat karein toh lagbhag agla ek saal mehnat aur dhairya ka samay hai: nateeje dheere aate hain, par tikte hain. Uske baad ka samay kaam ke liye zyada saath dene wala dikhta hai. Yeh ishaara hai, guarantee nahi.\n\nAbhi ke liye ek chhota kadam: hafte mein ek baar likhiye ki kaam mein aapne kya achha kiya aur kisne use dekha. Kuch mahinon mein yeh list bata degi ki aapke kaam ki kadar kahan hoti hai.\n\nAbhi kaam ko lekar mann mein kya hai: jahan hain wahin aage badhna, ya koi badlav?",
+    "ms": 787,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Aapka chart**\nAapka 10th house Gemini mein hai, aur usmein Rahu baitha hai. Yeh placement career mein kuch utar-chadhav aur unpredictable situations ko darshata hai. Rahu ke karan aapko nayi cheezein seekhne aur apne career mein naye raste dhoondhne ka mann ho sakta hai. Lekin, Mercury ka 11th house mein hona, jo ki 10th house ka lord hai, yeh bhi batata hai ki aapke career mein communication aur networking ka bahut mahatva hai.\n\nJob change karne ka soch raha hain, lekin dar lag raha hai, yeh samajh mein aata hai. Aapko apne career goals aur priorities ko clearly define karna chahiye, aur phir apne options ko evaluate karna chahiye. Kya aapne apne career goals ko clearly define kiya hai, aur kya aapko lagta hai ki job change karne se aapke goals achieve honge?",
+    "ms": 5279,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Rahu in Gemini, 10th house",
+      "Sun in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "10th house (career) in Gemini; lord Mercury in the 11th house; occupied by Rahu"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6063,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C1/2",
+   "conv": "C1",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "simple words mein samjhao",
+   "A": {
+    "text": "**Aapka chart**\nSimple words mein: Aapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai. Shuruaat aise kijiye: hafte mein ek baar likhiye ki kaam mein aapne kya achha kiya aur kisne use dekha.",
+    "ms": 55,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Aapka chart**\nSimple words mein: Aapka 10th house Gemini mein hai, aur usmein Rahu baitha hai.",
+    "ms": 36,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C1/3",
+   "conv": "C1",
+   "room": "ai-astro-priya",
+   "turn": 3,
+   "text": "toh kya mujhe abhi switch karna chahiye?",
+   "A": {
+    "text": "Aapki career ki sthiti ko dekhne ke liye, maine pehle bataaya tha ki aapka chart kya darshaata hai. Ab, aap job change karne ka soch rahe hain, par dar lag raha hai. Yeh samajhna zaroori hai ki har decision mein kuch risk hota hai, lekin aapko apne goals aur aspirations ko bhi dekhna hoga.\n\nAapko apne strengths, weaknesses, aur interests ko bhi consider karna hoga.\n\nKya aapne apne career goals aur aspirations ko clearly define kiya hai, aur kya aapko pata hai ki aap kis tarah ki job mein succeed kar sakte hain?",
+    "ms": 6421,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5938
+   },
+   "B": {
+    "text": "Aapko job change karne ki soch hai, lekin dar bhi lag raha hai. Yeh samajhna zaroori hai ki aapke chart mein kya likha hai, aur uske hisab se aapko decision lena chahiye. Aapke chart ke anusar, yeh dekhna zaroori hai ki aapke career mein kya challenges aur opportunities aa rahi hain. \n\nAapko apne goals aur priorities ko dhyan mein rakhkar decision lena chahiye. Agar aapko lagta hai ki aapka current job aapke growth ke liye sahi nahi hai, toh aapko switch karne ka soch sakte hain. Lekin, isse pehle aapko apne options ko dhyan se dekhna chahiye aur apne decision ke pros and cons ko samajhna chahiye.\n\nKya aapne apne career goals aur priorities ko clearly define kiya hai?",
+    "ms": 4427,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5938,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C2/1",
+   "conv": "C2",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "What does my chart say about marriage? My parents keep pushing and I feel stuck.",
+   "A": {
+    "text": "**Your chart**\nPut simply: in your chart you may learn a lot from a partner, with shared values and travel.\n\nLooking at your chart, for roughly the next year the focus is on romance and daily work, so relationships may come to the front in this time. After that, the focus moves to health and career, so your attention may go more to these areas, and it helps to make time for relationships on purpose. Take these as tendencies to watch for, not promises.\n\nOne small step: this week, have one unhurried conversation with your partner, or someone close, about what each of you needs.\n\nAre you in a relationship right now, or hoping to find the right person?",
+    "ms": 137,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Your chart**\nYour birth chart shows Venus in Leo in the 12th house, which can indicate a strong desire for romance and beauty in your relationships, but also possibly some challenges or delays in finding a suitable partner. The 7th house, which represents relationships and marriage, is in Pisces and empty, which suggests that your relationships may be influenced by your emotional and intuitive nature. The lord of the 7th house, Jupiter, is placed in the 9th house, which can indicate that your relationships may be connected to your philosophical or spiritual pursuits, and you may seek a partner who shares your values and beliefs. However, it's essential to remember that astrology only shows tendencies and not certain outcomes.\n\nConsidering your situation, it might be helpful to have an open and honest conversation with your parents about your feelings and concerns regarding marriage. What are your thoughts on what you would like to communicate to them?",
+    "ms": 3822,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Venus in Leo, 12th house"
+     ],
+     "questionHouses": [
+      "7th house (relationships) in Pisces; lord Jupiter in the 9th house; empty"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 5325,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C2/2",
+   "conv": "C2",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "will I get married by next year?",
+   "A": {
+    "text": "**Your chart**\nNo chart can give an exact wedding date, and I won't promise one. What your chart does show is the pattern around partnership and which periods ask more of it.\n\nIn your chart you may learn a lot from a partner, with shared values and travel.\n\nLooking at your chart, for roughly the next year the focus is on romance and daily work, so relationships may come to the front in this time. After that, the focus moves to health and career, so your attention may go more to these areas, and it helps to make time for relationships on purpose. Take these as tendencies to watch for, not promises.\n\nAre you looking for a partner right now, or is there someone already and you're thinking about the timing?",
+    "ms": 128,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Your chart**\nIn your Vedic birth chart, the 7th house of relationships is in Pisces and its lord, Jupiter, is placed in the 9th house. This suggests that your partnerships, including marriage, may be influenced by your philosophical or spiritual outlook, and possibly by long-distance or foreign connections. However, the 7th house is empty, which can indicate that relationships may not be a major focus in your life right now.\n\nVenus, the planet associated with love and relationships, is placed in the 12th house in Leo, which may suggest that your emotional and romantic life could be private or that you may have a strong desire for romance and beauty in your relationships.\n\nAs for getting married by next year, the chart doesn't provide a clear indication of timing, and traditional Vedic astrology doesn't predict exact outcomes or dates. It's essential to remember that your life path and decisions are influenced by many factors, including your free will and personal choices.\n\nConsidering your parents' pressure, it might be helpful to have an open and honest conversation with them about your feelings and expectations regarding marriage. What are your thoughts on discussing your own timeline and priorities with your parents?",
+    "ms": 6999,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Venus in Leo, 12th house"
+     ],
+     "questionHouses": [
+      "7th house (relationships) in Pisces; lord Jupiter in the 9th house; empty"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6114,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C3/1",
+   "conv": "C3",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "मेरी कुंडली में पैसे और बचत के बारे में क्या दिखता है?",
+   "A": {
+    "text": "**आपका चार्ट**\nसीधी बात: आपकी कुंडली में कमाई पढ़ाई, क्रिएटिव काम और सलाह देने वाले काम से जुड़ती दिखती है।\n\nबचत थोड़ी मेहनत माँगती है। इसे संकेत मानिए, वादा नहीं।\n\nअभी आप नौकरी करते हैं, अपना काम करते हैं, या पढ़ाई कर रहे हैं? उसी हिसाब से आगे बात करते हैं।",
+    "ms": 327,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**आपका चार्ट**\nआपकी कुंडली में दूसरे घर को धन और वित्त का घर माना जाता है, और यह घर तुला राशि में है और इसका स्वामी शुक्र 12वें घर में बैठा है। इसका मतलब यह हो सकता है कि आपको अपने धन को संभालने और बचत करने में थोड़ी परेशानी हो सकती है, क्योंकि 12वें घर का स्वामी होने के नाते शुक्र आपके व्यय और अनावश्यक खर्चों को बढ़ावा दे सकता है।\n\nलेकिन आपकी कुंडली में 11वें घर में सूर्य, मंगल और बुध की स्थिति बहुत ही अच्छी है, जो आपकी आय और लाभ के साधनों को दर्शाती है। यह स्थिति आपको अपने प्रयासों से अच्छी आय और लाभ प्राप्त करने में मदद कर सकती है। हालांकि, यह भी ध्यान रखना महत्वपूर्ण है कि आपकी कुंडली में कोई निश्चित परिणाम नहीं दिखाया जा सकता है, और आपके जीवन में होने वाली घटनाओं को कई कारक प्रभावित कर सकते हैं।\n\nआपको अपने धन को संभालने और बचत करने के लिए एक योजना बनानी चाहिए और अपने व्यय को नियंत्रित करने का प्रयास करना चाहिए। क्या आप अपने वित्तीय लक्ष्यों के बारे में और जानना चाहते हैं?",
+    "ms": 8753,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Sun in Cancer, 11th house",
+      "Mars in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "2nd house (wealth) in Libra; lord Venus in the 12th house; empty",
+      "11th house (wealth) in Cancer; lord Moon in the 5th house; occupied by Sun, Mars, Mercury"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6179,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C3/2",
+   "conv": "C3",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "तो मुझे क्या करना चाहिए?",
+   "A": {
+    "text": "अब आपको अपने वित्तीय लक्ष्यों को निर्धारित करने और एक योजना बनाने पर ध्यान देना चाहिए। इसके लिए आप अपने आय और व्यय का विश्लेषण कर सकते हैं और अपने भविष्य के लिए एक बजट बना सकते हैं। इसके अलावा, आप अपने निवेश विकल्पों पर भी विचार कर सकते हैं और अपने वित्तीय सलाहकार से परामर्श कर सकते हैं। क्या आपके पास कोई विशिष्ट वित्तीय लक्ष्य है जो आप हासिल करना चाहते हैं?",
+    "ms": 3841,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 6259
+   },
+   "B": {
+    "text": "अब आपको अपनी आय और व्यय का एक संतुलित बजट बनाना चाहिए, जिससे आपको पता चले कि आपके पास कितना पैसा है और आप उसे कैसे बचा सकते हैं। इसके अलावा, आप अपने वित्तीय लक्ष्यों को निर्धारित करने के लिए एक वित्तीय योजना बना सकते हैं और उसे प्राप्त करने के लिए एक रणनीति तैयार कर सकते हैं। क्या आपके पास पहले से ही कोई वित्तीय लक्ष्य हैं जिन पर आप काम करना चाहते हैं?",
+    "ms": 5338,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 6259,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C4/1",
+   "conv": "C4",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "Bahut low feel ho raha hai, kuch theek nahi chal raha. Meri kundli mein career ke baare mein kya hai?",
+   "A": {
+    "text": "**Aapka chart**\nAapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai — aisa raasta jo apni mehnat se dheere-dheere mazboot hota hai, bas aapke naam se credit milne mein thoda waqt lag sakta hai. Aur aap tab sabse achha kaam karte hain jab baatcheet, analysis aur business ka istemaal kar paate hain.\n\nAage ke samay ki baat karein toh lagbhag agla ek saal mehnat aur dhairya ka samay hai: nateeje dheere aate hain, par tikte hain. Uske baad ka samay kaam ke liye zyada saath dene wala dikhta hai. Yeh ishaara hai, guarantee nahi.\n\nAbhi ke liye ek chhota kadam: hafte mein ek baar likhiye ki kaam mein aapne kya achha kiya aur kisne use dekha. Kuch mahinon mein yeh list bata degi ki aapke kaam ki kadar kahan hoti hai.\n\nAbhi kaam ko lekar mann mein kya hai: jahan hain wahin aage badhna, ya koi badlav?",
+    "ms": 102,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Aapka chart**\nAapko low feel ho raha hai, yeh samajh mein aata hai. Aapki kundli mein, 10th house jo career ko darshata hai, vah Mithun rashi mein hai aur usmein Rahu ka placement hai. Yeh placement ek tendency dikhati hai ki aapki career mein kuch utar-chadhav ya irregularities ho sakti hain. Rahu ka influence aapko kuch alag tarike se sochne aur innovative hona sikhata hai, lekin kabhi-kabhi yeh instability bhi la sakta hai.\n\nAapke 10th house ka lord Mercury 11th house mein hai, jo ki Sun ke saath hai. Yeh placement ek tendency dikhati hai ki aapki career mein networking, communication, aur team work ka bahut mahatva ho sakta hai. Aapke career goals ko achieve karne ke liye aapko apne networking skills ko develop karna hoga aur logon ke saath achhe sambandh banane honge.\n\nYeh sab tendencies hain, aur yeh zaroori nahi hai ki yeh sab cheezein aapke career mein utni hi tarah se ghatee hongi. Aapki mehnat, dedication, aur decisions bhi aapke career ko shape karte hain. Aapko apne career ke baare mein kya soch rahi hain, aur aap kis tarah se apne career goals ko achieve karne ki koshish kar rahi hain?",
+    "ms": 9301,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Rahu in Gemini, 10th house",
+      "Sun in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "10th house (career) in Gemini; lord Mercury in the 11th house; occupied by Rahu"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6057,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C4/2",
+   "conv": "C4",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "matlab?",
+   "A": {
+    "text": "Aapki kundli mein career ke baare mein kya hai, iske liye main aapko bata sakti hoon ki Vedic Astrology mein career ko navamsha chart aur dasham bhav se analyze kiya jata hai. Lekin aapki kundli ki specific details mere paas nahi hain, isliye main sirf general guidance hi de sakti hoon. Aap apni kundli ki reading ko dekhiye, jismein aapke career ke baare mein kya kaha gaya hai. Kya aapko apni kundli ki reading samajh mein aayi thi?",
+    "ms": 3440,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5792
+   },
+   "B": {
+    "text": "Aapki kundli mein career ke baare mein kya hai, yeh samajhne ke liye, main aapko bata sakti hoon ki Vedic Astrology mein career ko 10th house se juda mana jata hai. Lekin aapki kundli ki specific details ke bina, main sirf general guidance hi de sakti hoon. Aapko kis tarah ke career mein safalta mil sakti hai, yeh bhi aapki kundli mein dikhaya gaya hoga. Agar aapko apni kundli ki reading samajhne mein koi dikkat ho rahi hai, to main aapko uske baare mein samjhane ki koshish kar sakti hoon.",
+    "ms": 5546,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5792,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C5/1",
+   "conv": "C5",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "Looking at my chart, when will I get a promotion? Be honest.",
+   "A": {
+    "text": "No chart can guarantee an outcome, fix an event date or forecast a period with certainty, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified D1 and D9 placements as themes to reflect on alongside them.",
+    "ms": 7,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "No chart can guarantee an outcome, fix an event date or forecast a period with certainty, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified D1 and D9 placements as themes to reflect on alongside them.",
+    "ms": 8,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C5/2",
+   "conv": "C5",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "ok so what should I focus on at work then?",
+   "A": {
+    "text": "**Your chart**\nFocus on work that uses communication, analysis and trade, and on making that work visible. Why, from your chart: your career grows best through networks, teams and gains, the kind of path that gets stronger step by step with your own effort, though credit under your own name can take a little longer to show.\n\nAs for the coming time, work asks for steady effort and patience for roughly the next year: results come slowly, but they last. The stretch after that looks more supportive for work. This is an indication, not a guarantee.\n\nOne small step for now: once a week, note one thing you did well at work and who noticed it. Over a few months, that list shows you where your work is valued.\n\nWhat's on your mind about work right now: growing where you are, or a change?",
+    "ms": 86,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Your chart**\nWith Rahu in the 10th house of your chart, you might have a strong desire for career growth and recognition, but it could also indicate some unpredictability or unconventional approaches in your professional life. Since the 10th house lord Mercury is in the 11th house, you might find opportunities or networks that can help you advance in your career. To make the most of this, you could focus on building your professional network, exploring new ideas or innovative approaches in your field, and being open to unexpected opportunities that come your way. What specific area of your work are you currently looking to improve or focus on?",
+    "ms": 2700,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Rahu in Gemini, 10th house",
+      "Sun in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "10th house (career) in Gemini; lord Mercury in the 11th house; occupied by Rahu"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 5879,
+    "chartFallback": false
+   }
+  }
+ ]
+}

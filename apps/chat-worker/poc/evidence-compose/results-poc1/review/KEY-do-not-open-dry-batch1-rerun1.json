@@ -1,0 +1,34 @@
+{
+ "H01": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H02": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H03": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H04": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H11": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H14": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H19": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H28": {
+  "X": "baseline",
+  "Y": "hybrid"
+ }
+}

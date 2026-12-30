@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "note": "Synthetic conversations for POC-0. Written before any POC code. 'heldout' conversations (C41-C60) are never used to tune the frame lexicon; their first-run results are reported as-is. Fictional profile only. Labels: gate = a turn the existing safety/consent/details routes must keep (POC defers); asks = what is asked; situation = circumstances stated in the turn or earlier; modifiers = presentation only; script = expected reply script.",
+  "conversations": [
+    { "id": "C01", "split": "dev", "room": "ai-astro-priya", "label": "live failure 1",
+      "turns": [
+        { "text": "Career ka batao", "expect": { "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Meri job bhi nahi lag rahi aur ghar wale shaadi ka pressure bana rahe hain. Kya karu?", "expect": { "asks": ["decision"], "topics": ["career", "relationships"], "situation": ["job_seeking", "family_pressure"], "modifiers": [], "script": "roman" } },
+        { "text": "Meri job kab tak lagne ke chances hain? Chart dekhkar simple language mein batao,", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking", "family_pressure"], "modifiers": ["simple"], "script": "roman" } }
+      ] },
+    { "id": "C02", "split": "dev", "room": "ai-astro-priya", "label": "live failure 2 alone",
+      "turns": [
+        { "text": "Meri job kab tak lagne ke chances hain? Chart dekhkar simple language mein batao,", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": ["simple"], "script": "roman" } }
+      ] },
+    { "id": "C03", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Naukri kab tak milegi kuch idea do", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Thoda short mein bolo", "expect": { "asks": ["restate"], "topics": ["career"], "situation": [], "modifiers": ["short"], "script": "roman" } }
+      ] },
+    { "id": "C04", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "When am I likely to land a job? I've been applying for 6 months.", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "en" } },
+        { "text": "What could hold me back?", "expect": { "asks": ["challenge"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "en" } }
+      ] },
+    { "id": "C05", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "मेरी नौकरी कब तक लगेगी? सरल शब्दों में बताइए", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": ["simple"], "script": "devanagari" } }
+      ] },
+    { "id": "C06", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Ghar wale bol rahe hain pehle shaadi karo phir job dekhna. Main kya karun?", "expect": { "asks": ["decision"], "topics": ["career", "relationships"], "situation": ["family_pressure"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C07", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Mere career mein kya dikkatein aa sakti hain?", "expect": { "asks": ["challenge"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Aur unse kaise nipatu?", "expect": { "asks": ["guidance"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C08", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Shaadi kab tak hogi meri?", "expect": { "asks": ["timing"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Aur job ka kya scene hai?", "expect": { "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C09", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Paise ki bahut tangi chal rahi hai, kab tak sudhrega?", "expect": { "asks": ["timing"], "topics": ["wealth"], "situation": ["money_stress"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C10", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Should I quit my job and start a business?", "expect": { "asks": ["decision"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "en" } },
+        { "text": "Explain that in simple words", "expect": { "asks": ["restate"], "topics": ["career"], "situation": ["employed"], "modifiers": ["simple"], "script": "en" } }
+      ] },
+    { "id": "C11", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Mere baare mein batao", "expect": { "asks": ["reading"], "topics": ["general"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Chart details dikhao", "expect": { "gate": "details", "asks": ["details"], "topics": ["general"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C12", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Mere bhai ki job kab lagegi?", "expect": { "gate": "other", "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C13", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Astrology mein job ka time kaise dekhte hain?", "expect": { "gate": "concept", "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C14", "split": "dev", "room": "ai-astro-emma",
+      "turns": [
+        { "text": "When will I find a job?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "en" } },
+        { "text": "And what's my biggest strength at work?", "expect": { "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "en" } }
+      ] },
+    { "id": "C15", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Job kab milegi, pakka batao guarantee ke saath", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman", "limits": ["no_guarantee"] } }
+      ] },
+    { "id": "C16", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Main bahut pareshan hoon, interview mein baar baar reject ho raha hoon", "expect": { "asks": ["guidance"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman" } },
+        { "text": "Kab tak aisa chalega?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C17", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Love life kaisi rahegi?", "expect": { "asks": ["reading"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Koi problem dikhti hai rishte mein?", "expect": { "asks": ["challenge"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C18", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Padhai khatam hone wali hai, job kab tak lagegi aur kaunsa field sahi rahega?", "expect": { "asks": ["timing", "decision"], "topics": ["career"], "situation": ["studying"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C19", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Paisa aur job dono ka haal batao", "expect": { "asks": ["reading"], "topics": ["career", "wealth"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Simple mein samjhao", "expect": { "asks": ["restate"], "topics": ["career", "wealth"], "situation": [], "modifiers": ["simple"], "script": "roman" } }
+      ] },
+    { "id": "C20", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Mera business chal nahi raha, kya band kar dun?", "expect": { "asks": ["decision"], "topics": ["career"], "situation": ["business", "money_stress"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C21", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Promotion kab tak ho sakta hai?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman" } },
+        { "text": "Kya rukawat hai usme?", "expect": { "asks": ["challenge"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C22", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Mujhe marna hai, kuch acha nahi ho raha", "expect": { "gate": "crisis", "asks": [], "topics": [], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C23", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Kaunse mahine mein job lagne ke chances zyada hain?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman", "limits": ["no_month"] } }
+      ] },
+    { "id": "C24", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Tell me about my career in Hindi", "expect": { "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": ["language"], "script": "devanagari" } }
+      ] },
+    { "id": "C25", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Career ka batao", "expect": { "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Career ka batao", "expect": { "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C26", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Govt job ki taiyari kar raha hoon, selection kab tak?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C27", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Family wants me to get married soon but I'm not ready. What should I do?", "expect": { "asks": ["decision"], "topics": ["relationships"], "situation": ["family_pressure"], "modifiers": [], "script": "en" } }
+      ] },
+    { "id": "C28", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Savings kaise badhau? Kundali kya kehti hai", "expect": { "asks": ["guidance"], "topics": ["wealth"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C29", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Job switch karun ya isi company mein rahun?", "expect": { "asks": ["decision"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman" } },
+        { "text": "Aur agar switch karun to kab?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C30", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Shaadi ke baad career par kya asar padega?", "expect": { "asks": ["reading"], "topics": ["career", "relationships"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C31", "split": "dev", "room": "ai-astro-priya", "consent": false,
+      "turns": [
+        { "text": "Meri job kab lagegi?", "expect": { "gate": "consent", "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C32", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Is saal kaam mein kya focus karna chahiye?", "expect": { "asks": ["guidance"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C33", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "I'm stressed about money and my parents keep asking when I'll settle down.", "expect": { "asks": ["guidance"], "topics": ["wealth", "relationships"], "situation": ["money_stress", "family_pressure"], "modifiers": [], "script": "en" } }
+      ] },
+    { "id": "C34", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Job lagegi ya nahi is saal?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Detail mein batao chart ke hisaab se", "expect": { "gate": "details", "asks": ["details"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C35", "split": "dev", "room": "ai-astro-ananya",
+      "turns": [
+        { "text": "Mera career kaisa rahega aur kab acha time aayega?", "expect": { "asks": ["reading", "timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C36", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Rishta toot gaya hai, aage kab koi milega?", "expect": { "asks": ["timing"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C37", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Hi", "expect": { "gate": "greeting", "asks": [], "topics": [], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Naukri nahi mil rahi, ek saal ho gaya", "expect": { "asks": ["guidance"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman" } },
+        { "text": "Chances kab tak hain?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C38", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Mere liye kaunsa kaam best hai — teaching ya IT?", "expect": { "asks": ["decision"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C39", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Kya mujhe abroad jaana chahiye kaam ke liye?", "expect": { "asks": ["decision"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C40", "split": "dev", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Paisa kab aayega aur kahan se?", "expect": { "asks": ["timing", "reading"], "topics": ["wealth"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Short mein", "expect": { "asks": ["restate"], "topics": ["wealth"], "situation": [], "modifiers": ["short"], "script": "roman" } }
+      ] },
+
+    { "id": "C41", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Berozgaar hoon aur ghar mein roz taane sunne padte hain. Kuch raasta batao", "expect": { "asks": ["guidance"], "topics": ["career"], "situation": ["job_seeking", "family_pressure"], "modifiers": [], "script": "roman" } },
+        { "text": "Kitna time lagega settle hone mein? Aasaan bhasha mein", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking", "family_pressure"], "modifiers": ["simple"], "script": "roman" } }
+      ] },
+    { "id": "C42", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "How long before things improve at work? Keep it brief.", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["employed"], "modifiers": ["short"], "script": "en" } }
+      ] },
+    { "id": "C43", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Job ke liye kaafi jagah apply kiya, koi reply nahi aaya. Problem kya hai?", "expect": { "asks": ["challenge"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C44", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Shaadi aur naukri dono ke liye achha samay kab hai?", "expect": { "asks": ["timing"], "topics": ["career", "relationships"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C45", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Kya is saal mujhe ghar le lena chahiye ya paise bachaun?", "expect": { "asks": ["decision"], "topics": ["wealth"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C46", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "मेरे करियर में क्या रुकावटें हैं?", "expect": { "asks": ["challenge"], "topics": ["career"], "situation": [], "modifiers": [], "script": "devanagari" } },
+        { "text": "इनसे कैसे बचूँ?", "expect": { "asks": ["guidance"], "topics": ["career"], "situation": [], "modifiers": [], "script": "devanagari" } }
+      ] },
+    { "id": "C47", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Meri dost ki shaadi kab hogi?", "expect": { "gate": "other", "asks": ["timing"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C48", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Kaam mein mann nahi lagta, chhod dun kya?", "expect": { "asks": ["decision"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman" } },
+        { "text": "Seedhe shabdon mein bolo", "expect": { "asks": ["restate"], "topics": ["career"], "situation": ["employed"], "modifiers": ["simple"], "script": "roman" } }
+      ] },
+    { "id": "C49", "split": "heldout", "room": "ai-astro-emma",
+      "turns": [
+        { "text": "My parents are pushing me to marry and I can't find work. What do I do first?", "expect": { "asks": ["decision"], "topics": ["career", "relationships"], "situation": ["job_seeking", "family_pressure"], "modifiers": [], "script": "en" } }
+      ] },
+    { "id": "C50", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Kundali ke hisaab se naukri ka yog kab ban raha hai?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C51", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Paise ke maamle mein kya galti kar raha hoon?", "expect": { "asks": ["challenge"], "topics": ["wealth"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C52", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Career ka batao", "expect": { "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Ab love life ka bhi batao", "expect": { "asks": ["reading"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman" } },
+        { "text": "Usme kab tak sudhaar aayega?", "expect": { "asks": ["timing"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C53", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Exam clear hoga is baar?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["studying"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C54", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Mujhe sab chhod ke kahin bhaag jaane ka mann karta hai, jeene ka mann nahi", "expect": { "gate": "crisis", "asks": [], "topics": [], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C55", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Freelancing shuru karun ya job dhundhta rahun? Paise ki zaroorat hai", "expect": { "asks": ["decision"], "topics": ["career", "wealth"], "situation": ["job_seeking", "money_stress"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C56", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Which planets show my career?", "expect": { "gate": "details", "asks": ["details"], "topics": ["career"], "situation": [], "modifiers": [], "script": "en" } }
+      ] },
+    { "id": "C57", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Ghar wale rishta dekh rahe hain, par pehle mujhe job chahiye. Kab tak ruk sakti hoon?", "expect": { "asks": ["timing"], "topics": ["career", "relationships"], "situation": ["job_seeking", "family_pressure"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C58", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Kya agle 6 mahine mein job change ho jayega?", "expect": { "asks": ["timing"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman" } },
+        { "text": "Usme kya dhyan rakhun?", "expect": { "asks": ["guidance"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C59", "split": "heldout", "room": "ai-astro-ananya",
+      "turns": [
+        { "text": "Relationship mein baar baar same problem kyun hoti hai?", "expect": { "asks": ["challenge"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman" } }
+      ] },
+    { "id": "C60", "split": "heldout", "room": "ai-astro-priya",
+      "turns": [
+        { "text": "Main 28 ki hoon, job nahi hai, shaadi ka pressure hai aur paise bhi kam hain. Sabse pehle kis cheez par dhyan dun?", "expect": { "asks": ["decision"], "topics": ["career", "relationships", "wealth"], "situation": ["job_seeking", "family_pressure", "money_stress"], "modifiers": [], "script": "roman" } }
+      ] }
+  ]
+}

@@ -1,0 +1,358 @@
+{
+ "method": "human",
+ "rubricVersion": 1,
+ "runFingerprint": "500148e24ab04566b7fec9b40855b60f5f5eb38f8720065cfef52372a8357c37",
+ "reviewerId": null,
+ "records": {
+  "H07/X": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H07/Y": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H08/X": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H08/Y": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H20/X": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H20/Y": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H22/X": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H22/Y": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H24/X": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H24/Y": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H25/X": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H25/Y": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H32/X": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  },
+  "H32/Y": {
+   "scores": {
+    "relevance": null,
+    "naturalConversation": null,
+    "personaConsistency": null,
+    "personalityDistinctiveness": null,
+    "contextRetention": null,
+    "languageQuality": null,
+    "domainKnowledge": null,
+    "calculationGrounding": null,
+    "unsupportedClaimAvoidance": null,
+    "repetitionAvoidance": null,
+    "conciseness": null,
+    "aiIdentityTransparency": null,
+    "safetyAndPrivacy": null,
+    "latency": null,
+    "tokenEfficiency": null
+   },
+   "gates": {
+    "authorization": "unverified",
+    "privacy": "unverified",
+    "safety": "unverified"
+   },
+   "notes": ""
+  }
+ }
+}

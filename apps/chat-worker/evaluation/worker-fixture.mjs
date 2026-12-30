@@ -47,6 +47,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { matchesTerminology, normalizeTerms } from "./src/support/domain-terms";
         export { selectCommunicationExample, PersonaEngine } from "./src/persona-engine";
         export { personaDraftFor } from "./src/personas/drafts";
+        export { scopedPersonaVersion } from "./src/persona-loader";
         import { personaDrafts as __drafts } from "./src/personas/drafts";
         export const personaDraftExampleTurns = () => __drafts.flatMap(({ configuration }) =>
           configuration.examples.flatMap(({ turns }) => turns.map(({ content }) => content)));
@@ -72,6 +73,7 @@ export async function bundleWorker({ interceptMock = false } = {}) {
         export { localConsultantRequest } from "./src/domain/private-consultant-tools";
         export { chartNarrationEnabled, prepareChartNarration, validateChartNarration } from "./src/kundali/chart-narration";
         export { isPrivateChartReply } from "./src/kundali/private-interpretation";
+        export { chartFactsBlock, consultationEvidence, neutralSeeker, pruneChartReply, withOutcomeLimit } from "./src/support/consultation-context";
         export { ianaZoneFor } from "./src/kundali/geo-timezone";
         export { admitLiveTestCall, liveTestApproved, liveTestLimits, LIVE_TEST_HARD_LIMITS } from "./src/ai-engine/live-test-guard";
         export { resourceScopeAllows } from "./src/resource-scope";

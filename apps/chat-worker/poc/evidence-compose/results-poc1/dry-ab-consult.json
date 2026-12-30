@@ -1,0 +1,588 @@
+{
+ "summary": {
+  "mode": "dry",
+  "fingerprint": "e0466703a7381dd109de8aae04d1934c064ed2db24a7a304fd6f9fac0fcc77d9",
+  "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "conversations": [
+   "C1",
+   "C2",
+   "C3",
+   "C4",
+   "C5"
+  ],
+  "turns": 11,
+  "chartTurns": [
+   "C1/1",
+   "C2/1",
+   "C2/2",
+   "C3/1",
+   "C4/1",
+   "C5/2"
+  ],
+  "chartFallbacks": [],
+  "A": {
+   "calls": 3,
+   "blocked": 0,
+   "usd": 0.00297,
+   "maxRequestBytes": 6259,
+   "replyMs": {
+    "p50": 105,
+    "p95": 696
+   },
+   "firstByteMs": {
+    "p50": 0,
+    "p95": 0
+   }
+  },
+  "B": {
+   "calls": 9,
+   "blocked": 0,
+   "usd": 0.00894,
+   "maxRequestBytes": 6259,
+   "replyMs": {
+    "p50": 198,
+    "p95": 428
+   },
+   "firstByteMs": {
+    "p50": 0,
+    "p95": 0
+   }
+  },
+  "spend": {
+   "upperBoundUsd": 0.04293289300000001,
+   "calls": 12,
+   "priorSpendUsd": 0,
+   "cumulativeUsd": 0.04293289300000001,
+   "maxTotalUsd": 1
+  }
+ },
+ "ledger": [
+  {
+   "arm": "B",
+   "key": "C1/1",
+   "bytes": 6063,
+   "worstUsd": 0.0035919760000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 108.01674600000001,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.001016797,
+   "outputChars": 114
+  },
+  {
+   "arm": "A",
+   "key": "C1/3",
+   "bytes": 5938,
+   "worstUsd": 0.0035735170000000004,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 20.107500000000073,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.000980314,
+   "outputChars": 98
+  },
+  {
+   "arm": "B",
+   "key": "C1/3",
+   "bytes": 5938,
+   "worstUsd": 0.0035735170000000004,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 2.6159010000001217,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.000980314,
+   "outputChars": 98
+  },
+  {
+   "arm": "B",
+   "key": "C2/1",
+   "bytes": 5325,
+   "worstUsd": 0.003483859,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 3.100807000000259,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.0009086799999999998,
+   "outputChars": 113
+  },
+  {
+   "arm": "B",
+   "key": "C2/2",
+   "bytes": 6114,
+   "worstUsd": 0.0035993010000000005,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 3.503023000000212,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.0009903269999999998,
+   "outputChars": 84
+  },
+  {
+   "arm": "B",
+   "key": "C3/1",
+   "bytes": 6179,
+   "worstUsd": 0.0036089700000000004,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 2.5026840000000448,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.001054068,
+   "outputChars": 113
+  },
+  {
+   "arm": "A",
+   "key": "C3/2",
+   "bytes": 6259,
+   "worstUsd": 0.0036206900000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 1.395860999999968,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.0010274869999999999,
+   "outputChars": 98
+  },
+  {
+   "arm": "B",
+   "key": "C3/2",
+   "bytes": 6259,
+   "worstUsd": 0.0036206900000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 1.2586299999998118,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.0010274869999999999,
+   "outputChars": 98
+  },
+  {
+   "arm": "B",
+   "key": "C4/1",
+   "bytes": 6057,
+   "worstUsd": 0.003591097,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 2.2318390000000363,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.001015918,
+   "outputChars": 114
+  },
+  {
+   "arm": "A",
+   "key": "C4/2",
+   "bytes": 5792,
+   "worstUsd": 0.0035521280000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 1.4165090000001328,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.0009589249999999999,
+   "outputChars": 98
+  },
+  {
+   "arm": "B",
+   "key": "C4/2",
+   "bytes": 5792,
+   "worstUsd": 0.0035521280000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 1.1732349999997496,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.0009589249999999999,
+   "outputChars": 98
+  },
+  {
+   "arm": "B",
+   "key": "C5/2",
+   "bytes": 5879,
+   "worstUsd": 0.0035650200000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 0,
+   "totalMs": 2.1884000000000015,
+   "usage": null,
+   "usageSource": "estimate",
+   "usd": 0.000989841,
+   "outputChars": 113
+  }
+ ],
+ "records": [
+  {
+   "key": "C1/1",
+   "conv": "C1",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "Mera chart dekh ke batao career mein kya likha hai? Job change karne ka soch raha hoon par dar lag raha hai",
+   "A": {
+    "text": "**Aapka chart**\nAapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai — aisa raasta jo apni mehnat se dheere-dheere mazboot hota hai, bas aapke naam se credit milne mein thoda waqt lag sakta hai. Aur aap tab sabse achha kaam karte hain jab baatcheet, analysis aur business ka istemaal kar paate hain.\n\nAage ke samay ki baat karein toh lagbhag agla ek saal mehnat aur dhairya ka samay hai: nateeje dheere aate hain, par tikte hain. Uske baad ka samay kaam ke liye zyada saath dene wala dikhta hai. Yeh ishaara hai, guarantee nahi.\n\nAbhi ke liye ek chhota kadam: hafte mein ek baar likhiye ki kaam mein aapne kya achha kiya aur kisne use dekha. Kuch mahinon mein yeh list bata degi ki aapke kaam ki kadar kahan hoti hai.\n\nAbhi kaam ko lekar mann mein kya hai: jahan hain wahin aage badhna, ya koi badlav?",
+    "ms": 696,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Aapka chart**\nScripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 428,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Rahu in Gemini, 10th house",
+      "Sun in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "10th house (career) in Gemini; lord Mercury in the 11th house; occupied by Rahu"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6063,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C1/2",
+   "conv": "C1",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "simple words mein samjhao",
+   "A": {
+    "text": "**Aapka chart**\nSimple words mein: Aapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai. Shuruaat aise kijiye: hafte mein ek baar likhiye ki kaam mein aapne kya achha kiya aur kisne use dekha.",
+    "ms": 53,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Aapka chart**\nSimple words mein: Scripted consultant reply.",
+    "ms": 31,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C1/3",
+   "conv": "C1",
+   "room": "ai-astro-priya",
+   "turn": 3,
+   "text": "toh kya mujhe abhi switch karna chahiye?",
+   "A": {
+    "text": "Scripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 47,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5938
+   },
+   "B": {
+    "text": "Scripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 18,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5938,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C2/1",
+   "conv": "C2",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "What does my chart say about marriage? My parents keep pushing and I feel stuck.",
+   "A": {
+    "text": "**Your chart**\nPut simply: in your chart you may learn a lot from a partner, with shared values and travel.\n\nLooking at your chart, for roughly the next year the focus is on romance and daily work, so relationships may come to the front in this time. After that, the focus moves to health and career, so your attention may go more to these areas, and it helps to make time for relationships on purpose. Take these as tendencies to watch for, not promises.\n\nOne small step: this week, have one unhurried conversation with your partner, or someone close, about what each of you needs.\n\nAre you in a relationship right now, or hoping to find the right person?",
+    "ms": 137,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Your chart**\nScripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 275,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Venus in Leo, 12th house"
+     ],
+     "questionHouses": [
+      "7th house (relationships) in Pisces; lord Jupiter in the 9th house; empty"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 5325,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C2/2",
+   "conv": "C2",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "will I get married by next year?",
+   "A": {
+    "text": "**Your chart**\nNo chart can give an exact wedding date, and I won't promise one. What your chart does show is the pattern around partnership and which periods ask more of it.\n\nIn your chart you may learn a lot from a partner, with shared values and travel.\n\nLooking at your chart, for roughly the next year the focus is on romance and daily work, so relationships may come to the front in this time. After that, the focus moves to health and career, so your attention may go more to these areas, and it helps to make time for relationships on purpose. Take these as tendencies to watch for, not promises.\n\nAre you looking for a partner right now, or is there someone already and you're thinking about the timing?",
+    "ms": 108,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "I've covered that above. Shall I go deeper into one part, or look at it another way?",
+    "ms": 216,
+    "source": "local-diversified",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Venus in Leo, 12th house"
+     ],
+     "questionHouses": [
+      "7th house (relationships) in Pisces; lord Jupiter in the 9th house; empty"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6114,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C3/1",
+   "conv": "C3",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "मेरी कुंडली में पैसे और बचत के बारे में क्या दिखता है?",
+   "A": {
+    "text": "**आपका चार्ट**\nसीधी बात: आपकी कुंडली में कमाई पढ़ाई, क्रिएटिव काम और सलाह देने वाले काम से जुड़ती दिखती है।\n\nबचत थोड़ी मेहनत माँगती है। इसे संकेत मानिए, वादा नहीं।\n\nअभी आप नौकरी करते हैं, अपना काम करते हैं, या पढ़ाई कर रहे हैं? उसी हिसाब से आगे बात करते हैं।",
+    "ms": 377,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**आपका चार्ट**\nScripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 241,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Sun in Cancer, 11th house",
+      "Mars in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "2nd house (wealth) in Libra; lord Venus in the 12th house; empty",
+      "11th house (wealth) in Cancer; lord Moon in the 5th house; occupied by Sun, Mars, Mercury"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6179,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C3/2",
+   "conv": "C3",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "तो मुझे क्या करना चाहिए?",
+   "A": {
+    "text": "Scripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 26,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 6259
+   },
+   "B": {
+    "text": "Scripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 12,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 6259,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C4/1",
+   "conv": "C4",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "Bahut low feel ho raha hai, kuch theek nahi chal raha. Meri kundli mein career ke baare mein kya hai?",
+   "A": {
+    "text": "**Aapka chart**\nAapki kundali ke hisaab se aapka career network, team aur fayda ke zariye sabse achha badhta hai — aisa raasta jo apni mehnat se dheere-dheere mazboot hota hai, bas aapke naam se credit milne mein thoda waqt lag sakta hai. Aur aap tab sabse achha kaam karte hain jab baatcheet, analysis aur business ka istemaal kar paate hain.\n\nAage ke samay ki baat karein toh lagbhag agla ek saal mehnat aur dhairya ka samay hai: nateeje dheere aate hain, par tikte hain. Uske baad ka samay kaam ke liye zyada saath dene wala dikhta hai. Yeh ishaara hai, guarantee nahi.\n\nAbhi ke liye ek chhota kadam: hafte mein ek baar likhiye ki kaam mein aapne kya achha kiya aur kisne use dekha. Kuch mahinon mein yeh list bata degi ki aapke kaam ki kadar kahan hoti hai.\n\nAbhi kaam ko lekar mann mein kya hai: jahan hain wahin aage badhna, ya koi badlav?",
+    "ms": 105,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Aapka chart**\nScripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 198,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Rahu in Gemini, 10th house",
+      "Sun in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "10th house (career) in Gemini; lord Mercury in the 11th house; occupied by Rahu"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 6057,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C4/2",
+   "conv": "C4",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "matlab?",
+   "A": {
+    "text": "Scripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 7,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5792
+   },
+   "B": {
+    "text": "Scripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 8,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": null,
+    "requestBytes": 5792,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C5/1",
+   "conv": "C5",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "Looking at my chart, when will I get a promotion? Be honest.",
+   "A": {
+    "text": "No chart can guarantee an outcome, fix an event date or forecast a period with certainty, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified D1 and D9 placements as themes to reflect on alongside them.",
+    "ms": 6,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "No chart can guarantee an outcome, fix an event date or forecast a period with certainty, and I won't promise one. For a decision, the practical factors carry the weight: your timing and readiness, the resources and people involved, and a fallback plan. I can explain your verified D1 and D9 placements as themes to reflect on alongside them.",
+    "ms": 4,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null,
+    "chartFallback": false
+   }
+  },
+  {
+   "key": "C5/2",
+   "conv": "C5",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "ok so what should I focus on at work then?",
+   "A": {
+    "text": "**Your chart**\nFocus on work that uses communication, analysis and trade, and on making that work visible. Why, from your chart: your career grows best through networks, teams and gains, the kind of path that gets stronger step by step with your own effort, though credit under your own name can take a little longer to show.\n\nAs for the coming time, work asks for steady effort and patience for roughly the next year: results come slowly, but they last. The stretch after that looks more supportive for work. This is an indication, not a guarantee.\n\nOne small step for now: once a week, note one thing you did well at work and who noticed it. Over a few months, that list shows you where your work is valued.\n\nWhat's on your mind about work right now: growing where you are, or a change?",
+    "ms": 112,
+    "source": "local",
+    "route": "local",
+    "chartSent": null,
+    "requestBytes": null
+   },
+   "B": {
+    "text": "**Your chart**\nScripted consultant reply. It has two sentences and enough length to pass the reply length checks.",
+    "ms": 282,
+    "source": "cfBinding",
+    "route": "model",
+    "chartSent": {
+     "chart": "D1 (birth chart)",
+     "system": "Vedic, sidereal Lahiri, whole-sign houses",
+     "placements": [
+      "Rahu in Gemini, 10th house",
+      "Sun in Cancer, 11th house",
+      "Mercury in Cancer, 11th house"
+     ],
+     "questionHouses": [
+      "10th house (career) in Gemini; lord Mercury in the 11th house; occupied by Rahu"
+     ],
+     "limits": [
+      "Traditional, symbolic interpretation: it shows tendencies, never a certain outcome.",
+      "No timing data is supplied: no dates, ages, months, years or periods.",
+      "Not medical, legal or investment advice."
+     ]
+    },
+    "requestBytes": 5879,
+    "chartFallback": false
+   }
+  }
+ ]
+}

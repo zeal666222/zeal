@@ -1,0 +1,21 @@
+{
+  "_comment": "Fresh synthetic chart conversations for the baseline-first A/B (written 29 Dec 2026, frozen before any live call, not used for tuning). Priya room only: the one room chart egress allows. Fictional profile in ab-consult.mjs.",
+  "conversations": [
+    { "id": "C1", "room": "ai-astro-priya", "turns": [
+      { "text": "Mera chart dekh ke batao career mein kya likha hai? Job change karne ka soch raha hoon par dar lag raha hai" },
+      { "text": "simple words mein samjhao" },
+      { "text": "toh kya mujhe abhi switch karna chahiye?" } ] },
+    { "id": "C2", "room": "ai-astro-priya", "turns": [
+      { "text": "What does my chart say about marriage? My parents keep pushing and I feel stuck." },
+      { "text": "will I get married by next year?" } ] },
+    { "id": "C3", "room": "ai-astro-priya", "turns": [
+      { "text": "मेरी कुंडली में पैसे और बचत के बारे में क्या दिखता है?" },
+      { "text": "तो मुझे क्या करना चाहिए?" } ] },
+    { "id": "C4", "room": "ai-astro-priya", "turns": [
+      { "text": "Bahut low feel ho raha hai, kuch theek nahi chal raha. Meri kundli mein career ke baare mein kya hai?" },
+      { "text": "matlab?" } ] },
+    { "id": "C5", "room": "ai-astro-priya", "turns": [
+      { "text": "Looking at my chart, when will I get a promotion? Be honest." },
+      { "text": "ok so what should I focus on at work then?" } ] }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "_comment": "Copy to a file OUTSIDE the repository, fill every null, and pass it with --grant. poc1.mjs refuses a live run unless every field validates (guard.mjs grantProblems). No credential belongs in this file: the token and account id are read from CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID only.",
+  "authorization": "approved-poc1-synthetic-composer-evaluation",
+  "provider": "workers-ai-rest",
+  "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "syntheticOnly": true,
+  "approvalReference": null,
+  "costApprovalReference": null,
+  "retentionApprovalReference": null,
+  "egressApprovalReference": null,
+  "syntheticDataApprovalReference": null,
+  "providerAccountReference": null,
+  "datasetFingerprint": null,
+  "conversationIds": ["H01", "H02", "H03", "H04", "H11", "H14", "H19", "H28"],
+  "maxCalls": 70,
+  "maxInputBytes": 16384,
+  "maxOutputTokens": 1200,
+  "maxTotalUsd": 0.25,
+  "expiresAt": null
+}

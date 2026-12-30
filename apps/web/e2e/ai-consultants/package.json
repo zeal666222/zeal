@@ -1,0 +1,13 @@
+{
+  "name": "zeal-ai-consultant-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Playwright E2E framework for Zeal's AI consultants (see README.md)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}

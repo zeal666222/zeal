@@ -1,0 +1,98 @@
+{
+ "H05": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H06": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H07": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H08": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H09": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H10": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H12": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H13": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H15": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H16": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H17": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H18": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H20": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H21": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H22": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H23": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H24": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H25": {
+  "X": "hybrid",
+  "Y": "baseline"
+ },
+ "H26": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H27": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H29": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H30": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H31": {
+  "X": "baseline",
+  "Y": "hybrid"
+ },
+ "H32": {
+  "X": "hybrid",
+  "Y": "baseline"
+ }
+}

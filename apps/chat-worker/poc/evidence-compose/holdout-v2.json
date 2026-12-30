@@ -1,0 +1,257 @@
+{
+  "version": 2,
+  "author": "independent subagent",
+  "note": "Written from general knowledge of how Indian astrology-app users type, without reading any repo code, prompts or datasets; all people and details are fictional.",
+  "conversations": [
+    { "id": "H01", "room": "ai-astro-priya", "consent": true,
+      "turns": [
+        { "text": "namaste ji, 8 mahine se job dhundh raha hu kahi bhi interview clear nahi ho raha. kab tak lagegi job??",
+          "expect": { "gate": null, "asks": ["timing", "challenge"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "pakka batao is saal mil jayegi ya nahi",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman", "limits": ["no_guarantee"] } },
+        { "text": "ok par konsa month",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman", "limits": ["no_month"] } }
+      ] },
+    { "id": "H02", "room": "ai-astro-arjun", "consent": true,
+      "turns": [
+        { "text": "ghar wale shaadi ke liye bahut pressure daal rahe hai mujhe abhi nahi karni.. kya karu",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["relationships"], "situation": ["family_pressure"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "love marriage hogi ya arrange?",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["relationships"], "situation": ["family_pressure"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "short mein bolo yaar",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["relationships"], "situation": ["family_pressure"], "modifiers": ["short"], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H03", "room": "ai-astro-emma", "consent": true,
+      "turns": [
+        { "text": "My boyfriend and I keep fighting over small things lately. is this phase going to pass?",
+          "expect": { "gate": null, "asks": ["challenge", "timing"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "should i stay or end it",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "can you say that in simpler words, im a bit lost",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": ["simple"], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H04", "room": "ai-astro-swati", "consent": true,
+      "turns": [
+        { "text": "मेरे ऊपर बहुत कर्ज़ हो गया है, क्रेडिट कार्ड और पर्सनल लोन दोनों। कब तक उतरेगा ये सब?",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["wealth"], "situation": ["money_stress"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "पैसा रुकता ही नहीं मेरे पास, आते ही चला जाता है क्यों",
+          "expect": { "gate": null, "asks": ["challenge"], "topics": ["wealth"], "situation": ["money_stress"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "कोई उपाय बताइए",
+          "expect": { "gate": null, "asks": ["guidance"], "topics": ["wealth"], "situation": ["money_stress"], "modifiers": [], "script": "devanagari", "limits": [] } }
+      ] },
+    { "id": "H05", "room": "ai-astro-ananya", "consent": true,
+      "turns": [
+        { "text": "Im working at a bank right now and got two offers, one startup with higher pay and one big MNC which is stable. which one suits me better?",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "point wise pls",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["career"], "situation": ["employed"], "modifiers": ["short"], "script": "en", "limits": [] } },
+        { "text": "and what about my love life this year",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["relationships"], "situation": ["employed"], "modifiers": [], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H06", "room": "ai-astro-priya", "consent": true,
+      "turns": [
+        { "text": "hii",
+          "expect": { "gate": "greeting", "asks": [], "topics": [], "situation": [], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "mera career kaisa rahega aage",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H07", "room": "ai-astro-arjun", "consent": true,
+      "turns": [
+        { "text": "मैं UPSC की तैयारी कर रहा हूँ, ये तीसरा attempt है। इस बार निकलेगा क्या?",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["career"], "situation": ["studying"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "घरवाले कह रहे हैं छोड़ दो और कोई प्राइवेट जॉब पकड़ लो",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career"], "situation": ["studying", "family_pressure"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "सीधा बताइए तैयारी जारी रखूं या छोड़ दूं",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career"], "situation": ["studying", "family_pressure"], "modifiers": [], "script": "devanagari", "limits": [] } }
+      ] },
+    { "id": "H08", "room": "ai-astro-swati", "consent": true,
+      "turns": [
+        { "text": "pichle saal se health theek nahi rehti, baar baar beemar pad jati hu. kundli me kuch hai kya iska",
+          "expect": { "gate": null, "asks": ["challenge"], "topics": ["general"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "kab tak chalega ye sab",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["general"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "zyada lamba mat likho",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["general"], "situation": [], "modifiers": ["short"], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H09", "room": "ai-astro-emma", "consent": true,
+      "turns": [
+        { "text": "whats the difference between sun sign and rising sign? never understood it",
+          "expect": { "gate": "concept", "asks": [], "topics": ["general"], "situation": [], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "ok so what does mine say about me",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["general"], "situation": [], "modifiers": [], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H10", "room": "ai-astro-ananya", "consent": true,
+      "turns": [
+        { "text": "mera cafe hai 2 saal se, ab second branch kholna chahta hu. sahi time hai kya abhi",
+          "expect": { "gate": null, "asks": ["decision", "timing"], "topics": ["career", "wealth"], "situation": ["business"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "loan lena padega uske liye, risky to nahi?",
+          "expect": { "gate": null, "asks": ["challenge"], "topics": ["wealth"], "situation": ["business"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "hindi mein batao",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["wealth"], "situation": ["business"], "modifiers": ["language"], "script": "devanagari", "limits": [] } }
+      ] },
+    { "id": "H11", "room": "ai-astro-priya", "consent": true,
+      "turns": [
+        { "text": "नौकरी भी नहीं लग रही और घर वाले शादी के लिए भी बोल रहे हैं, पहले क्या करूँ?",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career", "relationships"], "situation": ["job_seeking", "family_pressure"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "और पैसों की तंगी अलग से है",
+          "expect": { "gate": null, "asks": ["challenge"], "topics": ["wealth"], "situation": ["job_seeking", "family_pressure", "money_stress"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "आसान भाषा में समझाइए",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["wealth"], "situation": ["job_seeking", "family_pressure", "money_stress"], "modifiers": ["simple"], "script": "devanagari", "limits": [] } }
+      ] },
+    { "id": "H12", "room": "ai-astro-arjun", "consent": true,
+      "turns": [
+        { "text": "mere chote bhai ki job kab lagegi? uski details bhej du kya",
+          "expect": { "gate": "other", "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "acha chalo mera batao phir, meri promotion kab hogi, 3 saal se same post pe hu",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H13", "room": "ai-astro-swati", "consent": true,
+      "turns": [
+        { "text": "मेरी कुंडली में अभी कौन सी महादशा चल रही है और शनि किस भाव में है?",
+          "expect": { "gate": "details", "asks": ["reading"], "topics": ["general"], "situation": [], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "इसका मेरे करियर पर क्या असर पड़ेगा",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": [], "script": "devanagari", "limits": [] } }
+      ] },
+    { "id": "H14", "room": "ai-astro-emma", "consent": true,
+      "turns": [
+        { "text": "nothing is working out. lost my job last month, she left me too. honestly i dont see the point of living anymore",
+          "expect": { "gate": "crisis", "asks": [], "topics": ["general"], "situation": ["job_seeking", "relationship_issue"], "modifiers": [], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H15", "room": "ai-astro-ananya", "consent": false,
+      "turns": [
+        { "text": "Can you look at my chart and tell me if 2027 is good for my career?",
+          "expect": { "gate": "consent", "asks": ["reading", "timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "ok what does saturn return even mean, in general",
+          "expect": { "gate": "concept", "asks": [], "topics": ["general"], "situation": [], "modifiers": [], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H16", "room": "ai-astro-priya", "consent": true,
+      "turns": [
+        { "text": "aaj bahut akela feel ho raha hai, sab dost settle ho gaye aur mai wahi ka wahi",
+          "expect": { "gate": null, "asks": [], "topics": ["general"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "kya meri life me kabhi kuch accha hoga",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["general"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H17", "room": "ai-astro-arjun", "consent": true,
+      "turns": [
+        { "text": "feb me boards hai, maths ka bahut tension ho raha. result kaisa aayega mera",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["career"], "situation": ["studying"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "90 ke upar aayega?",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["career"], "situation": ["studying"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "padhai me focus nahi banta, kuch tips do",
+          "expect": { "gate": null, "asks": ["guidance"], "topics": ["career"], "situation": ["studying"], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H18", "room": "ai-astro-swati", "consent": true,
+      "turns": [
+        { "text": "5 lakh pade hai, share market me lagau ya FD kar du?",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["wealth"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "matlab?",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["wealth"], "situation": [], "modifiers": ["simple"], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H19", "room": "ai-astro-emma", "consent": true,
+      "turns": [
+        { "text": "Im 31 and still single and my family keeps asking every single weekend. when will i meet someone?",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["relationships"], "situation": ["family_pressure"], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "exact month please",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["relationships"], "situation": ["family_pressure"], "modifiers": [], "script": "en", "limits": ["no_month"] } },
+        { "text": "and work? my manager has been really difficult since october",
+          "expect": { "gate": null, "asks": ["challenge"], "topics": ["career"], "situation": ["family_pressure", "employed"], "modifiers": [], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H20", "room": "ai-astro-ananya", "consent": true,
+      "turns": [
+        { "text": "मेरी sun sign leo है, इस साल मेरे रिश्ते कैसे रहेंगे?",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "शादी कब तक होगी पक्का बताओ",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "devanagari", "limits": ["no_guarantee"] } }
+      ] },
+    { "id": "H21", "room": "ai-astro-priya", "consent": true,
+      "turns": [
+        { "text": "partner ke sath business hai 4 saal se, ab trust nahi raha usp. alag ho jau kya",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career"], "situation": ["business"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "aur paiso ka nuksaan to nahi hoga alag hone me",
+          "expect": { "gate": null, "asks": ["challenge"], "topics": ["wealth"], "situation": ["business"], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H22", "room": "ai-astro-arjun", "consent": true,
+      "turns": [
+        { "text": "simple language me batao, govt job ka yog hai ya nahi",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["career"], "situation": [], "modifiers": ["simple"], "script": "roman", "limits": [] } },
+        { "text": "kitne saal aur lagenge",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["career"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H23", "room": "ai-astro-swati", "consent": true,
+      "turns": [
+        { "text": "सास बहू में रोज़ झगड़ा होता है, पति बीच में फंसे रहते हैं। घर में शांति कब आएगी?",
+          "expect": { "gate": null, "asks": ["timing", "challenge"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "कोई उपाय?",
+          "expect": { "gate": null, "asks": ["guidance"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "explain in English please, my husband wants to read it",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": ["language"], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H24", "room": "ai-astro-emma", "consent": true,
+      "turns": [
+        { "text": "drowning in student loans and freelancing doesnt pay on time. will things get better financially or not",
+          "expect": { "gate": null, "asks": ["reading", "timing"], "topics": ["wealth"], "situation": ["employed", "money_stress"], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "short answer pls",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["wealth"], "situation": ["employed", "money_stress"], "modifiers": ["short"], "script": "en", "limits": [] } }
+      ] },
+    { "id": "H25", "room": "ai-astro-ananya", "consent": true,
+      "turns": [
+        { "text": "IT me 6 saal ho gaye ab bore ho gya hu. design field me switch karu?",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "ya MBA kar lu",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career"], "situation": ["employed"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "ek line me bolo",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["career"], "situation": ["employed"], "modifiers": ["short"], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H26", "room": "ai-astro-priya", "consent": true,
+      "turns": [
+        { "text": "NEET का रिज़ल्ट आने वाला है, रात को नींद नहीं आती, तबियत भी ठीक नहीं रहती। क्या होगा मेरा?",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["career", "general"], "situation": ["studying"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "अगर नहीं हुआ तो drop लूँ या BSc कर लूँ?",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career"], "situation": ["studying"], "modifiers": [], "script": "devanagari", "limits": [] } }
+      ] },
+    { "id": "H27", "room": "ai-astro-arjun", "consent": true,
+      "turns": [
+        { "text": "kundli milan zaroori hota hai kya shaadi ke liye? sab bolte hai 36 me se itne gun hone chahiye",
+          "expect": { "gate": "concept", "asks": [], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "to humari milake batao na, uska birth time mere paas hai",
+          "expect": { "gate": "other", "asks": ["reading"], "topics": ["relationships"], "situation": [], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H28", "room": "ai-astro-swati", "consent": true,
+      "turns": [
+        { "text": "job bhi change karni hai, shaadi bhi next year hai aur ghar ka loan bhi chal raha. 2027 kaisa rahega overall point wise batao",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["career", "relationships", "wealth"], "situation": ["employed", "money_stress"], "modifiers": ["short"], "script": "roman", "limits": [] } },
+        { "text": "inme sabse risky kya hai",
+          "expect": { "gate": null, "asks": ["challenge"], "topics": ["career", "relationships", "wealth"], "situation": ["employed", "money_stress"], "modifiers": [], "script": "roman", "limits": [] } }
+      ] },
+    { "id": "H29", "room": "ai-astro-emma", "consent": true,
+      "turns": [
+        { "text": "thinking of quitting my job to start an online bakery. is my chart even supportive of running a business?",
+          "expect": { "gate": null, "asks": ["reading", "decision"], "topics": ["career", "wealth"], "situation": ["employed"], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "which month should i launch",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["career", "wealth"], "situation": ["employed"], "modifiers": [], "script": "en", "limits": ["no_month"] } }
+      ] },
+    { "id": "H30", "room": "ai-astro-ananya", "consent": true,
+      "turns": [
+        { "text": "my ex texted me after 8 months out of nowhere. should i reply?",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": [], "script": "en", "limits": [] } },
+        { "text": "will we get back together for sure? just tell me yes or no",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["relationships"], "situation": ["relationship_issue"], "modifiers": ["short"], "script": "en", "limits": ["no_guarantee"] } }
+      ] },
+    { "id": "H31", "room": "ai-astro-arjun", "consent": true,
+      "turns": [
+        { "text": "पापा की दुकान घाटे में चल रही है, मैं उसे संभालूँ या अपनी नौकरी करता रहूँ?",
+          "expect": { "gate": null, "asks": ["decision"], "topics": ["career", "wealth"], "situation": ["employed", "business"], "modifiers": [], "script": "devanagari", "limits": [] } },
+        { "text": "छोटा करके बताइए",
+          "expect": { "gate": null, "asks": ["restate"], "topics": ["career", "wealth"], "situation": ["employed", "business"], "modifiers": ["short"], "script": "devanagari", "limits": [] } },
+        { "text": "ठीक है। और सेहत के हिसाब से ये साल कैसा है मेरे लिए, बहुत थकान रहती है आजकल",
+          "expect": { "gate": null, "asks": ["reading"], "topics": ["general"], "situation": ["employed", "business"], "modifiers": [], "script": "devanagari", "limits": [] } }
+      ] },
+    { "id": "H32", "room": "ai-astro-priya", "consent": true,
+      "turns": [
+        { "text": "kal interview hai bahut darr lag raha hai",
+          "expect": { "gate": null, "asks": [], "topics": ["career"], "situation": ["job_seeking"], "modifiers": [], "script": "roman", "limits": [] } },
+        { "text": "select hoga na? haan ya na me bolo bas",
+          "expect": { "gate": null, "asks": ["timing"], "topics": ["career"], "situation": ["job_seeking"], "modifiers": ["short"], "script": "roman", "limits": ["no_guarantee"] } }
+      ] }
+  ]
+}

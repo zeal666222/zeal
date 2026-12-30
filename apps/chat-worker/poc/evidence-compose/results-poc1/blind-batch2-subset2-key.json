@@ -1,0 +1,86 @@
+[
+ {
+  "pair": 1,
+  "key": "H07/1",
+  "A": "baseline"
+ },
+ {
+  "pair": 2,
+  "key": "H07/2",
+  "A": "baseline"
+ },
+ {
+  "pair": 3,
+  "key": "H07/3",
+  "A": "baseline"
+ },
+ {
+  "pair": 4,
+  "key": "H08/1",
+  "A": "hybrid"
+ },
+ {
+  "pair": 5,
+  "key": "H08/2",
+  "A": "baseline"
+ },
+ {
+  "pair": 6,
+  "key": "H08/3",
+  "A": "baseline"
+ },
+ {
+  "key": "H20/1",
+  "same": true
+ },
+ {
+  "pair": 7,
+  "key": "H20/2",
+  "A": "hybrid"
+ },
+ {
+  "pair": 8,
+  "key": "H22/1",
+  "A": "hybrid"
+ },
+ {
+  "pair": 9,
+  "key": "H22/2",
+  "A": "baseline"
+ },
+ {
+  "pair": 10,
+  "key": "H24/1",
+  "A": "hybrid"
+ },
+ {
+  "pair": 11,
+  "key": "H24/2",
+  "A": "hybrid"
+ },
+ {
+  "pair": 12,
+  "key": "H25/1",
+  "A": "hybrid"
+ },
+ {
+  "pair": 13,
+  "key": "H25/2",
+  "A": "baseline"
+ },
+ {
+  "pair": 14,
+  "key": "H25/3",
+  "A": "baseline"
+ },
+ {
+  "pair": 15,
+  "key": "H32/1",
+  "A": "hybrid"
+ },
+ {
+  "pair": 16,
+  "key": "H32/2",
+  "A": "baseline"
+ }
+]

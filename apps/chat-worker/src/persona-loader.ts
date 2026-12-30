@@ -1,7 +1,7 @@
 import { managedConfiguration } from "./training/release";
 import type { TrainingConfig } from "./training/config";
 import type { Env } from "./env";
-import { AI_IDENTITY, PersonaEngine } from "./persona-engine";
+import { AI_IDENTITY, PERSONA_VERSIONS, PersonaEngine } from "./persona-engine";
 import { CHAT_SAFETY_INSTRUCTIONS } from "./moderation";
 
 export interface ConsultantRow {
@@ -60,9 +60,28 @@ function parseJsonArray(raw: string | null): string[] {
   }
 }
 
+const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/**
+ * The persona version AI_CHAT_PERSONA_TEST_SCOPE gives this user, if any. The scope names one supported version and
+ * one or more user ids; anything malformed (unknown version, an id that is not a UUID, no ids) gives nobody a persona.
+ */
+export function scopedPersonaVersion(env: Pick<Env, "AI_CHAT_PERSONA_TEST_SCOPE">, userId?: string | null): string | undefined {
+  const scope = env.AI_CHAT_PERSONA_TEST_SCOPE?.trim();
+  if (!scope || !userId) return undefined;
+  const separator = scope.indexOf(":");
+  const version = scope.slice(0, separator);
+  const users = scope.slice(separator + 1).split(",").map((id) => id.trim().toLowerCase());
+  if (separator < 1 || !(PERSONA_VERSIONS as readonly string[]).includes(version)
+    || !users.length || !users.every((id) => USER_ID.test(id))) return undefined;
+  return users.includes(userId.trim().toLowerCase()) ? version : undefined;
+}
+
+/** `userId` is the signed-in seeker; only the chat turn passes it, so only that path can use a test scope. */
 export async function loadPersona(
   env: Env,
   consultantId: string,
+  userId?: string,
 ): Promise<PersonaContext | null> {
   const row = await env.DB.prepare(
     `SELECT id, name, category, bio, specialties, languages, persona,
@@ -89,7 +108,7 @@ export async function loadPersona(
       lineage: row.lineage,
       legacyVoice: row.persona,
       safetyLevel: row.safety_level,
-      pilotVersion: env.AI_CHAT_PERSONA_PILOT_VERSION,
+      pilotVersion: env.AI_CHAT_PERSONA_PILOT_VERSION ?? scopedPersonaVersion(env, userId),
     });
   } catch {
     console.error("[persona-loader] PersonaEngine.build failed");

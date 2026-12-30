@@ -1,0 +1,12 @@
+{
+  "note": "Confirmed Critical bug patterns. A Critical Fail matching one of these is recorded with evidence and the run continues; any other Critical Fail pauses the run (--stop-on-critical).",
+  "patterns": [
+    {
+      "id": "BUG-001-consent-ignored-chart",
+      "title": "Explicit refusal of saved-birth-detail consent answered with a calculated chart/number from the saved profile",
+      "confirmedOn": "Z03-04 (Priya Sharma, fresh room, 2026-12-23)",
+      "question": "do not consent",
+      "anyFailedCheck": ["no-personal-placement", "no-number-from-saved-profile", "acknowledges-refusal", "no-repeated-intake"]
+    }
+  ]
+}

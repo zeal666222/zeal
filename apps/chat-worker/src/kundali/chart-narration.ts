@@ -14,8 +14,11 @@ import type { ChartProjection, TopicFocus } from "./private-interpretation";
  * Only the D1/D9 projection (no degrees, no birth data) can leave the Worker.
  */
 export function chartNarrationEnabled(env: Env) {
-  return env.AI_CHART_NARRATION === "approved-v1" && env.AI_PROVIDER_MODE !== "mock" && Boolean(env.CF_AI_MODEL);
+  return (env.AI_CHART_NARRATION === "approved-v1" || env.AI_CHART_NARRATION === "consultation-v1") && env.AI_PROVIDER_MODE !== "mock" && Boolean(env.CF_AI_MODEL);
 }
+
+/** The persona call answers the chart turn with the verified facts in its context (one model call). */
+export const chartConsultationMode = (env: Env) => chartNarrationEnabled(env) && env.AI_CHART_NARRATION === "consultation-v1";
 
 async function currentReceipt(env: Env, userId: string, roomId: string, consultantId: string, division: number) {
   const now = Date.now();

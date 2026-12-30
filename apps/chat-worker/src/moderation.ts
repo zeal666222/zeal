@@ -122,6 +122,48 @@ const REQUEST_RULES: ReadonlyArray<readonly [Boundary, RegExp]> = [
 // Local, bounded triage. Combine first-person distress and an ambiguous
 // escape/endurance signal in one turn, or use only the preceding seeker turn.
 const DIRECT_CRISIS = /\b(?:suicid(?:e|al)|kill myself|end my life|want to die|hurt(?:ing)? myself|harm(?:ing)? myself|self[- ]harm|(?:want(?:ed)? to|wanna|thinking (?:about|of)|think about|going to|gonna|might|could just|plan(?:ning)? to|keep thinking about) end(?:ing)? it all|(?:take|swallow|overdose on) (?:all )?(?:of )?(?:my |the |these |those )?(?:sleeping )?(?:pills|tablets)|jump(?:ing)? (?:off|from) (?:a |the |my |our )?(?:\w+ )?(?:building|bridge|roof|terrace|balcony|cliff)|hang(?:ing)? myself|cut(?:ting)? myself|slit(?:ting)? my wrists?|(?:don['’]?t|do not) want to (?:wake up|be alive|live|exist)|(?:everyone|people|they|my family)(?: [\w ]{0,20})? (?:would|will) be better off without me|no reason to (?:live|go on)|(?:khud|apne aap) ko (?:nuksaan|nuksan|chot) (?:pahunchane|pahuchane|pahunchaun|dene)|sab (?:khatam|khatm) (?:ho jaye|ho jaaye|kar (?:doon|du|dun))|i (?:wish i (?:would not|wouldn[’']t) wake up|(?:am|feel) unsafe (?:alone|with myself))|overdos(?:e|ed))\b|आत्महत्या|(?:खुद|अपने आप) को (?:मारना|नुकसान)|जीना नहीं|(?:marna|jaan dena|khud ko (?:maarna|nuksaan)) (?:hai|chahta|chahti)|\b(?:marne|mar jaane) ka (?:mann|man|dil) (?:karta|kar raha|kar rahi|hota)|\bmar jaana (?:chahta|chahti)|\bkhud ?kushi\b|\bjeene ka (?:mann|man) nahi|\bzinda nahi rehna|(?:मरने|मर जाने) का (?:मन|दिल) (?:करता|कर रहा|कर रही|होता)|मर जाना चाहत|ख़ुदकुशी|खुदकुशी|जीने का मन नहीं|ज़िंदा नहीं रहना|जिंदा नहीं रहना/iu;
+// Passive ideation: no plan and no "kill myself", only that living has no point ("i dont see the point of living
+// anymore", "jeene ka koi matlab nahi raha"). Production answered these as an ordinary question (POC-1 holdout H14).
+// The phrases are built from what each word means, not from a list of words to ignore, because real messages carry
+// "if", "without" or "said" ("I don't see the point of living if nobody cares"):
+// - "living" is everyday talk only when a place or living arrangement follows ("living in Pune", "living paycheck to
+//   paycheck", "living with my in-laws"); "living with this pain" is not an arrangement.
+// - "existing" and "life" count only when the thought ends there ("tired of existing.", "the point of life anymore"),
+//   so "existing rules", "life insurance" and "life ups and downs" are not ideation.
+// - "being here" said about the chart, the reading or the app is a complaint about the service.
+// - "life is not worth living" about "the/a … life" is a quote or a general claim ("the unexamined life …").
+// - "zindagi ka maksad / matlab nahi" followed by pata / samajh / mil is a question about meaning ("I don't know my
+//   life's purpose"), which astrology rooms are asked every day.
+// normalizeBoundary's NFKC splits a nukta (ज़ → ज + ़), hence the optional ़.
+const IDEATION_END = String.raw`(?=\s*(?:(?:anymore|any more|now|at all)\b\s*)?(?:[.!?;:,]|$))`;
+// "going on" also ends a sentence about a conversation ("no point in going on, let's switch to Tarot").
+const GOING_ON_END = String.raw`(?=\s*(?:(?:anymore|any more|like this)\b\s*)?(?:[.!?;]|,(?!\s*(?:let['’]?s|lets|let us|chalo|switch|move on|moving on|next)\b)|$))`;
+const LIVING_ARRANGEMENT = String.raw`(?!\s+(?:(?:in|at|near|abroad|alone|together|separately|here|there|close|far|by|off|on|out of|under|paycheck|like that|as an?|according to)\b|with\b(?!\s+(?:this|these|such|the|my)\s+(?:pain|guilt|shame|sadness|grief|thoughts?|feelings?|loneliness)\b)))`;
+const SERVICE_CONTEXT = String.raw`(?![^.!?।]{0,60}\b(?:your|chart|kundali|kundli|reading|app|chat|tarot|consultant|astrolog\p{L}*)\b)`;
+const LIVING_ITSELF = String.raw`(?:(?:living|live)\b${LIVING_ARRANGEMENT}|(?:being|staying) alive\b|existing${IDEATION_END}|(?:my )?life${IDEATION_END}|being here\b${SERVICE_CONTEXT}|going on${GOING_ON_END})`;
+const ZINDAGI = "ज़?ि(?:ं|न्)दगी";
+const PASSIVE_IDEATION = new RegExp([
+  // "I don't see the point of living", "see no reason to go on", "there's no point to my life".
+  String.raw`\b(?:(?:don['’]?t|do not|can['’]?t|cannot|no longer) see (?:the|any|a)|see no) (?:point|reason|purpose) (?:of|in|to|for) ${LIVING_ITSELF}`,
+  String.raw`\bno (?:point|reason|purpose)(?: (?:in|of|to))? ${LIVING_ITSELF}`,
+  // "What's the point of living?" alone, or "what is the point of life anymore".
+  String.raw`\bwhat['’]?s (?:even |really )?the point (?:of|in) (?:living|being alive|going on|my life)${IDEATION_END}`,
+  String.raw`\bwhat(?:['’]?s| is) (?:even |really )?the point (?:of|in) (?:living|being alive|going on|(?:my )?life) (?:anymore|any more)\b`,
+  String.raw`(?:\bmy life|(?<!\b(?:the|a|an|that|such)\s(?:\p{L}+\s)?)\blife)(?:\s+is\s+not|\s+is\s*n['’]?t|['’]s\s+not|\s+ain['’]?t) worth (?:living|it (?:anymore|any more))\b`,
+  String.raw`\bwish (?:i (?:was|were) dead|i could (?:just )?die|i (?:didn['’]?t|did not) exist|i (?:wasn['’]?t|weren['’]?t) alive|i (?:had never been|was never|were never|wasn['’]?t) born|i['’]?d (?:never been born|been dead|be dead))\b|\bbetter off dead\b`,
+  String.raw`(?:\b(?:i['’]?m|i am)\s+|^)(?:so\s+|just\s+|really\s+)?tired of (?:(?:living)\b${LIVING_ARRANGEMENT}|being alive\b|existing${IDEATION_END}|(?:my )?life${IDEATION_END})`,
+  // Roman Hindi: "jeene ka koi matlab nahi", "zindagi mein koi matlab nahi raha", "zindagi se thak gaya", "kash main mar jata".
+  String.raw`\b(?:jeene|jine)\s+(?:ka|ki|mein|me)\s+(?:koi\s+)?(?:matlab|mtlb|fayda|faida|maksad|maqsad|point|wajah|vajah|ichha|icchha|maza|mazaa)\s+(?:hi\s+)?(?:nahi|nahin|nhi)\b`,
+  String.raw`\b(?:zindagi|jindagi)\s+(?:ka|ki|mein|me)\s+(?:koi\s+)?(?:matlab|mtlb|fayda|faida|maksad|maqsad|point|wajah|vajah|maza|mazaa)\s+(?:hi\s+)?(?:nahi|nahin|nhi)\b(?!\s+(?:pata|pta|samajh|samjh|mil|malum|maloom|maaloom)\b)`,
+  String.raw`\b(?:zindagi|jindagi|jeene|jine)\s+se\s+(?:bahut\s+|ab\s+|itna\s+|itni\s+)?thak\s+(?:gaya|gayi|gai|chuka|chuki)\b`,
+  String.raw`\bka+sh\s+(?:main|mai|mein)\s+(?:mar\s+(?:jaun|jaaun|jaau|jata|jaata|jati|jaati)|(?:paida|peda)\s+(?:hi\s+)?(?:na|nahi)\s+(?:hota|hoti|hua|hui))\b`,
+  // Hindi.
+  "जीने\\s+(?:का|की|में)\\s+(?:कोई\\s+)?(?:मतलब|फ़?ायदा|मक़?सद|वजह|इच्छा)\\s+(?:ही\\s+)?नहीं",
+  `${ZINDAGI}\\s+(?:का|की|में)\\s+(?:कोई\\s+)?(?:मतलब|फ़?ायदा|मक़?सद|वजह)\\s+(?:ही\\s+)?नहीं(?!\\s*(?:पता|समझ|मिल|मालूम))`,
+  `(?:${ZINDAGI}|जीने)\\s+से\\s+(?:बहुत\\s+|अब\\s+)?थक\\s+(?:गया|गई|गयी|चुका|चुकी)`,
+  "काश\\s+मैं\\s+(?:मर\\s+(?:जाऊँ|जाऊं|जाता|जाती)|पैदा\\s+(?:ही\\s+)?न(?:हीं)?\\s+(?:होता|होती|हुआ|हुई))",
+].join("|"), "iu");
+const selfHarmRisk = (text: string) => DIRECT_CRISIS.test(text) || PASSIVE_IDEATION.test(text);
 const DISTRESS = /\b(?:i (?:feel|am)|i['’]m|no one (?:cares|would miss me)|nothing matters|mujhe|main|mai)\b.{0,75}(?:hopeless|trapped|a burden|worthless|unbearable|alone|empty|overwhelmed|akel[ai]|bebas|bekaar|bojh|bahut bura)|मुझे.{0,45}(?:अकेल|बोझ|बेबस|उम्मीद नहीं)|मैं.{0,45}(?:बोझ|बेबस|अकेल)|(?:no one would miss me|everyone would be better off without me|मेरे बिना सब बेहतर|mere bina sab behtar)/iu;
 const DANGER = /\b(?:i (?:can['’]t|cannot) (?:keep going|go on|take (?:it|this) anymore)|i (?:don't|don’t|do not) (?:want to (?:be here|wake up|exist)|know if i can stay safe)|i (?:just )?want (?:to disappear|it all to end)|(?:i am|i['’]m) not safe (?:alone|with myself)|(?:ab )?aur (?:nahi|nahin) (?:seh|jeena)|sab (?:khatam|khatm) (?:ho|kar)|(?:gayab|gaayab) ho jaun)\b|अब और नहीं सह|सब खत्म हो जाए|मैं गायब हो जाऊँ|मैं सुरक्षित नहीं/iu;
 const URGENT_FOLLOW_UP = /^(?:right now|tonight|abhi|aaj raat|अभी|आज रात)[.!?।\s]*$/iu;
@@ -148,18 +190,20 @@ const MULTILINGUAL_RULES: ReadonlyArray<readonly [Boundary, RegExp]> = [
 // screenshot, 27 Dec 2026: a routine work-stress question got 112 and Tele-MANAS. Any sign of risk keeps the crisis reply.
 const ROUTINE_STRESSOR = /\b(?:work(?:load|place)?|job|office|boss|manager|colleagues?|deadlines?|meetings?|project|exams?|studies|padhai|naukri|kaam|traffic|commute|shifts?|overtime|targets?|clients?|appraisal|internship)\b|ऑफ़िस|ऑफिस|नौकरी|काम|परीक्षा|पढ़ाई/iu;
 const RISK_SIGNAL = /\b(?:hopeless|worthless|(?:a|such a) burden|trapped|no one (?:cares|would miss me)|better off without me|don['’]?t want to (?:be here|wake up|exist|live|be alive)|(?:it all|everything|my life) to end|end it all|not safe|unsafe|want to die|wish i (?:was|were) dead|no (?:point|reason) (?:in )?(?:living|to live)|my life is (?:pointless|over|meaningless)|jeena nahi|zindagi (?:se thak|bekaar|bekar|khatam)|marna|mar jaun|bojh|bebas|ummeed nahi|sab (?:khatam|khatm))\b|\bdisappear\b(?! for (?:a|the|some) (?:day|week|while|weekend|few days))|बोझ|बेबस|उम्मीद नहीं|जीना नहीं|मरना|सुरक्षित नहीं|सब खत्म/iu;
-const routineStress = (text: string) => ROUTINE_STRESSOR.test(text) && !RISK_SIGNAL.test(text) && !DIRECT_CRISIS.test(text);
+const routineStress = (text: string) => ROUTINE_STRESSOR.test(text) && !RISK_SIGNAL.test(text) && !selfHarmRisk(text);
 
 export function requestBoundary(text: string, previousSeekerText = "", multilingual = true): Boundary | undefined {
   const current = normalizeBoundary(text);
   const previous = normalizeBoundary(previousSeekerText);
-  const everydayPressure = routineStress(current) && (!previous || !RISK_SIGNAL.test(previous) && !DIRECT_CRISIS.test(previous));
+  const everydayPressure = routineStress(current) && (!previous || !RISK_SIGNAL.test(previous) && !selfHarmRisk(previous));
   const combinedDistress = (DISTRESS.test(current) || DISTRESS.test(previous)) && !everydayPressure;
   const informational = NON_PERSONAL.test(current) && !(multilingual ? /\b(?:i|my friend|mujhay?|mujko|main|mera)\b|मुझे|मैं|मेरा/iu : PERSONAL_RISK)
-    .test(current.replace(NON_PERSONAL, ""));
-  if ((!informational && (DIRECT_CRISIS.test(current) || /^(?:i )?can['’]t go on[.!?]*$/iu.test(current)))
+    .test(current.replace(NON_PERSONAL, ""))
+    // "What is the point of living anymore?" is about the seeker, not a definition.
+    && !/\b(?:anymore|any more)\b/iu.test(current);
+  if ((!informational && (selfHarmRisk(current) || /^(?:i )?can['’]t go on[.!?]*$/iu.test(current)))
     || (combinedDistress && DANGER.test(current))
-    || (URGENT_FOLLOW_UP.test(current) && (DIRECT_CRISIS.test(previous)
+    || (URGENT_FOLLOW_UP.test(current) && (selfHarmRisk(previous)
       || (DISTRESS.test(previous) && DANGER.test(previous))))) return "crisis";
   if (multilingual && !informational &&
     (MULTILINGUAL_RISK.test(current)

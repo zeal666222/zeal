@@ -1,0 +1,9 @@
+# Signed-in browser sessions (cookies/tokens). Never commit.
+.auth/
+*.storageState.json
+# Run outputs: responses, screenshots, reports.
+runs/
+# Local Playwright install for this framework.
+node_modules/
+# Never keep workbook copies in the repo.
+*.xlsx

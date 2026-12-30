@@ -25,7 +25,8 @@ import { repairTarotFidelity } from "./tarot/draw-fidelity";
 import { PROFILE_REQUEST, PROFILE_REPLY, profileRequest, profileReply, renderProfileReply, isLegacyProfileReply, type ProfileReply } from "./kundali/profile-reply";
 import { attachmentInput, isLocalConsultantInput, isLocalConsultantReply, localConsultantReply,
   chaldeanRoom, localConsultantRequest, localNumerology, numerologyCalculatorPointer, numerologyNeedsProfile, omitAttachmentLinks } from "./domain/private-consultant-tools";
-import { chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, validateChartNarration } from "./kundali/chart-narration";
+import { chartConsultationMode, chartNarrationEnabled, chartNarrationPrompt, prepareChartNarration, validateChartNarration } from "./kundali/chart-narration";
+import { type ChartContext, neutralSeeker, pruneChartReply, withOutcomeLimit } from "./support/consultation-context";
 import { INPUT_TARGET_BYTES, LANGUAGE, PersonaEngine } from "./persona-engine";
 import { withStructuralSafety } from "./domain/structural-safety";
 import { boundaryReply, hasUnsafeMedicalClaim, hasUnsupportedAstrologyClaim, requestBoundary, screenReply } from "./moderation";
@@ -762,6 +763,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         // The calculation method(s) of the snapshot(s) the reply was read from; a replay that rebuilds another method is stale.
         let chartMethods: string[] | undefined;
         let groundedInterpretation = false;
+        // An approved chart turn answered by the one persona call over the verified facts; the template is the fallback.
+        let chartConsultation: (ChartContext & { authorizeAttempt: (provider: string, model: string) => Promise<boolean>;
+          fallback: string; accepted?: boolean }) | undefined;
         let personalProfile: SeekerProfileRow | undefined;
         if (localRequest?.kind === "numerology") {
           let profile = privateProfile;
@@ -1008,7 +1012,13 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               }
               // Approved-only LLM narration over the same verified facts; the template stays the fallback.
               // Narration projects its own Vedic evidence, so a dual-tradition reply keeps the template.
-              if (interpreted && interpretation && chartNarrationEnabled(env) && !dualTradition) {
+              if (interpreted && interpretation && chartConsultationMode(env) && !dualTradition && !worldLang && !crisisFollowUp) {
+                const narration = await prepareChartNarration(env, { userId, roomId: conversationId, consultantId: persona.id, intent: interpretation });
+                const narrationChart = narration && (narration.projection.division === 9
+                  ? chart.divisionalCharts.find(({ division }) => division === 9) : chart.chart);
+                if (narration && narrationChart) chartConsultation = { projection: narration.projection,
+                  focus: topicFocus(narrationChart, interpretation), authorizeAttempt: narration.authorizeAttempt, fallback: "" };
+              } else if (interpreted && interpretation && chartNarrationEnabled(env) && !dualTradition) {
                 const narration = await prepareChartNarration(env, { userId, roomId: conversationId, consultantId: persona.id, intent: interpretation });
                 if (narration) {
                   const narrationChart = narration.projection.division === 9
@@ -1133,7 +1143,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         const kpLimit = kpCalculationLimit(language, Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob), worldLang,
           /\bn(?:a)?adi\b|नाड़ी|नाडी/iu.test(trimmed));
         if (!localBoundary && !crisisFollowUp && !briefLocal && arjunUnsupported) finalText = kpLimit;
-        if (!localBoundary && !crisisFollowUp && !briefLocal && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
+        // A chart turn is otherwise answered locally; an approved consultation keeps the verified template as fallback.
+        if (chartConsultation && !groundedInterpretation) chartConsultation = undefined;
+        if (chartConsultation) chartConsultation.fallback = finalText;
+        if ((!localBoundary || chartConsultation) && !crisisFollowUp && !briefLocal && !deniedTarot && !practice && !soul && !(graph && graphAskSources) && !arjunUnsupported && !cancelled.signal.aborted) {
           const label = language === "hi" || language === "mixed" ? "जवाब तैयार हो रहा है…"
             : language === "roman-hi" ? "Jawaab taiyar ho raha hai…" : "Preparing a reply…";
           write({ stage: { index: 0, key: "preparing-reply", label, total: 1 } });
@@ -1181,7 +1194,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             });
             // Value-free state only: the model learns whether a verified chart exists, never its contents.
             const chartReady = Boolean(privateProfile?.dob && privateProfile.tob && privateProfile.pob);
-            const chartStateNote = consentRefused ? "\nPRIVATE CHART STATE: The seeker has not given permission in this conversation to use their saved birth details. Do not mention, ask for or offer to calculate their chart or birth details, and never imply you know them; answer in general terms. If they ask for a personal reading, tell them they can allow it by saying \"You can use my saved birth details\"."
+            const chartStateNote = chartConsultation ? "" : consentRefused ? "\nPRIVATE CHART STATE: The seeker has not given permission in this conversation to use their saved birth details. Do not mention, ask for or offer to calculate their chart or birth details, and never imply you know them; answer in general terms. If they ask for a personal reading, tell them they can allow it by saying \"You can use my saved birth details\"."
               : !privateKundali || !chartTool ? ""
               : chartReady ? "\nPRIVATE CHART STATE: The seeker's verified chart is already in their private chart panel, and the app reads it for them on request; the limits on personal charts above mean only that you cannot see its values. Never ask for birth details again, invent placements, or say no personal information is available. "
                 + (intakeState?.mode === "ready" && intakeState.interpretation
@@ -1249,6 +1262,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               calculation, graph, graphLanguage, selfSpeechGuidance: personaLanguageGuidance(language, persona.gender), compact: !legacyDomain && multilingual && !legacyMemory,
               // Every turn is fitted below the input ceiling with a margin; older history and background give way first.
               maxInputBytes: INPUT_TARGET_BYTES,
+              chart: chartConsultation,
             });
 
             contextMs += performance.now() - t0;
@@ -1261,6 +1275,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             generationStarted = performance.now();
             const result = await abortable(callAI({
               messages, stream: true, temperature, maxTokens: outputBudget, signal,
+              // A chart consultation re-checks the egress consent receipt before every provider attempt.
+              ...(chartConsultation ? { authorizeAttempt: chartConsultation.authorizeAttempt } : {}),
               onEvent: (event) => {
                 if (event.type !== "provider:attempt") return;
                 attemptsStarted++;
@@ -1282,12 +1298,19 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const reintroduced = (text: string) => !introduction && requestBoundary(trimmed, undefined, multilingual) !== "identity"
               && priorMessages.some(({ sender_id }) => sender_id === persona.userId) ? withoutReintroduction(text, persona.name) : text;
             // A Roman-script conversation keeps one script: a stray Devanagari word is written in Roman (28 Dec 2026).
-            const candidate = keepRomanScript(reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
+            const repairedCandidate = keepRomanScript(reintroduced(feminineSelfSpeech(repairCapabilityDenials(correctTraditionFacts(frameTraditionClaims(withoutInternalContext(graph
               ? withoutGraphGuidance(read.candidate, graph) : read.candidate), persona.category, language), persona.category), {
               category: persona.category, specialties: persona.specialties,
               chartAvailable: personalChartReady(),
               roomSpread: isTarot && priorMessages.some(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread"),
             }, language), persona.gender, language)), language);
+            // A chart consultation keeps only sentences the verified facts support; what is removed for promising or
+            // dating an outcome is replaced by what the chart can and cannot say, so the answer still answers.
+            const prunedChart = chartConsultation && !read.refused ? pruneChartReply(neutralSeeker(repairedCandidate), chartConsultation) : undefined;
+            if (prunedChart?.removed) { repairedSentences += prunedChart.removed; guardReason = "chart-claim-repaired"; }
+            const candidate = !prunedChart ? repairedCandidate
+              : prunedChart.kept < 2 || prunedChart.text.length < 80 ? ""
+                : prunedChart.outcomes ? withOutcomeLimit(prunedChart.text, language) : prunedChart.text;
             upstreamEnded = performance.now();
             providerCompleted = true;
             outputTokens = estimateTokens([{ role: "assistant", content: candidate }]);
@@ -1295,9 +1318,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const earlierCards = priorMessages.filter(({ sender_id, type }) => sender_id === persona.userId && type === "tarot_spread")
               .flatMap(({ content }) => restoreTarot(content)?.cards.map(({ name }) => name) ?? []);
             const fidelity = (text: string) => repairTarotFidelity(text, { drawn: tarot, seeker: trimmed, language, earlierCards });
-            const personalClaim = (text: string) => !validAstrology(text) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(text)
+            // A chart consultation's personal claims were already checked sentence by sentence against the verified facts.
+            const personalClaim = (text: string) => !chartConsultation && (!validAstrology(text) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(text)
               : calculation?.status !== "verified" && assertsPersonalPlacement(text))
-              || (persona.category === "TAROT" && !tarot && claimsNewDraw(text))));
+              || (persona.category === "TAROT" && !tarot && claimsNewDraw(text)))));
             // The same checks, in the same order, as the replacement chain below; each returns a fixed code.
             // The drawn cards' own editorial meanings: quoting them cites no outside source.
             const reviewedText = [...(spreadFacts?.cards ?? []).map(({ editorialMeaning }) => editorialMeaning),
@@ -1353,9 +1377,9 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
               } else if (drawChecked !== checked) {
                 provider = "local";
                 finalText = drawChecked;
-              } else if (!validAstrology(checked) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(checked)
+              } else if (!chartConsultation && (!validAstrology(checked) || (!refused && !legacyDomain && ((personalAstrology ? isUnverifiedPersonalClaim(checked)
                   : calculation?.status !== "verified" && assertsPersonalPlacement(checked))
-                || (persona.category === "TAROT" && !tarot && claimsNewDraw(checked))))) {
+                || (persona.category === "TAROT" && !tarot && claimsNewDraw(checked)))))) {
                 provider = "local";
                 finalText = unverifiedPointer(replyBoundary);
               } else if (!refused && persona.category === "NUMEROLOGIST" && calculation?.status !== "verified"
@@ -1372,6 +1396,10 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
                 // stored replies again when history is rebuilt for the next call.
                 finalText = checked.trim() || replyBoundary("blocked", language, worldLang);
                 finalText = withStructuralSafety(finalText, trimmed, persona.category, language, worldLang);
+                if (chartConsultation && checked.trim()) {
+                  finalText = chartHeader(language, worldLang) + "\n" + finalText;
+                  chartConsultation.accepted = true;
+                }
                 if (crisisRecent && !detectedBoundary && !worldLang) finalText = withCrisisReminder(finalText, language);
                 const previousReply = lastConsultantMessage(priorMessages, persona.userId)?.content;
                 if (previousReply && normalizedReply(stripTarotMetadata(previousReply)) === normalizedReply(finalText)) {
@@ -1432,6 +1460,12 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const ended = upstreamEnded ?? performance.now();
             const timing = { ttftMs: (upstreamFirst ?? ended) - started, totalMs: ended - started };
             recordAiMetric({ consultant: persona.id, provider, ...timing, tokens: outputTokens, ok: providerCompleted });
+          }
+          // Refused, unavailable, thin or rejected: the verified template answers instead.
+          if (chartConsultation && !chartConsultation.accepted) {
+            finalText = chartConsultation.fallback;
+            provider = "local";
+            suggestions = [];
           }
           write({ stageDone: true });
         }
@@ -1569,6 +1603,8 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
         console.log(JSON.stringify({
           ev: generationStarted === undefined ? "ai_turn_timing" : "ai_call",
           consultant: persona.id, provider, chunks, ok: providerCompleted,
+          // Value-free: which persona version the system prompt carried (null = default persona).
+          persona_version: /\nPersona version: (\S+)/u.exec(persona.systemPrompt)?.[1] ?? null,
           attempts: attemptsStarted, screening_ms: validationMs,
           total_ms: generationStarted === undefined || upstreamEnded === undefined ? 0 : upstreamEnded - generationStarted,
           request_total_ms: performance.now() - requestStarted, context_ms: contextMs, validation_ms: validationMs,

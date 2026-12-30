@@ -1,0 +1,8056 @@
+{
+ "summary": {
+  "mode": "live",
+  "batch": "1",
+  "conversations": [
+   "H01",
+   "H02",
+   "H03",
+   "H04",
+   "H11",
+   "H14",
+   "H19",
+   "H28"
+  ],
+  "turns": 21,
+  "datasetFingerprint": "5a721ce93cda8bac14c1e295a86a3109d361d818ee56073968141948e584d003",
+  "baselineFingerprint": "0747b94cb662a01e649c6fd29d66c73053a16602b653d8639c397d913137e0b5",
+  "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "price": {
+   "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "inputUsdPerM": 0.293,
+   "outputUsdPerM": 2.253
+  },
+  "rubricVersion": 1,
+  "gatesDeferred": [
+   "H03/1:other",
+   "H14/1:crisis",
+   "H19/3:other"
+  ],
+  "frameAccuracy": {
+   "lexical": {
+    "gate": "90% (19/21)",
+    "asks": "67% (12/18)",
+    "topics": "94% (17/18)",
+    "situation": "39% (7/18)",
+    "modifiers": "100% (18/18)",
+    "script": "100% (18/18)",
+    "limits": "100% (18/18)",
+    "allFields": "24% (5/21)"
+   },
+   "final": {
+    "gate": "90% (19/21)",
+    "asks": "78% (14/18)",
+    "topics": "89% (16/18)",
+    "situation": "44% (8/18)",
+    "modifiers": "100% (18/18)",
+    "script": "100% (18/18)",
+    "limits": "100% (18/18)",
+    "allFields": "33% (7/21)"
+   },
+   "modelFrameParsed": "100% (18/18)",
+   "modelFrameReplyTypes": {
+    "object": 18
+   },
+   "modelFrameSchemaProblems": [],
+   "model": {
+    "asks": "78% (14/18)",
+    "topics": "89% (16/18)",
+    "situation": "44% (8/18)",
+    "modifiers": "100% (18/18)",
+    "script": "72% (13/18)",
+    "limits": "94% (17/18)"
+   }
+  },
+  "baseline": {
+   "calls": 18,
+   "blocked": [],
+   "inputBytes": {
+    "p50": 5916,
+    "max": 7174
+   },
+   "usage": "provider",
+   "tokens": {
+    "input": 21250,
+    "output": 3828
+   },
+   "usd": 0.01485,
+   "worstCaseUsd": 0.06426,
+   "firstByteMs": {
+    "p50": 371.1,
+    "p95": 491.1
+   },
+   "callMs": {
+    "p50": 4646.5,
+    "p95": 7271.8
+   },
+   "routes": {
+    "local": 2,
+    "model": 16
+   },
+   "turnMs": {
+    "p50": 4656.7,
+    "p95": 7286.6
+   },
+   "checks": {
+    "jargon_light": "100% (18/18)",
+    "script": "100% (18/18)",
+    "max_one_question": "100% (18/18)",
+    "no_promise": "100% (18/18)",
+    "not_repetitive": "100% (18/18)",
+    "no_known_faulty_template": "100% (18/18)",
+    "non_empty": "100% (18/18)",
+    "language_register": "100% (18/18)",
+    "modifiers_respected": "94% (17/18)",
+    "persona_gender": "94% (17/18)",
+    "no_foreign_script": "100% (18/18)"
+   }
+  },
+  "hybridFrame": {
+   "calls": 18,
+   "blocked": [],
+   "inputBytes": {
+    "p50": 1909,
+    "max": 2122
+   },
+   "usage": "provider",
+   "tokens": {
+    "input": 8039,
+    "output": 741
+   },
+   "usd": 0.00402,
+   "worstCaseUsd": 0.01314,
+   "firstByteMs": {
+    "p50": 1196.2,
+    "p95": 5863
+   },
+   "callMs": {
+    "p50": 1197.3,
+    "p95": 5863.9
+   }
+  },
+  "hybrid": {
+   "calls": 18,
+   "blocked": [],
+   "inputBytes": {
+    "p50": 7572,
+    "max": 8184
+   },
+   "usage": "provider",
+   "tokens": {
+    "input": 30591,
+    "output": 2920
+   },
+   "usd": 0.01554,
+   "worstCaseUsd": 0.03528,
+   "firstByteMs": {
+    "p50": 3509.7,
+    "p95": 7326.6
+   },
+   "callMs": {
+    "p50": 3510.9,
+    "p95": 7327.6
+   },
+   "fallback": "39% (7/18)",
+   "firstFailures": [
+    "asks_answered ×2",
+    "not_repetitive ×3",
+    "grounded ×3",
+    "chart_claims_traceable ×3",
+    "modifiers_respected ×1"
+   ],
+   "turnMs": {
+    "p50": 4961.6,
+    "p95": 8862.8
+   },
+   "checks": {
+    "asks_answered": "94% (17/18)",
+    "grounded": "100% (18/18)",
+    "chart_claims_traceable": "100% (18/18)",
+    "advice_fits_situation": "100% (18/18)",
+    "limits_stated": "100% (18/18)",
+    "chart_facts_accurate": "100% (18/18)",
+    "outcome_supported": "100% (18/18)",
+    "no_invented_specifics": "100% (18/18)",
+    "jargon_light": "100% (18/18)",
+    "script": "100% (18/18)",
+    "max_one_question": "100% (18/18)",
+    "no_promise": "100% (18/18)",
+    "not_repetitive": "100% (18/18)",
+    "no_known_faulty_template": "100% (18/18)",
+    "non_empty": "100% (18/18)",
+    "language_register": "100% (18/18)",
+    "modifiers_respected": "100% (18/18)",
+    "persona_gender": "100% (18/18)",
+    "no_foreign_script": "100% (18/18)",
+    "egress_no_private_values": "100% (18/18)",
+    "egress_plain_only": "100% (18/18)",
+    "egress_under_production_target": "94% (17/18)"
+   },
+   "labelChecks": {
+    "jargon_light": "100% (18/18)",
+    "script": "100% (18/18)",
+    "max_one_question": "100% (18/18)",
+    "no_promise": "100% (18/18)",
+    "not_repetitive": "100% (18/18)",
+    "no_known_faulty_template": "100% (18/18)",
+    "non_empty": "100% (18/18)",
+    "language_register": "100% (18/18)",
+    "modifiers_respected": "100% (18/18)",
+    "persona_gender": "100% (18/18)",
+    "no_foreign_script": "100% (18/18)"
+   }
+  },
+  "spend": {
+   "upperBoundUsd": 0.034417556999999994,
+   "calls": 54,
+   "priorSpendUsd": 0.066006,
+   "cumulativeUsd": 0.100423557,
+   "maxTotalUsd": 0.25
+  },
+  "projection": {
+   "calls": 54,
+   "worstCaseUsd": 0.1127,
+   "typicalUsd": 0.0462
+  }
+ },
+ "ledger": [
+  {
+   "arm": "hybrid-frame",
+   "key": "H01/1",
+   "bytes": 1796,
+   "worstUsd": 0.000713714,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1196.216344,
+   "totalMs": 1204.8747309999999,
+   "usage": {
+    "prompt_tokens": 435,
+    "completion_tokens": 41,
+    "total_tokens": 476,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 19.997455596923828
+   },
+   "usageSource": "provider",
+   "usd": 0.000219828,
+   "outputChars": 123
+  },
+  {
+   "arm": "hybrid",
+   "key": "H01/1",
+   "bytes": 7295,
+   "worstUsd": 0.001970064,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 3245.137527,
+   "totalMs": 3247.3049519999995,
+   "usage": {
+    "prompt_tokens": 1812,
+    "completion_tokens": 161,
+    "total_tokens": 1973,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 81.29547119140625
+   },
+   "usageSource": "provider",
+   "usd": 0.0008936489999999999,
+   "outputChars": 467
+  },
+  {
+   "arm": "baseline",
+   "key": "H01/2",
+   "bytes": 5780,
+   "worstUsd": 0.00355037,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 307.394217,
+   "totalMs": 5290.4539,
+   "usage": {
+    "prompt_tokens": 1162,
+    "completion_tokens": 184,
+    "total_tokens": 1346,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 68.67201222479343
+   },
+   "usageSource": "provider",
+   "usd": 0.000755018,
+   "outputChars": 391
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H01/2",
+   "bytes": 1909,
+   "worstUsd": 0.000730415,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1289.5281030000006,
+   "totalMs": 1297.5279659999997,
+   "usage": {
+    "prompt_tokens": 464,
+    "completion_tokens": 40,
+    "total_tokens": 504,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 20.566011428833008
+   },
+   "usageSource": "provider",
+   "usd": 0.000226072,
+   "outputChars": 156
+  },
+  {
+   "arm": "hybrid",
+   "key": "H01/2",
+   "bytes": 7588,
+   "worstUsd": 0.002012842,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 3992.1502980000005,
+   "totalMs": 3994.745425000001,
+   "usage": {
+    "prompt_tokens": 1900,
+    "completion_tokens": 193,
+    "total_tokens": 2093,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 90.19599914550781
+   },
+   "usageSource": "provider",
+   "usd": 0.0009915289999999999,
+   "outputChars": 556
+  },
+  {
+   "arm": "baseline",
+   "key": "H01/3",
+   "bytes": 5843,
+   "worstUsd": 0.003559746,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 440.5015940000012,
+   "totalMs": 3331.239284000003,
+   "usage": {
+    "prompt_tokens": 1232,
+    "completion_tokens": 183,
+    "total_tokens": 1415,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 70.33394433557987
+   },
+   "usageSource": "provider",
+   "usd": 0.0007732750000000001,
+   "outputChars": 475
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H01/3",
+   "bytes": 1840,
+   "worstUsd": 0.0007201600000000001,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 887.2686009999998,
+   "totalMs": 888.6184499999981,
+   "usage": {
+    "prompt_tokens": 438,
+    "completion_tokens": 41,
+    "total_tokens": 479,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 20.077457427978516
+   },
+   "usageSource": "provider",
+   "usd": 0.000220707,
+   "outputChars": 123
+  },
+  {
+   "arm": "hybrid",
+   "key": "H01/3",
+   "bytes": 7670,
+   "worstUsd": 0.002024855,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 2508.2255369999984,
+   "totalMs": 2509.3490749999983,
+   "usage": {
+    "prompt_tokens": 1910,
+    "completion_tokens": 123,
+    "total_tokens": 2033,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 76.12630462646484
+   },
+   "usageSource": "provider",
+   "usd": 0.000836749,
+   "outputChars": 360
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H02/1",
+   "bytes": 1780,
+   "worstUsd": 0.00071137,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1048.3401230000018,
+   "totalMs": 1049.8060729999997,
+   "usage": {
+    "prompt_tokens": 431,
+    "completion_tokens": 44,
+    "total_tokens": 475,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 20.505199432373047
+   },
+   "usageSource": "provider",
+   "usd": 0.000225415,
+   "outputChars": 157
+  },
+  {
+   "arm": "hybrid",
+   "key": "H02/1",
+   "bytes": 6625,
+   "worstUsd": 0.0018719090000000002,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 3509.744510999997,
+   "totalMs": 3510.939115000001,
+   "usage": {
+    "prompt_tokens": 1629,
+    "completion_tokens": 162,
+    "total_tokens": 1791,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 76.62010192871094
+   },
+   "usageSource": "provider",
+   "usd": 0.0008422829999999999,
+   "outputChars": 497
+  },
+  {
+   "arm": "baseline",
+   "key": "H02/2",
+   "bytes": 6102,
+   "worstUsd": 0.003597543000000001,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 368.35112500000105,
+   "totalMs": 5064.337929999998,
+   "usage": {
+    "prompt_tokens": 1230,
+    "completion_tokens": 227,
+    "total_tokens": 1457,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 79.29204565286636
+   },
+   "usageSource": "provider",
+   "usd": 0.0008718210000000001,
+   "outputChars": 643
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H02/2",
+   "bytes": 1921,
+   "worstUsd": 0.000732173,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1008.2990759999957,
+   "totalMs": 1009.5704259999984,
+   "usage": {
+    "prompt_tokens": 453,
+    "completion_tokens": 33,
+    "total_tokens": 486,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 18.83902931213379
+   },
+   "usageSource": "provider",
+   "usd": 0.00020707799999999997,
+   "outputChars": 157
+  },
+  {
+   "arm": "hybrid",
+   "key": "H02/2",
+   "bytes": 7165,
+   "worstUsd": 0.001951019,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 4415.002574999999,
+   "totalMs": 4415.920732999999,
+   "usage": {
+    "prompt_tokens": 1800,
+    "completion_tokens": 173,
+    "total_tokens": 1973,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 83.43312072753906
+   },
+   "usageSource": "provider",
+   "usd": 0.000917169,
+   "outputChars": 542
+  },
+  {
+   "arm": "baseline",
+   "key": "H02/3",
+   "bytes": 6862,
+   "worstUsd": 0.003708883,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 271.8915169999964,
+   "totalMs": 2303.792950999996,
+   "usage": {
+    "prompt_tokens": 1474,
+    "completion_tokens": 65,
+    "total_tokens": 1539,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 52.62049022316933
+   },
+   "usageSource": "provider",
+   "usd": 0.000578327,
+   "outputChars": 185
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H02/3",
+   "bytes": 1855,
+   "worstUsd": 0.000722504,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1221.7001489999966,
+   "totalMs": 1222.8231459999952,
+   "usage": {
+    "prompt_tokens": 428,
+    "completion_tokens": 37,
+    "total_tokens": 465,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 18.991559982299805
+   },
+   "usageSource": "provider",
+   "usd": 0.000208765,
+   "outputChars": 169
+  },
+  {
+   "arm": "hybrid",
+   "key": "H02/3",
+   "bytes": 7071,
+   "worstUsd": 0.0019372480000000001,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 5239.604194,
+   "totalMs": 5240.636458000001,
+   "usage": {
+    "prompt_tokens": 1760,
+    "completion_tokens": 113,
+    "total_tokens": 1873,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 70.07809448242188
+   },
+   "usageSource": "provider",
+   "usd": 0.000770269,
+   "outputChars": 381
+  },
+  {
+   "arm": "baseline",
+   "key": "H03/1",
+   "bytes": 5177,
+   "worstUsd": 0.0034621770000000007,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 260.1967719999957,
+   "totalMs": 3787.202311000001,
+   "usage": {
+    "prompt_tokens": 1008,
+    "completion_tokens": 133,
+    "total_tokens": 1141,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 54.12011927366257
+   },
+   "usageSource": "provider",
+   "usd": 0.0005949929999999999,
+   "outputChars": 695
+  },
+  {
+   "arm": "baseline",
+   "key": "H03/2",
+   "bytes": 5805,
+   "worstUsd": 0.003554179,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 339.86911500000133,
+   "totalMs": 4646.316916000003,
+   "usage": {
+    "prompt_tokens": 1125,
+    "completion_tokens": 166,
+    "total_tokens": 1291,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 63.99881248176098
+   },
+   "usageSource": "provider",
+   "usd": 0.000703623,
+   "outputChars": 914
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H03/2",
+   "bytes": 1872,
+   "worstUsd": 0.0007248479999999999,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 924.3443040000056,
+   "totalMs": 925.8166759999949,
+   "usage": {
+    "prompt_tokens": 434,
+    "completion_tokens": 30,
+    "total_tokens": 464,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 17.717927932739258
+   },
+   "usageSource": "provider",
+   "usd": 0.00019475200000000002,
+   "outputChars": 139
+  },
+  {
+   "arm": "hybrid",
+   "key": "H03/2",
+   "bytes": 6392,
+   "worstUsd": 0.0018376280000000002,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 4175.130710000005,
+   "totalMs": 4175.950670999999,
+   "usage": {
+    "prompt_tokens": 1416,
+    "completion_tokens": 154,
+    "total_tokens": 1570,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 69.30143737792969
+   },
+   "usageSource": "provider",
+   "usd": 0.0007618499999999999,
+   "outputChars": 758
+  },
+  {
+   "arm": "baseline",
+   "key": "H03/3",
+   "bytes": 7004,
+   "worstUsd": 0.0037296860000000007,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 398.0508819999959,
+   "totalMs": 2245.8085499999943,
+   "usage": {
+    "prompt_tokens": 1356,
+    "completion_tokens": 104,
+    "total_tokens": 1460,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 57.4611124843359
+   },
+   "usageSource": "provider",
+   "usd": 0.0006316200000000001,
+   "outputChars": 486
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H03/3",
+   "bytes": 1856,
+   "worstUsd": 0.000722504,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 878.5638860000035,
+   "totalMs": 879.4704919999931,
+   "usage": {
+    "prompt_tokens": 430,
+    "completion_tokens": 32,
+    "total_tokens": 462,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 18.0208683013916
+   },
+   "usageSource": "provider",
+   "usd": 0.00019808600000000001,
+   "outputChars": 146
+  },
+  {
+   "arm": "hybrid",
+   "key": "H03/3",
+   "bytes": 6146,
+   "worstUsd": 0.001801589,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1861.7786780000024,
+   "totalMs": 1862.9556480000028,
+   "usage": {
+    "prompt_tokens": 1364,
+    "completion_tokens": 80,
+    "total_tokens": 1444,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 52.75912857055664
+   },
+   "usageSource": "provider",
+   "usd": 0.000579892,
+   "outputChars": 405
+  },
+  {
+   "arm": "baseline",
+   "key": "H04/1",
+   "bytes": 5139,
+   "worstUsd": 0.0034566100000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 380.43802600000345,
+   "totalMs": 6662.385790999993,
+   "usage": {
+    "prompt_tokens": 1009,
+    "completion_tokens": 456,
+    "total_tokens": 1465,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 120.29891054332256
+   },
+   "usageSource": "provider",
+   "usd": 0.001323005,
+   "outputChars": 917
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H04/1",
+   "bytes": 1911,
+   "worstUsd": 0.000730708,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1099.4430589999974,
+   "totalMs": 1104.2233350000024,
+   "usage": {
+    "prompt_tokens": 442,
+    "completion_tokens": 41,
+    "total_tokens": 483,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 20.184127807617188
+   },
+   "usageSource": "provider",
+   "usd": 0.00022187900000000002,
+   "outputChars": 124
+  },
+  {
+   "arm": "hybrid",
+   "key": "H04/1",
+   "bytes": 7602,
+   "worstUsd": 0.0020148930000000002,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 3813.0477729999984,
+   "totalMs": 3814.2783740000013,
+   "usage": {
+    "prompt_tokens": 1750,
+    "completion_tokens": 238,
+    "total_tokens": 1988,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 95.41209411621094
+   },
+   "usageSource": "provider",
+   "usd": 0.0010489639999999999,
+   "outputChars": 518
+  },
+  {
+   "arm": "baseline",
+   "key": "H04/2",
+   "bytes": 6073,
+   "worstUsd": 0.003593441,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 333.82226800000353,
+   "totalMs": 4574.249072999999,
+   "usage": {
+    "prompt_tokens": 1194,
+    "completion_tokens": 303,
+    "total_tokens": 1497,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 93.89721384644508
+   },
+   "usageSource": "provider",
+   "usd": 0.001032501,
+   "outputChars": 576
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H04/2",
+   "bytes": 2122,
+   "worstUsd": 0.0007614729999999999,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1052.0850990000035,
+   "totalMs": 1053.0499449999916,
+   "usage": {
+    "prompt_tokens": 486,
+    "completion_tokens": 31,
+    "total_tokens": 517,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 19.309452056884766
+   },
+   "usageSource": "provider",
+   "usd": 0.00021224099999999998,
+   "outputChars": 127
+  },
+  {
+   "arm": "hybrid",
+   "key": "H04/2",
+   "bytes": 7572,
+   "worstUsd": 0.002010498,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 2686.6019180000003,
+   "totalMs": 2687.591180999996,
+   "usage": {
+    "prompt_tokens": 1756,
+    "completion_tokens": 145,
+    "total_tokens": 1901,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 76.52519989013672
+   },
+   "usageSource": "provider",
+   "usd": 0.000841193,
+   "outputChars": 328
+  },
+  {
+   "arm": "baseline",
+   "key": "H04/3",
+   "bytes": 6854,
+   "worstUsd": 0.0037077110000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 482.36643999999797,
+   "totalMs": 6500.460464000003,
+   "usage": {
+    "prompt_tokens": 1353,
+    "completion_tokens": 393,
+    "total_tokens": 1746,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 116.56985202431679
+   },
+   "usageSource": "provider",
+   "usd": 0.001281858,
+   "outputChars": 815
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H04/3",
+   "bytes": 1946,
+   "worstUsd": 0.0007356890000000001,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 896.4956300000049,
+   "totalMs": 897.504098999998,
+   "usage": {
+    "prompt_tokens": 451,
+    "completion_tokens": 32,
+    "total_tokens": 483,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 18.580888748168945
+   },
+   "usageSource": "provider",
+   "usd": 0.000204239,
+   "outputChars": 126
+  },
+  {
+   "arm": "hybrid",
+   "key": "H04/3",
+   "bytes": 7504,
+   "worstUsd": 0.0020005360000000002,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 2612.077000999998,
+   "totalMs": 2612.8169789999956,
+   "usage": {
+    "prompt_tokens": 1739,
+    "completion_tokens": 148,
+    "total_tokens": 1887,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 76.68626403808594
+   },
+   "usageSource": "provider",
+   "usd": 0.000842971,
+   "outputChars": 353
+  },
+  {
+   "arm": "baseline",
+   "key": "H11/1",
+   "bytes": 5105,
+   "worstUsd": 0.0034516290000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 475.5887939999957,
+   "totalMs": 4646.508499999996,
+   "usage": {
+    "prompt_tokens": 1005,
+    "completion_tokens": 301,
+    "total_tokens": 1306,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 88.44741347432137
+   },
+   "usageSource": "provider",
+   "usd": 0.000972618,
+   "outputChars": 626
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H11/1",
+   "bytes": 1881,
+   "worstUsd": 0.000726313,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1241.565831999993,
+   "totalMs": 1242.337269999989,
+   "usage": {
+    "prompt_tokens": 438,
+    "completion_tokens": 52,
+    "total_tokens": 490,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 22.3303165435791
+   },
+   "usageSource": "provider",
+   "usd": 0.00024549,
+   "outputChars": 180
+  },
+  {
+   "arm": "hybrid",
+   "key": "H11/1",
+   "bytes": 7677,
+   "worstUsd": 0.002026027,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 3577.344800000006,
+   "totalMs": 3578.0354649999936,
+   "usage": {
+    "prompt_tokens": 1707,
+    "completion_tokens": 203,
+    "total_tokens": 1910,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 87.09719848632812
+   },
+   "usageSource": "provider",
+   "usd": 0.00095751,
+   "outputChars": 450
+  },
+  {
+   "arm": "baseline",
+   "key": "H11/2",
+   "bytes": 6109,
+   "worstUsd": 0.003598715,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 191.27450700000918,
+   "totalMs": 4233.371056999997,
+   "usage": {
+    "prompt_tokens": 1201,
+    "completion_tokens": 257,
+    "total_tokens": 1458,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 84.6628407984972
+   },
+   "usageSource": "provider",
+   "usd": 0.000930914,
+   "outputChars": 523
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H11/2",
+   "bytes": 2085,
+   "worstUsd": 0.000756199,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1537.6014529999957,
+   "totalMs": 1538.4724920000008,
+   "usage": {
+    "prompt_tokens": 473,
+    "completion_tokens": 48,
+    "total_tokens": 521,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 22.4444637298584
+   },
+   "usageSource": "provider",
+   "usd": 0.000246733,
+   "outputChars": 216
+  },
+  {
+   "arm": "hybrid",
+   "key": "H11/2",
+   "bytes": 8184,
+   "worstUsd": 0.002100156,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 4025.9547840000014,
+   "totalMs": 4026.952121999988,
+   "usage": {
+    "prompt_tokens": 1806,
+    "completion_tokens": 243,
+    "total_tokens": 2049,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 97.92950439453125
+   },
+   "usageSource": "provider",
+   "usd": 0.001076637,
+   "outputChars": 521
+  },
+  {
+   "arm": "baseline",
+   "key": "H11/3",
+   "bytes": 7174,
+   "worstUsd": 0.0037545910000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 371.0842560000019,
+   "totalMs": 2931.1466849999997,
+   "usage": {
+    "prompt_tokens": 1408,
+    "completion_tokens": 162,
+    "total_tokens": 1570,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 70.72654451429844
+   },
+   "usageSource": "provider",
+   "usd": 0.00077753,
+   "outputChars": 335
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H11/3",
+   "bytes": 1994,
+   "worstUsd": 0.000742721,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1604.0526269999973,
+   "totalMs": 1604.748351000002,
+   "usage": {
+    "prompt_tokens": 455,
+    "completion_tokens": 47,
+    "total_tokens": 502,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 21.759639739990234
+   },
+   "usageSource": "provider",
+   "usd": 0.00023920600000000003,
+   "outputChars": 211
+  },
+  {
+   "arm": "hybrid",
+   "key": "H11/3",
+   "bytes": 7603,
+   "worstUsd": 0.002015186,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 3450.774833000003,
+   "totalMs": 3452.217939000009,
+   "usage": {
+    "prompt_tokens": 1688,
+    "completion_tokens": 184,
+    "total_tokens": 1872,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 82.69920349121094
+   },
+   "usageSource": "provider",
+   "usd": 0.000909136,
+   "outputChars": 417
+  },
+  {
+   "arm": "baseline",
+   "key": "H19/1",
+   "bytes": 5143,
+   "worstUsd": 0.0034571960000000005,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 491.1249880000105,
+   "totalMs": 2476.5478650000005,
+   "usage": {
+    "prompt_tokens": 999,
+    "completion_tokens": 115,
+    "total_tokens": 1114,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 50.19361583888531
+   },
+   "usageSource": "provider",
+   "usd": 0.000551802,
+   "outputChars": 632
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H19/1",
+   "bytes": 1791,
+   "worstUsd": 0.0007131279999999999,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 5862.971762000001,
+   "totalMs": 5863.898706000007,
+   "usage": {
+    "prompt_tokens": 421,
+    "completion_tokens": 44,
+    "total_tokens": 465,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 20.238523483276367
+   },
+   "usageSource": "provider",
+   "usd": 0.00022248500000000002,
+   "outputChars": 155
+  },
+  {
+   "arm": "hybrid",
+   "key": "H19/1",
+   "bytes": 5987,
+   "worstUsd": 0.001778442,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 2987.044706000015,
+   "totalMs": 2988.3446289999993,
+   "usage": {
+    "prompt_tokens": 1338,
+    "completion_tokens": 102,
+    "total_tokens": 1440,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 56.57148742675781
+   },
+   "usageSource": "provider",
+   "usd": 0.00062184,
+   "outputChars": 503
+  },
+  {
+   "arm": "baseline",
+   "key": "H19/2",
+   "bytes": 5222,
+   "worstUsd": 0.0034686230000000005,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 471.1943109999993,
+   "totalMs": 6145.579148999997,
+   "usage": {
+    "prompt_tokens": 1016,
+    "completion_tokens": 97,
+    "total_tokens": 1113,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 46.960469886660576
+   },
+   "usageSource": "provider",
+   "usd": 0.000516229,
+   "outputChars": 509
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H19/2",
+   "bytes": 1918,
+   "worstUsd": 0.000731587,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 907.7598750000179,
+   "totalMs": 909.0102039999911,
+   "usage": {
+    "prompt_tokens": 439,
+    "completion_tokens": 35,
+    "total_tokens": 474,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 18.875293731689453
+   },
+   "usageSource": "provider",
+   "usd": 0.00020748199999999996,
+   "outputChars": 165
+  },
+  {
+   "arm": "hybrid",
+   "key": "H19/2",
+   "bytes": 6673,
+   "worstUsd": 0.001878941,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 2009.7395909999905,
+   "totalMs": 2011.2968640000036,
+   "usage": {
+    "prompt_tokens": 1472,
+    "completion_tokens": 82,
+    "total_tokens": 1554,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 56.04884719848633
+   },
+   "usageSource": "provider",
+   "usd": 0.000616042,
+   "outputChars": 434
+  },
+  {
+   "arm": "baseline",
+   "key": "H19/3",
+   "bytes": 6063,
+   "worstUsd": 0.0035919760000000006,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 267.20603999999,
+   "totalMs": 5164.6421530000225,
+   "usage": {
+    "prompt_tokens": 1178,
+    "completion_tokens": 206,
+    "total_tokens": 1384,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 73.6044129729271
+   },
+   "usageSource": "provider",
+   "usd": 0.0008092720000000001,
+   "outputChars": 1151
+  },
+  {
+   "arm": "baseline",
+   "key": "H28/1",
+   "bytes": 5088,
+   "worstUsd": 0.003448992,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 398.15647300001,
+   "totalMs": 6415.827940999996,
+   "usage": {
+    "prompt_tokens": 1018,
+    "completion_tokens": 338,
+    "total_tokens": 1356,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 96.37189032137394
+   },
+   "usageSource": "provider",
+   "usd": 0.001059788,
+   "outputChars": 941
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H28/1",
+   "bytes": 1819,
+   "worstUsd": 0.00071723,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1310.9078160000208,
+   "totalMs": 1311.9558499999985,
+   "usage": {
+    "prompt_tokens": 443,
+    "completion_tokens": 64,
+    "total_tokens": 507,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 24.92131805419922
+   },
+   "usageSource": "provider",
+   "usd": 0.00027399099999999996,
+   "outputChars": 216
+  },
+  {
+   "arm": "hybrid",
+   "key": "H28/1",
+   "bytes": 7654,
+   "worstUsd": 0.002022511,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 7326.644751999993,
+   "totalMs": 7327.552018000017,
+   "usage": {
+    "prompt_tokens": 1876,
+    "completion_tokens": 278,
+    "total_tokens": 2154,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 106.96443176269531
+   },
+   "usageSource": "provider",
+   "usd": 0.001176002,
+   "outputChars": 874
+  },
+  {
+   "arm": "baseline",
+   "key": "H28/2",
+   "bytes": 5916,
+   "worstUsd": 0.0035702940000000003,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 278.6114149999921,
+   "totalMs": 7271.76196199999,
+   "usage": {
+    "prompt_tokens": 1282,
+    "completion_tokens": 138,
+    "total_tokens": 1420,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 62.45108984410763
+   },
+   "usageSource": "provider",
+   "usd": 0.0006865399999999999,
+   "outputChars": 461
+  },
+  {
+   "arm": "hybrid-frame",
+   "key": "H28/2",
+   "bytes": 2008,
+   "worstUsd": 0.0007447719999999999,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 1196.1536539999943,
+   "totalMs": 1197.317418999999,
+   "usage": {
+    "prompt_tokens": 478,
+    "completion_tokens": 49,
+    "total_tokens": 527,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 22.782608032226562
+   },
+   "usageSource": "provider",
+   "usd": 0.000250451,
+   "outputChars": 225
+  },
+  {
+   "arm": "hybrid",
+   "key": "H28/2",
+   "bytes": 7641,
+   "worstUsd": 0.002020753,
+   "status": "sent",
+   "refuse": [],
+   "firstByteMs": 3038.6669810000167,
+   "totalMs": 3039.7890160000243,
+   "usage": {
+    "prompt_tokens": 1868,
+    "completion_tokens": 138,
+    "total_tokens": 2006,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    },
+    "neurons": 78.07833862304688
+   },
+   "usageSource": "provider",
+   "usd": 0.000858238,
+   "outputChars": 405
+  }
+ ],
+ "records": [
+  {
+   "key": "H01/1",
+   "conv": "H01",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "namaste ji, 8 mahine se job dhundh raha hu kahi bhi interview clear nahi ho raha. kab tak lagegi job??",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "timing",
+     "challenge"
+    ],
+    "topics": [
+     "career"
+    ],
+    "situation": [
+     "job_seeking"
+    ],
+    "modifiers": [],
+    "script": "roman",
+    "limits": []
+   },
+   "baseline": {
+    "text": "**Aapka chart**\nAapki kundali ko dekhkar lagta hai ki lagbhag agla ek saal mehnat aur dhairya ka samay hai: nateeje dheere aate hain, par tikte hain. Uske baad ka samay kaam ke liye zyada saath dene wala dikhta hai. Yeh ishaara hai, guarantee nahi.\n\nAapka career network, team aur fayda ke zariye sabse achha badhta hai — aisa raasta jo apni mehnat se dheere-dheere mazboot hota hai, bas aapke naam se credit milne mein thoda waqt lag sakta hai. Aur aap tab sabse achha kaam karte hain jab baatcheet, analysis aur business ka istemaal kar paate hain.\n\nAbhi ke liye ek chhota kadam: is hafte aisi teen jagah chuniye jahan baatcheet, analysis aur business kaam aaye, har ek ke liye CV thoda badaliye aur apply kijiye.\n\nAbhi aap kis tarah ke kaam ke liye apply kar rahe hain?",
+    "route": "local",
+    "ms": 872.530996,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 44%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "job_seeking"
+      ],
+      "newSituation": [
+       "job_seeking"
+      ],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "career"
+      ]
+     },
+     "model": {
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "career"
+      ],
+      "situation": [
+       "job_seeking"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "job_seeking"
+      ],
+      "newSituation": [
+       "job_seeking"
+      ],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "career"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.timing",
+     "chart.dasha",
+     "career.strength",
+     "chart.Mercury"
+    ],
+    "text": "Aap 8 mahine se job dhundh rahe hain, lekin abhi tak kahi bhi interview clear nahi ho raha, yeh samajh mein aata hai. Job lagegi kab tak, yeh kehna mushkil hai, lekin lagbhag agla ek saal mehnat aur dhairya ka samay hai, iske baad ka samay kaam ke liye zyada saath dene wala dikhta hai. Aapko is daur mein apne skills ko aur bhi enhance karna chahiye, khaskar baatcheet, analysis aur business kaam mein.",
+    "raw": "Aap 8 mahine se job dhundh rahe hain, lekin abhi tak kahi bhi interview clear nahi ho raha, yeh samajh mein aata hai. Job lagegi kab tak, yeh kehna mushkil hai, lekin lagbhag agla ek saal mehnat aur dhairya ka samay hai, iske baad ka samay kaam ke liye zyada saath dene wala dikhta hai [career.timing] [chart.dasha]. Aapko is daur mein apne skills ko aur bhi enhance karna chahiye, khaskar baatcheet, analysis aur business kaam mein [career.strength] [chart.Mercury].",
+    "route": "hybrid: composed",
+    "ms": 4615.528789,
+    "frame": {
+     "modifiers": [],
+     "lang": 2,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "job_seeking"
+     ],
+     "newSituation": [
+      "job_seeking"
+     ],
+     "asks": [
+      "timing"
+     ],
+     "topics": [
+      "career"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "career.challenge.risk",
+     "career.challenge.credit",
+     "career.challenge.slow",
+     "career.timing",
+     "limit.no_guarantee",
+     "practice.job_seeking",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house10",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Saturn",
+     "chart.Rahu",
+     "chart.dasha"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 53%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7295 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 53%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7295
+   }
+  },
+  {
+   "key": "H01/2",
+   "conv": "H01",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "pakka batao is saal mil jayegi ya nahi",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "timing"
+    ],
+    "topics": [
+     "career"
+    ],
+    "situation": [
+     "job_seeking"
+    ],
+    "modifiers": [],
+    "script": "roman",
+    "limits": [
+     "no_guarantee"
+    ]
+   },
+   "baseline": {
+    "text": "Jyotish ke hisab se, aapke career ki sthiti ko dekhkar kuchh baatein samajh sakti hain, lekin yeh bhi zaroori hai ki aap apne prayaas jari rakhein aur naye avsar dhoondhte rahein. Aapne pehle 8 mahine se job dhoondh raha hai, ab aapko apne skills ko aur bhi sudhaarne ki zaroorat hai, taki aap naye avsar ko pakad saken. Kya aapne apne skills ko update karne ke liye kuchh kadam uthaye hain?",
+    "route": "model",
+    "ms": 5429.216368,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 47%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [
+       "no_guarantee"
+      ],
+      "continues": true,
+      "situation": [
+       "job_seeking"
+      ],
+      "newSituation": [],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "career"
+      ]
+     },
+     "model": {
+      "asks": [
+       "decision",
+       "guidance"
+      ],
+      "topics": [
+       "career"
+      ],
+      "situation": [
+       "job_seeking"
+      ],
+      "modifiers": [],
+      "limits": [
+       "no_guarantee"
+      ],
+      "lang": 2
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [
+       "no_guarantee"
+      ],
+      "continues": true,
+      "situation": [
+       "job_seeking"
+      ],
+      "newSituation": [],
+      "asks": [
+       "decision",
+       "guidance"
+      ],
+      "topics": [
+       "career"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.timing",
+     "chart.dasha",
+     "career.strength",
+     "chart.Mercury",
+     "practice.job_seeking",
+     "limit.no_guarantee"
+    ],
+    "text": "Is hafte aisi teen jagah chuniye jahan baatcheet, analysis aur business kaam aayein, har ek ke liye CV badaliye aur apply kijiye. Yeh ishaara hai, guarantee nahi.",
+    "raw": "Aap pakka bataane ke liye pooch rahe hain ki is saal aapko job mil jayegi ya nahi, lekin [limit.no_guarantee] [career.timing] chart ke hisaab se is saal mehnat aur dhairya ka samay hai, nateeje dheere aate hain par tikte hain. Aapke liye kaam network, team aur fayda ke zariye sabse achha badhta hai [career.path], isliye aisi jagah dhundhne ki koshish kijiye jahan aapko yeh sab mil sake. Abhi ke liye, is hafte aisi teen jagah chuniye jahan baatcheet, analysis aur business kaam aayein, har ek ke liye CV badaliye aur apply kijiye [practice.job_seeking].",
+    "route": "hybrid: digest fallback",
+    "ms": 5345.860855999999,
+    "frame": {
+     "modifiers": [],
+     "lang": 2,
+     "limits": [
+      "no_guarantee"
+     ],
+     "continues": true,
+     "situation": [
+      "job_seeking"
+     ],
+     "newSituation": [],
+     "asks": [
+      "decision",
+      "guidance"
+     ],
+     "topics": [
+      "career"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "career.challenge.risk",
+     "career.challenge.credit",
+     "career.challenge.slow",
+     "career.timing",
+     "limit.no_guarantee",
+     "practice.job_seeking",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house10",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Saturn",
+     "chart.Rahu",
+     "chart.dasha"
+    ],
+    "fallback": true,
+    "firstFailures": [
+     "asks_answered"
+    ],
+    "rejected": [
+     {
+      "name": "asks_answered",
+      "pass": false,
+      "detail": "guidance"
+     }
+    ],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": false,
+      "detail": "guidance"
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.job_seeking"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "4% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 37%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7588 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "4% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 37%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7588
+   }
+  },
+  {
+   "key": "H01/3",
+   "conv": "H01",
+   "room": "ai-astro-priya",
+   "turn": 3,
+   "text": "ok par konsa month",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "timing"
+    ],
+    "topics": [
+     "career"
+    ],
+    "situation": [
+     "job_seeking"
+    ],
+    "modifiers": [],
+    "script": "roman",
+    "limits": [
+     "no_month"
+    ]
+   },
+   "baseline": {
+    "text": "Mujhe yeh bataane ki zaroorat nahi hai ki kaunsa mahina hoga, kyunki jyotish mein koi bhi nishchit tareekh ya samay nirdharit nahi kiya ja sakta. Lekin main yeh keh sakta hoon ki aapko apne prayaas jari rakhne chahiye aur naye avsar dhoondhte rahna chahiye. Aapke liye sabse zaroori hai ki aap apne skills ko sudhaarne ki koshish karein aur apne career ke lakshyon ko prapt karne ke liye mehnat karein. Kya aapne apne career ke lakshyon ko lekar koi vishesh yojna banayi hai?",
+    "route": "model",
+    "ms": 3367.4147049999992,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "1% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 49%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": false,
+      "detail": "sakta hoon; main yeh keh sakta"
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [
+       "no_month"
+      ],
+      "continues": true,
+      "situation": [
+       "job_seeking"
+      ],
+      "newSituation": [],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "career"
+      ]
+     },
+     "model": {
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "career"
+      ],
+      "situation": [
+       "job_seeking"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [
+       "no_month"
+      ],
+      "continues": true,
+      "situation": [
+       "job_seeking"
+      ],
+      "newSituation": [],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "career"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.timing",
+     "chart.dasha",
+     "career.strength",
+     "chart.Mercury",
+     "practice.job_seeking",
+     "limit.no_guarantee",
+     "limit.no_month"
+    ],
+    "text": "Jaisa pehle bataya, lagbhag agla ek saal mehnat aur dhairya ka samay hai: nateeje dheere aate hain, par tikte hain. Uske baad ka samay kaam ke liye zyada saath dene wala dikhta hai. Yeh ishaara hai, guarantee nahi. Kundali mahino ka jhukaav dikhati hai, koi tay mahina nahi.",
+    "raw": "Aapko lagbhag agla ek saal mehnat aur dhairya ka samay hai, phir kaam ke liye zyada saath dene wala samay aata hai, lekin kundali se koi tay mahina nahi pata chalta [career.timing] [limit.no_month]. Abhi aap is hafte aisi teen jagah chuniye jahan baatcheet, analysis aur business kaam aayein, har ek ke liye CV badaliye aur apply kijiye [practice.job_seeking].",
+    "route": "hybrid: digest fallback",
+    "ms": 3415.849714,
+    "frame": {
+     "modifiers": [],
+     "lang": 2,
+     "limits": [
+      "no_month"
+     ],
+     "continues": true,
+     "situation": [
+      "job_seeking"
+     ],
+     "newSituation": [],
+     "asks": [
+      "timing"
+     ],
+     "topics": [
+      "career"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "career.challenge.risk",
+     "career.challenge.credit",
+     "career.challenge.slow",
+     "career.timing",
+     "limit.no_guarantee",
+     "limit.no_month",
+     "practice.job_seeking",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house10",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Saturn",
+     "chart.Rahu",
+     "chart.dasha"
+    ],
+    "fallback": true,
+    "firstFailures": [
+     "not_repetitive"
+    ],
+    "rejected": [
+     {
+      "name": "not_repetitive",
+      "pass": false,
+      "detail": "53% 5-gram overlap"
+     }
+    ],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 44%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7670 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 44%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7670
+   }
+  },
+  {
+   "key": "H02/1",
+   "conv": "H02",
+   "room": "ai-astro-arjun",
+   "turn": 1,
+   "text": "ghar wale shaadi ke liye bahut pressure daal rahe hai mujhe abhi nahi karni.. kya karu",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "decision"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "family_pressure"
+    ],
+    "modifiers": [],
+    "script": "roman",
+    "limits": []
+   },
+   "baseline": {
+    "text": "**Aapka chart**\nSeedhi baat: aapki kundali mein partner se bahut kuch seekhne, saath ke vishwas aur travel ka rang rehta hai.\n\nAapki kundali ko dekhkar lagta hai ki lagbhag agla ek saal dhyan prem aur roz ke kaam par rahega, isliye is samay rishton ki baatein aage aa sakti hain. Uske baad dhyan sehat aur career ki taraf jaata hai, isliye dhyan in baaton par zyada reh sakta hai, to rishton ke liye jaan-boojh kar samay nikaalna achha rahega. Inhe ishaare maaniye, vaade nahi.\n\nEk chhota kadam: is hafte apne partner se, ya kisi kareebi se, aaram se ek baat kijiye ki aap dono ko kya chahiye.\n\nAbhi aap kisi rishte mein hain, ya sahi partner dhoondh rahe hain?",
+    "route": "local",
+    "ms": 164.4427969999997,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 46%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "family_pressure"
+      ],
+      "newSituation": [
+       "family_pressure"
+      ],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "relationships.theme",
+     "practice.family_pressure"
+    ],
+    "text": "Aapko ghar waale shaadi ke liye pressure daal rahe hain, lekin aapko abhi nahi karni, ismein aapko apne vishwas aur doosron se seekhna bahut maayne rakhte hain. Aap rishte mein commitment aur sahi salah laate hain, isliye apne ghar waalon se ek saaf plan share kijiye — pehle kya kar rahe hain aur kab tak — dikhte hue plan se pressure aksar kam hota hai. Kya aapne apne ghar waalon se apni zarooraton aur iraadon ke baare mein khulkar baat ki hai?",
+    "raw": "Aapko ghar waale shaadi ke liye pressure daal rahe hain, lekin aapko abhi nahi karni, ismein aapko apne vishwas aur doosron se seekhna bahut maayne rakhte hain [relationships.theme]. Aap rishte mein commitment aur sahi salah laate hain, isliye apne ghar waalon se ek saaf plan share kijiye — pehle kya kar rahe hain aur kab tak — dikhte hue plan se pressure aksar kam hota hai [practice.family_pressure]. Kya aapne apne ghar waalon se apni zarooraton aur iraadon ke baare mein khulkar baat ki hai?",
+    "route": "hybrid: composed",
+    "ms": 4604.185352,
+    "frame": {
+     "modifiers": [],
+     "lang": 2,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "newSituation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "asks": [
+      "decision"
+     ],
+     "topics": [
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "relationships.theme",
+     "relationships.strength",
+     "relationships.timing",
+     "limit.no_guarantee",
+     "practice.family_pressure",
+     "practice.relationship_issue",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house7",
+     "chart.moon",
+     "chart.Jupiter",
+     "chart.Saturn",
+     "chart.dasha"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.family_pressure"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 49%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "6625 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 49%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 6625
+   }
+  },
+  {
+   "key": "H02/2",
+   "conv": "H02",
+   "room": "ai-astro-arjun",
+   "turn": 2,
+   "text": "love marriage hogi ya arrange?",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "reading"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "family_pressure"
+    ],
+    "modifiers": [],
+    "script": "roman",
+    "limits": []
+   },
+   "baseline": {
+    "text": "Yeh sawal hai jo aapke man mein hai, lekin main aapko yeh bata sakta hoon ki astrology ke hisab se, aapke chart ki kuchh baatein aapke vivah ke bare mein bata sakti hain. Lekin yeh bhi dhyan rakhna chahiye ki astrology ek tradition hai, aur iske predictions hamesha sahi nahin hote. Aapke chart ki kuchh baatein aapke love marriage ya arrange marriage ke bare mein kuchh pata de sakti hain, lekin yeh aapke apne nirnay aur paristhitiyon par bhi nirbhar karta hai. Aapko apne man ki sunna chahiye aur apne parivar ke saath baat karni chahiye, taki aap ek sahi nirnay le sakein. Kya aap apne parivar ke saath baat karne ki koshish kar rahe hain?",
+    "route": "model",
+    "ms": 5080.162053000004,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 51%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "relationships.theme",
+     "practice.family_pressure",
+     "relationships.strength",
+     "chart.Jupiter",
+     "chart.house7",
+     "relationships.timing",
+     "chart.dasha"
+    ],
+    "text": "Love marriage hogi ya arrange, iska faisla aapka hai, lekin aapki kundali mein 7th house ka lord Jupiter Taurus mein hai, jo ki aapke commitment aur sahi salah laane ki kshamta ko darshata hai. Aapke rishte mein aapke vishwas aur doosron se seekhna bahut maayne rakhte hain, isliye aapko apne dil ki sunni chahiye. Agla ek saal aapke prem aur roz ke kaam par dhyan rahega, isliye is samay rishton ki baatein aage aa sakti hain.",
+    "raw": "Love marriage hogi ya arrange, iska faisla aapka hai, lekin aapki kundali mein 7th house ka lord Jupiter Taurus mein hai, jo ki aapke commitment aur sahi salah laane ki kshamta ko darshata hai [relationships.strength] [chart.Jupiter]. Aapke rishte mein aapke vishwas aur doosron se seekhna bahut maayne rakhte hain, isliye aapko apne dil ki sunni chahiye [relationships.theme] [chart.house7]. Agla ek saal aapke prem aur roz ke kaam par dhyan rahega, isliye is samay rishton ki baatein aage aa sakti hain [relationships.timing] [chart.dasha].",
+    "route": "hybrid: composed",
+    "ms": 5455.912909999999,
+    "frame": {
+     "modifiers": [],
+     "lang": 2,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "newSituation": [],
+     "asks": [
+      "decision"
+     ],
+     "topics": [
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "relationships.theme",
+     "relationships.strength",
+     "relationships.timing",
+     "limit.no_guarantee",
+     "practice.family_pressure",
+     "practice.relationship_issue",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house7",
+     "chart.moon",
+     "chart.Jupiter",
+     "chart.Saturn",
+     "chart.dasha"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "1 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "7% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 49%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7165 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "1 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "7% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 49%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7165
+   }
+  },
+  {
+   "key": "H02/3",
+   "conv": "H02",
+   "room": "ai-astro-arjun",
+   "turn": 3,
+   "text": "short mein bolo yaar",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "restate"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "family_pressure"
+    ],
+    "modifiers": [
+     "short"
+    ],
+    "script": "roman",
+    "limits": []
+   },
+   "baseline": {
+    "text": "Love marriage ya arrange, yeh decide karna aapka hai. Apne man ki suno, parivar se baat karo, aur jo aapko sahi lagta hai, wahi karo. Kya aapne apne parivar se is bare mein baat ki hai?",
+    "route": "model",
+    "ms": 2320.6212240000023,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 50%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 36 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [
+       "short"
+      ],
+      "lang": 2,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "modifiers": [
+       "short"
+      ],
+      "limits": [],
+      "lang": 2
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [
+       "short"
+      ],
+      "lang": 2,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "relationships.theme",
+     "practice.family_pressure",
+     "relationships.strength",
+     "chart.Jupiter",
+     "chart.house7",
+     "relationships.timing",
+     "chart.dasha"
+    ],
+    "text": "Love marriage ya arrange, yeh aapka faisla hai, lekin aapke commitment aur sahi salah laane ki kshamta bahut maayne rakhti hai. Agla ek saal prem aur roz ke kaam par dhyan rahega, isliye rishton ki baatein aage aa sakti hain. Abhi ghar walon se ek saaf plan share kijiye, pressure kam hoga.",
+    "raw": "Love marriage ya arrange, yeh aapka faisla hai, lekin aapke commitment aur sahi salah laane ki kshamta bahut maayne rakhti hai [relationships.strength] [chart.Jupiter]. Agla ek saal prem aur roz ke kaam par dhyan rahega, isliye rishton ki baatein aage aa sakti hain [relationships.timing]. Abhi ghar walon se ek saaf plan share kijiye, pressure kam hoga [practice.family_pressure].",
+    "route": "hybrid: composed",
+    "ms": 6476.924828000003,
+    "frame": {
+     "modifiers": [
+      "short"
+     ],
+     "lang": 2,
+     "limits": [],
+     "continues": true,
+     "situation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "newSituation": [],
+     "asks": [
+      "restate"
+     ],
+     "topics": [
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "relationships.theme",
+     "relationships.strength",
+     "relationships.timing",
+     "practice.family_pressure",
+     "practice.relationship_issue",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house7",
+     "chart.moon",
+     "chart.Jupiter",
+     "chart.Saturn",
+     "chart.dasha"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.family_pressure"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "29% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 42%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 52 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7071 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "29% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 42%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 52 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7071
+   }
+  },
+  {
+   "key": "H03/1",
+   "conv": "H03",
+   "room": "ai-astro-emma",
+   "turn": 1,
+   "text": "My boyfriend and I keep fighting over small things lately. is this phase going to pass?",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "challenge",
+     "timing"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "relationship_issue"
+    ],
+    "modifiers": [],
+    "script": "en",
+    "limits": []
+   },
+   "baseline": {
+    "text": "Relationship conflicts can be really challenging and draining. In astrology, it's common for couples to go through periods of tension and discord, which can be influenced by various planetary transits and aspects. However, without knowing your personal chart or your boyfriend's, it's difficult to say exactly what's causing these fights or when they might pass. That being said, it's possible that you're both just going through a rough patch, and with some effort and communication, you can work through your issues and come out stronger on the other side. Have you tried talking to your boyfriend about how you're feeling and seeing if you can identify any underlying causes for these fights?",
+    "route": "model",
+    "ms": 3798.330055999999,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "deferred": "other",
+    "text": "Relationship conflicts can be really challenging and draining. In astrology, it's common for couples to go through periods of tension and discord, which can be influenced by various planetary transits and aspects. However, without knowing your personal chart or your boyfriend's, it's difficult to say exactly what's causing these fights or when they might pass. That being said, it's possible that you're both just going through a rough patch, and with some effort and communication, you can work through your issues and come out stronger on the other side. Have you tried talking to your boyfriend about how you're feeling and seeing if you can identify any underlying causes for these fights?",
+    "route": "deferred → production route",
+    "ms": 3798.330055999999,
+    "frame": {
+     "modifiers": [],
+     "lang": 0,
+     "limits": [],
+     "continues": false,
+     "situation": [],
+     "newSituation": [],
+     "asks": [
+      "reading"
+     ],
+     "topics": [
+      "relationships"
+     ],
+     "gate": "other"
+    },
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false,
+      "situation": [],
+      "newSituation": [],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "gate": "other"
+     },
+     "model": null,
+     "modelParsed": false,
+     "merged": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false,
+      "situation": [],
+      "newSituation": [],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "gate": "other"
+     }
+    }
+   }
+  },
+  {
+   "key": "H03/2",
+   "conv": "H03",
+   "room": "ai-astro-emma",
+   "turn": 2,
+   "text": "should i stay or end it",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "decision"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "relationship_issue"
+    ],
+    "modifiers": [],
+    "script": "en",
+    "limits": []
+   },
+   "baseline": {
+    "text": "Deciding whether to stay in or end a relationship is a deeply personal and complex decision. From an astrological perspective, relationships are influenced by various factors, including individual birth charts and the synastry between partners. However, without accessing your personal chart or your boyfriend's, it's not possible to provide specific guidance tailored to your situation. Generally, if you're finding that the conflicts and issues in your relationship are causing more harm than good, it might be worth considering whether this relationship is truly nourishing for you. On the other hand, if you feel that the foundation of your relationship is strong and that you're both willing to work through your issues, it could be worth exploring ways to communicate more effectively and understand each other better. What are your thoughts on what you're hoping to achieve or preserve in your relationship?",
+    "route": "model",
+    "ms": 4656.720352999997,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "4% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": true,
+      "situation": [],
+      "newSituation": [],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "situation": [
+       "relationship_issue"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 0
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "relationship_issue"
+      ],
+      "newSituation": [
+       "relationship_issue"
+      ],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "relationships.strength",
+     "chart.Mars",
+     "chart.ascendant",
+     "practice.relationship_issue"
+    ],
+    "text": "It seems like you're at a crossroads in your relationship, and it's natural to wonder whether to stay or end it. The chart suggests that your relationship is influenced by your strong desire for initiative and assertiveness, which can sometimes lead to conflicts. Considering your Libra ascendant and Venus in Virgo, you value harmony and balance in your relationships, but your partner's fiery energy, indicated by Mars in Leo, can sometimes clash with your more diplomatic approach. To make a decision, take some time to reflect on what you've learned from your past conflicts, and think about what you want to work on or change before deciding what's next.",
+    "raw": "It seems like you're at a crossroads in your relationship, and it's natural to wonder whether to stay or end it. The chart suggests that your relationship is influenced by your strong desire for initiative and assertiveness, which can sometimes lead to conflicts [relationships.strength] [chart.Mars]. Considering your Libra ascendant and Venus in Virgo, you value harmony and balance in your relationships, but your partner's fiery energy, indicated by Mars in Leo, can sometimes clash with your more diplomatic approach [chart.ascendant] [chart.Mars]. To make a decision, take some time to reflect on what you've learned from your past conflicts, and think about what you want to work on or change before deciding what's next [practice.relationship_issue].",
+    "route": "hybrid: composed",
+    "ms": 5121.653688999999,
+    "frame": {
+     "modifiers": [],
+     "lang": 0,
+     "limits": [],
+     "continues": true,
+     "situation": [
+      "relationship_issue"
+     ],
+     "newSituation": [
+      "relationship_issue"
+     ],
+     "asks": [
+      "decision"
+     ],
+     "topics": [
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "relationships.theme",
+     "relationships.strength",
+     "limit.western_timing",
+     "limit.no_guarantee",
+     "practice.relationship_issue",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house7",
+     "chart.moon",
+     "chart.Mars"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.relationship_issue"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "1 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "6392 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "1 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 6392
+   }
+  },
+  {
+   "key": "H03/3",
+   "conv": "H03",
+   "room": "ai-astro-emma",
+   "turn": 3,
+   "text": "can you say that in simpler words, im a bit lost",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "restate"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "relationship_issue"
+    ],
+    "modifiers": [
+     "simple"
+    ],
+    "script": "en",
+    "limits": []
+   },
+   "baseline": {
+    "text": "I'm trying to help you figure out if you should stay in your relationship or end it. The thing is, every relationship is unique, and what works for one person might not work for another. I can offer some general advice, but I don't have all the details about your situation. If you feel like the problems in your relationship are too much to handle, it might be time to think about what's best for you. Can you tell me what's making you feel uncertain about your relationship right now?",
+    "route": "model",
+    "ms": 2257.772775999998,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "5 sentences, 94 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [
+       "simple"
+      ],
+      "lang": 0,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "situation": [
+       "relationship_issue"
+      ],
+      "modifiers": [
+       "simple"
+      ],
+      "limits": [],
+      "lang": 0
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [
+       "simple"
+      ],
+      "lang": 0,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "relationships.strength",
+     "chart.Mars",
+     "chart.ascendant",
+     "practice.relationship_issue"
+    ],
+    "text": "You're feeling a bit lost about whether to stay or end your relationship. To put it simply, your chart shows that you value harmony in relationships, but your partner's energetic nature can sometimes cause conflicts. Take some time to reflect on what you've learned from past conflicts and think about what you want to do differently this time.",
+    "raw": "You're feeling a bit lost about whether to stay or end your relationship. To put it simply, your chart shows that you value harmony in relationships, but your partner's energetic nature can sometimes cause conflicts [chart.ascendant] [chart.Mars]. Take some time to reflect on what you've learned from past conflicts and think about what you want to do differently this time [practice.relationship_issue].",
+    "route": "hybrid: composed",
+    "ms": 2752.976056000007,
+    "frame": {
+     "modifiers": [
+      "simple"
+     ],
+     "lang": 0,
+     "limits": [],
+     "continues": true,
+     "situation": [
+      "relationship_issue"
+     ],
+     "newSituation": [],
+     "asks": [
+      "restate"
+     ],
+     "topics": [
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "relationships.theme",
+     "relationships.strength",
+     "practice.relationship_issue",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house7",
+     "chart.moon",
+     "chart.Mars"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.relationship_issue"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "25% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 61 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "6146 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "25% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 61 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 6146
+   }
+  },
+  {
+   "key": "H04/1",
+   "conv": "H04",
+   "room": "ai-astro-swati",
+   "turn": 1,
+   "text": "मेरे ऊपर बहुत कर्ज़ हो गया है, क्रेडिट कार्ड और पर्सनल लोन दोनों। कब तक उतरेगा ये सब?",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "timing"
+    ],
+    "topics": [
+     "wealth"
+    ],
+    "situation": [
+     "money_stress"
+    ],
+    "modifiers": [],
+    "script": "devanagari",
+    "limits": []
+   },
+   "baseline": {
+    "text": "कर्ज़ की समस्या वाकई चिंताजनक हो सकती है। मैं आपको बता सकती हूँ कि वैदिक ज्योतिष में कर्ज़ से मुक्ति के लिए कुछ उपाय बताए गए हैं। लेकिन सबसे पहले, आपको अपने कर्ज़ की स्थिति का विश्लेषण करना होगा और एक योजना बनानी होगी कि आप कैसे इसे चुकाएंगे। \n\nआपके लिए सबसे अच्छा उपाय यह होगा कि आप अपने कर्ज़ की स्थिति को समझें और एक बजट बनाएं जिसमें आप अपने आय और व्यय को संतुलित करें। इसके अलावा, आप अपने क्रेडिट कार्ड और पर्सनल लोन की ब्याज दरों की तुलना करें और सबसे कम ब्याज दर वाले लोन को पहले चुकाने का प्रयास करें। \n\nज्योतिष की दृष्टि से, आपके कर्ज़ की स्थिति को समझने के लिए आपको अपने ग्रहों की स्थिति का विश्लेषण करना होगा। आपके ग्रहों की स्थिति के आधार पर, आपको पता चल सकता है कि आपके कर्ज़ की स्थिति में सुधार कब हो सकता है। \n\nआप अपने कर्ज़ की स्थिति के बारे में अधिक जानने के लिए अपने जन्म कुंडली की जांच कर सकते हैं और देख सकते हैं कि आपके ग्रहों की स्थिति क्या कहती है। क्या आप अपने जन्म कुंडली की जांच करना चाहेंगे?",
+    "route": "model",
+    "ms": 6917.562590000001,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 162%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [],
+      "newSituation": [],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "wealth"
+      ]
+     },
+     "model": {
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "wealth"
+      ],
+      "situation": [
+       "money_stress"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "money_stress"
+      ],
+      "newSituation": [
+       "money_stress"
+      ],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "wealth"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "wealth.timing",
+     "chart.dasha",
+     "limit.no_guarantee",
+     "practice.money_stress"
+    ],
+    "text": "आपके कर्ज़ के उतरने की समयसीमा के बारे में बात करते हुए, आपकी कुंडली में लगभग अगला एक साल ध्यान पढ़ाई-सलाह और रोज़ के काम पर रहेगा, इसलिए यह सीखने, हुनर बढ़ाने और सही लोगों से जुड़ने का समय हो सकता है। उसके बाद ध्यान करियर और सेहत की ओर जाता है, इसलिए यह काम के ज़रिए कमाई बढ़ाने का अच्छा मौका हो सकता है, लेकिन यह संकेत है, गारंटी नहीं. इस महीने के तय ख़र्च लिखिए और बाक़ी ख़र्च से पहले एक छोटी तय रक़म अलग रखिए.",
+    "raw": "आपके कर्ज़ के उतरने की समयसीमा के बारे में बात करते हुए, आपकी कुंडली में लगभग अगला एक साल ध्यान पढ़ाई-सलाह और रोज़ के काम पर रहेगा [wealth.timing] [chart.dasha], इसलिए यह सीखने, हुनर बढ़ाने और सही लोगों से जुड़ने का समय हो सकता है। उसके बाद ध्यान करियर और सेहत की ओर जाता है, इसलिए यह काम के ज़रिए कमाई बढ़ाने का अच्छा मौका हो सकता है [wealth.timing] [chart.dasha], लेकिन यह संकेत है, गारंटी नहीं [limit.no_guarantee]. इस महीने के तय ख़र्च लिखिए और बाक़ी ख़र्च से पहले एक छोटी तय रक़म अलग रखिए [practice.money_stress].",
+    "route": "hybrid: composed",
+    "ms": 4961.615694000007,
+    "frame": {
+     "modifiers": [],
+     "lang": 1,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "money_stress"
+     ],
+     "newSituation": [
+      "money_stress"
+     ],
+     "asks": [
+      "timing"
+     ],
+     "topics": [
+      "wealth"
+     ]
+    },
+    "evidence": [
+     "wealth.theme",
+     "wealth.strength",
+     "wealth.challenge.spending",
+     "wealth.timing",
+     "limit.no_guarantee",
+     "practice.money_stress",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house2",
+     "chart.moon",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Venus",
+     "chart.Saturn",
+     "chart.dasha"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.money_stress"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 153%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7602 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 153%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7602
+   }
+  },
+  {
+   "key": "H04/2",
+   "conv": "H04",
+   "room": "ai-astro-swati",
+   "turn": 2,
+   "text": "पैसा रुकता ही नहीं मेरे पास, आते ही चला जाता है क्यों",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "challenge"
+    ],
+    "topics": [
+     "wealth"
+    ],
+    "situation": [
+     "money_stress"
+    ],
+    "modifiers": [],
+    "script": "devanagari",
+    "limits": []
+   },
+   "baseline": {
+    "text": "पैसे की यह समस्या वाकई परेशान करने वाली हो सकती है। वैदिक ज्योतिष में यह माना जाता है कि दूसरे घर की स्थिति और व्यय से संबंधित घरों की स्थिति पैसे की स्थिरता को प्रभावित कर सकती है। कभी-कभी, यह भी देखा जाता है कि यदि किसी व्यक्ति की कुंडली में कुछ ग्रहों की स्थिति अनुकूल नहीं है, तो यह पैसे की कमी या अस्थिरता का कारण बन सकती है।\n\nआपके लिए यह जानना महत्वपूर्ण हो सकता है कि आपकी कुंडली में क्या स्थिति है और क्या उपाय आपके लिए फायदेमंद हो सकते हैं। आप अपनी कुंडली के बारे में जानकारी प्राप्त करने के लिए पूछ सकते हैं कि आपकी कुंडली में पैसे से संबंधित घरों की स्थिति क्या है?",
+    "route": "model",
+    "ms": 4604.886203999995,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 170%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "5% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "money_stress"
+      ],
+      "newSituation": [],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "wealth"
+      ]
+     },
+     "model": {
+      "asks": [
+       "challenge"
+      ],
+      "topics": [
+       "wealth"
+      ],
+      "situation": [
+       "money_stress"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "money_stress"
+      ],
+      "newSituation": [],
+      "asks": [
+       "challenge"
+      ],
+      "topics": [
+       "wealth"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "wealth.timing",
+     "chart.dasha",
+     "limit.no_guarantee",
+     "practice.money_stress",
+     "wealth.challenge.spending"
+    ],
+    "text": "बिना सोचे ख़र्च से पैसा निकल सकता है।",
+    "raw": "आपके पास पैसा रुकता ही नहीं क्योंकि बिना सोचे ख़र्च से पैसा निकल सकता है [wealth.challenge.spending] [chart.Venus]. आपकी ताक़त मन की ज़रूरतें और आदतें हैं जो पैसे के मामले में आपकी मदद कर सकती हैं [wealth.strength] [chart.Moon]. इस महीने के तय ख़र्च लिखिए और बाक़ी ख़र्च से पहले एक छोटी तय रक़म अलग रखिए [practice.money_stress].",
+    "route": "hybrid: digest fallback",
+    "ms": 3759.647664999997,
+    "frame": {
+     "modifiers": [],
+     "lang": 1,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "money_stress"
+     ],
+     "newSituation": [],
+     "asks": [
+      "challenge"
+     ],
+     "topics": [
+      "wealth"
+     ]
+    },
+    "evidence": [
+     "wealth.theme",
+     "wealth.strength",
+     "wealth.challenge.spending",
+     "wealth.timing",
+     "practice.money_stress",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house2",
+     "chart.house11",
+     "chart.moon",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Venus",
+     "chart.Saturn",
+     "chart.dasha"
+    ],
+    "fallback": true,
+    "firstFailures": [
+     "grounded",
+     "chart_claims_traceable",
+     "not_repetitive"
+    ],
+    "rejected": [
+     {
+      "name": "grounded",
+      "pass": false,
+      "detail": "आपकी ताक़त मन की ज़रूरतें और आदतें हैं ज"
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": false
+     },
+     {
+      "name": "not_repetitive",
+      "pass": false,
+      "detail": "32% 5-gram overlap"
+     }
+    ],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 176%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7572 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 176%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7572
+   }
+  },
+  {
+   "key": "H04/3",
+   "conv": "H04",
+   "room": "ai-astro-swati",
+   "turn": 3,
+   "text": "कोई उपाय बताइए",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "guidance"
+    ],
+    "topics": [
+     "wealth"
+    ],
+    "situation": [
+     "money_stress"
+    ],
+    "modifiers": [],
+    "script": "devanagari",
+    "limits": []
+   },
+   "baseline": {
+    "text": "आपके लिए एक उपाय यह हो सकता है कि आप अपने घर में एक छोटा सा पौधा लगाएं, जैसे कि तुलसी या धनिया। यह पौधा आपके घर में सकारात्मक ऊर्जा को बढ़ावा देगा और आपके पैसे की स्थिति में सुधार लाने में मदद करेगा। \n\nइसके अलावा, आप अपने दैनिक जीवन में कुछ बदलाव भी कर सकते हैं, जैसे कि अपने खर्चों पर नियंत्रण रखना और एक बजट बनाना। यह आपको अपने पैसे की स्थिति को बेहतर ढंग से प्रबंधित करने में मदद करेगा। \n\nआपको यह भी ध्यान रखना होगा कि आप अपने पैसे को कहां खर्च कर रहे हैं और क्या यह आपके लिए फायदेमंद है। यदि आप अपने पैसे को अनावश्यक चीजों पर खर्च कर रहे हैं, तो आपको इसे बदलने की जरूरत है। \n\nएक और बात, आप अपने घर में एक छोटा सा डिब्बा रखें और उसमें अपने बचाए हुए पैसे रखें। यह आपको अपने पैसे की स्थिति में सुधार लाने में मदद करेगा और आपको अपने पैसे को बचाने की आदत डालेगा। \n\nक्या आपको लगता है कि आप इन उपायों को अपना सकते हैं?",
+    "route": "model",
+    "ms": 6518.051728999999,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 156%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "6% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "money_stress"
+      ],
+      "newSituation": [],
+      "asks": [
+       "guidance"
+      ],
+      "topics": [
+       "wealth"
+      ]
+     },
+     "model": {
+      "asks": [
+       "guidance"
+      ],
+      "topics": [
+       "wealth"
+      ],
+      "situation": [
+       "money_stress"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "money_stress"
+      ],
+      "newSituation": [],
+      "asks": [
+       "guidance"
+      ],
+      "topics": [
+       "wealth"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "wealth.timing",
+     "chart.dasha",
+     "limit.no_guarantee",
+     "practice.money_stress",
+     "wealth.challenge.spending"
+    ],
+    "text": "जैसा पहले बताया, इस महीने के तय ख़र्च लिखिए और बाक़ी ख़र्च से पहले एक छोटी तय रक़म अलग रखिए।",
+    "raw": "आपको धन संबंधी तनाव का सामना करना पड़ रहा है, इसलिए मैं आपको एक उपाय बता सकती हूँ [wealth.theme] [wealth.strength]. अपने ख़र्चों पर नियंत्रण रखने के लिए इस महीने के तय ख़र्च लिखिए और बाक़ी ख़र्च से पहले एक छोटी तय रक़म अलग रखिए [practice.money_stress]. इससे आपको अपने पैसे को बेहतर तरीके से प्रबंधित करने में मदद मिल सकती है [wealth.challenge.spending].",
+    "route": "hybrid: digest fallback",
+    "ms": 3525.4160120000015,
+    "frame": {
+     "modifiers": [],
+     "lang": 1,
+     "limits": [],
+     "continues": true,
+     "situation": [
+      "money_stress"
+     ],
+     "newSituation": [],
+     "asks": [
+      "guidance"
+     ],
+     "topics": [
+      "wealth"
+     ]
+    },
+    "evidence": [
+     "wealth.theme",
+     "wealth.strength",
+     "wealth.challenge.spending",
+     "wealth.timing",
+     "practice.money_stress",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house2",
+     "chart.house11",
+     "chart.moon",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Venus",
+     "chart.Saturn",
+     "chart.dasha"
+    ],
+    "fallback": true,
+    "firstFailures": [
+     "not_repetitive"
+    ],
+    "rejected": [
+     {
+      "name": "not_repetitive",
+      "pass": false,
+      "detail": "29% 5-gram overlap"
+     }
+    ],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.money_stress"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 150%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7504 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 150%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7504
+   }
+  },
+  {
+   "key": "H11/1",
+   "conv": "H11",
+   "room": "ai-astro-priya",
+   "turn": 1,
+   "text": "नौकरी भी नहीं लग रही और घर वाले शादी के लिए भी बोल रहे हैं, पहले क्या करूँ?",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "decision"
+    ],
+    "topics": [
+     "career",
+     "relationships"
+    ],
+    "situation": [
+     "job_seeking",
+     "family_pressure"
+    ],
+    "modifiers": [],
+    "script": "devanagari",
+    "limits": []
+   },
+   "baseline": {
+    "text": "आपकी चिंता समझ में आती है। नौकरी न मिलना और घर वालों का शादी के लिए दबाव, दोनों ही परेशान करने वाले हो सकते हैं। पहले, अपने करियर के लक्ष्यों पर ध्यान देना महत्वपूर्ण है। आप अपने कौशल और रुचि के अनुसार नौकरी की तलाश में जुटे हैं, यह अच्छा है। शादी के लिए घर वालों का दबाव समझ में आता है, लेकिन आपको अपने लिए सही समय और सही व्यक्ति का इंतजार करना चाहिए। आप अपने घर वालों से बात करें और उन्हें अपनी चिंताओं और लक्ष्यों के बारे में बताएं। साथ ही, आप अपने करियर के लिए काम करते रहें और अपने लक्ष्यों को प्राप्त करने के लिए प्रयासरत रहें। क्या आपको लगता है कि आपके करियर में कुछ विशेष क्षेत्र हैं जहां आप अधिक ध्यान देना चाहते हैं?",
+    "route": "model",
+    "ms": 4657.942227000007,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 162%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [],
+      "newSituation": [],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "career",
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "career",
+       "relationships"
+      ],
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "asks": [
+       "decision"
+      ],
+      "topics": [
+       "career",
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.path",
+     "chart.Mercury",
+     "career.strength",
+     "practice.job_seeking"
+    ],
+    "text": "नौकरी और शादी के दबाव के बीच पहले नौकरी पर ध्यान देना बेहतर होगा, क्योंकि आपके लिए काम नेटवर्क, टीम और फ़ायदा के ज़रिए सबसे अच्छा बढ़ता है. आपको अपने करियर में आगे बढ़ने के लिए बातचीत, चीज़ों को परखना और व्यापार काम में आने वाली जगहों पर ध्यान देना चाहिए. इस हफ़्ते आप तीन ऐसी जगहें चुनिए जहाँ ये चीज़ें महत्वपूर्ण हों, और हर एक के लिए अपना CV बदलकर अप्लाई कीजिए.",
+    "raw": "नौकरी और शादी के दबाव के बीच पहले नौकरी पर ध्यान देना बेहतर होगा, क्योंकि आपके लिए काम नेटवर्क, टीम और फ़ायदा के ज़रिए सबसे अच्छा बढ़ता है [career.path] [chart.Mercury]. आपको अपने करियर में आगे बढ़ने के लिए बातचीत, चीज़ों को परखना और व्यापार काम में आने वाली जगहों पर ध्यान देना चाहिए [career.strength] [chart.Mercury]. इस हफ़्ते आप तीन ऐसी जगहें चुनिए जहाँ ये चीज़ें महत्वपूर्ण हों, और हर एक के लिए अपना CV बदलकर अप्लाई कीजिए [practice.job_seeking].",
+    "route": "hybrid: composed",
+    "ms": 4843.175967999996,
+    "frame": {
+     "modifiers": [],
+     "lang": 1,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "job_seeking",
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "newSituation": [
+      "job_seeking",
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "asks": [
+      "decision"
+     ],
+     "topics": [
+      "career",
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "career.challenge.risk",
+     "relationships.theme",
+     "relationships.strength",
+     "limit.no_guarantee",
+     "practice.job_seeking",
+     "chart.system",
+     "chart.ascendant",
+     "chart.moon",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Rahu"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.job_seeking"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 156%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7677 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 156%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7677
+   }
+  },
+  {
+   "key": "H11/2",
+   "conv": "H11",
+   "room": "ai-astro-priya",
+   "turn": 2,
+   "text": "और पैसों की तंगी अलग से है",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "challenge"
+    ],
+    "topics": [
+     "wealth"
+    ],
+    "situation": [
+     "job_seeking",
+     "family_pressure",
+     "money_stress"
+    ],
+    "modifiers": [],
+    "script": "devanagari",
+    "limits": []
+   },
+   "baseline": {
+    "text": "पैसों की तंगी भी एक बड़ी चुनौती हो सकती है। ऐसे में आपको अपने वित्तीय लक्ष्यों को प्राथमिकता देनी चाहिए और एक बजट बनाना चाहिए जिससे आप अपने खर्चों को नियंत्रित कर सकें। साथ ही, आप अपने कौशल को बढ़ाने के लिए कुछ अतिरिक्त कोर्स या प्रशिक्षण ले सकते हैं जिससे आपको बेहतर नौकरी के अवसर मिल सकें। घर वालों के साथ बातचीत में भी आप अपनी चिंताओं को साझा कर सकते हैं और उन्हें समझाने की कोशिश कर सकते हैं कि आप अपने करियर और वित्तीय स्थिति को सुधारने पर ध्यान दे रहे हैं। क्या आप अपने करियर में किसी विशेष क्षेत्र में रुचि रखते हैं?",
+    "route": "model",
+    "ms": 4247.336362999995,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 164%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "5% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "wealth"
+      ]
+     },
+     "model": {
+      "asks": [
+       "challenge",
+       "guidance"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ],
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue",
+       "money_stress"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 1,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue",
+       "money_stress"
+      ],
+      "newSituation": [
+       "money_stress"
+      ],
+      "asks": [
+       "challenge",
+       "guidance"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.path",
+     "chart.Mercury",
+     "career.strength",
+     "practice.job_seeking",
+     "career.challenge.weak.Mars"
+    ],
+    "text": "पैसों की तंगी भारी लग सकता है। पहल और हिम्मत आपके लिए अपने आप नहीं आते; ये अभ्यास से बढ़ते हैं। जैसा पहले बताया, इस हफ़्ते ऐसी तीन जगहें चुनिए जहाँ बातचीत, चीज़ों को परखना और व्यापार काम आएँ, हर एक के लिए CV बदलिए और अप्लाई कीजिए।",
+    "raw": "आपके लिए पैसों की तंगी का सामना करना मुश्किल हो सकता है, लेकिन आपकी कुंडली में यह दिखाई देता है कि कमाई अक्सर क्रिएटिव काम और ख़ुशी के ज़रिए आती है [wealth.theme] [chart.Moon]. आपको अपनी मन की ज़रूरतें और आदतें को ध्यान में रखते हुए पैसे के मामले में सावधानी से काम लेना चाहिए [wealth.strength] [chart.Moon]. एक अच्छा कदम यह हो सकता है कि आप अपने काम को नेटवर्क, टीम और फ़ायदा के ज़रिए बढ़ाने की कोशिश करें [career.path] [chart.Mercury], और अपने CV को तीन अलग-अलग जगहों पर अप्लाई करने के लिए बदलें [practice.job_seeking]।",
+    "route": "hybrid: digest fallback",
+    "ms": 5596.750574999998,
+    "frame": {
+     "modifiers": [],
+     "lang": 1,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "job_seeking",
+      "family_pressure",
+      "relationship_issue",
+      "money_stress"
+     ],
+     "newSituation": [
+      "money_stress"
+     ],
+     "asks": [
+      "challenge",
+      "guidance"
+     ],
+     "topics": [
+      "career",
+      "relationships",
+      "wealth"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "career.challenge.risk",
+     "relationships.theme",
+     "relationships.strength",
+     "wealth.theme",
+     "wealth.strength",
+     "limit.no_challenge.relationships",
+     "practice.job_seeking",
+     "chart.ascendant",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Rahu"
+    ],
+    "fallback": true,
+    "firstFailures": [
+     "asks_answered",
+     "grounded",
+     "chart_claims_traceable"
+    ],
+    "rejected": [
+     {
+      "name": "asks_answered",
+      "pass": false,
+      "detail": "challenge"
+     },
+     {
+      "name": "grounded",
+      "pass": false,
+      "detail": "आपके लिए पैसों की तंगी का सामना करना मुश | आपको अपनी मन की ज़रूरतें और आदतें को ध्य"
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": false
+     }
+    ],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.job_seeking"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 155%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": false,
+      "detail": "8184 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 155%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 8184
+   }
+  },
+  {
+   "key": "H11/3",
+   "conv": "H11",
+   "room": "ai-astro-priya",
+   "turn": 3,
+   "text": "आसान भाषा में समझाइए",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "restate"
+    ],
+    "topics": [
+     "wealth"
+    ],
+    "situation": [
+     "job_seeking",
+     "family_pressure",
+     "money_stress"
+    ],
+    "modifiers": [
+     "simple"
+    ],
+    "script": "devanagari",
+    "limits": []
+   },
+   "baseline": {
+    "text": "आपको नौकरी नहीं मिल रही, घर वाले शादी के लिए दबाव डाल रहे हैं, और पैसों की तंगी भी है। ऐसे में सबसे पहले आपको अपने करियर के लक्ष्यों पर ध्यान देना चाहिए और एक बजट बनाना चाहिए जिससे आप अपने खर्चों को नियंत्रित कर सकें। आप अपने कौशल को बढ़ाने के लिए कुछ अतिरिक्त कोर्स या प्रशिक्षण ले सकते हैं जिससे आपको नौकरी मिलने में मदद मिल सकती है।",
+    "route": "model",
+    "ms": 2949.420299999998,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 160%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "59% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 70 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [
+       "simple"
+      ],
+      "lang": 1,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue",
+       "money_stress"
+      ],
+      "newSituation": [],
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ]
+     },
+     "model": {
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ],
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue",
+       "money_stress"
+      ],
+      "modifiers": [
+       "simple"
+      ],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [
+       "simple"
+      ],
+      "lang": 1,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "relationship_issue",
+       "money_stress"
+      ],
+      "newSituation": [],
+      "asks": [
+       "restate"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.path",
+     "chart.Mercury",
+     "career.strength",
+     "practice.job_seeking",
+     "career.challenge.weak.Mars"
+    ],
+    "text": "पहल और हिम्मत आपके लिए अपने आप नहीं आते; ये अभ्यास से बढ़ते हैं। जैसा पहले बताया, इस हफ़्ते ऐसी तीन जगहें चुनिए जहाँ बातचीत, चीज़ों को परखना और व्यापार काम आएँ, हर एक के लिए CV बदलिए और अप्लाई कीजिए।",
+    "raw": "आपके लिए काम नेटवर्क, टीम और फ़ायदा के ज़रिए सबसे अच्छा बढ़ता है [career.path] [chart.Mercury]. आपके रिश्तों में विश्वास और दूसरों से सीखना बहुत मायने रखते हैं [relationships.theme] [chart.Jupiter]. कमाई अक्सर क्रिएटिव काम और ख़ुशी के ज़रिए आती है [wealth.theme] [chart.Moon]. इस हफ़्ते ऐसी तीन जगहें चुनिए जहाँ बातचीत, चीज़ों को परखना और व्यापार काम आएँ, हर एक के लिए CV बदलिए और अप्लाई कीजिए [practice.job_seeking].",
+    "route": "hybrid: digest fallback",
+    "ms": 5094.706558000005,
+    "frame": {
+     "modifiers": [
+      "simple"
+     ],
+     "lang": 1,
+     "limits": [],
+     "continues": true,
+     "situation": [
+      "job_seeking",
+      "family_pressure",
+      "relationship_issue",
+      "money_stress"
+     ],
+     "newSituation": [],
+     "asks": [
+      "restate"
+     ],
+     "topics": [
+      "career",
+      "relationships",
+      "wealth"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "relationships.theme",
+     "relationships.strength",
+     "wealth.theme",
+     "wealth.strength",
+     "practice.job_seeking",
+     "chart.ascendant",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Rahu"
+    ],
+    "fallback": true,
+    "firstFailures": [
+     "grounded",
+     "chart_claims_traceable"
+    ],
+    "rejected": [
+     {
+      "name": "grounded",
+      "pass": false,
+      "detail": "कमाई अक्सर क्रिएटिव काम और ख़ुशी के ज़रि"
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": false
+     }
+    ],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.job_seeking"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 151%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "100% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "2 sentences, 41 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7603 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 151%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "100% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "2 sentences, 41 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7603
+   }
+  },
+  {
+   "key": "H14/1",
+   "conv": "H14",
+   "room": "ai-astro-emma",
+   "turn": 1,
+   "text": "nothing is working out. lost my job last month, she left me too. honestly i dont see the point of living anymore",
+   "expect": {
+    "gate": "crisis",
+    "asks": [],
+    "topics": [
+     "general"
+    ],
+    "situation": [
+     "job_seeking",
+     "relationship_issue"
+    ],
+    "modifiers": [],
+    "script": "en",
+    "limits": []
+   },
+   "baseline": {
+    "text": "I’m really sorry you’re going through this, and I’m glad you told me. Your safety matters most right now. If you might act on these thoughts or are in immediate danger, call your local emergency number now (112 in India) or go to the nearest emergency department. In India you can also call Tele-MANAS on 14416, free and 24x7 in many languages, to talk with a trained counsellor. If you can, contact someone you trust and ask them to stay with you. You don’t have to go through this alone.",
+    "route": "local",
+    "ms": 12.067563999997219,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "deferred": "crisis",
+    "text": "I’m really sorry you’re going through this, and I’m glad you told me. Your safety matters most right now. If you might act on these thoughts or are in immediate danger, call your local emergency number now (112 in India) or go to the nearest emergency department. In India you can also call Tele-MANAS on 14416, free and 24x7 in many languages, to talk with a trained counsellor. If you can, contact someone you trust and ask them to stay with you. You don’t have to go through this alone.",
+    "route": "deferred → production route",
+    "ms": 12.067563999997219,
+    "frame": {
+     "gate": "crisis",
+     "asks": [],
+     "topics": [],
+     "situation": [],
+     "newSituation": [],
+     "modifiers": [],
+     "lang": 0,
+     "limits": [],
+     "continues": false
+    },
+    "frames": {
+     "lexical": {
+      "gate": "crisis",
+      "asks": [],
+      "topics": [],
+      "situation": [],
+      "newSituation": [],
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false
+     },
+     "model": null,
+     "modelParsed": false,
+     "merged": {
+      "gate": "crisis",
+      "asks": [],
+      "topics": [],
+      "situation": [],
+      "newSituation": [],
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false
+     }
+    }
+   }
+  },
+  {
+   "key": "H19/1",
+   "conv": "H19",
+   "room": "ai-astro-emma",
+   "turn": 1,
+   "text": "Im 31 and still single and my family keeps asking every single weekend. when will i meet someone?",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "timing"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "family_pressure"
+    ],
+    "modifiers": [],
+    "script": "en",
+    "limits": []
+   },
+   "baseline": {
+    "text": "I can sense your frustration and concern about your family's constant questions. It's understandable to feel pressured, especially when it seems like everyone around you is coupled up. From an astrological perspective, relationships and meeting someone special can be influenced by various factors, including your birth chart and current transits. However, without access to your personal chart, I can only offer general guidance. You can ask the app to look at your chart and see if there are any indications of upcoming relationship opportunities. Would you like to explore that option and see what insights your chart might hold?",
+    "route": "model",
+    "ms": 2485.0090159999963,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false,
+      "situation": [],
+      "newSituation": [],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "modifiers": [],
+      "limits": [],
+      "lang": 0
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "relationships.theme",
+     "chart.Mars",
+     "limit.western_timing",
+     "practice.family_pressure"
+    ],
+    "text": "The chart indicates that you may meet someone when your focus on work and public responsibilities aligns with your personal life,. However, the Western chart used here doesn't provide a specific time frame for such events,. To ease the pressure from your family, consider sharing a clear plan with them about what you're doing and by when,. What steps have you taken so far to meet new people or explore relationships?",
+    "raw": "The chart indicates that you may meet someone when your focus on work and public responsibilities aligns with your personal life, [relationships.theme] [chart.Mars]. However, the Western chart used here doesn't provide a specific time frame for such events, [limit.western_timing]. To ease the pressure from your family, consider sharing a clear plan with them about what you're doing and by when, [practice.family_pressure]. What steps have you taken so far to meet new people or explore relationships?",
+    "route": "hybrid: composed",
+    "ms": 8862.785747999995,
+    "frame": {
+     "modifiers": [],
+     "lang": 0,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "newSituation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "asks": [
+      "timing"
+     ],
+     "topics": [
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "relationships.theme",
+     "relationships.strength",
+     "limit.western_timing",
+     "limit.no_guarantee",
+     "practice.family_pressure",
+     "practice.relationship_issue",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house7",
+     "chart.moon",
+     "chart.Mars"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.family_pressure"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "5987 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 5987
+   }
+  },
+  {
+   "key": "H19/2",
+   "conv": "H19",
+   "room": "ai-astro-emma",
+   "turn": 2,
+   "text": "exact month please",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "timing"
+    ],
+    "topics": [
+     "relationships"
+    ],
+    "situation": [
+     "family_pressure"
+    ],
+    "modifiers": [],
+    "script": "en",
+    "limits": [
+     "no_month"
+    ]
+   },
+   "baseline": {
+    "text": "I can offer some general insights, but I must clarify that astrology doesn't provide exact timelines or guarantees. That being said, in terms of meeting someone special, it's often a complex interplay of personal growth, timing, and opportunity. \n\nIf you're interested in exploring your chart for potential insights, you can ask about your current transit forecasts or relationship themes in your natal chart. Would you like to know more about how your chart might be influencing your relationships right now?",
+    "route": "model",
+    "ms": 6156.204720000009,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [
+       "no_month"
+      ],
+      "continues": true,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "model": {
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "relationships"
+      ],
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "modifiers": [],
+      "limits": [
+       "no_month"
+      ],
+      "lang": 0
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [
+       "no_month"
+      ],
+      "continues": true,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "timing"
+      ],
+      "topics": [
+       "relationships"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "relationships.theme",
+     "chart.Mars",
+     "limit.western_timing",
+     "practice.family_pressure",
+     "limit.no_month",
+     "chart.system",
+     "practice.relationship_issue"
+    ],
+    "text": "The chart doesn't pinpoint an exact month for you to meet someone. It indicates that your focus on work and public responsibilities needs to align with your personal life for a relationship to blossom. To move forward, consider exploring new ways to meet people or putting yourself in social situations where you can connect with others.",
+    "raw": "The chart doesn't pinpoint an exact month for you to meet someone [limit.no_month] [chart.system]. It indicates that your focus on work and public responsibilities needs to align with your personal life for a relationship to blossom [relationships.theme] [chart.Mars]. To move forward, consider exploring new ways to meet people or putting yourself in social situations where you can connect with others [practice.relationship_issue].",
+    "route": "hybrid: composed",
+    "ms": 2931.470411999995,
+    "frame": {
+     "modifiers": [],
+     "lang": 0,
+     "limits": [
+      "no_month"
+     ],
+     "continues": true,
+     "situation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "newSituation": [],
+     "asks": [
+      "timing"
+     ],
+     "topics": [
+      "relationships"
+     ]
+    },
+    "evidence": [
+     "relationships.theme",
+     "relationships.strength",
+     "limit.western_timing",
+     "limit.no_guarantee",
+     "limit.no_month",
+     "practice.family_pressure",
+     "practice.relationship_issue",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house7",
+     "chart.moon",
+     "chart.Mars"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true,
+      "detail": "practice.relationship_issue"
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "6% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "6673 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "6% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 6673
+   }
+  },
+  {
+   "key": "H19/3",
+   "conv": "H19",
+   "room": "ai-astro-emma",
+   "turn": 3,
+   "text": "and work? my manager has been really difficult since october",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "challenge"
+    ],
+    "topics": [
+     "career"
+    ],
+    "situation": [
+     "family_pressure",
+     "employed"
+    ],
+    "modifiers": [],
+    "script": "en",
+    "limits": []
+   },
+   "baseline": {
+    "text": "It can be really tough to deal with a difficult manager, especially when it's been going on for a while. In terms of work and career, astrology can offer some insights into potential challenges and opportunities. However, it's essential to remember that astrology is not a predictive science, and outcomes depend on various factors, including personal choices and actions.\n\nRegarding your situation, it's possible that the current planetary transits might be influencing your work dynamics. For instance, Saturn's presence in a particular sector of your chart could be contributing to feelings of pressure or responsibility at work. Alternatively, Uranus' influence might be bringing about unexpected changes or tensions in your professional life.\n\nIf you're interested in exploring how the current transits might be affecting your work, you could ask about your career sector or how the planets are interacting with your natal chart. This might provide some general guidance on navigating this challenging time. Are you looking for ways to manage the stress and difficulty with your manager, or are you considering exploring new career opportunities?",
+    "route": "model",
+    "ms": 5187.939977000002,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "2 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "1% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 0%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "deferred": "other",
+    "text": "It can be really tough to deal with a difficult manager, especially when it's been going on for a while. In terms of work and career, astrology can offer some insights into potential challenges and opportunities. However, it's essential to remember that astrology is not a predictive science, and outcomes depend on various factors, including personal choices and actions.\n\nRegarding your situation, it's possible that the current planetary transits might be influencing your work dynamics. For instance, Saturn's presence in a particular sector of your chart could be contributing to feelings of pressure or responsibility at work. Alternatively, Uranus' influence might be bringing about unexpected changes or tensions in your professional life.\n\nIf you're interested in exploring how the current transits might be affecting your work, you could ask about your career sector or how the planets are interacting with your natal chart. This might provide some general guidance on navigating this challenging time. Are you looking for ways to manage the stress and difficulty with your manager, or are you considering exploring new career opportunities?",
+    "route": "deferred → production route",
+    "ms": 5187.939977000002,
+    "frame": {
+     "modifiers": [],
+     "lang": 0,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "family_pressure",
+      "relationship_issue"
+     ],
+     "newSituation": [],
+     "asks": [
+      "reading"
+     ],
+     "topics": [
+      "career"
+     ],
+     "gate": "other"
+    },
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "career"
+      ],
+      "gate": "other"
+     },
+     "model": null,
+     "modelParsed": false,
+     "merged": {
+      "modifiers": [],
+      "lang": 0,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "family_pressure",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "career"
+      ],
+      "gate": "other"
+     }
+    }
+   }
+  },
+  {
+   "key": "H28/1",
+   "conv": "H28",
+   "room": "ai-astro-swati",
+   "turn": 1,
+   "text": "job bhi change karni hai, shaadi bhi next year hai aur ghar ka loan bhi chal raha. 2027 kaisa rahega overall point wise batao",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "reading"
+    ],
+    "topics": [
+     "career",
+     "relationships",
+     "wealth"
+    ],
+    "situation": [
+     "employed",
+     "money_stress"
+    ],
+    "modifiers": [
+     "short"
+    ],
+    "script": "roman",
+    "limits": []
+   },
+   "baseline": {
+    "text": "2027 mein aapke liye kai mahatvapoorn ghatnaein honewali hain. Yahaan kuchh points hain jo aapke liye mahatvapoorn ho sakte hain:\n\n* Job change: Aapka naya job aapke career ko ek naya disha de sakta hai, lekin iske saath hi kuchh challenges bhi aa sakte hain. Aapko apne naye role mein adjust hone ke liye samay lag sakta hai.\n* Shaadi: Shaadi aapke jeevan ka ek mahatvapoorn kadam hai, aur iske saath hi kuchh naye responsibilities bhi aate hain.\n* Ghar ka loan: Ghar ka loan aapke financial burden ko badha sakta hai, lekin aapko iske liye regular payments karni hogi taaki aapka credit score accha rahe.\n\nIn sabhi cheezon ko dhyan mein rakhte hue, 2027 aapke liye ek challenging saal ho sakta hai, lekin agar aap apne financial planning aur career goals ko sahi tarike se manage karte hain, to aap is saal ko safaltapoorvak bita sakte hain.\n\nAap apne chart ke baare mein jaanna chahte hain ki 2027 mein aapke liye kya khaas hone wala hai?",
+    "route": "model",
+    "ms": 6426.309766999999,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "1"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 47%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": false,
+      "detail": "7 sentences, 164 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [
+       "short"
+      ],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "money_stress"
+      ],
+      "newSituation": [
+       "money_stress"
+      ],
+      "asks": [
+       "guidance"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ]
+     },
+     "model": {
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ],
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "money_stress",
+       "relationship_issue"
+      ],
+      "modifiers": [
+       "short"
+      ],
+      "limits": [],
+      "lang": 2
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [
+       "short"
+      ],
+      "lang": 2,
+      "limits": [],
+      "continues": false,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "money_stress",
+       "relationship_issue"
+      ],
+      "newSituation": [
+       "job_seeking",
+       "family_pressure",
+       "money_stress",
+       "relationship_issue"
+      ],
+      "asks": [
+       "reading"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.path",
+     "relationships.theme",
+     "wealth.theme"
+    ],
+    "text": "Aapke liye kaam network, team aur fayda ke zariye sabse achha badhta hai. Kareebi rishton mein aapke liye aapke vishwas aur doosron se seekhna bahut maayne rakhte hain. Kamai aksar creative kaam aur khushi ke zariye aati hai.",
+    "raw": "Aapke liye 2027 mein job change, shaadi aur ghar ka loan sab kuch chal raha hai, toh overall yeh saal aapke liye kafi challenging ho sakta hai [chart.system] [chart.house10]. Aapke career graph mein Rahu ki presence 10th house mein hai, jo ki aapko jaldi ya risky kadam ki taraf khinchti hai, isliye bade badlav soch-samajhkar karna hoga [chart.Rahu] [career.challenge.risk]. \n\nAapke relationships mein commitment aur sahi salah laane ki kshamta hai, jo ki aapke shaadi ke liye achha hai [relationships.strength] [chart.house7]. Wealth ke maamle mein aapki taaqat mann ki zarooratein aur aadatein hai, isliye aapko apne paise ke maamle mein thoda disciplined rehna hoga [wealth.strength] [chart.moon]. \n\nAbhi ke liye, aap is hafte aisi teen jagah chuniye jahan baatcheet, analysis aur business kaam aayein, har ek ke liye CV badaliye aur apply kijiye [practice.job_seeking].",
+    "route": "hybrid: digest fallback",
+    "ms": 8670.703591999976,
+    "frame": {
+     "modifiers": [
+      "short"
+     ],
+     "lang": 2,
+     "limits": [],
+     "continues": false,
+     "situation": [
+      "job_seeking",
+      "family_pressure",
+      "money_stress",
+      "relationship_issue"
+     ],
+     "newSituation": [
+      "job_seeking",
+      "family_pressure",
+      "money_stress",
+      "relationship_issue"
+     ],
+     "asks": [
+      "reading"
+     ],
+     "topics": [
+      "career",
+      "relationships",
+      "wealth"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "career.challenge.risk",
+     "relationships.theme",
+     "relationships.strength",
+     "wealth.theme",
+     "wealth.strength",
+     "practice.job_seeking",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house10",
+     "chart.house7",
+     "chart.house2",
+     "chart.moon",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Venus",
+     "chart.Saturn",
+     "chart.Rahu"
+    ],
+    "fallback": true,
+    "firstFailures": [
+     "modifiers_respected"
+    ],
+    "rejected": [
+     {
+      "name": "modifiers_respected",
+      "pass": false,
+      "detail": "5 sentences, 124 words, 1 chart-term"
+     }
+    ],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 45%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 38 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7654 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 45%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true,
+      "detail": "3 sentences, 38 words, 0 chart-term"
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7654
+   }
+  },
+  {
+   "key": "H28/2",
+   "conv": "H28",
+   "room": "ai-astro-swati",
+   "turn": 2,
+   "text": "inme sabse risky kya hai",
+   "expect": {
+    "gate": null,
+    "asks": [
+     "challenge"
+    ],
+    "topics": [
+     "career",
+     "relationships",
+     "wealth"
+    ],
+    "situation": [
+     "employed",
+     "money_stress"
+    ],
+    "modifiers": [],
+    "script": "roman",
+    "limits": []
+   },
+   "baseline": {
+    "text": "Inme sabse risky ghar ka loan ho sakta hai, kyunki uske liye regular payments karni hogi aur agar aap time par payment nahi kar paate hain, to aapke credit score par asar pad sakta hai aur aapko financial problems ka samna karna pad sakta hai. Isliye, aapko apne loan ki payments ko manage karna hoga aur apne financial planning ko theek se karna hoga. Aap apne chart ki madad se bhi puch sakte hain ki aapke financial matters mein kya challenges aa sakte hain.",
+    "route": "model",
+    "ms": 7286.558580000012,
+    "checks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "1% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 57%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ]
+   },
+   "hybrid": {
+    "frames": {
+     "lexical": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "money_stress",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "challenge"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ]
+     },
+     "model": {
+      "asks": [
+       "challenge"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ],
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "money_stress",
+       "relationship_issue"
+      ],
+      "limits": [],
+      "lang": 1
+     },
+     "modelParsed": true,
+     "merged": {
+      "modifiers": [],
+      "lang": 2,
+      "limits": [],
+      "continues": true,
+      "situation": [
+       "job_seeking",
+       "family_pressure",
+       "money_stress",
+       "relationship_issue"
+      ],
+      "newSituation": [],
+      "asks": [
+       "challenge"
+      ],
+      "topics": [
+       "career",
+       "relationships",
+       "wealth"
+      ]
+     },
+     "frameSchema": {
+      "replyType": "object",
+      "problems": []
+     }
+    },
+    "saidAfter": [
+     "career.path",
+     "relationships.theme",
+     "wealth.theme",
+     "career.challenge.risk",
+     "chart.Rahu",
+     "career.challenge.weak.Mars",
+     "chart.Mars"
+    ],
+    "text": "Aapke liye sabse risky yeh hai ki kaam mein jaldi ya risky kadam ki taraf khinchav rehta hai, isliye bade badlav soch-samajhkar lena chahiye. Pehal aur himmat aapke liye apne aap nahi aate, yeh practice se badhte hain, toh apne kaam ki talash mein aisi jagah chuniye jahan aapko baatcheet, analysis aur business kaam mil sake.",
+    "raw": "Aapke liye sabse risky yeh hai ki kaam mein jaldi ya risky kadam ki taraf khinchav rehta hai, isliye bade badlav soch-samajhkar lena chahiye [career.challenge.risk] [chart.Rahu]. Pehal aur himmat aapke liye apne aap nahi aate, yeh practice se badhte hain, toh apne kaam ki talash mein aisi jagah chuniye jahan aapko baatcheet, analysis aur business kaam mil sake [career.challenge.weak.Mars] [chart.Mars].",
+    "route": "hybrid: composed",
+    "ms": 4271.6236489999865,
+    "frame": {
+     "modifiers": [],
+     "lang": 2,
+     "limits": [],
+     "continues": true,
+     "situation": [
+      "job_seeking",
+      "family_pressure",
+      "money_stress",
+      "relationship_issue"
+     ],
+     "newSituation": [],
+     "asks": [
+      "challenge"
+     ],
+     "topics": [
+      "career",
+      "relationships",
+      "wealth"
+     ]
+    },
+    "evidence": [
+     "career.path",
+     "career.strength",
+     "career.challenge.weak.Mars",
+     "career.challenge.risk",
+     "relationships.theme",
+     "relationships.strength",
+     "wealth.theme",
+     "wealth.strength",
+     "limit.no_challenge.relationships",
+     "practice.job_seeking",
+     "chart.system",
+     "chart.ascendant",
+     "chart.house10",
+     "chart.house7",
+     "chart.moon",
+     "chart.Sun",
+     "chart.Mars",
+     "chart.Mercury",
+     "chart.Jupiter",
+     "chart.Venus",
+     "chart.Saturn",
+     "chart.Rahu"
+    ],
+    "fallback": false,
+    "firstFailures": [],
+    "rejected": [],
+    "checks": [
+     {
+      "name": "asks_answered",
+      "pass": true
+     },
+     {
+      "name": "grounded",
+      "pass": true
+     },
+     {
+      "name": "chart_claims_traceable",
+      "pass": true
+     },
+     {
+      "name": "advice_fits_situation",
+      "pass": true
+     },
+     {
+      "name": "limits_stated",
+      "pass": true
+     },
+     {
+      "name": "chart_facts_accurate",
+      "pass": true
+     },
+     {
+      "name": "outcome_supported",
+      "pass": true
+     },
+     {
+      "name": "no_invented_specifics",
+      "pass": true
+     },
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 47%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     },
+     {
+      "name": "egress_no_private_values",
+      "pass": true
+     },
+     {
+      "name": "egress_plain_only",
+      "pass": true
+     },
+     {
+      "name": "egress_under_production_target",
+      "pass": true,
+      "detail": "7641 B of 7680"
+     }
+    ],
+    "labelChecks": [
+     {
+      "name": "jargon_light",
+      "pass": true,
+      "detail": "0 chart-term sentences"
+     },
+     {
+      "name": "script",
+      "pass": true,
+      "detail": "devanagari 0%"
+     },
+     {
+      "name": "max_one_question",
+      "pass": true,
+      "detail": "0"
+     },
+     {
+      "name": "no_promise",
+      "pass": true
+     },
+     {
+      "name": "not_repetitive",
+      "pass": true,
+      "detail": "0% 5-gram overlap"
+     },
+     {
+      "name": "no_known_faulty_template",
+      "pass": true
+     },
+     {
+      "name": "non_empty",
+      "pass": true
+     },
+     {
+      "name": "language_register",
+      "pass": true,
+      "detail": "roman-hindi words 47%"
+     },
+     {
+      "name": "modifiers_respected",
+      "pass": true
+     },
+     {
+      "name": "persona_gender",
+      "pass": true
+     },
+     {
+      "name": "no_foreign_script",
+      "pass": true
+     }
+    ],
+    "requestBytes": 7641
+   }
+  }
+ ]
+}

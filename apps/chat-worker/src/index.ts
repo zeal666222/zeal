@@ -296,7 +296,7 @@ async function handleChatRequest(
   };
 
   try {
-    const persona = await loadPersona(env, consultantId);
+    const persona = await loadPersona(env, consultantId, userId);
     if (!persona) {
       return Response.json({ error: "Consultant not found" }, { status: 404, headers: corsHeaders });
     }
