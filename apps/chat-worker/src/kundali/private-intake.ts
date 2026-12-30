@@ -7,7 +7,7 @@ import { extractBirthClockAndDate, extractBirthFields, extractBirthName, extract
 import { birthIntakeReply, offersBirthDetails } from "../support/astrology-intake";
 import { ianaZoneFor } from "./geo-timezone";
 import { CHART_BASIS, conceptQuestion, interpretationIntent, isPlanetName, mentionsTransit, type InterpretationIntent } from "./interpretation-intent";
-import { declinesChart, declinesDetails, divisionScope, thirdPartyBirthSubject, thirdPartyDetailsRequest, valueFreeReference } from "./turn-intent";
+import { declinesChart, declinesDetails, divisionScope, thirdPartyBirthSubject, thirdPartyDetailsRequest, valueFreeReference, MAKE_CHART_VERB, MAKE_CHART_VERB_HI, DO_FOR_ME_VERB, DO_FOR_ME_VERB_HI } from "./turn-intent";
 import { redactBirthData } from "../chat-privacy";
 import type { ConversationLanguage } from "../support/multilingual";
 import { worldDeterministicText, type WorldLanguage } from "../support/world-languages";
@@ -152,7 +152,7 @@ export async function roomChartConsent(env: Env, room: string, user: string) {
 const CHART = /\b(?:d\s*-?\s*[19]|navam(?:sha|sa|sh)|kundal[iy]|kundli|(?:birth|natal|rashi) chart)\b|कुंडली|कुण्डली|नवांश|नवमांश/iu;
 const PERSONAL = /\b(?:my|mine|meri|mera|mere)\b|मेरी|मेरा|मेरे/iu;
 // "Create D9 chart", "D9 chart banao": a request to make the chart is a request to see it (live, 30 Dec 2026).
-const ACTION = /\b(?:calculate|analyse|analyze|analysis|show|read|create|make|generate|draw|build|dekho|dekhiye|batao|bataiye|banao|banaiye|bana\s*do|dikhao|dikhaiye|nikalo)\b|देखिए|दिखाइए|दिखाओ|बताइए|विश्लेषण|बनाओ|बनाइए|बना\s*दो/iu;
+const ACTION = new RegExp(String.raw`\b(?:calculate|analyse|analyze|analysis|show|read|create|make|generate|draw|build|dekho|dekhiye|batao|bataiye|${MAKE_CHART_VERB}|${DO_FOR_ME_VERB}|dikhao|dikhaiye|nikalo)\b|देखिए|दिखाइए|दिखाओ|बताइए|विश्लेषण|${MAKE_CHART_VERB_HI}|${DO_FOR_ME_VERB_HI}`, "iu");
 const CHART_KIND = /\b(?:d\s*-?\s*[19]|navam(?:sha|sa|sh))\b|नवांश|नवमांश/iu;
 // A pronoun alone ("uska kya significance hai?") can point back at the seeker's own planet; relations and names cannot.
 const THIRD_PARTY_PRONOUN = /\b(?:his|her|their|uski|uska|unki|unka)\b|उसकी|उसका|उनकी|उनका/iu;

@@ -4,6 +4,19 @@
 const NOT = String.raw`(?:without|w\/o|no need (?:to|for)|instead of|don['’]?t|do not|dont|please don['’]?t|never|not|no)`;
 const CHART_NOUN = String.raw`(?:(?:my |the |this |that |your )?(?:kundali|kundli|birth chart|natal chart|horoscope|chart|charts|janam ?patri|janm ?patri|d\s*-?\s*\d{1,2}|astrology|planets?|placements?))`;
 const CHART_VERB = String.raw`(?:analy[sz](?:e|ing|is)|read(?:ing)?|look(?:ing)? (?:at|into)|check(?:ing)?|calculat(?:e|ing)|us(?:e|ing)|consult(?:ing)?|referr?(?:ing)? to|bring(?:ing)? up|open(?:ing)?|run(?:ning)?|do(?:ing)?|mak(?:e|ing)|cast(?:ing)?|go(?:ing)? into|pull(?:ing)? up)`;
+// Asking to have a chart made or done for you is asking to see it: "banao", "bana do", "bana dena", "bana ke do",
+// "bana ke dena", "bana dijiye", "banaiye", "kar do", "kar ke dena", and the Hindi forms (live, 30 Dec 2026). Shared by
+// the private intake and the interpretation intent so their verb lists cannot drift apart.
+const GIVE = String.raw`(?:do|dena|dijiye|dijie|de)`;
+export const MAKE_CHART_VERB = String.raw`bana(?:o|iye|\s*(?:ke\s*)?${GIVE})`;
+export const DO_FOR_ME_VERB = String.raw`kar(?:o|iye|\s*(?:ke\s*)?${GIVE})`;
+const HI_GIVE = String.raw`(?:दो|देना|दीजिए|दें)`;
+export const MAKE_CHART_VERB_HI = String.raw`बनाओ|बनाइए|बना\s*(?:के\s*)?${HI_GIVE}`;
+export const DO_FOR_ME_VERB_HI = String.raw`करो|कर\s*(?:के\s*)?${HI_GIVE}`;
+// "D9 chart bana ke dena mat", "chart bana ke mat dena", "D9 chart banao nahi": a negated make request.
+// (A trailing "na" is left out: "bana do na" is a polite "please make it".)
+const MAKE_DECLINE = new RegExp(String.raw`\b(?:kundali|kundli|chart|d\s*-?\s*\d{1,2})\s+(?:(?:ko|ka|ki)\s+)?(?:${MAKE_CHART_VERB}|${DO_FOR_ME_VERB}|bana(?:\s*ke)?)\s+(?:mat|nahi|nahin)\b|(?:चार्ट|कुंडली|कुण्डली)\s+(?:${MAKE_CHART_VERB_HI}|बना(?:\s*के)?)\s+(?:मत|नहीं)`, "iu");
+
 // "without analysing my Kundali", "don't calculate my chart", "no chart please", "without any astrology".
 const EN_DECLINE = new RegExp(String.raw`\b${NOT}\s+(?:(?:want|need)\s+(?:you\s+)?to\s+|to\s+)?(?:(?:a|any|my|the|your)\s+)?(?:${CHART_VERB}\s+(?:(?:at|into|any|a)\s+)?${CHART_NOUN}|${CHART_NOUN}(?:\s+(?:analysis|reading|calculation|details))?)\b`, "iu");
 // "bina kundali dekhe", "kundali mat dekho", "chart mat banao", "kundali ke bina", "kundali ki zarurat nahi".
@@ -24,7 +37,7 @@ export const declinesChart = (text: string) => {
   // "Only D10, not D1" narrows the divisions; it does not decline the chart.
   const value = text.normalize("NFKC").replace(NEGATED_DIVISION, " ");
   // Every "don't use / leave out my kundali" phrase (DECLINE_USE, below) is at least a decline for this reply.
-  return EN_DECLINE.test(value) || HI_DECLINE.test(value) || DECLINE_USE.test(value)
+  return EN_DECLINE.test(value) || HI_DECLINE.test(value) || MAKE_DECLINE.test(value) || DECLINE_USE.test(value)
     || /\b(?:without|don['’]?t|do not|never)\s+(?:use|using)\s+(?:my\s+)?(?:saved\s+)?(?:birth details|birth data|birth profile)\b|\b(?:meri|mera)\s+(?:birth details|janm vivaran)\s+(?:use\s+)?(?:mat|na)\s+kar|जन्म विवरण (?:का इस्तेमाल|का उपयोग) (?:मत|न)/iu.test(value);
 };
 // "My birth details are already saved", "without repeating my birth details": the saved details named, no value given.
