@@ -162,7 +162,7 @@ function BookingFlow({ consultantId }: { consultantId: string }) {
 
   const amount = useMemo(() => {
     if (state.service === "physical") return rate;
-    return Math.round((rate * state.duration / 60) * 100) / 100;
+    return Math.round((rate * state.duration) * 100) / 100;
   }, [rate, state.duration, state.service]);
 
   const canAdvance =

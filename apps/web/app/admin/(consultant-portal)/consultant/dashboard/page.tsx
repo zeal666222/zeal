@@ -12,6 +12,7 @@ import { Activity, Calendar, Check, ChevronRight, Flame, IndianRupee, Loader2, M
   Power, Radio, Sparkles, Star, Users, Wallet } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
 import { KpiCard } from "@zeal/ui";
+import { ProfileViewsCard } from "@/components/admin/consultant/ProfileViewsCard";
 
 interface PulseData {
   balance: number;
@@ -40,7 +41,7 @@ interface ScheduleItem {
 export default function ConsultantDashboardPage() {
   const router = useRouter();
   const [profile, setProfile] = useState<{ id: string; name?: string; is_online?: boolean } | null>(null);
-  const [pulse, setPulse] = useState<PulseData>({ balance: 0, rating: 5, sessions: 0, sparks: 0 });
+  const [pulse, setPulse] = useState<PulseData>({ balance: 0, rating: 0, sessions: 0, sparks: 0 });
   const [online, setOnline] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -422,6 +423,8 @@ export default function ConsultantDashboardPage() {
           </div>
         )}
       </div>
+
+      <ProfileViewsCard />
     </div>
   );
 }

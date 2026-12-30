@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   const amount =
     serviceType === "physical"
       ? rate
-      : Math.round((rate * durationMinutes / 60) * 100) / 100;
+      : Math.round((rate * durationMinutes) * 100) / 100;
 
   const amountPaise = Math.round(amount * 100);
   if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {

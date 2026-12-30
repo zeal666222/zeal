@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Loader2, Save, Globe, CreditCard, Eye, EyeOff, Upload } from "lucide-react";
 import { PushNotificationToggle } from "@/components/pwa/PushNotificationToggle";
+import { TimezoneSelector } from "@/components/admin/consultant/TimezoneSelector";
 
 interface ServiceGroup {
   categoryId: string;
@@ -341,7 +342,7 @@ export default function ConsultantSettingsPage() {
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <Link href="/admin/consultant/services" className="underline">Manage services</Link>
           <Link href="/admin/consultant/pricing" className="underline">
-            {rate === null ? "Pricing" : 'Pricing ? ?' + rate + '/min'}
+            {rate === null ? "Pricing" : `Pricing · ₹${rate}/min`}
           </Link>
           <Link href="/profile/edit" className="underline">Edit name and photo</Link>
         </div>
@@ -771,6 +772,8 @@ export default function ConsultantSettingsPage() {
           </div>
         </div>
       )}
+
+      <TimezoneSelector />
 
       <PushNotificationToggle />
 

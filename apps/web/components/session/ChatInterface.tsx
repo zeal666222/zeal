@@ -1441,7 +1441,7 @@ function ChatInterfaceContent({
     : "";
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-gradient-to-b from-[#0a0a0f] via-[#0f0f1a] to-[#0a0a0f] relative overflow-hidden">
+    <div className="flex flex-col h-full min-h-0 bg-gradient-to-b from-[#0a0a0f] via-[#0f0f1a] to-[#0a0a0f] relative overflow-x-clip">
       {/* Ambient background */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <motion.div
@@ -1461,7 +1461,7 @@ function ChatInterfaceContent({
         initial={{ y: -20, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="flex-none h-16 bg-[#0f0f1a]/90 backdrop-blur-2xl border-b border-amber-500/10 px-3 md:px-4 flex items-center justify-between z-20 relative"
+        className="flex-none h-16 bg-[#0f0f1a]/95 backdrop-blur-2xl border-b border-amber-500/10 px-3 md:px-4 flex items-center justify-between sticky top-0 z-30 shrink-0"
       >
         <div className="flex items-center gap-2 md:gap-3 min-w-0">
           <Link
