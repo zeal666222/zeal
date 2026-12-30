@@ -64,6 +64,86 @@ export const legacyChartAllowed = (consent: { refused?: unknown; verified?: unkn
 /** A consultant's chart reply in the transcript (the worker's private chart reply marker). */
 export const isPrivateChartReplyText = (text: string) =>
   /^\*\*(?:D[19]|Private astrology|Your chart|आपका चार्ट|Aapka chart)\*\*\n/u.test(text);
+
+// ---- The chart a seeker asked to see ----
+// "Create D9 chart", "D10 bhi kar do": the worker answers with its verified chart reply, whose heading names the
+// division ("**D9**", or "**Your chart**" then "**D10 · Dashamsha · Sidereal (Lahiri) · Whole-sign houses**").
+// The chat then shows that division of the verified snapshot inline. The heading only picks the division: the
+// placements always come from the snapshot, never from reply text. A heading without the method suffix is the
+// worker's "not available in this consultant's tools" line, so it shows no chart.
+const DIVISION = "D(?:1|2|3|7|9|10|12)";
+const CHART_HEADING = new RegExp(`^\\*\\*(${DIVISION})\\*\\*\\n|^\\*\\*(?:Your chart|आपका चार्ट|Aapka chart|Private astrology)\\*\\*\\n\\*\\*(${DIVISION}) · [^\\n]* · Whole-sign houses\\*\\*\\n`, "u");
+const CHART_REQUEST = /\bd\s*-?\s*(?:1|2|3|7|9|10|12)\b|\b(?:chart|kundali|kundli|navam[sś]h?a|dasham[sś]h?a|dwadasham[sś]h?a|saptam[sś]h?a|drek+ana)\b|चार्ट|कुंडली|कुण्डली|नवांश|दशमांश/iu;
+
+/** The division a chart reply shows, when the seeker's own message before it asked for a chart. */
+export function requestedChartDivision(reply: string, request: string | undefined): PrivateChartTab | null {
+  if (!request || !CHART_REQUEST.test(request)) return null;
+  const heading = CHART_HEADING.exec(reply);
+  return heading ? (heading[1] ?? heading[2]) as PrivateChartTab : null;
+}
+
+/** For each consultant reply that answers a chart request, the requested division, keyed by message id. */
+export function requestedChartDivisions<T extends { id: string; content: string }>(messages: T[], isMine: (message: T) => boolean) {
+  const divisions = new Map<string, PrivateChartTab>();
+  let request: string | undefined;
+  for (const message of messages) {
+    if (isMine(message)) { request = message.content; continue; }
+    const division = requestedChartDivision(message.content, request);
+    if (division) divisions.set(message.id, division);
+    request = undefined;
+  }
+  return divisions;
+}
+
+// ---- Which chart a reply was read from ----
+// A reply is drawn only with the snapshot it was read from. When a chart reply arrives in this browser it is bound to
+// the profile revision of the room's verified snapshot; the binding (message id → revision, no chart data) is kept per
+// room in local storage. A reply without a binding (an older reply, or one first seen on another device) or bound to
+// another revision (the seeker has since edited their birth details) shows its text only.
+export type ChartReplyRevisions = Record<string, number>;
+const BINDINGS_KEPT = 100;
+export const chartReplyRevisionsKey = (room: string) => `zeal:chart-reply-revisions:${room}`;
+
+export function parseChartReplyRevisions(stored: string | null): ChartReplyRevisions {
+  try {
+    const value: unknown = stored ? JSON.parse(stored) : {};
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([, revision]) => Number.isSafeInteger(revision)));
+  } catch {
+    return {};
+  }
+}
+
+/** Binds newly arrived chart replies to a revision; an existing binding never changes. Keeps the latest bindings. */
+export function bindChartReplies(revisions: ChartReplyRevisions, ids: string[], revision: number): ChartReplyRevisions {
+  const fresh = ids.filter((id) => revisions[id] === undefined);
+  if (!fresh.length) return revisions;
+  return Object.fromEntries([...Object.entries(revisions), ...fresh.map((id) => [id, revision] as const)].slice(-BINDINGS_KEPT));
+}
+
+const SIGN = "Aries|Taurus|Gemini|Cancer|Leo|Virgo|Libra|Scorpio|Sagittarius|Capricorn|Aquarius|Pisces";
+// The worker lists placements as "- Lagna — Virgo" and "- Moon — Virgo, house 1" (Hindi: लग्न, घर).
+const LISTED_ASCENDANT = new RegExp(`^- (?:Lagna|Ascendant|लग्न) — (${SIGN})$`, "gmu");
+const LISTED_PLANET = new RegExp(`^- (Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu) — (${SIGN}), (?:house|घर) (\\d+)$`, "gmu");
+type ChartFacts = NonNullable<ReturnType<typeof selectPrivateKundaliChart>>;
+/** Every placement the reply lists is the chart's own: a second check that the reply was read from this chart. */
+export function replyMatchesChart(reply: string, chart: ChartFacts) {
+  for (const [, sign] of reply.matchAll(LISTED_ASCENDANT)) if (sign !== chart.ascendantSign) return false;
+  for (const [, planet, sign, house] of reply.matchAll(LISTED_PLANET)) {
+    const placed = chart.planets.find((entry) => entry.planet === planet);
+    if (!placed || placed.sign !== sign || placed.house !== Number(house)) return false;
+  }
+  return true;
+}
+
+/** The chart to draw with a chart reply, or null when the snapshot it was read from is not the one on hand. */
+export function inlineChartFor(reply: string, division: PrivateChartTab, snapshot: PrivateKundaliChart | null,
+  snapshotRevision: number | undefined, boundRevision: number | undefined) {
+  if (boundRevision === undefined || snapshotRevision !== boundRevision) return null;
+  const chart = selectPrivateKundaliChart(snapshot, division);
+  return chart && replyMatchesChart(reply, chart) ? chart : null;
+}
+
 export const CHART_CONSENT_WITHDRAWN_NOTICE =
   "This chart reply is hidden because you withdrew permission to use your saved birth details in this conversation.";
 /** After a withdrawal, chart replies already in the transcript are hidden, as the worker does on a reload. */

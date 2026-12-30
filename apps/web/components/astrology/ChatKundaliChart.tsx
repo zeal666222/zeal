@@ -103,10 +103,12 @@ interface ChatKundaliChartProps {
   data: ChatKundaliData;
   seekerName?: string;
   western?: boolean;
+  /** The card title, e.g. "Dashamsha (D10)" for a divisional chart. Defaults to the birth chart's title. */
+  label?: string;
   onClose?: () => void;
 }
 
-export function ChatKundaliChart({ data, seekerName, western = false, onClose }: ChatKundaliChartProps) {
+export function ChatKundaliChart({ data, seekerName, western = false, label, onClose }: ChatKundaliChartProps) {
   const [expanded, setExpanded] = useState(false);
 
   const signOfHouse = useMemo(() => {
@@ -182,7 +184,7 @@ export function ChatKundaliChart({ data, seekerName, western = false, onClose }:
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/10 via-violet-500/10 to-amber-500/10 border border-amber-500/20">
                 <Sparkles size={10} className="text-amber-400" />
                 <span className="text-[10px] font-black tracking-widest text-amber-400/90">
-                  {western ? "WESTERN NATAL" : "JANAM KUNDALI"}
+                  {label?.toUpperCase() ?? (western ? "WESTERN NATAL" : "JANAM KUNDALI")}
                 </span>
               </div>
               {seekerName && (
@@ -193,7 +195,7 @@ export function ChatKundaliChart({ data, seekerName, western = false, onClose }:
             {/* SVG Diamond Chart */}
             <motion.svg
               role="img"
-              aria-label={`${western ? "Western natal" : "Kundali"} chart with ${data.ascendantSign} ascendant`}
+              aria-label={`${label ?? (western ? "Western natal" : "Kundali")} chart with ${data.ascendantSign} ascendant`}
               viewBox="0 0 200 160"
               className="w-full h-auto"
               initial={{ opacity: 0 }}

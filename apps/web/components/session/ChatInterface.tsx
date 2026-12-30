@@ -3,7 +3,7 @@
 // ChatInterface — Ultra-premium astrology chat with DG-beating design
 // Features: Birth card, info cards, moon phase, chart toggles, premium bubbles
 // ═══════════════════════════════════════════════════════════════════════════════
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -35,7 +35,7 @@ import { ChatKundaliChart, type ChatKundaliData } from "@/components/astrology/C
 import { TarotCardPicker, type TarotCard } from "@/components/chat/TarotCardPicker";
 import { computeKundali } from "@/lib/kundali/engine";
 import { ChartTraditionToggle } from "./ChartTraditionToggle";
-import { chartSnapshotDecision, legacyChartAllowed, isWesternSnapshot, selectPrivateKundaliChart, privateKundaliMethodLabel, privateKundaliTabs, PRIVATE_CHART_LABELS, type PrivateChartTab } from "@/lib/chat/private-kundali";
+import { chartSnapshotDecision, legacyChartAllowed, isWesternSnapshot, selectPrivateKundaliChart, privateKundaliMethodLabel, privateKundaliTabs, requestedChartDivisions, inlineChartFor, bindChartReplies, chartReplyRevisionsKey, parseChartReplyRevisions, PRIVATE_CHART_LABELS, type PrivateChartTab, type ChartReplyRevisions } from "@/lib/chat/private-kundali";
 import type { PrivateKundaliChart } from "@zeal/astrology/types";
 import type { TarotSpreadEvent } from "@/hooks/useChat";
 
@@ -238,10 +238,14 @@ function MessageContent({ content, streaming = false }: { content: string; strea
   );
 }
 
+/** A requested divisional chart shown with its reply: always the verified snapshot's chart, never reply text. */
+type InlineChart = { division: PrivateChartTab; data: ChatKundaliData };
+
 const TranscriptMessage = memo(function TranscriptMessage({
-  msg, isMe, newDay, seen, delay, partnerAvatar, partnerName, isAI, onDeleteMessage, onEditMessage, onRegenerateMessage,
+  msg, isMe, newDay, seen, delay, partnerAvatar, partnerName, isAI, inlineChart, onDeleteMessage, onEditMessage, onRegenerateMessage,
 }: {
   msg: ChatMessage;
+  inlineChart?: InlineChart;
   isMe: boolean;
   newDay: boolean;
   seen: boolean;
@@ -298,6 +302,12 @@ const TranscriptMessage = memo(function TranscriptMessage({
                 spreadName={tarotData.spreadName}
                 cards={tarotData.cards}
               />
+            </div>
+          )}
+          {/* The requested chart, drawn from the verified snapshot; the reply text below explains it */}
+          {inlineChart && !isMe && (
+            <div className="w-full min-w-[16rem] mb-1" data-inline-chart={inlineChart.division}>
+              <ChatKundaliChart data={inlineChart.data} label={PRIVATE_CHART_LABELS[inlineChart.division]} />
             </div>
           )}
           {/* Message bubble — for tarot, this is the interpretation text */}
@@ -364,9 +374,10 @@ const TranscriptMessage = memo(function TranscriptMessage({
 });
 
 const ChatTranscript = memo(function ChatTranscript({
-  messages, currentUserId, partnerName, partnerAvatar, partnerReadAt, isAI, onDeleteMessage, onEditMessage, onRegenerateMessage,
+  messages, currentUserId, partnerName, partnerAvatar, partnerReadAt, isAI, inlineCharts, onDeleteMessage, onEditMessage, onRegenerateMessage,
 }: {
   messages: ChatMessage[];
+  inlineCharts?: Map<string, InlineChart>;
   currentUserId: string;
   partnerName: string;
   partnerAvatar?: string | null;
@@ -404,6 +415,7 @@ const ChatTranscript = memo(function ChatTranscript({
             partnerAvatar={partnerAvatar}
             partnerName={partnerName}
             isAI={isAI}
+            inlineChart={inlineCharts?.get(msg.id)}
             onDeleteMessage={onDeleteMessage}
             onEditMessage={onEditMessage}
             onRegenerateMessage={onRegenerateMessage}
@@ -630,6 +642,49 @@ function ChatInterfaceContent({
   // so a chart is never shown under the other tradition's button.
   const shownTradition = privateSnapshot?.room === conversationId ? privateSnapshot.tradition ?? activeTradition : activeTradition;
   const panelMethodLabel = authoritativePanel ? privateKundaliMethodLabel(currentSnapshot) : null;
+  // "Create D10 chart": the reply shows that division of the verified snapshot inline, and the panel switches to it.
+  const chartReplies = useMemo(() => authoritativePanel
+    ? requestedChartDivisions(messages, (message) => message.senderId === currentUserId) : new Map<string, PrivateChartTab>(),
+  [authoritativePanel, messages, currentUserId]);
+  // Each chart reply is drawn only with the snapshot it was read from: a reply that arrives here is bound to the
+  // revision of the room's verified snapshot, and one without a binding, or bound to an older revision, stays text.
+  const [replyRevisions, setReplyRevisions] = useState<{ room: string; ids: ChartReplyRevisions; pending: string[] } | null>(null);
+  if (replyRevisions?.room !== conversationId) {
+    setReplyRevisions({ room: conversationId, pending: [], ids: parseChartReplyRevisions(typeof window === "undefined" ? null
+      : window.localStorage.getItem(chartReplyRevisionsKey(conversationId))) });
+  }
+  const snapshotRevision = privateSnapshot?.room === conversationId && currentSnapshot?.provenance.status === "verified"
+    ? privateSnapshot.revision : undefined;
+  if (replyRevisions?.room === conversationId && replyRevisions.pending.length && snapshotRevision !== undefined) {
+    setReplyRevisions({ ...replyRevisions, pending: [], ids: bindChartReplies(replyRevisions.ids, replyRevisions.pending, snapshotRevision) });
+  }
+  const boundRevisions = replyRevisions?.room === conversationId ? replyRevisions.ids : undefined;
+  useEffect(() => {
+    if (boundRevisions && Object.keys(boundRevisions).length) {
+      window.localStorage.setItem(chartReplyRevisionsKey(conversationId), JSON.stringify(boundRevisions));
+    }
+  }, [boundRevisions, conversationId]);
+  const inlineCharts = useMemo(() => {
+    const charts = new Map<string, InlineChart>();
+    const content = new Map(messages.map((message) => [message.id, message.content]));
+    for (const [id, division] of chartReplies) {
+      const data = inlineChartFor(content.get(id) ?? "", division, currentSnapshot, snapshotRevision, boundRevisions?.[id]);
+      if (data) charts.set(id, { division, data });
+    }
+    return charts;
+  }, [chartReplies, messages, currentSnapshot, snapshotRevision, boundRevisions]);
+  // Only a reply that arrives while the room is open moves the panel and is bound; loading history keeps the tab.
+  const [followedChartReply, setFollowedChartReply] = useState<{ room: string; id: string } | null>(null);
+  const latestMessageId = messages.at(-1)?.id;
+  if (latestMessageId && (followedChartReply?.room !== conversationId || followedChartReply.id !== latestMessageId)) {
+    setFollowedChartReply({ room: conversationId, id: latestMessageId });
+    const division = followedChartReply?.room === conversationId ? chartReplies.get(latestMessageId) : undefined;
+    if (division) {
+      setChartType(division);
+      setReplyRevisions((current) => current?.room === conversationId
+        ? { ...current, pending: [...current.pending, latestMessageId] } : current);
+    }
+  }
 
   const invalidatePrivateKundali = useCallback((revision: number) => {
     if (!Number.isSafeInteger(revision) || revision <= observedRevision.current) return false;
@@ -1744,6 +1799,7 @@ function ChatInterfaceContent({
             partnerAvatar={partnerAvatar}
             partnerReadAt={isAI ? null : partnerReadAt}
             isAI={isAI}
+            inlineCharts={inlineCharts}
             onDeleteMessage={isAI ? setPendingDeleteMessageId : undefined}
             onEditMessage={isAI ? (msg) => void handleEditMessage(msg) : undefined}
             onRegenerateMessage={isAI ? (msg) => void handleRegenerateMessage(msg) : undefined}
