@@ -1203,16 +1203,16 @@ export function HomeClient({
 
             <div className="mt-6 h-8 overflow-hidden animate-fade-in-up-d2" data-ambient="paused">
               <div className="ambient-animation home-hero-rotation">
-                <p className="h-8 flex items-center text-base md:text-lg text-muted-foreground font-medium">
+                <p className="h-8 flex items-center text-[11px] sm:text-base md:text-lg text-muted-foreground font-medium whitespace-nowrap truncate">
                   Kundali · Numerology · Palmistry · Dream Analysis
                 </p>
-                <p className="h-8 flex items-center text-base md:text-lg text-muted-foreground font-medium">
+                <p className="h-8 flex items-center text-[11px] sm:text-base md:text-lg text-muted-foreground font-medium whitespace-nowrap truncate">
                   Therapy · Reiki · Meditation · Life Coaching
                 </p>
-                <p className="h-8 flex items-center text-base md:text-lg text-muted-foreground font-medium">
+                <p className="h-8 flex items-center text-[11px] sm:text-base md:text-lg text-muted-foreground font-medium whitespace-nowrap truncate">
                   Vastu · Yoga · Sound Healing · Relationship Advice
                 </p>
-                <p className="h-8 flex items-center text-base md:text-lg text-muted-foreground font-medium">
+                <p className="h-8 flex items-center text-[11px] sm:text-base md:text-lg text-muted-foreground font-medium whitespace-nowrap truncate">
                   Kundali · Numerology · Palmistry · Dream Analysis
                 </p>
               </div>
