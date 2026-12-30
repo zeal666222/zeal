@@ -346,11 +346,11 @@ function ProfileContent() {
             </div>
 
             {profile.username && (
-              <div className="mt-1 flex items-center gap-2 justify-center sm:justify-start">
-                <p className="text-sm text-muted-foreground font-mono">@{profile.username}</p>
+              <div className="mt-1 flex max-w-full items-center gap-2 justify-center sm:justify-start px-2 sm:px-0">
+                <p className="min-w-0 truncate text-sm text-muted-foreground font-mono">@{profile.username}</p>
                 <button
                   onClick={handleCopy}
-                  className="p-1 rounded-lg hover:bg-surface-raised text-muted-foreground transition-colors"
+                  className="shrink-0 p-1 rounded-lg hover:bg-surface-raised text-muted-foreground transition-colors"
                   aria-label="Copy profile link"
                 >
                   {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}

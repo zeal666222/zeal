@@ -34,7 +34,11 @@ export const GET = withErrorHandler(async (req: Request) => {
     .maybeSingle();
 
   if (!consultant || !consultant.isActive) {
-    throw new AppError("Consultant not available", 404, ErrorCode.NOT_FOUND);
+    return NextResponse.json({
+      date: params.date,
+      slots: [],
+      hasAvailability: false,
+    });
   }
 
   const targetDate = new Date(params.date + "T00:00:00");
