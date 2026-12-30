@@ -1441,7 +1441,7 @@ function ChatInterfaceContent({
     : "";
 
   return (
-    <div className="flex flex-col h-full bg-gradient-to-b from-[#0a0a0f] via-[#0f0f1a] to-[#0a0a0f] relative overflow-hidden">
+    <div className="flex flex-col h-full min-h-0 bg-gradient-to-b from-[#0a0a0f] via-[#0f0f1a] to-[#0a0a0f] relative overflow-hidden">
       {/* Ambient background */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <motion.div
@@ -1613,7 +1613,7 @@ function ChatInterfaceContent({
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
                 transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                className="overflow-hidden"
+                className="overflow-y-auto max-h-[55vh] custom-scrollbar"
               >
                 <div className="px-3 md:px-4 pb-3 space-y-3">
                   {/* Birth Details */}
@@ -1740,7 +1740,7 @@ function ChatInterfaceContent({
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
                 transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                className="overflow-hidden"
+                className="overflow-y-auto max-h-[55vh] custom-scrollbar"
               >
                 <div className="px-3 md:px-4 pb-4 pt-2">
                   <div className="rounded-xl bg-gradient-to-br from-amber-500/10 to-purple-500/10 border border-amber-500/20 p-4 text-center">
@@ -1771,7 +1771,7 @@ function ChatInterfaceContent({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-3 md:px-4 py-4 space-y-4 custom-scrollbar relative z-10"
+        className="flex-1 min-h-0 overflow-y-auto px-3 md:px-4 py-3 space-y-2.5 custom-scrollbar relative z-10"
         role="log"
         aria-live="polite"
       >
