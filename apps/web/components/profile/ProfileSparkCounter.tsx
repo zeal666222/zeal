@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Flame } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
+import { useAuth } from "@/components/providers/SupabaseAuthProvider";
 
 interface ProfileSparkCounterProps {
   userId: string;
@@ -11,13 +12,16 @@ interface ProfileSparkCounterProps {
 }
 
 export function ProfileSparkCounter({ userId, initialSparks }: ProfileSparkCounterProps) {
+  const { user } = useAuth();
   const [sparks, setSparks] = useState(initialSparks);
   const [delta, setDelta] = useState<number | null>(null);
 
   // trg_broadcast_user_sparks wraps the trigger payload in `record` (the shape
   // safe_broadcast has always emitted), so reading the top level found nothing.
+  // Only subscribe to our own private sparks channel; subscribing to another
+  // user's private channel triggers Realtime RLS CHANNEL_ERROR.
   useChannel<BroadcastChange<{ sparks?: number; delta?: number }>>({
-    channel: channels.userSparks(userId),
+    channel: user?.id === userId ? channels.userSparks(userId) : null,
     onMessage: (payload) => {
       const rec = payload?.record;
       if (typeof rec?.sparks === "number") setSparks(rec.sparks);
