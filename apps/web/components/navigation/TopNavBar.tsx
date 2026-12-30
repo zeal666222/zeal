@@ -100,13 +100,13 @@ export function TopNavBar({ userId, initialBalance }: Props) {
 
         <Link
           href="/"
-          className="absolute left-1/2 -translate-x-1/2 flex items-center"
+          className="sm:absolute sm:left-1/2 sm:-translate-x-1/2 flex items-center shrink-0"
           aria-label="Zeal home"
         >
           <ZealLockup
             size={34}
             glow
-            wordClassName="text-[15px] sm:text-lg"
+            wordClassName="hidden sm:inline text-[15px] sm:text-lg"
           />
         </Link>
 
