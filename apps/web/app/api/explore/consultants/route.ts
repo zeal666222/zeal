@@ -188,6 +188,33 @@ export async function GET(req: Request) {
           }
         }
 
+        if (matches.size === 0 && terms.some((t) => ["islamic", "muslim", "christian", "vedic"].includes(t))) {
+          const { data: fullData } = await admin.rpc("search_consultants", {
+            p_filters: { ...filters, q: null, category: null, limit: 100, offset: 0 },
+          });
+          const fullRows = ((fullData as { consultants?: SearchRow[] } | null)?.consultants ?? []);
+          const TRADITION_KEYWORDS: Record<string, string[]> = {
+            islamic: ["islam", "islamic", "muslim", "sufi", "arabic", "quran", "istikhara", "ruqyah", "fatima", "zara", "aisha", "omar", "ali", "tariq", "amira", "yasmin", "imran"],
+            muslim: ["islam", "islamic", "muslim", "sufi", "arabic", "quran", "istikhara", "ruqyah", "fatima", "zara", "aisha", "omar", "ali", "tariq", "amira", "yasmin", "imran"],
+            christian: ["christian", "biblical", "bible", "prayer", "angel", "jesus", "faith", "grace", "pastor", "spiritual", "mary", "joseph", "david", "john", "peter", "esther", "elijah", "ruth"],
+            vedic: ["vedic", "jyotish", "jyotisha", "kundali", "kundli", "hindu", "sanskrit", "nakshatra", "vastu", "rashifal", "panchang"],
+          };
+          const wanted = [...new Set(terms.flatMap((t) => TRADITION_KEYWORDS[t] ?? [t]))];
+          for (const c of fullRows) {
+            const hay = [
+              c.name ?? "",
+              c.bio ?? "",
+              c.category ?? "",
+              ...(c.specialties ?? []),
+              ...(c.languages ?? []),
+              ...(c.service_slugs ?? []),
+            ].join(" ").toLowerCase();
+            if (wanted.some((kw) => hay.includes(kw))) {
+              matches.set(c.id, c);
+            }
+          }
+        }
+
         if (matches.size === 0 && categoryIds.length > 0) {
           const categoryResults = await Promise.all(categoryIds.map((categoryId) =>
             admin.rpc("search_consultants", {

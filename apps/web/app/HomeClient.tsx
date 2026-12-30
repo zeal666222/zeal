@@ -547,7 +547,7 @@ function Spotlight({
   return (
     <motion.article
       key={expert.id}
-      initial={{ opacity: 0, y: 20 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
@@ -557,7 +557,7 @@ function Spotlight({
 
       <div className="lg:col-span-5 relative">
         <motion.div
-          initial={{ scale: 0.9, rotate: -4 }}
+          initial={false}
           animate={{ scale: 1, rotate: 0 }}
           transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
           className="relative aspect-square max-w-sm mx-auto"
