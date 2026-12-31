@@ -36,7 +36,7 @@ const CreateSchema = z.object({
   category: z.string().min(2).max(64),
   bio: z.string().max(1000).default(""),
   persona: z.string().max(2000).optional().nullable(),
-  systemPrompt: z.string().min(1).max(4000),
+  systemPrompt: z.string().max(4000).optional().default(""),
   isPaid: z.boolean().default(false),
   perMinuteRate: z.number().int().min(0).max(500).default(0),
   isFeatured: z.boolean().default(false),
@@ -86,11 +86,14 @@ export const POST = withErrorHandler(async (req: Request) => {
     throw new AppError(walletErr.message || "Failed to create wallet", 500, ErrorCode.INTERNAL_DATABASE);
   }
 
+  const resolvedPrompt =
+    data.systemPrompt.trim() || `You are ${data.name}, a helpful ${data.category} consultant on Zeal.`;
+
   const ai = await safeQuery<Record<string, unknown>>(
     admin.from("AIConsultant").insert({
       id: shadowUserId, username, name: data.name, avatar: data.avatar,
       category: data.category, bio: data.bio, persona: data.persona ?? null,
-      systemPrompt: data.systemPrompt, isPaid: data.isPaid, perMinuteRate: data.perMinuteRate,
+      systemPrompt: resolvedPrompt, isPaid: data.isPaid, perMinuteRate: data.perMinuteRate,
       isFeatured: data.isFeatured, specialties: data.specialties, languages: data.languages,
       model: "groq", responseTime: 200, accuracy: 0.95, isActive: true,
     }).select("*").single(),
