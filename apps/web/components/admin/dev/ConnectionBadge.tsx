@@ -24,7 +24,7 @@ export function ConnectionBadge() {
   return (
     <span
       className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-      title={`Realtime: ${state}`}
+      title={`Supabase Realtime: ${state}`}
     >
       <span
         className={

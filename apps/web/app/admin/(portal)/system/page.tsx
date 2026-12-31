@@ -33,7 +33,7 @@ function fmtINR(n: number): string {
 }
 
 export default function SystemHealthPage() {
-  const { data, isLoading, error } = useQuery<SystemHealth>({
+  const { data, isLoading, error, refetch } = useQuery<SystemHealth>({
     queryKey: ["admin", "system-health"],
     queryFn: async () => {
       const res = await fetch("/api/admin/system-health", { cache: "no-store" });
@@ -41,21 +41,30 @@ export default function SystemHealthPage() {
       return res.json();
     },
     refetchInterval: 15_000, // Refresh every 15 seconds
+    retry: 1,
   });
 
   if (isLoading) {
     return (
-      <div className="flex justify-center py-32">
+      <div className="flex flex-col items-center justify-center gap-3 py-32 text-muted-foreground">
         <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
+        <p className="text-xs font-medium">Checking system health...</p>
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="text-center py-32 text-muted-foreground">
-        <AlertTriangle className="w-8 h-8 mx-auto mb-2 text-rose-400" />
-        <p className="font-bold">Failed to load system health</p>
+      <div className="text-center py-32 text-muted-foreground space-y-3">
+        <AlertTriangle className="w-8 h-8 mx-auto text-rose-400" />
+        <p className="font-bold text-foreground">Failed to load system health</p>
+        <p className="text-xs">{error instanceof Error ? error.message : "Unable to reach health endpoint."}</p>
+        <button
+          onClick={() => void refetch()}
+          className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-raised transition-colors"
+        >
+          Retry
+        </button>
       </div>
     );
   }

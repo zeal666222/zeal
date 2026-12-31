@@ -28,11 +28,23 @@ export const GET = withErrorHandler(async (req: Request) => {
   if (role) q = q.eq("role", role);
   if (search) q = q.or(`email.ilike.%${search}%,name.ilike.%${search}%,username.ilike.%${search}%`);
 
-  const { data, error, count } = await q;
+  const [{ data, error, count }, roleRowsRes] = await Promise.all([
+    q,
+    admin.from("User").select("role"),
+  ]);
   if (error) throw new AppError(error.message, 500, ErrorCode.INTERNAL_DATABASE, { context: "admin.users.list" });
+
+  const roleCounts: Record<string, number> = {};
+  if (!roleRowsRes.error && Array.isArray(roleRowsRes.data)) {
+    for (const row of roleRowsRes.data as Array<{ role?: string | null }>) {
+      const r = row.role || "USER";
+      roleCounts[r] = (roleCounts[r] || 0) + 1;
+    }
+  }
 
   return NextResponse.json({
     users: data ?? [],
+    roleCounts,
     pagination: { page, limit, total: count ?? 0, pages: Math.ceil((count ?? 0) / limit) },
   });
 });
@@ -51,8 +63,14 @@ export const POST = withErrorHandler(async (req: Request) => {
   if (!userId || !action || !ALLOWED_ACTIONS.includes(action as typeof ALLOWED_ACTIONS[number])) {
     throw new AppError("Invalid userId or action", 400, ErrorCode.VALIDATION_INPUT);
   }
-  if (userId === adminId && action === "DEMOTE") {
-    throw new AppError("Cannot demote yourself", 400, ErrorCode.AUTH_FORBIDDEN);
+  if (userId === adminId && ["DEMOTE", "BAN", "UNVERIFY", "PROMOTE_ADMIN"].includes(action)) {
+    throw new AppError(`Cannot perform ${action} on your own account`, 400, ErrorCode.AUTH_FORBIDDEN);
+  }
+  if (["BAN", "DEMOTE"].includes(action)) {
+    const { data: targetRow } = await admin.from("User").select("role").eq("id", userId).maybeSingle();
+    if (targetRow?.role === "SUPER_ADMIN") {
+      throw new AppError("Cannot ban or demote a SUPER_ADMIN account", 403, ErrorCode.AUTH_FORBIDDEN);
+    }
   }
 
   let update: Record<string, unknown> = {};

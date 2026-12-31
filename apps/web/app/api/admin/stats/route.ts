@@ -31,7 +31,7 @@ export const GET = withErrorHandler(async () => {
     treasuryRes, rzp24hRes,
   ] = await Promise.all([
     admin.from("User").select("*", { count: "exact", head: true }),
-    admin.from("Consultant").select("*", { count: "exact", head: true }).eq("status", "VERIFIED"),
+    admin.from("Consultant").select("*", { count: "exact", head: true }).eq("status", "VERIFIED").eq("isActive", true),
     admin.from("Booking").select("*", { count: "exact", head: true }),
     admin.from("Transaction").select("amount").eq("type", "PAYMENT").gte("createdAt", startOfDay.toISOString()),
     admin.from("Transaction").select("amount").eq("type", "PAYMENT").gte("createdAt", startOfMonth.toISOString()),

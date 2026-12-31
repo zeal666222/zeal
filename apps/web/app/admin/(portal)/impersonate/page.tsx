@@ -73,10 +73,10 @@ export default function ImpersonatePage() {
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
 
   // ─── Data fetching ──────────────────────────────────────────────────────────
-  const { data: usersData, isLoading: usersLoading } = useQuery<{ users: UserRow[] }>({
+  const { data: usersData, isLoading: usersLoading } = useQuery<{ users: UserRow[]; pagination?: { total: number } }>({
     queryKey: ["admin", "users", "impersonate", search],
     queryFn: async () => {
-      const params = new URLSearchParams({ limit: "20" });
+      const params = new URLSearchParams({ limit: "200" });
       if (search.trim()) params.set("search", search.trim());
       const res = await fetch(`/api/admin/users?${params}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load users");

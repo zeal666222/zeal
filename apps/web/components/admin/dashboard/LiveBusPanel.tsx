@@ -29,11 +29,11 @@ const KIND_META: Record<string, { icon: typeof Zap; color: string }> = {
 };
 
 const STATUS_STYLE: Record<LiveBusStatus, { dot: string; label: string; text: string }> = {
-  disabled:    { dot: "bg-slate-400",   label: "Dormant",      text: "text-muted-foreground" },
-  connecting:  { dot: "bg-amber-400",   label: "Connecting",   text: "text-amber-400" },
-  live:        { dot: "bg-emerald-400", label: "Live bus",     text: "text-emerald-400" },
-  reconnecting:{ dot: "bg-orange-400",  label: "Reconnecting", text: "text-orange-400" },
-  unauthorized:{ dot: "bg-rose-400",    label: "Offline",      text: "text-rose-400" },
+  disabled:    { dot: "bg-slate-400",   label: "Bus dormant",      text: "text-muted-foreground" },
+  connecting:  { dot: "bg-amber-400",   label: "Bus connecting",   text: "text-amber-400" },
+  live:        { dot: "bg-emerald-400", label: "Event bus live",   text: "text-emerald-400" },
+  reconnecting:{ dot: "bg-orange-400",  label: "Bus reconnecting", text: "text-orange-400" },
+  unauthorized:{ dot: "bg-rose-400",    label: "Bus offline",      text: "text-rose-400" },
 };
 
 function relTime(ts: number): string {
@@ -99,7 +99,9 @@ export function LiveBusPanel() {
           </p>
           {feed.length === 0 ? (
             <div className="px-2 py-4 text-center text-[11px] text-muted-foreground">
-              {status === "live" ? "Bus connected — events will stream in live." : "Waiting for the live bus…"}
+              {status === "live"
+                ? "Event bus connected — events will stream in live."
+                : "Event bus reconnecting — Supabase live updates remain active."}
             </div>
           ) : (
             <div className="space-y-1 max-h-44 overflow-y-auto">

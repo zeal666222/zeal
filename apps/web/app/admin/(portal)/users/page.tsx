@@ -26,6 +26,7 @@ interface UserRow {
 
 interface UsersResponse {
   users?: UserRow[];
+  roleCounts?: Record<string, number>;
   pagination?: { page: number; limit: number; total: number; pages: number };
 }
 
@@ -96,12 +97,15 @@ export default function AdminUsersPage() {
   const totalPages = data?.pagination?.pages ?? 1;
 
   const stats = useMemo(() => {
+    if (data?.roleCounts && Object.keys(data.roleCounts).length > 0) {
+      return { byRole: data.roleCounts };
+    }
     const byRole = users.reduce<Record<string, number>>((acc, u) => {
       acc[u.role] = (acc[u.role] || 0) + 1;
       return acc;
     }, {});
     return { byRole };
-  }, [users]);
+  }, [data?.roleCounts, users]);
 
   if (isLoading && users.length === 0) {
     return (

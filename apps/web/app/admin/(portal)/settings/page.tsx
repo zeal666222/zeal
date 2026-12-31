@@ -54,11 +54,11 @@ function Field({
 }) {
   const range = RANGES[field];
   return (
-    <label className="block rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 transition focus-within:border-[var(--color-primary)]/50">
-      <span className="text-[11px] uppercase tracking-wide text-white/40">{label}</span>
+    <label className="block rounded-2xl border border-border bg-surface-raised/50 px-4 py-3 transition focus-within:border-[var(--color-primary)]/50">
+      <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</span>
       <div className="mt-1.5 flex items-baseline gap-1">
         {field === "minimumWithdrawalRupees" && (
-          <span className="text-lg font-semibold text-white/70">₹</span>
+          <span className="text-lg font-semibold text-muted-foreground">₹</span>
         )}
         <input
           type="number"
@@ -68,13 +68,13 @@ function Field({
           max={range.max}
           step={range.step}
           onChange={(e) => onChange(e.target.value)}
-          className="w-32 bg-transparent text-lg font-semibold text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          className="w-32 bg-transparent text-lg font-semibold text-foreground outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         />
         {field === "platformFeePercent" && (
-          <span className="text-lg font-semibold text-white/70">%</span>
+          <span className="text-lg font-semibold text-muted-foreground">%</span>
         )}
       </div>
-      <span className="mt-1 block text-[11px] leading-snug text-white/35">{hint}</span>
+      <span className="mt-1 block text-[11px] leading-snug text-muted-foreground/80">{hint}</span>
     </label>
   );
 }
@@ -175,31 +175,31 @@ export default function AdminSettingsPage() {
   return (
     <div className="space-y-8 p-6">
       <header>
-        <h1 className="text-2xl font-bold text-white">Settings</h1>
-        <p className="mt-1 text-sm text-white/50">
+        <h1 className="text-2xl font-bold text-foreground">Settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Platform configuration and access management.
         </p>
       </header>
 
       {/* Platform defaults */}
-      <section className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.05] to-transparent p-5">
+      <section className="rounded-3xl border border-border bg-surface p-5">
         <div className="mb-4 flex items-center gap-2">
           <Globe className="h-4 w-4 text-[var(--color-primary)]" />
-          <h2 className="text-sm font-semibold text-white">Platform defaults</h2>
+          <h2 className="text-sm font-semibold text-foreground">Platform defaults</h2>
         </div>
 
         {isLoading ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {[0, 1].map((i) => (
-              <div key={i} className="h-[96px] animate-pulse rounded-2xl bg-white/5" />
+              <div key={i} className="h-[96px] animate-pulse rounded-2xl bg-surface-raised" />
             ))}
           </div>
         ) : isError || !data ? (
           <div className="space-y-3">
-            <p className="text-sm text-rose-400">Could not load platform settings.</p>
+            <p className="text-sm text-rose-500 dark:text-rose-400">Could not load platform settings.</p>
             <button
               onClick={() => void refetch()}
-              className="rounded-xl border border-white/15 px-3 py-1.5 text-xs font-semibold text-white/70 hover:bg-white/5"
+              className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-surface-raised"
             >
               Retry
             </button>
@@ -247,13 +247,13 @@ export default function AdminSettingsPage() {
                 </span>
               )}
               {!dirty && !hasTypeError && (
-                <span className="text-xs text-white/35">Everything matches the server.</span>
+                <span className="text-xs text-muted-foreground">Everything matches the server.</span>
               )}
             </div>
 
-            <div className="mt-4 flex items-start gap-2 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-3">
-              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/40" />
-              <p className="text-[11px] leading-snug text-white/40">
+            <div className="mt-4 flex items-start gap-2 rounded-2xl border border-border bg-surface-raised/40 px-4 py-3">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <p className="text-[11px] leading-snug text-muted-foreground">
                 <Info className="mr-1 inline h-3 w-3" />
                 The 20% platform cut on AI chat sessions is not editable here — it is
                 applied inside the billing RPC that moves the money, so changing the
@@ -275,16 +275,16 @@ export default function AdminSettingsPage() {
           >
             <Link
               href={c.href}
-              className="group flex h-full items-start gap-4 rounded-3xl border border-white/10 bg-white/[0.03] p-5 transition hover:border-white/25 hover:bg-white/[0.06]"
+              className="group flex h-full items-start gap-4 rounded-3xl border border-border bg-surface p-5 transition hover:border-border/80 hover:bg-surface-raised/60"
             >
               <span className="mt-0.5 rounded-2xl bg-[var(--color-primary)]/15 p-2.5 text-[var(--color-primary)]">
                 <c.icon className="h-5 w-5" />
               </span>
               <div className="flex-1">
-                <h3 className="font-semibold text-white">{c.title}</h3>
-                <p className="mt-1 text-sm text-white/50">{c.desc}</p>
+                <h3 className="font-semibold text-foreground">{c.title}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{c.desc}</p>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-white/30 transition group-hover:translate-x-1 group-hover:text-white" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-foreground" />
             </Link>
           </motion.div>
         ))}
