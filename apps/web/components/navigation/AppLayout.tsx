@@ -63,6 +63,24 @@ export function AppLayout({
     );
   }
 
+  const isAuthPage =
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname === "/register" ||
+    pathname === "/reset-password" ||
+    pathname === "/forgot-password" ||
+    pathname === "/admin/login" ||
+    pathname === "/admin/register";
+
+  if (isAuthPage) {
+    return (
+      <main id="main-content" className="min-h-screen-app bg-[var(--color-background)] w-full">
+        <PwaLifecycleBanner />
+        {children}
+      </main>
+    );
+  }
+
   return (
     <div className="min-h-screen-app bg-[var(--color-background)] w-full relative flex flex-col justify-between">
       <PwaLifecycleBanner />
