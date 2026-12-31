@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Check, CreditCard, Loader2, X } from "lucide-react";
+import { AlertTriangle, Check, CreditCard, Loader2, X } from "lucide-react";
 import { ConfirmDialog } from "@zeal/ui";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
 import { toast } from "@/components/ui/toaster";
@@ -36,11 +36,11 @@ export default function AdminWithdrawalsPage() {
     email: string;
   } | null>(null);
 
-  const { data, isLoading } = useQuery<{ withdrawals?: Withdrawal[] }>({
+  const { data, isLoading, isError, error: loadError, refetch } = useQuery<{ withdrawals?: Withdrawal[] }>({
     queryKey: ["admin", "withdrawals"],
     queryFn: async () => {
-      const res = await fetch("/api/admin/withdrawals");
-      if (!res.ok) throw new Error("Failed to load");
+      const res = await fetch("/api/admin/withdrawals", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to load withdrawals");
       return res.json();
     },
   });
@@ -82,6 +82,19 @@ export default function AdminWithdrawalsPage() {
       {isLoading ? (
         <div className="flex justify-center py-20">
           <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
+        </div>
+      ) : isError ? (
+        <div className="rounded-2xl border border-rose-500/20 bg-surface p-8 text-center space-y-3">
+          <AlertTriangle className="w-7 h-7 mx-auto text-rose-400" />
+          <p className="text-sm font-semibold text-foreground">Failed to load withdrawals</p>
+          <p className="text-xs text-muted-foreground">{loadError instanceof Error ? loadError.message : "Unknown error"}</p>
+          <button
+            type="button"
+            onClick={() => { void refetch(); }}
+            className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface-raised"
+          >
+            Retry
+          </button>
         </div>
       ) : withdrawals.length === 0 ? (
         <EmptyState
