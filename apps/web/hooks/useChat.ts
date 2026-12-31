@@ -662,6 +662,8 @@ export function useChat({
             const msg = status === 401
               ? "Reconnecting — your session is refreshing."
               : status === 402 ? "Insufficient balance for this session."
+              : status === 404 ? "This AI consultant is currently unavailable."
+              : status === 409 ? (err instanceof Error && err.message && !err.message.startsWith("HTTP ") ? err.message : "This AI consultant is not available for free chat right now.")
               : status === 429 ? "Too many messages — wait a moment and try again."
               : status && status >= 500 ? "AI service is busy — please try again in a few seconds."
               : "I'm having trouble connecting right now. Please try again in a moment.";

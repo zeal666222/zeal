@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
-import { createServerClientFromCookies } from "@zeal/database/server";
+import { createServerClientFromCookies, createAdminClient } from "@zeal/database/server";
 import { loadUserInbox } from "@/lib/chat/fetch-conversations";
 import { AI_CONVERSATION_PREFIX, isHumanConversationId, openHumanConversation, readHumanConversationId } from "@/lib/chat/conversation-id";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
@@ -95,7 +95,37 @@ export async function GET(req: Request) {
     ]);
     if (human.status === "rejected" && (!includeArchived || ai.status === "rejected")) throw human.reason;
     const humanItems = human.status === "fulfilled" ? human.value.items : [];
-    const aiItems = ai.status === "fulfilled" ? ai.value : [];
+    let aiItems = ai.status === "fulfilled" ? ai.value : [];
+    const missingAiIds = [...new Set(
+      aiItems
+        .filter((item) => (!item.partnerName || item.partnerName === "AI Consultant") && item.partnerId)
+        .map((item) => item.partnerId),
+    )];
+    if (missingAiIds.length > 0) {
+      try {
+        const admin = createAdminClient();
+        const { data: supAi } = await admin
+          .from("AIConsultant")
+          .select("id, name, avatar")
+          .in("id", missingAiIds);
+        if (supAi && supAi.length > 0) {
+          const byId = new Map(
+            (supAi as Array<{ id: string; name: string | null; avatar: string | null }>).map((row) => [row.id, row]),
+          );
+          aiItems = aiItems.map((item) => {
+            const match = byId.get(item.partnerId);
+            if (!match) return item;
+            return {
+              ...item,
+              partnerName: match.name ?? item.partnerName,
+              partnerAvatar: item.partnerAvatar ?? match.avatar ?? null,
+            };
+          });
+        }
+      } catch {
+        // Keep existing worker items if Supabase enrichment fails.
+      }
+    }
     const items = [...new Map([...humanItems, ...aiItems].map((item) => [item.sessionId, item])).values()];
     const inboxIncomplete = human.status === "rejected" || ai.status === "rejected";
     const archiveUnavailable = inboxIncomplete

@@ -1492,7 +1492,7 @@ function ChatInterfaceContent({
           </div>
           <div className="min-w-0">
             <h2 className="font-bold text-amber-100 text-sm flex items-center gap-2 truncate">
-              Chat with {partnerName}
+              {partnerName}
               {isAI && <Crown size={12} className="text-amber-400 shrink-0" />}
             </h2>
             <div className={cn("flex items-center gap-1.5 text-[10px] font-bold", isAI || onlineUsers.has(partnerId) ? "text-emerald-400" : "text-amber-100/60")}>
