@@ -85,14 +85,17 @@ export default function ImpersonatePage() {
     enabled: tab === "users" || tab === "consultants",
   });
 
-  const { data: aiData, isLoading: aiLoading } = useQuery<{ items: AIConsultantRow[] }>({
+  const {
+    data: aiData, isLoading: aiLoading, isError: aiError, refetch: refetchAi,
+  } = useQuery<AIConsultantRow[]>({
     queryKey: ["admin", "ai-consultants", "impersonate"],
-    queryFn: async () => {
-      const res = await fetch("/api/admin/ai-consultants", { cache: "no-store" });
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/admin/ai-consultants", { cache: "no-store", signal });
       if (!res.ok) throw new Error("Failed to load AI consultants");
-      return res.json();
+      const data = await res.json();
+      if (!Array.isArray(data?.items)) throw new Error("Invalid AI consultants response");
+      return data.items;
     },
-    enabled: tab === "ai",
   });
 
   // ─── Profile preview ────────────────────────────────────────────────────────
@@ -193,13 +196,12 @@ export default function ImpersonatePage() {
   };
 
   const users = usersData?.users ?? [];
-  const aiConsultants = aiData?.items ?? [];
   const isLoading = tab === "ai" ? aiLoading : usersLoading;
 
   const tabs: { key: TabType; label: string; icon: typeof Users; count?: number }[] = [
     { key: "users", label: "Users", icon: Users, count: users.length },
     { key: "consultants", label: "Consultants", icon: UserCog },
-    { key: "ai", label: "AI Consultants", icon: Bot, count: aiConsultants.length },
+    { key: "ai", label: "AI Consultants", icon: Bot, count: aiData?.length },
   ];
 
   return (
@@ -252,11 +254,18 @@ export default function ImpersonatePage() {
               <Loader2 className="w-6 h-6 animate-spin text-rose-600 dark:text-rose-400" />
             </div>
           ) : tab === "ai" ? (
-            aiConsultants.length === 0 ? (
+            !aiData && aiError ? (
+              <div role="alert" className="py-16 text-center text-sm text-muted-foreground">
+                <p>Could not load AI consultants.</p>
+                <button type="button" className="mt-2 font-bold underline" onClick={() => void refetchAi()}>
+                  Retry
+                </button>
+              </div>
+            ) : !aiData?.length ? (
               <EmptyState text="No AI consultants configured" />
             ) : (
               <div className="space-y-2">
-                {aiConsultants.map((ai) => (
+                {aiData.map((ai) => (
                   <div key={ai.id}
                     className="flex items-center gap-3 p-4 bg-surface border border-border rounded-2xl hover:border-rose-500/30 transition-all cursor-pointer"
                     onClick={() => setPreviewUser(null)}>

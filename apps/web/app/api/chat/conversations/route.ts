@@ -12,7 +12,7 @@
 
 import { NextResponse } from "next/server";
 import { createServerClientFromCookies } from "@zeal/database/server";
-import { fetchUserConversations } from "@/lib/chat/fetch-conversations";
+import { loadUserInbox } from "@/lib/chat/fetch-conversations";
 import { AI_CONVERSATION_PREFIX, isHumanConversationId, openHumanConversation, readHumanConversationId } from "@/lib/chat/conversation-id";
 import { resolveWorkerAuth } from "@/lib/auth/access-token";
 import {
@@ -36,6 +36,9 @@ function workerItem(c: WorkerConversationSummary): ConversationItem {
     partnerAvatar: c.consultantAvatar,
     isOnline: true,
     isAI: true,
+    title: c.title,
+    isPinned: c.isPinned,
+    isArchived: c.isArchived,
     lastMessage: c.lastMessageText,
     lastMessageTime: c.lastMessageAt ?? c.createdAt,
     lastMessageSenderId: null,
@@ -49,12 +52,14 @@ function newestFirst(items: ConversationItem[]): ConversationItem[] {
     .map((e) => e.item);
 }
 
-async function loadWorkerInbox(accessToken: string | null): Promise<ConversationItem[]> {
+async function loadWorkerInbox(accessToken: string | null, includeArchived: boolean): Promise<ConversationItem[]> {
+  if (!accessToken && includeArchived) throw new Error("Worker auth unavailable");
   if (!accessToken) return [];
   try {
     const { conversations } = await listConversations(accessToken);
-    return conversations.map(workerItem);
+    return conversations.filter((item) => includeArchived || !item.isArchived).map(workerItem);
   } catch (err) {
+    if (includeArchived) throw err;
     console.warn("[chat/conversations] worker inbox fetch failed:", errMessage(err));
     return [];
   }
@@ -63,7 +68,8 @@ async function loadWorkerInbox(accessToken: string | null): Promise<Conversation
 export async function GET(req: Request) {
   const timing = requestTiming();
   const headers = { "Cache-Control": "private, no-store" };
-  if (new URL(req.url).searchParams.get("humanUnread") === "1") {
+  const params = new URL(req.url).searchParams;
+  if (params.get("humanUnread") === "1") {
     const { supabase, user } = await timing.measure("auth", async () => {
       const supabase = await createServerClientFromCookies();
       const { data: { user } } = await supabase.auth.getUser();
@@ -82,13 +88,26 @@ export async function GET(req: Request) {
 
   try {
     const userId = auth.userId;
-    const [human, ai] = await Promise.all([
-      timing.measure("human_inbox", () => fetchUserConversations(userId)),
-      timing.measure("worker_inbox", () => loadWorkerInbox(auth.accessToken)),
+    const includeArchived = params.get("includeArchived") === "1";
+    const [human, ai] = await Promise.allSettled([
+      timing.measure("human_inbox", () => loadUserInbox(userId, includeArchived)),
+      timing.measure("worker_inbox", () => loadWorkerInbox(auth.accessToken, includeArchived)),
     ]);
-    return timing.response(NextResponse.json({ items: newestFirst([...ai, ...human]) }, { headers }));
+    if (human.status === "rejected" && (!includeArchived || ai.status === "rejected")) throw human.reason;
+    const humanItems = human.status === "fulfilled" ? human.value.items : [];
+    const aiItems = ai.status === "fulfilled" ? ai.value : [];
+    const items = [...new Map([...humanItems, ...aiItems].map((item) => [item.sessionId, item])).values()];
+    const inboxIncomplete = human.status === "rejected" || ai.status === "rejected";
+    const archiveUnavailable = inboxIncomplete
+      || (human.status === "fulfilled" && human.value.archiveUnavailable)
+      || aiItems.some((item) => typeof item.isArchived !== "boolean");
+    return timing.response(NextResponse.json({
+      items: newestFirst(items),
+      ...(includeArchived && archiveUnavailable ? { archiveUnavailable: true } : {}),
+      ...(includeArchived && inboxIncomplete ? { inboxIncomplete: true } : {}),
+    }, { headers }));
   } catch (err) {
-    console.error("[chat/conversations] human inbox fetch failed:", errMessage(err));
+    console.error("[chat/conversations] inbox fetch failed:", errMessage(err));
     return timing.response(NextResponse.json({ error: "Unable to load conversations" }, { status: 503, headers }));
   }
 }

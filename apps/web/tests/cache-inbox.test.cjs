@@ -133,7 +133,8 @@ test("worker respects private/no-store and serves public assets without waiting 
 
 const routePath = "app/api/chat/conversations/route.ts";
 const inboxPath = "lib/chat/fetch-conversations.ts";
-function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanError = false, workerError = false, rooms = [], gate, ms = 0 } = {}) {
+function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanError = false, workerError = false,
+  rooms = [], archivedRooms = [], archiveError = false, workerArchived = false, legacyWorker = false, gate, ms = 0 } = {}) {
   const calls = [];
   const auth = async () => { calls.push("auth"); return { userId, accessToken }; };
   const deps = {
@@ -141,12 +142,29 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
     "server-only": {},
     "@zeal/database/server": {
       createAdminClient: () => ({}),
-      createServerClientFromCookies: async () => ({ rpc: async (name) => {
-        calls.push(name === "human_chat_inbox_summary" ? "summary" : "rpc");
-        if (gate) await gate;
-        if (ms) await delay(ms);
-        return humanError ? { error: { code: "mock" } } : { data: name === "human_chat_inbox_summary" ? [] : rooms };
-      } }),
+      createServerClientFromCookies: async () => ({
+        from(table) {
+          assert.equal(table, "ConversationArchive");
+          return { select: () => ({ eq: (column, id) => {
+            assert.equal(column, "userId");
+            assert.equal(id, userId);
+            return { order: () => ({ range: async (from, to) => archiveError
+              ? { error: { code: "PGRST205" } } : { data: archivedRooms.slice(from, to + 1) } }) };
+          } }) };
+        },
+        rpc(name) {
+          const response = (async () => {
+            calls.push(name === "human_chat_inbox_summary" ? "summary" : "rpc");
+            if (gate) await gate;
+            if (ms) await delay(ms);
+            return humanError ? { error: { code: "mock" } } : { data: name === "human_chat_inbox_summary" ? [] : rooms };
+          })();
+          return Object.assign(response, { range: async (from, to) => {
+            const result = await response;
+            return result.error ? result : { data: result.data.slice(from, to + 1) };
+          } });
+        },
+      }),
     },
     "@/lib/auth/access-token": { resolveWorkerAuth: auth },
     "@/lib/chat/worker": { listConversations: async () => {
@@ -154,7 +172,8 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
       if (gate) await gate;
       if (ms) await delay(ms);
       if (workerError) throw Error("offline");
-      return { conversations: [{ conversationId: "ai-fixture", createdAt: "2026-01-01", consultantId: "bot" }] };
+      return { conversations: [{ conversationId: "ai-fixture", createdAt: "2026-01-01", consultantId: "bot",
+        isArchived: legacyWorker ? undefined : workerArchived }] };
     } },
   };
   // Compile the loader once so handler timings isolate transport fixture work.
@@ -163,8 +182,48 @@ function inboxRoute(file, { userId = "fixture", accessToken = "worker", humanErr
   deps["@/lib/chat/maintenance"] = load("lib/chat/maintenance.ts", deps);
   deps["@/lib/api/request-timing"] = load("lib/api/request-timing.ts", deps, { process, performance });
   const { GET } = load(file, deps, { URL });
-  return { get: () => GET(new Request(`${origin}/api/chat/conversations`)), calls };
+  return { get: (search = "") => GET(new Request(`${origin}/api/chat/conversations${search}`)), calls };
 }
+
+test("archive-aware inbox returns persisted flags for AI and experts and reports upstream errors", async () => {
+  const rooms = [{ id: "human-fixture", partners: [], lastMessageAt: "2026-02-01" }];
+  const fixture = inboxRoute(routePath, { rooms, archivedRooms: [{ conversationId: "human-fixture" }], workerArchived: true });
+  const response = await fixture.get("?includeArchived=1");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual((await response.json()).items.map(({ sessionId, isArchived }) => [sessionId, isArchived]),
+    [["human-fixture", true], ["ai-fixture", true]]);
+  assert.equal((await inboxRoute(routePath, { userId: null }).get("?includeArchived=1")).status, 401);
+});
+
+test("archive rollout gaps leave the inbox readable without reporting an archive count", async () => {
+  const rooms = [{ id: "human-fixture", partners: [] }];
+  const response = await inboxRoute(routePath, { rooms, archiveError: true, legacyWorker: true }).get("?includeArchived=1");
+  assert.equal(response.status, 200);
+  const { items, archiveUnavailable, inboxIncomplete } = await response.json();
+  assert.deepEqual(items.map(({ sessionId, isArchived }) => [sessionId, isArchived]), [
+    ["ai-fixture", undefined], ["human-fixture", undefined],
+  ]);
+  assert.equal(archiveUnavailable, true);
+  assert.equal(inboxIncomplete, undefined);
+
+  const partial = await inboxRoute(routePath, { rooms, workerError: true }).get("?includeArchived=1");
+  assert.equal(partial.status, 200);
+  const body = await partial.json();
+  assert.deepEqual(body.items.map(({ sessionId }) => sessionId), ["human-fixture"]);
+  assert.equal(body.inboxIncomplete, true);
+  assert.equal((await inboxRoute(routePath, { humanError: true, workerError: true }).get("?includeArchived=1")).status, 503);
+});
+
+test("archive-aware inbox includes expert rooms and archive rows beyond the first page", async () => {
+  const rooms = Array.from({ length: 502 }, (_, index) => ({ id: "human-" + index, partners: [] }));
+  const fixture = inboxRoute(routePath, { rooms, archivedRooms: rooms.map(({ id }) => ({ conversationId: id })) });
+  const response = await fixture.get("?includeArchived=1");
+  assert.equal(response.status, 200);
+  const { items } = await response.json();
+  assert.equal(items.filter(({ isArchived }) => isArchived).length, 502);
+  assert.equal(items.find(({ sessionId }) => sessionId === "human-501").isArchived, true);
+});
 
 test("inbox starts both reads after auth, preserves AI fallback and distinguishes a failed human RPC", async () => {
   let release;
@@ -270,6 +329,23 @@ test("refreshes coalesce and account changes abort and ignore the previous inbox
   await Promise.all([old, second.refresh()]);
   assert.equal(render("B").conversations[0].sessionId, "B");
   assert.equal(render("").conversations.length, 0);
+});
+
+test("a post-archive refresh supersedes the stale inbox poll", async () => {
+  const pending = [];
+  const render = inboxHook("hooks/useConversations.ts", (_url, { signal }) =>
+    new Promise((done) => pending.push({ signal, done })));
+  const inbox = render("member");
+  const poll = inbox.refresh();
+  await Promise.resolve();
+  const updated = inbox.refresh({ supersede: true });
+  await Promise.resolve();
+  assert.equal(pending[0].signal.aborted, true);
+  pending[1].done(Response.json({ items: [{ sessionId: "room", isArchived: true }] }));
+  await updated;
+  pending[0].done(Response.json({ items: [{ sessionId: "room", isArchived: false }] }));
+  await poll;
+  assert.equal(render("member").conversations[0].isArchived, true);
 });
 
 if (process.env.ZEAL_INBOX_BENCHMARK_DIR) {
