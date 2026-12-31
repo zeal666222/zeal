@@ -120,7 +120,7 @@ export async function GET() {
       };
     }
 
-    const byConsultant: Record<string, { samples: number; ttftP95?: number; errorRate?: number }> = {};
+    const byConsultant: Record<string, { samples: number; ttftP95: number; errorRate: number }> = {};
     const consBuckets = new Map<string, typeof rows>();
     for (const r of rows) {
       const key = r.consultantId || "unknown";

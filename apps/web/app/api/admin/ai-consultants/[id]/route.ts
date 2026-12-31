@@ -5,9 +5,14 @@ import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
+const AvatarSchema = z.string().refine(
+  (v) => v.startsWith("/") || /^https?:\/\//i.test(v),
+  "Avatar must be a valid URL or relative path",
+);
+
 const PatchSchema = z.object({
   name: z.string().min(2).max(80).optional(),
-  avatar: z.string().url().optional(),
+  avatar: AvatarSchema.optional(),
   category: z.string().min(2).max(64).optional(),
   bio: z.string().max(1000).optional(),
   persona: z.string().max(2000).optional().nullable(),
@@ -22,7 +27,7 @@ const PatchSchema = z.object({
   // "User" row (that is what persona-loader reads). Writing it here failed the
   // update, so saving any field of an AI consultant appeared to do nothing.
   location: z.string().max(80).optional().nullable(),
-}).strict();
+});
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const guard = await requireAdminAPI("ADMIN");
