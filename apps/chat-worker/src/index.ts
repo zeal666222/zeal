@@ -1027,9 +1027,7 @@ async function handleCreateConversation(
 
   let operation = "consultant lookup";
   try {
-    const live = await env.DB.prepare(
-      `SELECT 1 AS ok FROM ai_consultant WHERE id = ? AND is_active = 1`
-    ).bind(consultantId).first<{ ok: number }>();
+    const live = await loadPersona(env, consultantId);
     if (!live) return Response.json({ error: "Consultant not found" }, { status: 404, headers: corsHeaders });
 
     operation = "room transaction";
