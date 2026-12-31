@@ -59,6 +59,8 @@ export async function fetchUserConversations(userId: string): Promise<Conversati
   return (await loadUserInbox(userId)).items;
 }
 
+let archiveWarned = false;
+
 export async function loadUserInbox(userId: string, includeArchived = false) {
   const supabase = await createServerClientFromCookies();
   const [inbox, { data: summaries, error: summaryError }, archivedRows] = await Promise.all([
@@ -71,7 +73,10 @@ export async function loadUserInbox(userId: string, includeArchived = false) {
       ? readInboxPages<{ conversationId: string }>((from, to) => supabase.from("ConversationArchive")
           .select("conversationId").eq("userId", userId).order("conversationId").range(from, to), "Archive lookup failed")
           .catch(() => {
-            console.warn("[chat/conversations] expert archive status unavailable");
+            if (!archiveWarned) {
+              archiveWarned = true;
+              console.warn("[chat/conversations] expert archive status unavailable");
+            }
             return null;
           })
       : [],

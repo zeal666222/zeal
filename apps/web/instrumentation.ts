@@ -15,6 +15,10 @@ export async function register() {
   // Kick off async warm — never block boot.
   void import("./lib/ai/cache-warm")
     .then((m) => m.warmHotCaches())
-    .then((r) => console.log(`[instrumentation] cache warm: ${JSON.stringify(r)}`))
+    .then((r) => {
+      if (r.warmed.length > 0) {
+        console.log(`[instrumentation] cache warm: ${JSON.stringify(r)}`);
+      }
+    })
     .catch((e) => console.warn("[instrumentation] cache warm failed:", e));
 }

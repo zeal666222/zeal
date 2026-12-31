@@ -129,7 +129,7 @@ export function withErrorHandler<T extends (...args: any[]) => Promise<Response>
     try {
       const response = await handler(req, ...args);
       const duration = Date.now() - startTime;
-      if (duration > 1000) {
+      if (duration > 3000) {
         console.warn(`[Slow API] ${req.url} took ${duration}ms (${requestId})`);
       }
       response.headers.set("X-Request-Id", requestId);
