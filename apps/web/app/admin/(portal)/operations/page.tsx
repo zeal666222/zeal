@@ -104,18 +104,8 @@ export default function AdminOperationsPage() {
   const quality = useConnectionQuality();
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
-  const { data, error, refetch } = useQuery<OpsMetrics>({
+  const { data: queryData, error, refetch } = useQuery<OpsMetrics>({
     queryKey: ["admin", "ops", "metrics"],
-    initialData: () => {
-      if (typeof window === "undefined") return undefined;
-      try {
-        const raw = window.sessionStorage.getItem("zeal-admin-ops");
-        return raw ? (JSON.parse(raw) as OpsMetrics) : undefined;
-      } catch {
-        return undefined;
-      }
-    },
-    initialDataUpdatedAt: 0,
     queryFn: async () => {
       const res = await fetch("/api/admin/ops/metrics", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -129,6 +119,19 @@ export default function AdminOperationsPage() {
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
+
+  // Read cached snapshot only after hydration to prevent SSR mismatch.
+  const cachedOps = hydrated && !queryData
+    ? (() => {
+        try {
+          const raw = window.sessionStorage.getItem("zeal-admin-ops");
+          return raw ? (JSON.parse(raw) as OpsMetrics) : undefined;
+        } catch {
+          return undefined;
+        }
+      })()
+    : undefined;
+  const data = queryData ?? cachedOps;
 
   // Admin audit writes and system health ticks refresh the feed without waiting
   // for the 5s poll.
@@ -167,7 +170,7 @@ export default function AdminOperationsPage() {
             <Activity className="w-6 h-6 text-[var(--color-primary)]" /> Operations
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Live AI usage, Cloudflare worker health and failure feed — refreshed every 5s
+            Live AI usage, Cloudflare worker health and failure feed — refreshed every 30s
             {updatedAt && ` · updated ${timeAgo(updatedAt)}`}
           </p>
         </div>
@@ -192,9 +195,9 @@ export default function AdminOperationsPage() {
         <StatusCard
           label="Realtime"
           icon={Zap}
-          status={!hydrated ? "idle" : quality.quality === "offline" ? "down" : quality.quality === "poor" ? "warn" : "ok"}
-          primary={!hydrated ? "—" : `${quality.latencyMs}ms`}
-          secondary={!hydrated ? "connecting…" : `${quality.quality} · ${quality.activeChannels} channels · ${quality.reconnectCount} reconnects`}
+          status={!hydrated || quality.activeChannels === 0 ? "idle" : quality.quality === "offline" ? "down" : quality.quality === "poor" ? "warn" : "ok"}
+          primary={!hydrated || quality.activeChannels === 0 ? "—" : `${quality.latencyMs}ms`}
+          secondary={!hydrated || quality.activeChannels === 0 ? "connecting…" : `${quality.quality} · ${quality.activeChannels} channel${quality.activeChannels === 1 ? "" : "s"} · ${quality.reconnectCount} reconnect${quality.reconnectCount === 1 ? "" : "s"}`}
         />
         <StatusCard
           label="AI Engine"
@@ -213,7 +216,7 @@ export default function AdminOperationsPage() {
               <Bot size={15} className="text-[var(--color-primary)]" /> AI Usage
             </h3>
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-              Session-lifetime telemetry
+              Last 24h telemetry
             </span>
           </div>
 
@@ -238,14 +241,14 @@ export default function AdminOperationsPage() {
             Providers
           </h4>
           {providers.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-3">No AI traffic recorded yet this session.</p>
+            <p className="text-xs text-muted-foreground py-3">No AI traffic recorded in the last 24h.</p>
           ) : (
             <div className="space-y-1.5 mb-5">
               {providers.map(([name, p]) => (
                 <div key={name} className="flex items-center gap-3 px-3 py-2 rounded-xl bg-surface-raised/40 border border-border/30">
                   <Cloud size={13} className="text-muted-foreground shrink-0" />
                   <span className="text-xs font-bold text-foreground flex-1 truncate">{name}</span>
-                  <span className="text-[10px] text-muted-foreground font-bold tabular-nums">{p.samples} calls</span>
+                  <span className="text-[10px] text-muted-foreground font-bold tabular-nums">{p.samples} call{p.samples === 1 ? "" : "s"}</span>
                   <span className="text-[10px] text-muted-foreground font-bold tabular-nums">TTFT p95 {Math.round(p.ttftP95)}ms</span>
                   <span className={cn(
                     "text-[10px] font-black px-1.5 py-0.5 rounded-md tabular-nums",
@@ -271,9 +274,9 @@ export default function AdminOperationsPage() {
                   <div key={id} className="flex items-center gap-3 px-3 py-2 rounded-xl bg-surface-raised/40 border border-border/30">
                     <Timer size={13} className="text-muted-foreground shrink-0" />
                     <a href={`/admin/ai-training`} className="text-xs font-bold text-foreground flex-1 truncate hover:text-[var(--color-primary)]">
-                      {id.slice(0, 8)}…
+                      {id}
                     </a>
-                    <span className="text-[10px] text-muted-foreground font-bold tabular-nums">{c.samples} turns</span>
+                    <span className="text-[10px] text-muted-foreground font-bold tabular-nums">{c.samples} turn{c.samples === 1 ? "" : "s"}</span>
                     {typeof c.ttftP95 === "number" && (
                       <span className="text-[10px] text-muted-foreground font-bold tabular-nums">TTFT p95 {Math.round(c.ttftP95)}ms</span>
                     )}

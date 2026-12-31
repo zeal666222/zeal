@@ -46,7 +46,7 @@ export async function GET() {
       try {
         const res = await fetchChatWorker("/api/health", {
           cache: "no-store",
-          signal: AbortSignal.timeout(3000),
+          signal: AbortSignal.timeout(5000),
         });
         let detail: unknown;
         try { detail = await res.json(); } catch { /* non-JSON health is fine */ }
@@ -67,8 +67,8 @@ export async function GET() {
     })(),
     guard.admin
       .from("AdminAuditLog")
-      .select("id, action_name, actor_email, actor_role, target_type, target_id, success, created_at")
-      .order("created_at", { ascending: false })
+      .select("*")
+      .order("createdAt", { ascending: false })
       .limit(20),
     guard.admin
       .from("AIUsageMetric")
@@ -78,7 +78,16 @@ export async function GET() {
       .limit(1000),
   ]);
 
-  const audit = auditRes.data;
+  const audit = ((auditRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+    id: (row.id ?? "") as string | number,
+    action_name: (row.action_name ?? row.action ?? "event") as string,
+    actor_email: (row.actor_email ?? row.userId ?? null) as string | null,
+    actor_role: (row.actor_role ?? null) as string | null,
+    target_type: (row.target_type ?? row.targetType ?? null) as string | null,
+    target_id: (row.target_id ?? row.targetId ?? null) as string | null,
+    success: typeof row.success === "boolean" ? row.success : null,
+    created_at: (row.createdAt ?? row.created_at ?? new Date().toISOString()) as string,
+  }));
   const { data: metricRows, error: metricErr } = metricsRes;
 
   let ai = snapshotAi();
