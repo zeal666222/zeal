@@ -96,6 +96,7 @@ const ACTIVITY_COLORS: Record<ActivityEvent["type"], string> = {
 export default function AdminDashboardPage() {
   const qc = useQueryClient();
   const [revenueHistory, setRevenueHistory] = useState<number[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
 
   const { data, isLoading } = useQuery<Stats>({
     queryKey: ["admin", "stats"],
@@ -200,9 +201,12 @@ export default function AdminDashboardPage() {
     setRevenueHistory([...revenueHistory.slice(-23), liveRevenue]);
   }
 
-  const [refreshing, setRefreshing] = useState(false);
+  const refresh = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ["admin", "stats"] });
+    void qc.invalidateQueries({ queryKey: ["admin", "activity-feed"] });
+  }, [qc]);
 
-  const refresh = useCallback(async () => {
+  const handleManualRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await qc.invalidateQueries({ queryKey: ["admin"] });
@@ -276,7 +280,7 @@ export default function AdminDashboardPage() {
           <QuickAction href="/admin/system" icon={Zap} label="System" shortcut="S" />
           <button
             type="button"
-            onClick={() => { void refresh(); }}
+            onClick={() => { void handleManualRefresh(); }}
             disabled={refreshing}
             className="btn-premium px-3 py-1.5 rounded-lg bg-surface border border-border text-xs font-bold text-muted-foreground hover:text-foreground hover:border-rose-500/30 transition-all flex items-center gap-1.5 shrink-0 disabled:opacity-60"
             title="Refresh all data"
