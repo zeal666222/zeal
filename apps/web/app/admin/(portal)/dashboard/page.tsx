@@ -200,9 +200,15 @@ export default function AdminDashboardPage() {
     setRevenueHistory([...revenueHistory.slice(-23), liveRevenue]);
   }
 
-  const refresh = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ["admin", "stats"] });
-    void qc.invalidateQueries({ queryKey: ["admin", "activity-feed"] });
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+    } finally {
+      setTimeout(() => setRefreshing(false), 350);
+    }
   }, [qc]);
   useChannel<BroadcastChange>({
     channel: channels.adminBookings(),
@@ -269,11 +275,13 @@ export default function AdminDashboardPage() {
           <QuickAction href="/admin/settings/api-keys" icon={ShieldCheck} label="API Keys" shortcut="K" />
           <QuickAction href="/admin/system" icon={Zap} label="System" shortcut="S" />
           <button
-            onClick={refresh}
-            className="btn-premium px-3 py-1.5 rounded-lg bg-surface border border-border text-xs font-bold text-muted-foreground hover:text-foreground hover:border-rose-500/30 transition-all flex items-center gap-1.5 shrink-0"
+            type="button"
+            onClick={() => { void refresh(); }}
+            disabled={refreshing}
+            className="btn-premium px-3 py-1.5 rounded-lg bg-surface border border-border text-xs font-bold text-muted-foreground hover:text-foreground hover:border-rose-500/30 transition-all flex items-center gap-1.5 shrink-0 disabled:opacity-60"
             title="Refresh all data"
           >
-            <RefreshCw size={12} /> Refresh
+            <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} /> Refresh
           </button>
         </div>
       </div>
