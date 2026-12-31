@@ -34,9 +34,30 @@ const RING = 1024;
 const buf: AiSample[] = [];
 let head = 0;
 
+import { createAdminClient } from "@zeal/database/server";
+
 export function recordAi(sample: AiSample): void {
   if (buf.length < RING) buf.push(sample);
   else { buf[head] = sample; head = (head + 1) % RING; }
+
+  // Best-effort persistence for serverless deployments (Vercel).
+  // Never blocks or throws on chat execution.
+  if (typeof process !== "undefined" && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const tpotMs =
+      sample.tokens > 1 ? Math.max(0, Math.round((sample.totalMs - sample.ttftMs) / (sample.tokens - 1))) : 0;
+    void (async () => {
+      const admin = createAdminClient();
+      await admin.from("AIUsageMetric").insert({
+        provider: sample.provider || "unknown",
+        consultantId: sample.consultantId || null,
+        ttftMs: Math.max(0, Math.round(sample.ttftMs)),
+        totalMs: Math.max(0, Math.round(sample.totalMs)),
+        tpotMs,
+        cacheHit: Boolean(sample.cached),
+        isError: !sample.ok,
+      });
+    })().catch(() => {});
+  }
 }
 
 function pct(values: number[], p: number): number {
