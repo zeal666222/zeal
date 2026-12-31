@@ -64,13 +64,59 @@ export async function loadPersona(
   env: Env,
   consultantId: string,
 ): Promise<PersonaContext | null> {
-  const row = await env.DB.prepare(
+  let row = await env.DB.prepare(
     `SELECT id, name, category, bio, specialties, languages, persona,
             is_paid, per_minute_rate, safety_level,
             banned_patterns, is_active, location, country,
             religion, lineage, native_language, gender
      FROM ai_consultant WHERE id = ? AND is_active = 1`
   ).bind(consultantId).first<ConsultantRow>();
+
+  // Fallback to Supabase AIConsultant so newly created consultants (not yet synced to D1) can chat immediately.
+  if (!row && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const baseUrl = env.SUPABASE_URL.trim().replace(/\/+$/, "");
+      const url = `${baseUrl}/rest/v1/AIConsultant?id=eq.${encodeURIComponent(consultantId)}&isActive=eq.true&select=*&limit=1`;
+      const res = await fetch(url, {
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY.trim(),
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY.trim()}`,
+        },
+      });
+      if (res.ok) {
+        const list = (await res.json()) as Array<Record<string, unknown>>;
+        const sup = list[0];
+        if (sup && typeof sup.id === "string") {
+          row = {
+            id: sup.id,
+            name: String(sup.name ?? "AI Consultant"),
+            category: String(sup.category ?? "ASTROLOGER"),
+            bio: typeof sup.bio === "string" ? sup.bio : "",
+            specialties: JSON.stringify(Array.isArray(sup.specialties) ? sup.specialties : []),
+            languages: JSON.stringify(Array.isArray(sup.languages) ? sup.languages : ["English"]),
+            persona: typeof sup.persona === "string"
+              ? sup.persona
+              : typeof sup.systemPrompt === "string"
+                ? sup.systemPrompt
+                : null,
+            is_paid: sup.isPaid ? 1 : 0,
+            per_minute_rate: Number(sup.perMinuteRate ?? 0),
+            safety_level: "STANDARD",
+            banned_patterns: "[]",
+            is_active: 1,
+            location: typeof sup.location === "string" ? sup.location : null,
+            country: null,
+            religion: null,
+            lineage: null,
+            native_language: null,
+            gender: null,
+          };
+        }
+      }
+    } catch {
+      console.warn("[persona-loader] Supabase fallback lookup failed");
+    }
+  }
 
   if (!row) return null;
 
