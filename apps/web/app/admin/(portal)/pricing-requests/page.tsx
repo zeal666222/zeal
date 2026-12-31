@@ -88,7 +88,7 @@ export default function PricingRequestsPage() {
           <Tag size={22} className="text-[var(--color-primary)]" /> Pricing Requests
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Consultants submit rate changes. Only SUPER_ADMIN can approve.
+          Review and approve rate change requests submitted by consultants. Super Admin approval is required.
         </p>
       </div>
 

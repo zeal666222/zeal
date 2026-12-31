@@ -95,7 +95,7 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link href="/ai-astrologers" className="hover:text-[var(--color-primary)] font-semibold text-[var(--color-primary)] transition-colors">
-                  38 AI Astrologers 24/7 &rarr;
+                  44 AI Astrologers 24/7 &rarr;
                 </Link>
               </li>
             </ul>

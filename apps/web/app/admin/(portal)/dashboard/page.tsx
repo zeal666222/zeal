@@ -518,7 +518,7 @@ export default function AdminDashboardPage() {
               )}
               {stats.pendingVerifications === 0 && stats.liveSessions === 0 && (
                 <div className="text-center py-4 text-xs text-muted-foreground">
-                  All clear --- no pending actions
+                  All clear — no pending actions
                 </div>
               )}
             </div>

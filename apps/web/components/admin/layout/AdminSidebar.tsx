@@ -7,8 +7,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState, useMemo } from "react";
 import {
   BarChart3, Activity, Bot, Calendar, ChevronDown, CreditCard, Eye, Flag,
-  Globe, Heart, Key, LayoutDashboard, LogOut, Megaphone, Menu, Radio, Scale,
-  Settings, Shield, Tag, UserCog, UserPlus, Users, Wallet, X, Zap,
+  Globe, Grid3X3, Heart, Key, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Menu, MessageSquare, Radio, Scale,
+  Settings, Shield, Star, Tag, UserCog, UserPlus, Users, Wallet, X, Zap,
 } from "lucide-react";
 import { cn, ZealMark } from "@zeal/ui";
 import { useAuth } from "@/components/admin/providers/SupabaseAuthProvider";
@@ -49,10 +49,13 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { icon: Users, label: "Users", href: "/admin/users", minRole: "ADMIN" },
       { icon: UserCog, label: "Consultants", href: "/admin/consultants", minRole: "ADMIN" },
+      { icon: Bot, label: "AI Consultants", href: "/admin/ai-consultants", minRole: "ADMIN" },
       { icon: Globe, label: "Subdomains", href: "/admin/subdomains", minRole: "ADMIN" },
       { icon: Shield, label: "Verification", href: "/admin/verification", minRole: "ADMIN" },
       { icon: Flag, label: "Content", href: "/admin/content", minRole: "SUPPORT" },
       { icon: Calendar, label: "Bookings", href: "/admin/bookings", minRole: "SUPPORT" },
+      { icon: Grid3X3, label: "Services", href: "/admin/services", minRole: "ADMIN" },
+      { icon: Star, label: "Reviews", href: "/admin/reviews", minRole: "SUPPORT" },
     ],
   },
   {
@@ -67,6 +70,8 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Communication",
     items: [
       { icon: Megaphone, label: "Broadcast", href: "/admin/broadcast", minRole: "ADMIN" },
+      { icon: MessageSquare, label: "Chats", href: "/admin/chats", minRole: "SUPPORT" },
+      { icon: LifeBuoy, label: "Support", href: "/admin/support", minRole: "SUPPORT" },
       { icon: Scale, label: "Moderation", href: "/admin/moderation", minRole: "SUPPORT" },
     ],
   },
@@ -125,9 +130,9 @@ export function AdminSidebar({ role: roleProp }: { role?: AdminRole } = {}) {
   const handleLogout = () => signOutAndRedirect("/admin/login");
 
   const content = (
-    <div className="flex flex-col h-full bg-surface/95 backdrop-blur-xl">
+    <div className="flex flex-col h-full min-h-0 bg-surface/95 backdrop-blur-xl">
       {/* Logo */}
-      <div className="flex items-center justify-between h-16 px-5 border-b border-border/50">
+      <div className="flex items-center justify-between h-16 px-5 border-b border-border/50 shrink-0">
         <Link href="/admin/dashboard" className="flex items-center gap-2.5 group">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center">
             <ZealMark size={32} />
@@ -151,7 +156,7 @@ export function AdminSidebar({ role: roleProp }: { role?: AdminRole } = {}) {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1 scrollbar-thin overscroll-contain">
+      <nav className="flex-1 min-h-0 overflow-y-auto py-4 px-3 space-y-1 scrollbar-thin overscroll-contain">
         {filteredGroups.map((group) => {
           const isCollapsed = collapsedGroups[group.label] ?? false;
           const hasActive = group.items.some(
@@ -232,7 +237,7 @@ export function AdminSidebar({ role: roleProp }: { role?: AdminRole } = {}) {
       </nav>
 
       {/* User section */}
-      <div className="p-3 border-t border-border/50 space-y-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="p-3 border-t border-border/50 space-y-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 bg-surface/95">
         {/* Notification count */}
         {unreadCount > 0 && (
           <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
@@ -307,7 +312,7 @@ export function AdminSidebar({ role: roleProp }: { role?: AdminRole } = {}) {
               animate={{ x: 0 }}
               exit={{ x: -280 }}
               transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="lg:hidden fixed top-0 left-0 z-50 w-[280px] h-screen bg-surface border-r border-border"
+              className="lg:hidden fixed top-0 left-0 z-50 w-[280px] h-[100dvh] bg-surface border-r border-border flex flex-col overflow-hidden"
             >
               {content}
             </motion.aside>

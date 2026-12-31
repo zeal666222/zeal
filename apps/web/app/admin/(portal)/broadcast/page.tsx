@@ -17,17 +17,33 @@ export default function AdminBroadcastPage() {
   const [result, setResult] = useState<string | null>(null);
   const [counts, setCounts] = useState<{ all: number; users: number; consultants: number } | null>(null);
   const [recipients, setRecipients] = useState<Array<{ id: string; name: string; role: string }>>([]);
+  const [loadingAudience, setLoadingAudience] = useState(true);
+  const [audienceError, setAudienceError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    setLoadingAudience(true);
+    setAudienceError(null);
     fetch(`/api/admin/broadcast?segment=${encodeURIComponent(segment)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(typeof data?.error === "string" ? data.error : `Failed to load recipients (HTTP ${res.status})`);
+        }
+        return data;
+      })
       .then((data) => {
         if (!active || !data) return;
         if (data.counts) setCounts(data.counts);
         if (Array.isArray(data.recipients)) setRecipients(data.recipients);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!active) return;
+        setAudienceError(err instanceof Error ? err.message : "Failed to load recipients");
+      })
+      .finally(() => {
+        if (active) setLoadingAudience(false);
+      });
     return () => {
       active = false;
     };
@@ -125,9 +141,17 @@ export default function AdminBroadcastPage() {
 
         <div className="rounded-xl bg-surface border border-border p-3">
           <p className="text-xs font-medium text-muted-foreground mb-2">
-            Recipients ({recipients.length}{counts && counts[segment as keyof typeof counts] > recipients.length ? ` of ${counts[segment as keyof typeof counts]}` : ""})
+            {loadingAudience
+              ? "Loading recipients…"
+              : `Recipients (${recipients.length}${counts && counts[segment as keyof typeof counts] > recipients.length ? ` of ${counts[segment as keyof typeof counts]}` : ""})`}
           </p>
-          {recipients.length === 0 ? (
+          {audienceError ? (
+            <p className="text-xs text-rose-500">{audienceError}</p>
+          ) : loadingAudience ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground/70">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Fetching audience…
+            </div>
+          ) : recipients.length === 0 ? (
             <p className="text-xs text-muted-foreground/70">No recipients found for this audience.</p>
           ) : (
             <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
