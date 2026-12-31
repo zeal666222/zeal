@@ -181,20 +181,20 @@ export default function AdminSubdomainsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-4 rounded-2xl bg-surface border border-border">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Total Consultants</p>
-          <p className="text-2xl font-black text-foreground mt-1">{consultants.length}</p>
+          <p className="text-2xl font-black text-foreground mt-1">{loading ? "—" : consultants.length}</p>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">With Subdomain</p>
-          <p className="text-2xl font-black text-purple-500 mt-1">{withSubdomain}</p>
+          <p className="text-2xl font-black text-purple-500 mt-1">{loading ? "—" : withSubdomain}</p>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Active Pages</p>
-          <p className="text-2xl font-black text-emerald-500 mt-1">{active}</p>
+          <p className="text-2xl font-black text-emerald-500 mt-1">{loading ? "—" : active}</p>
         </div>
         <div className="p-4 rounded-2xl bg-surface border border-border">
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Coverage</p>
           <p className="text-2xl font-black text-amber-500 mt-1">
-            {consultants.length > 0 ? Math.round((withSubdomain / consultants.length) * 100) : 0}%
+            {loading ? "—" : `${consultants.length > 0 ? Math.round((withSubdomain / consultants.length) * 100) : 0}%`}
           </p>
         </div>
       </div>

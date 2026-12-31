@@ -93,7 +93,7 @@ export default function AdminBookingsPage() {
         <div>
           <h1 className="text-2xl lg:text-3xl font-black text-foreground">Bookings</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {total.toLocaleString()} booking{total !== 1 ? "s" : ""}
+            {isLoading ? "Loading bookings…" : `${total.toLocaleString()} booking${total !== 1 ? "s" : ""}`}
           </p>
         </div>
         <div className="flex items-center gap-2">

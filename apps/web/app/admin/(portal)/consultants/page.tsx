@@ -69,7 +69,7 @@ export default function ConsultantsPage() {
         <div>
           <h1 className="text-2xl lg:text-3xl font-black text-foreground">Consultants</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {filtered.length} verified guide{filtered.length !== 1 ? "s" : ""} on the platform
+            {isLoading ? "Loading consultants…" : `${filtered.length} verified guide${filtered.length !== 1 ? "s" : ""} on the platform`}
           </p>
         </div>
       </div>

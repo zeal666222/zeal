@@ -5,6 +5,8 @@ import { createAdminClient, createServerClientFromCookies } from "@zeal/database
 import { createRazorpayOrder, getPublicKeyId, hasRazorpayCredentials } from "@/lib/wallet/instamojo";
 import { feeRate, getPlatformSettings } from "@/lib/config/platform-settings";
 import { isPaymentMaintenance, paymentMaintenanceResponse } from "@/lib/config/payment-maintenance";
+import { isVapidConfigured } from "@/lib/notifications/web-push";
+import { sendPushToUser } from "@/lib/notifications/web-push-provider";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
 
   const { data: consultantRaw, error: lookupError } = await admin
     .from("Consultant")
-    .select('id, "perMinuteRate", "chatRate", "audioRate", "videoRate", "physicalRate", "isActive", status')
+    .select('id, "userId", "perMinuteRate", "chatRate", "audioRate", "videoRate", "physicalRate", "isActive", status')
     .eq("id", consultantId)
     .maybeSingle();
 
@@ -47,6 +49,7 @@ export async function POST(req: Request) {
   }
   const c = consultantRaw as {
     id: string;
+    userId: string | null;
     perMinuteRate: number;
     chatRate: number | null;
     audioRate: number | null;
@@ -127,6 +130,35 @@ export async function POST(req: Request) {
     p_booking_id: bookingId, p_user_id: user.id, p_order_id: order.id, p_amount: order.amount, p_currency: order.currency,
   });
   if (storeError || stored?.success !== true) return incomplete();
+
+  // Notify the consultant (in-app + Web Push when offline) without blocking checkout.
+  if (c.userId) {
+    const slotLabel = new Date(scheduledAt).toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    const message = `New ${serviceType} booking (${durationMinutes} min) requested for ${slotLabel}.`;
+    void (async () => {
+      await admin.from("Notification").insert({
+        userId: c.userId,
+        type: "booking",
+        message,
+        actorId: user.id,
+        read: false,
+      });
+      if (isVapidConfigured()) {
+        await sendPushToUser(admin, c.userId as string, {
+          title: "New Booking Request",
+          body: message,
+          url: "/admin/consultant/bookings",
+          tag: `booking-${bookingId}`,
+        });
+      }
+    })().catch((err) => {
+      console.warn("[instamojo] consultant booking notification failed:", err);
+    });
+  }
 
   return NextResponse.json({
     bookingId, orderId: order.id, amount: order.amount, currency: order.currency, keyId: getPublicKeyId(),

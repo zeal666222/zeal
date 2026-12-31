@@ -117,49 +117,19 @@ export function BrandLoader({
     );
   }
 
-  if (variant === "cards") {
+  if (variant === "cards" || variant === "chat-bubble" || variant === "profile") {
     return (
       <div
-        className={cn("brand-loader brand-loader--page", className)}
+        className={cn("min-h-[50vh] flex flex-col items-center justify-center gap-3 px-4", className)}
         style={style}
         role="status"
         aria-live="polite"
         aria-busy="true"
       >
-        <Shell size={54} label={label ?? "Summoning the cosmos…"} />
-        <div className="brand-loader__grid">
-          <Cards count={count} />
-        </div>
-      </div>
-    );
-  }
-
-  if (variant === "chat-bubble") {
-    return (
-      <div
-        className={cn("brand-loader brand-loader--page", className)}
-        style={style}
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-      >
-        <Shell size={54} label={label ?? "Opening the reading room…"} />
-        <Bubbles />
-      </div>
-    );
-  }
-
-  if (variant === "profile") {
-    return (
-      <div
-        className={cn("brand-loader brand-loader--page", className)}
-        style={style}
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-      >
-        <Shell size={54} label={label} />
-        <ProfileSkeleton />
+        <div className="w-8 h-8 rounded-full border-2 border-[var(--color-primary)]/25 border-t-[var(--color-primary)] animate-spin" />
+        <p className="text-xs font-medium tracking-wide text-[var(--color-muted-foreground)]">
+          Loading…
+        </p>
       </div>
     );
   }

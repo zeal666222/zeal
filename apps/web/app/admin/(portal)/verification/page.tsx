@@ -122,7 +122,7 @@ export default function AdminVerificationPage() {
           <Shield className="w-6 h-6 text-[var(--color-primary)]" /> Verification Queue
         </h1>
         <p className="text-sm text-[var(--color-muted-foreground)] mt-1">
-          {pending.length} applicant{pending.length !== 1 ? "s" : ""} awaiting review
+          {isLoading ? "Loading applicants…" : `${pending.length} applicant${pending.length !== 1 ? "s" : ""} awaiting review`}
         </p>
       </div>
 
