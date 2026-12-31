@@ -98,8 +98,12 @@ export default function AdminAiConsultantsPage() {
         : `/api/admin/ai-consultants`;
       const method = editingId ? "PUT" : "POST";
       const payload = editingId
-        ? form
-        : { ...form, systemPrompt: form.systemPrompt || `You are ${form.name}, an expert ${form.category} consultant on Zeal. Speak with warmth, authority, and practical insight.` };
+        ? { ...form, perMinuteRate: Number.isFinite(Number(form.perMinuteRate)) ? Math.max(0, Math.round(Number(form.perMinuteRate))) : 0 }
+        : {
+            ...form,
+            perMinuteRate: Number.isFinite(Number(form.perMinuteRate)) ? Math.max(0, Math.round(Number(form.perMinuteRate))) : 0,
+            systemPrompt: form.systemPrompt?.trim() || `You are ${form.name}, an expert ${form.category} consultant on Zeal. Speak with warmth, authority, and practical insight.`,
+          };
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -128,11 +132,24 @@ export default function AdminAiConsultantsPage() {
   };
 
   const deactivate = async (id: string) => {
+    const target = items.find((c) => c.id === id);
+    const permanent = target?.isActive === false;
     setDeactivating(true);
     try {
-      const res = await fetch(`/api/admin/ai-consultants/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Deactivate failed");
-      toast({ title: "AI consultant deactivated", variant: "success" });
+      const url = permanent
+        ? `/api/admin/ai-consultants/${id}?permanent=1`
+        : `/api/admin/ai-consultants/${id}`;
+      const res = await fetch(url, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const rawErr = (err as { error?: string | { message?: string } }).error;
+        const msg = typeof rawErr === "string" ? rawErr : rawErr?.message || (permanent ? "Delete failed" : "Deactivate failed");
+        throw new Error(msg);
+      }
+      toast({
+        title: permanent ? "AI consultant permanently deleted" : "AI consultant deactivated",
+        variant: "success",
+      });
       await refetch();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "Failed", variant: "destructive" });
@@ -208,12 +225,13 @@ export default function AdminAiConsultantsPage() {
                   className="flex-1 flex items-center justify-center gap-1 py-2 rounded-lg bg-surface-raised hover:bg-surface-overlay text-muted-foreground text-xs font-bold">
                   <Edit3 size={11} /> Edit
                 </button>
-                {c.isActive && (
-                  <button onClick={() => setDeactivateId(c.id)}
-                    className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold">
-                    <Trash2 size={11} />
-                  </button>
-                )}
+                <button
+                  onClick={() => setDeactivateId(c.id)}
+                  title={c.isActive ? "Deactivate AI consultant" : "Delete AI consultant permanently"}
+                  className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold"
+                >
+                  <Trash2 size={11} />
+                </button>
               </div>
             </motion.div>
           ))}
@@ -304,19 +322,29 @@ export default function AdminAiConsultantsPage() {
         )}
       </AnimatePresence>
 
-      <ConfirmDialog
-        open={deactivateId !== null}
-        onOpenChange={(open) => { if (!open) setDeactivateId(null); }}
-        title="Deactivate this AI consultant?"
-        description="Conversation history is preserved. The consultant stops appearing in new sessions."
-        confirmLabel="Deactivate"
-        destructive
-        loading={deactivating}
-        onConfirm={async () => {
-          if (deactivateId) await deactivate(deactivateId);
-          setDeactivateId(null);
-        }}
-      />
+      {(() => {
+        const target = items.find((c) => c.id === deactivateId);
+        const permanent = target?.isActive === false;
+        return (
+          <ConfirmDialog
+            open={deactivateId !== null}
+            onOpenChange={(open) => { if (!open) setDeactivateId(null); }}
+            title={permanent ? "Delete this AI consultant permanently?" : "Deactivate this AI consultant?"}
+            description={
+              permanent
+                ? "This permanently removes the AI consultant profile and its shadow account. This cannot be undone."
+                : "Conversation history is preserved. The consultant stops appearing in new sessions."
+            }
+            confirmLabel={permanent ? "Delete permanently" : "Deactivate"}
+            destructive
+            loading={deactivating}
+            onConfirm={async () => {
+              if (deactivateId) await deactivate(deactivateId);
+              setDeactivateId(null);
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }

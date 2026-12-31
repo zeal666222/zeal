@@ -38,7 +38,7 @@ const CreateSchema = z.object({
   persona: z.string().max(2000).optional().nullable(),
   systemPrompt: z.string().max(4000).optional().default(""),
   isPaid: z.boolean().default(false),
-  perMinuteRate: z.number().int().min(0).max(500).default(0),
+  perMinuteRate: z.coerce.number().int().min(0).max(500).default(0),
   isFeatured: z.boolean().default(false),
   specialties: z.array(z.string()).max(20).default([]),
   languages: z.array(z.string()).max(20).default(["English"]),
@@ -66,6 +66,7 @@ export const POST = withErrorHandler(async (req: Request) => {
 
   const userRow = await safeQuery<{ id: string }>(
     admin.from("User").insert({
+      id: crypto.randomUUID(),
       email: `${username}@ai.zeal.local`, username, name: data.name, avatar: data.avatar,
       // The AI consultant's city lives on the shadow "User" row — AIConsultant
       // has no location column, and persona-loader reads it from here.

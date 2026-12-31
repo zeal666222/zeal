@@ -1487,7 +1487,7 @@ export async function handleAIChat(params: ChatHandlerParams): Promise<ChatHandl
             const started = generationStarted ?? t0;
             const ended = upstreamEnded ?? performance.now();
             const timing = { ttftMs: (upstreamFirst ?? ended) - started, totalMs: ended - started };
-            recordAiMetric({ consultant: persona.id, provider, ...timing, tokens: outputTokens, ok: providerCompleted });
+            recordAiMetric({ consultant: persona.id, provider, ...timing, tokens: outputTokens, ok: providerCompleted }, env);
           }
           write({ stageDone: true });
         }

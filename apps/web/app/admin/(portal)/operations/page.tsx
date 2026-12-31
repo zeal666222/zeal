@@ -188,9 +188,20 @@ export default function AdminOperationsPage() {
         <StatusCard
           label="Chat Worker"
           icon={Server}
-          status={!data ? "idle" : data.worker.status === "ok" ? "ok" : data.worker.status === "down" ? "down" : "warn"}
+          status={
+            !data
+              ? "idle"
+              : data.worker.status === "down"
+                ? "down"
+                : data.worker.status === "unconfigured" || data.worker.latencyMs > 1500
+                  ? "warn"
+                  : "ok"
+          }
           primary={!data ? "—" : data.worker.status === "ok" ? `${data.worker.latencyMs}ms` : data.worker.status === "unconfigured" ? "Not configured" : "Down"}
-          secondary={data?.worker.error}
+          secondary={
+            data?.worker.error ??
+            (data?.worker.status === "ok" && data.worker.latencyMs > 1500 ? "Degraded latency (>1.5s)" : undefined)
+          }
         />
         <StatusCard
           label="Realtime"
@@ -222,12 +233,12 @@ export default function AdminOperationsPage() {
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-5">
             {[
-              { label: "Samples", value: ai ? String(ai.samples) : "—" },
-              { label: "TTFT p50", value: ai ? `${Math.round(ai.ttft.p50)}ms` : "—" },
-              { label: "TTFT p95", value: ai ? `${Math.round(ai.ttft.p95)}ms` : "—" },
-              { label: "TTFT p99", value: ai ? `${Math.round(ai.ttft.p99)}ms` : "—" },
-              { label: "TPOT p95", value: ai ? `${Math.round(ai.tpot.p95)}ms` : "—" },
-              { label: "Cache hit", value: ai ? fmtPct(ai.cacheHitRate) : "—" },
+              { label: "Samples", value: ai && ai.samples > 0 ? String(ai.samples) : "—" },
+              { label: "TTFT p50", value: ai && ai.samples > 0 ? `${Math.round(ai.ttft.p50)}ms` : "—" },
+              { label: "TTFT p95", value: ai && ai.samples > 0 ? `${Math.round(ai.ttft.p95)}ms` : "—" },
+              { label: "TTFT p99", value: ai && ai.samples > 0 ? `${Math.round(ai.ttft.p99)}ms` : "—" },
+              { label: "TPOT p95", value: ai && ai.samples > 0 ? `${Math.round(ai.tpot.p95)}ms` : "—" },
+              { label: "Cache hit", value: ai && ai.samples > 0 ? fmtPct(ai.cacheHitRate) : "—" },
             ].map((m) => (
               <div key={m.label} className="rounded-xl bg-surface-raised/40 border border-border/30 p-2.5">
                 <p className="text-sm font-black text-foreground tabular-nums truncate">{m.value}</p>
@@ -303,7 +314,7 @@ export default function AdminOperationsPage() {
               )}
             </div>
             {(data?.audit ?? []).length === 0 ? (
-              <p className="text-xs text-muted-foreground py-3">No admin activity recorded yet.</p>
+              <p className="text-xs text-muted-foreground py-3">No failed admin actions recorded yet.</p>
             ) : (
               <div className="space-y-1.5 max-h-80 overflow-y-auto scrollbar-thin pr-1">
                 {(data?.audit ?? []).map((a) => (

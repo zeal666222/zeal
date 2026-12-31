@@ -25,6 +25,20 @@ function subscribe(notify: () => void) {
 const getSnapshot = () => toasts;
 const getServerSnapshot = () => null;
 
+function safeText(value: unknown, fallback = "Something went wrong"): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed && trimmed !== "[object Object]" ? trimmed : fallback;
+  }
+  if (value instanceof Error) return safeText(value.message, fallback);
+  if (value && typeof value === "object") {
+    const obj = value as { message?: unknown; error?: unknown };
+    if (typeof obj.message === "string") return safeText(obj.message, fallback);
+    if (obj.error !== undefined) return safeText(obj.error, fallback);
+  }
+  return fallback;
+}
+
 export function toast({
   title,
   description,
@@ -35,7 +49,9 @@ export function toast({
   variant?: 'default' | 'destructive' | 'success';
 }) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  toasts = [...toasts, { id, title, description, variant }];
+  const safeTitle = safeText(title, variant === 'destructive' ? 'Action failed' : 'Done');
+  const safeDesc = description !== undefined ? safeText(description, '') || undefined : undefined;
+  toasts = [...toasts, { id, title: safeTitle, description: safeDesc, variant }];
   emit();
   setTimeout(() => {
     toasts = toasts.filter((t) => t.id !== id);

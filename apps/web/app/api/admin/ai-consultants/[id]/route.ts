@@ -70,11 +70,26 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   return NextResponse.json({ consultant: data });
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const guard = await requireAdminAPI("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
   const { admin, userId: adminId } = guard;
   const { id } = await params;
+  const permanent = new URL(req.url).searchParams.get("permanent") === "1";
+
+  if (permanent) {
+    const { error: aiErr } = await admin.from("AIConsultant").delete().eq("id", id);
+    if (aiErr) return NextResponse.json({ error: aiErr.message }, { status: 500 });
+    await admin.from("Wallet").delete().eq("userId", id);
+    await admin.from("User").delete().eq("id", id).eq("role", "AI");
+
+    await logAdminAction(admin, {
+      adminId, action: "AI_CONSULTANT_DELETE", targetType: "ai_consultant",
+      targetId: id, metadata: { permanent: true },
+    });
+
+    return NextResponse.json({ success: true, id, permanent: true });
+  }
 
   // Soft delete — preserves conversation history
   const { error } = await admin
