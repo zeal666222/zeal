@@ -43,10 +43,14 @@ const styleOf = (text) => sections(text)["INDIVIDUAL STYLE"];
 const MARKER = (version) => "\n\nPersona version: " + version + "\n";
 const unmarked = (text, version) => text.replace(MARKER(version), "\n");
 
-test("unset and \"9d1-v1\" are unchanged; \"9j-v1\" keeps the six pilots exactly as \"9d1-v1\"", () => {
+test("unset and \"9d1-v1\" are unchanged except scoped ai-astro-devika; \"9j-v1\" keeps the six pilots exactly as \"9d1-v1\"", () => {
   for (const { id } of drafts) {
     assert.equal(system("9d1-v1", id), system(undefined, id), id);
-    assert.doesNotMatch(system(undefined, id), /Persona version/u, id);
+    if (id === "ai-astro-devika") {
+      assert.ok(system(undefined, id).includes(MARKER("9j-v1")), id);
+    } else {
+      assert.doesNotMatch(system(undefined, id), /Persona version/u, id);
+    }
   }
   for (const id of PILOTS) {
     assert.equal(system("9j-v1", id), system("9d1-v1", id), id);
@@ -69,23 +73,25 @@ test("\"9j-v1\": each of the 38 other consultants speaks with its own reviewed v
     assert.equal(sections(prompt)["AI IDENTITY"], sections(system(undefined, entry.id))["AI IDENTITY"], entry.id);
     assert.ok(sections(prompt)["AI IDENTITY"].includes(entry.displayName), entry.id);
   }
-  // Four generic style sentences before; one style per consultant now.
+  // Four generic style sentences plus scoped ai-astro-devika before; one style per consultant now.
   const before = new Set(drafts.map(({ id }) => styleOf(system(undefined, id))));
   const after = new Set(consultants.map(({ id }) => styleOf(system("9j-v1", id))));
-  assert.ok(before.size <= 4, `${before.size} styles before`);
+  assert.ok(before.size <= 5, `${before.size} styles before`);
   assert.equal(after.size, 44);
 });
 
 test("\"9j-v1\" never touches safety: every shared section is byte-identical and still in the same order", () => {
   for (const entry of drafts) {
-    const off = sections(system(undefined, entry.id));
+    const off = sections(entry.id === "ai-astro-devika"
+      ? unmarked(system(undefined, entry.id), "9j-v1")
+      : system(undefined, entry.id));
     const on = sections(unmarked(system("9j-v1", entry.id), "9j-v1"));
     assert.deepEqual(Object.keys(on), Object.keys(off), entry.id);
     assert.equal(Object.keys(on)[0], "PLATFORM SAFETY AND PRIVACY", entry.id);
     for (const key of Object.keys(off)) {
       if (key === "SUPPORTED CAPABILITIES") {
         // The consultant's own limits are added after the shared capability rule, never in its place.
-        assert.ok(on[key].startsWith(off[key] + " "), entry.id);
+        assert.ok(entry.id === "ai-astro-devika" ? on[key] === off[key] : on[key].startsWith(off[key] + " "), entry.id);
       } else if (key === "CATEGORY EXPERTISE") {
         // The category's own rule line stays first and unchanged.
         assert.equal(on[key].split("\n")[1], off[key].split("\n")[1], entry.id);

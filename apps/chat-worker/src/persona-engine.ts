@@ -135,20 +135,25 @@ const NATURAL_DELIVERY = "Keep replies short, about three to six sentences, unle
  *  "9j-v1": the same six pilots, unchanged, plus each other consultant's reviewed draft voice, method and limits. */
 export const PERSONA_VERSIONS = [PILOT_VERSION, DRAFT_PERSONA_VERSION] as const;
 
-/** A consultant's own draft persona, active only under "9j-v1" and only for its own catalogue category. */
-export function draftPersona(input: Pick<PersonaInput, "id" | "category" | "pilotVersion">) {
-  if (input.pilotVersion !== DRAFT_PERSONA_VERSION || Object.hasOwn(pilotPersonas, input.id)) return undefined;
+/** Consultants explicitly approved to run their reviewed draft persona without enabling global "9j-v1". */
+const SCOPED_DRAFT_ACTIVATION = new Set<string>(["ai-astro-devika"]);
+
+/** A consultant's own draft persona, active under "9j-v1" or explicit consultant-scoped activation, and only for its own catalogue category. */
+export function draftPersona(input: Pick<PersonaInput, "id" | "category" | "pilotVersion">, allowScoped = true) {
+  const globallyEnabled = input.pilotVersion === DRAFT_PERSONA_VERSION;
+  const scopedEnabled = allowScoped && SCOPED_DRAFT_ACTIVATION.has(input.id);
+  if ((!globallyEnabled && !scopedEnabled) || Object.hasOwn(pilotPersonas, input.id)) return undefined;
   const draft = personaDraftFor(input.id)?.configuration;
   return draft?.category === input.category ? draft : undefined;
 }
 
 export class PersonaEngine {
-  static build(input: PersonaInput): RoleContract {
+  static build(input: PersonaInput, allowScoped = true): RoleContract {
     const pilot = (input.pilotVersion === PILOT_VERSION || input.pilotVersion === DRAFT_PERSONA_VERSION)
       && Object.hasOwn(pilotPersonas, input.id) ? pilotPersonas[input.id] : undefined;
     const active = pilot?.category === input.category ? pilot : undefined;
     // A draft adds to the shared sections; it never replaces the safety, category, conversation or quality rules.
-    const draft = active ? undefined : draftPersona(input);
+    const draft = active ? undefined : draftPersona(input, allowScoped);
     const role = JSON.stringify(input.category.toLowerCase().replace(/_/g, " "));
     const specialties = input.specialties.slice(0, 5).map((value) => value.slice(0, 90));
     const category = Object.hasOwn(CATEGORY, input.category)
@@ -171,7 +176,7 @@ export class PersonaEngine {
       ...(active ? [`Persona version: ${PILOT_VERSION}`] : draft ? [`Persona version: ${DRAFT_PERSONA_VERSION}`] : []),
     ].join("\n\n");
     const personaBytes = active || draft
-      ? jsonBytes(systemPrompt) - jsonBytes(PersonaEngine.build({ ...input, pilotVersion: undefined }).systemPrompt) : 0;
+      ? jsonBytes(systemPrompt) - jsonBytes(PersonaEngine.build({ ...input, pilotVersion: undefined }, false).systemPrompt) : 0;
     return { systemPrompt, ...(active ? { pilotVersion: PILOT_VERSION } : {}), ...(personaBytes ? { personaBytes } : {}) };
   }
 
