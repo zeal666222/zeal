@@ -25,13 +25,18 @@ export const GET = withErrorHandler(async () => {
   );
 });
 
+const AvatarSchema = z.string().refine(
+  (v) => v.startsWith("/") || /^https?:\/\//i.test(v),
+  "Avatar must be a valid URL or relative path",
+);
+
 const CreateSchema = z.object({
   name: z.string().min(2).max(80),
-  avatar: z.string().url(),
+  avatar: AvatarSchema,
   category: z.string().min(2).max(64),
-  bio: z.string().max(1000),
+  bio: z.string().max(1000).default(""),
   persona: z.string().max(2000).optional().nullable(),
-  systemPrompt: z.string().min(20).max(4000),
+  systemPrompt: z.string().min(1).max(4000),
   isPaid: z.boolean().default(false),
   perMinuteRate: z.number().int().min(0).max(500).default(0),
   isFeatured: z.boolean().default(false),
