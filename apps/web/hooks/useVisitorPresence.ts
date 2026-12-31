@@ -53,22 +53,34 @@ export function useVisitorPresence(identity: VisitorIdentity | null): void {
 
   // Presence auto-expires when the socket closes, but a hidden tab keeps the
   // socket open forever — untrack on hidden so "active" means actually looking.
+  // Refresh `onlineAt` every 30s while visible and immediately on network reconnect.
   useEffect(() => {
     if (!key) return;
+    const sendPresence = () => {
+      track({
+        path: pathname,
+        name,
+        avatar,
+        onlineAt: new Date().toISOString(),
+      });
+    };
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        track({
-          path: pathname,
-          name,
-          avatar,
-          onlineAt: new Date().toISOString(),
-        });
+        sendPresence();
       } else {
         untrack();
       }
     };
     onVisibility();
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === "visible") sendPresence();
+    }, 30_000);
     document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onVisibility);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onVisibility);
+    };
   }, [pathname, key, name, avatar, track, untrack]);
 }

@@ -15,9 +15,24 @@ const RING = 512;
 const buf: AiSample[] = [];
 let head = 0;
 
-export function record(sample: AiSample): void {
+import { recordWorkerAiUsage, type AiUsageEnv } from "./monitoring/ai-usage";
+
+export function record(sample: AiSample, env?: AiUsageEnv): void {
   if (buf.length < RING) buf.push(sample);
   else { buf[head] = sample; head = (head + 1) % RING; }
+
+  if (env) {
+    const tpotMs =
+      sample.tokens > 1 ? Math.max(0, Math.round((sample.totalMs - sample.ttftMs) / (sample.tokens - 1))) : 0;
+    void recordWorkerAiUsage(env, {
+      provider: sample.provider,
+      consultantId: sample.consultant,
+      ttftMs: sample.ttftMs,
+      totalMs: sample.totalMs,
+      tpotMs,
+      isError: !sample.ok,
+    });
+  }
 }
 
 function pct(values: number[], p: number): number {
