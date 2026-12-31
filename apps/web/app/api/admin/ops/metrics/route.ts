@@ -15,71 +15,71 @@ export async function GET() {
   if (!guard.ok) return guard.response;
   const t0 = Date.now();
 
-  // ─── Database probe ─────────────────────────────────────────────────────
-  const dbStart = Date.now();
-  let db: { status: "ok" | "down"; latencyMs: number; error?: string };
-  try {
-    const probe = createAdminClient();
-    const {error} = await probe.from("User").select("id", {count: "exact", head: true}).limit(1);
-    db = error
-      ? {status: "down", latencyMs: Date.now() - dbStart, error: error.message}
-      : {status: "ok", latencyMs: Date.now() - dbStart};
-  } catch (err) {
-    db = {
-      status: "down",
-      latencyMs: Date.now() - dbStart,
-      error: err instanceof Error ? err.message : "probe failed",
-    };
-  }
-
-  // ─── Chat worker probe ──────────────────────────────────────────────────
-  // fetchChatWorker() resolves CHAT_WORKER_URL or the default production origin
-  // (https://zeal-chat.zeal666-app.workers.dev). Always probe /api/health.
-  let worker: {
-    configured: boolean;
-    status: "ok" | "down" | "unconfigured";
-    latencyMs: number;
-    error?: string;
-    detail?: unknown;
-  };
-  const wStart = Date.now();
-  try {
-    const res = await fetchChatWorker("/api/health", {
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    });
-    let detail: unknown;
-    try { detail = await res.json(); } catch { /* non-JSON health is fine */ }
-    worker = {
-      configured: true,
-      status: res.ok ? "ok" : "down",
-      latencyMs: Date.now() - wStart,
-      detail,
-    };
-  } catch (err) {
-    worker = {
-      configured: true,
-      status: "down",
-      latencyMs: Date.now() - wStart,
-      error: err instanceof Error ? err.message : "worker unreachable",
-    };
-  }
-
-  // ─── Recent admin audit entries (ops feed) ──────────────────────────────
-  const {data: audit} = await guard.admin
-    .from("AdminAuditLog")
-    .select("id, action_name, actor_email, actor_role, target_type, target_id, success, created_at")
-    .order("created_at", {ascending: false})
-    .limit(20);
-
-  // ─── Persistent AI usage telemetry (last 24h) ───────────────────────────
   const since = new Date(Date.now() - 86_400_000).toISOString();
-  const { data: metricRows, error: metricErr } = await guard.admin
-    .from("AIUsageMetric")
-    .select('provider, "consultantId", "ttftMs", "totalMs", "tpotMs", "cacheHit", "isError"')
-    .gte("createdAt", since)
-    .order("createdAt", { ascending: false })
-    .limit(1000);
+
+  // Run all 4 independent probes/queries in parallel instead of sequentially.
+  const [db, worker, auditRes, metricsRes] = await Promise.all([
+    (async (): Promise<{ status: "ok" | "down"; latencyMs: number; error?: string }> => {
+      const dbStart = Date.now();
+      try {
+        const probe = createAdminClient();
+        const { error } = await probe.from("User").select("id", { count: "exact", head: true }).limit(1);
+        return error
+          ? { status: "down", latencyMs: Date.now() - dbStart, error: error.message }
+          : { status: "ok", latencyMs: Date.now() - dbStart };
+      } catch (err) {
+        return {
+          status: "down",
+          latencyMs: Date.now() - dbStart,
+          error: err instanceof Error ? err.message : "probe failed",
+        };
+      }
+    })(),
+    (async (): Promise<{
+      configured: boolean;
+      status: "ok" | "down" | "unconfigured";
+      latencyMs: number;
+      error?: string;
+      detail?: unknown;
+    }> => {
+      const wStart = Date.now();
+      try {
+        const res = await fetchChatWorker("/api/health", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(3000),
+        });
+        let detail: unknown;
+        try { detail = await res.json(); } catch { /* non-JSON health is fine */ }
+        return {
+          configured: true,
+          status: res.ok ? "ok" : "down",
+          latencyMs: Date.now() - wStart,
+          detail,
+        };
+      } catch (err) {
+        return {
+          configured: true,
+          status: "down",
+          latencyMs: Date.now() - wStart,
+          error: err instanceof Error ? err.message : "worker unreachable",
+        };
+      }
+    })(),
+    guard.admin
+      .from("AdminAuditLog")
+      .select("id, action_name, actor_email, actor_role, target_type, target_id, success, created_at")
+      .order("created_at", { ascending: false })
+      .limit(20),
+    guard.admin
+      .from("AIUsageMetric")
+      .select('provider, "consultantId", "ttftMs", "totalMs", "tpotMs", "cacheHit", "isError"')
+      .gte("createdAt", since)
+      .order("createdAt", { ascending: false })
+      .limit(1000),
+  ]);
+
+  const audit = auditRes.data;
+  const { data: metricRows, error: metricErr } = metricsRes;
 
   let ai = snapshotAi();
   if (!metricErr && Array.isArray(metricRows) && metricRows.length > 0) {

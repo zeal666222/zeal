@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { ThemeToggle } from "@zeal/ui";
 import { useAdminStore } from "@/lib/admin/store/adminStore";
@@ -9,10 +11,11 @@ import { AdminCommandMenu } from "@/components/admin/layout/AdminCommandMenu";
 import { cn } from "@zeal/ui";
 import {
   Bell, ChevronRight, Clock, CreditCard, LogOut, MessageSquare,
-  Pencil, Settings, Shield, Sparkles, User, UserPlus, Wallet, X, Zap,
+  Pencil, RefreshCw, Settings, Shield, Sparkles, User, UserPlus, Wallet, X, Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { signOutAndRedirect } from "@/lib/auth/browser-signout";
+import { toast } from "@/components/ui/toaster";
 
 const NOTIFICATION_ICONS: Record<string, typeof Zap> = {
   chat: MessageSquare,
@@ -51,15 +54,47 @@ function timeAgo(dateStr: string): string {
 }
 
 export function AdminTopBar() {
-  const connectionState = useAdminStore((s) => s.isSocketConnected);
+  const router = useRouter();
+  const qc = useQueryClient();
   const profile = useAdminStore((s) => s.profile);
   const notifications = useAdminStore((s) => s.notifications);
   const markNotificationRead = useAdminStore((s) => s.markNotificationRead);
   const markAllRead = useAdminStore((s) => s.markAllRead);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  const handleGlobalRefresh = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await qc.invalidateQueries({ queryKey: ["admin"], refetchType: "active" });
+      router.refresh();
+      const failedCount = qc
+        .getQueryCache()
+        .findAll({ queryKey: ["admin"], type: "active" })
+        .filter((q) => q.state.status === "error").length;
+      if (failedCount > 0) {
+        toast({
+          title: "Refresh completed with errors",
+          description: `${failedCount} admin section${failedCount === 1 ? "" : "s"} failed to update.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "Dashboard refreshed", description: "All active admin data reloaded." });
+      }
+    } catch (err) {
+      toast({
+        title: "Refresh failed",
+        description: err instanceof Error ? err.message : "Could not refresh data.",
+        variant: "destructive",
+      });
+    } finally {
+      setTimeout(() => setRefreshing(false), 350);
+    }
+  }, [qc, router, refreshing]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const recentNotifs = notifications.slice(0, 8);
@@ -96,6 +131,18 @@ export function AdminTopBar() {
         {/* Right: Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5">
           <AdminCommandMenu />
+
+          {/* Global Admin Refresh */}
+          <button
+            type="button"
+            onClick={() => { void handleGlobalRefresh(); }}
+            disabled={refreshing}
+            className="p-2 rounded-lg transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center hover:bg-surface-raised text-muted-foreground hover:text-foreground disabled:opacity-50"
+            aria-label="Refresh current page data"
+            title="Refresh data"
+          >
+            <RefreshCw size={15} className={refreshing ? "animate-spin text-rose-400" : ""} />
+          </button>
 
           {/* Notification Bell */}
           <div ref={notifRef} className="relative">
@@ -231,21 +278,6 @@ export function AdminTopBar() {
 
           {/* Connection Status */}
           <ConnectionBadge />
-          <span
-            className={cn(
-              "hidden sm:flex items-center gap-1.5 text-[10px] px-2 py-1 rounded-full font-bold",
-              connectionState
-                ? "bg-emerald-500/10 text-emerald-500"
-                : "bg-surface-raised text-muted-foreground",
-            )}
-            aria-label={connectionState ? "Realtime connected" : "Realtime offline"}
-          >
-            <span className={cn(
-              "w-1.5 h-1.5 rounded-full",
-              connectionState ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
-            )} />
-            {connectionState ? "Live" : "Offline"}
-          </span>
 
           <div className="w-px h-5 bg-border/50 mx-1" />
 
