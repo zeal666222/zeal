@@ -68,91 +68,96 @@ function groupKey(ts: string | null): GroupKey {
   return "Older";
 }
 
-export function InstagramInboxList({ currentUserId, initialConversations }: Props) {
+export function InstagramInboxList(props: Props) {
+  return <Inbox key={props.currentUserId} {...props} />;
+}
+
+function Inbox({ currentUserId, initialConversations }: Props) {
   const pathname = usePathname();
-  const { conversations, refresh, isLoading, error } = useConversations(currentUserId, initialConversations);
+  const { conversations, refresh, isLoading, error, archiveUnavailable } = useConversations(
+    currentUserId, initialConversations, "/api/chat/conversations?includeArchived=1",
+  );
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [browsingExperts, setBrowsingExperts] = useState(false);
-  const [remoteResults, setRemoteResults] = useState<{
-    id: string;
-    title: string | null;
-    is_pinned?: number;
-    is_archived?: number;
-    last_message_text: string | null;
-    last_message_at: string | null;
-  }[]>([]);
-  const [remoteLoading, setRemoteLoading] = useState(false);
-  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [archivePending, setArchivePending] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [searchVersion, setSearchVersion] = useState(0);
+  const [remoteSearch, setRemoteSearch] = useState<{
+    key: string;
+    ids: Set<string>;
+    failed?: boolean;
+  } | null>(null);
 
-  // Debounced backend search for Archived view and message-content search.
+  const term = query.trim().toLowerCase();
+  const archivedTab = activeTab === "archived";
+  const searchKey = term.length >= 2 && activeTab !== "human"
+    ? JSON.stringify([archivedTab, term, searchVersion]) : null;
+
   useEffect(() => {
-    const isArchived = activeTab === "archived";
-    const trimmed = query.trim();
-    if (!isArchived && trimmed.length < 2) {
-      setRemoteResults([]);
-      setRemoteError(null);
-      setRemoteLoading(false);
-      return;
-    }
-
+    if (!searchKey) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setRemoteLoading(true);
-      setRemoteError(null);
+      const ids = new Set<string>();
       try {
-        const qs = new URLSearchParams({ q: trimmed, limit: "30", offset: "0" });
-        if (isArchived) qs.set("archived", "1");
-        const res = await fetch(`/api/chat/conversations/search?${qs.toString()}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (res.status === 404) {
-          setRemoteResults([]);
-          return;
+        const limit = 100;
+        for (let offset = 0; ; offset += limit) {
+          const qs = new URLSearchParams({ q: term, limit: String(limit), offset: String(offset) });
+          if (archivedTab) qs.set("archived", "1");
+          const res = await fetch(`/api/chat/conversations/search?${qs}`, {
+            cache: "no-store", signal: controller.signal,
+          });
+          if (!res.ok) throw new Error("Search failed");
+          const data = await res.json();
+          if (!Array.isArray(data.conversations)) throw new Error("Invalid search response");
+          for (const row of data.conversations) ids.add(row.id);
+          if (controller.signal.aborted) return;
+          if (data.conversations.length < limit) break;
         }
-        if (!res.ok) throw new Error("Search failed");
-        const data = (await res.json()) as { conversations?: typeof remoteResults };
-        setRemoteResults(Array.isArray(data.conversations) ? data.conversations : []);
-      } catch (err) {
-        if ((err as { name?: string })?.name === "AbortError") return;
-        setRemoteError("Could not load conversations.");
-      } finally {
-        if (!controller.signal.aborted) setRemoteLoading(false);
+        setRemoteSearch({ key: searchKey, ids });
+      } catch {
+        if (!controller.signal.aborted) setRemoteSearch({ key: searchKey, ids, failed: true });
       }
     }, 350);
-
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [activeTab, query]);
+  }, [archivedTab, searchKey, term]);
+
+  async function toggleArchive(conv: ConversationItem) {
+    setArchivePending(conv.sessionId);
+    setArchiveError(null);
+    try {
+      const res = await fetch(`/api/chat/${encodeURIComponent(conv.sessionId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isArchived: !conv.isArchived }),
+      });
+      if (!res.ok) throw new Error("Archive update failed");
+      await refresh({ supersede: true });
+      setSearchVersion((version) => version + 1);
+    } catch {
+      setArchiveError(conv.isArchived ? "Could not unarchive this conversation." : "Could not archive this conversation.");
+    } finally {
+      setArchivePending(null);
+    }
+  }
+
   const browseExperts = () => {
     setActiveTab("human");
     setBrowsingExperts(true);
   };
 
-  const filtered = useMemo(() => {
-    let list = conversations;
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      list = list.filter((c) => c.partnerName.toLowerCase().includes(q));
-    }
-    switch (activeTab) {
-      case "ai":
-        list = list.filter((c) => c.isAI);
-        break;
-      case "human":
-        list = list.filter((c) => !c.isAI);
-        break;
-      case "unread":
-        list = list.filter((c) => (c.unreadCount ?? 0) > 0);
-        break;
-      default:
-        break;
-    }
-    return [...list].sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
-  }, [conversations, query, activeTab]);
+  const searchResult = searchKey && remoteSearch?.key === searchKey ? remoteSearch : null;
+  const filtered = useMemo(() => conversations.filter((conv) => {
+    if (Boolean(conv.isArchived) !== archivedTab) return false;
+    if (activeTab === "ai" && !conv.isAI) return false;
+    if (activeTab === "human" && conv.isAI) return false;
+    if (activeTab === "unread" && !conv.unreadCount) return false;
+    return !term || searchResult?.ids.has(conv.sessionId)
+      || [conv.partnerName, conv.title, conv.lastMessage].some((text) => text?.toLowerCase().includes(term));
+  }), [activeTab, archivedTab, conversations, searchResult, term]);
 
   const grouped = useMemo(() => {
     const groups = new Map<GroupKey, ConversationItem[]>();
@@ -165,10 +170,13 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
   }, [filtered]);
 
   const groupOrder: GroupKey[] = ["Today", "Yesterday", "This Week", "Older"];
-  const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
-  const hasUnreadCounts = conversations.some((item) => typeof item.unreadCount === "number");
-  const aiCount = conversations.filter((c) => c.isAI).length;
-  const humanCount = conversations.filter((c) => !c.isAI).length;
+  const active = conversations.filter((conv) => !conv.isArchived);
+  const archivedCount = conversations.length - active.length;
+  const totalUnread = active.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
+  const hasUnreadCounts = active.some((item) => typeof item.unreadCount === "number");
+  const aiCount = active.filter((c) => c.isAI).length;
+  const humanCount = active.length - aiCount;
+  const counts = { all: active.length, ai: aiCount, human: humanCount, unread: totalUnread, archived: archiveUnavailable ? 0 : archivedCount };
 
   if (browsingExperts) {
     return <ChatExpertPicker key={currentUserId} customerId={currentUserId} onBack={() => setBrowsingExperts(false)} />;
@@ -218,23 +226,13 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
           {TABS.filter((tab) => tab.key !== "unread" || hasUnreadCounts || activeTab === "unread").map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
-            const count =
-              tab.key === "ai"
-                ? aiCount
-                : tab.key === "human"
-                  ? humanCount
-                  : tab.key === "unread"
-                    ? totalUnread
-                    : tab.key === "archived"
-                      ? activeTab === "archived"
-                        ? remoteResults.length
-                        : 0
-                      : conversations.length;
+            const count = counts[tab.key];
             return (
               <button
                 key={tab.key}
                 type="button"
                 aria-label={tab.label}
+                aria-pressed={isActive}
                 onClick={() => setActiveTab(tab.key)}
                 className={cn(
                   "flex-1 shrink-0 flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-[0.04em] whitespace-nowrap transition-all",
@@ -264,6 +262,13 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
         {error && <p className="px-5 py-3 text-sm text-muted-foreground" role="status">
           {error} <button type="button" className="underline" onClick={() => void refresh()}>Retry</button>
         </p>}
+        {archivedTab && archiveUnavailable && <p className="px-5 py-3 text-sm text-muted-foreground" role="status">
+          Some archive information is unavailable. <button type="button" className="underline" onClick={() => void refresh()}>Retry</button>
+        </p>}
+        {archiveError && <p role="alert" className="px-5 py-3 text-sm text-rose-500">{archiveError}</p>}
+        {searchResult?.failed && <p role="status" className="px-5 py-3 text-sm text-muted-foreground">
+          Could not search message history. <button type="button" className="underline" onClick={() => setSearchVersion((version) => version + 1)}>Retry</button>
+        </p>}
         {isLoading && conversations.length === 0 ? (
           <div className="px-5 py-4 space-y-3">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -276,59 +281,14 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
               </div>
             ))}
           </div>
-        ) : activeTab === "archived" || query.trim().length >= 2 ? (
-          remoteLoading ? (
-            <div className="flex items-center justify-center py-10 text-xs text-muted-foreground gap-2">
-              <Loader2 size={14} className="animate-spin" />
-              {activeTab === "archived" ? "Loading archived chats…" : "Searching conversations…"}
-            </div>
-          ) : remoteError ? (
-            <div className="px-5 py-8 text-center text-xs text-rose-400">{remoteError}</div>
-          ) : remoteResults.length === 0 ? (
-            <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} onBrowseExperts={browseExperts} />
-          ) : (
-            <div className="pb-4 divide-y divide-border/40">
-              {remoteResults.map((item) => (
-                <div key={item.id} className="flex items-center gap-3 px-5 py-3 hover:bg-surface-raised transition-colors group">
-                  <Link href={`/chat/${item.id}`} className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-foreground truncate flex items-center gap-1.5">
-                        {item.is_pinned ? <Pin size={11} className="text-amber-400 shrink-0" fill="currentColor" /> : null}
-                        {item.title || "AI Consultation"}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground shrink-0">
-                        {formatRelative(item.last_message_at)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate mt-0.5">
-                      {stripPreviewMarkdown(item.last_message_text || "") || "No messages yet"}
-                    </p>
-                  </Link>
-                  {activeTab === "archived" && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await fetch(`/api/chat/${item.id}`, {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ isArchived: false }),
-                        });
-                        if (res.ok) {
-                          setRemoteResults((prev) => prev.filter((r) => r.id !== item.id));
-                          window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
-                        }
-                      }}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-border hover:bg-surface text-foreground transition-colors shrink-0"
-                    >
-                      Unarchive
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )
+        ) : searchKey && !searchResult && filtered.length === 0 ? (
+          <div role="status" className="flex items-center justify-center py-10 text-xs text-muted-foreground gap-2">
+            <Loader2 size={14} className="animate-spin" />
+            Searching conversations...
+          </div>
         ) : filtered.length === 0 ? (
-          error ? null : <EmptyState tab={activeTab} hasQuery={query.trim().length > 0} onBrowseExperts={browseExperts} />
+          error || searchResult?.failed || (archivedTab && archiveUnavailable)
+            ? null : <EmptyState tab={activeTab} hasQuery={Boolean(term)} onBrowseExperts={browseExperts} />
         ) : (
           <div className="pb-4">
             {groupOrder.map((group) => {
@@ -348,6 +308,8 @@ export function InstagramInboxList({ currentUserId, initialConversations }: Prop
                         conv={conv}
                         isActive={pathname === `/chat/${conv.sessionId}`}
                         currentUserId={currentUserId}
+                        onArchive={() => void toggleArchive(conv)}
+                        archiveDisabled={archivePending !== null}
                       />
                     ))}
                   </AnimatePresence>
@@ -384,16 +346,21 @@ function ConversationRow({
   conv,
   isActive,
   currentUserId,
+  onArchive,
+  archiveDisabled,
 }: {
   conv: ConversationItem;
   isActive: boolean;
   currentUserId: string;
+  onArchive: () => void;
+  archiveDisabled: boolean;
 }) {
   const isMeLast = conv.lastMessageSenderId === currentUserId;
   const unread = conv.unreadCount ?? 0;
 
   return (
     <motion.div
+      className="flex items-center gap-1 pr-3"
       layout
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
@@ -403,7 +370,7 @@ function ConversationRow({
       <Link
         href={`/chat/${conv.sessionId}`}
         className={cn(
-          "flex items-center gap-3 px-5 py-3 transition-all relative group",
+          "flex flex-1 min-w-0 items-center gap-3 px-5 py-3 transition-all relative group",
           isActive
             ? "bg-[var(--color-primary)]/10"
             : "hover:bg-surface-raised",
@@ -474,7 +441,7 @@ function ConversationRow({
               "text-sm truncate flex items-center gap-1.5",
               unread > 0 ? "font-black text-foreground" : "font-bold text-foreground",
             )}>
-              {conv.partnerName}
+              {conv.title || conv.partnerName}
               {conv.isTyping && (
                 <span className="flex gap-0.5">
                   <span className="w-1 h-1 rounded-full bg-[var(--color-primary)] animate-bounce" />
@@ -551,24 +518,6 @@ function ConversationRow({
             >
               <Pin size={12} fill={conv.isPinned ? "currentColor" : "none"} />
             </button>
-            <button
-              type="button"
-              onClick={async (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                await fetch(`/api/chat/${conv.sessionId}`, {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ isArchived: true }),
-                });
-                window.dispatchEvent(new CustomEvent("zeal:refresh-conversations"));
-              }}
-              className="p-1 rounded-lg hover:bg-surface-raised text-muted-foreground hover:text-foreground transition-colors"
-              aria-label="Archive conversation"
-              title="Archive"
-            >
-              <Archive size={12} />
-            </button>
           </div>
         )}
 
@@ -578,6 +527,16 @@ function ConversationRow({
           className="text-muted-foreground/50 group-hover:text-muted-foreground transition-colors shrink-0"
         />
       </Link>
+      {typeof conv.isArchived === "boolean" && <button
+        type="button"
+        onClick={onArchive}
+        disabled={archiveDisabled}
+        className="p-2 rounded-lg hover:bg-surface-raised text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+        aria-label={conv.isArchived ? "Unarchive conversation" : "Archive conversation"}
+        title={conv.isArchived ? "Unarchive" : "Archive"}
+      >
+        <Archive size={14} />
+      </button>}
     </motion.div>
   );
 }
@@ -616,7 +575,7 @@ function EmptyState({ tab, hasQuery, onBrowseExperts }: { tab: TabKey; hasQuery:
     },
     archived: {
       title: "No archived chats",
-      desc: "Archived AI conversations will appear here.",
+      desc: "Archived conversations will appear here.",
       icon: Archive,
     },
   };

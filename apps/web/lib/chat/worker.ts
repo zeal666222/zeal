@@ -164,6 +164,9 @@ export function createConversation(
 }
 
 export interface WorkerConversationSummary {
+  title?: string | null;
+  isPinned?: boolean;
+  isArchived?: boolean;
   conversationId: string;
   consultantId: string | null;
   createdAt: string | null;

@@ -29,6 +29,9 @@ export async function GET(req: Request) {
     const text = await workerRes.text().catch(() => "");
     return NextResponse.json({ error: text || "Search failed" }, { status: workerRes.status });
   }
-  const data = await workerRes.json().catch(() => ({ conversations: [] }));
+  const data = await workerRes.json().catch(() => null);
+  if (!Array.isArray(data?.conversations)) {
+    return NextResponse.json({ error: "Invalid search response" }, { status: 502 });
+  }
   return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
 }

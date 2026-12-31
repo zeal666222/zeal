@@ -15,6 +15,9 @@ export interface ConversationRow {
 }
 
 export interface ListedConversation extends ConversationRow {
+  title: string | null;
+  is_pinned: number;
+  is_archived: number;
   consultant_name: string | null;
   consultant_avatar: string | null;
   consultant_category: string | null;
@@ -24,6 +27,7 @@ export interface ListedConversation extends ConversationRow {
 export async function listConversations(env: Env, userId: string): Promise<ListedConversation[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.user_id, c.ai_consultant_id, c.created_at, c.last_message_at, c.last_message_text,
+            c.title, c.is_pinned, c.is_archived,
             a.name AS consultant_name, a.avatar AS consultant_avatar, a.category AS consultant_category
      FROM conversation c
      LEFT JOIN ai_consultant a ON a.id = c.ai_consultant_id
@@ -314,7 +318,8 @@ export async function searchConversations(
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 20), 1), 100);
   const offset = Math.max(Math.trunc(opts.offset ?? 0), 0);
   const archived = opts.archived ? 1 : 0;
-  const pattern = `%${opts.q.trim()}%`;
+  const term = opts.q.trim();
+  const pattern = `%${term}%`;
 
   const rows = await env.DB
     .prepare(
@@ -324,11 +329,11 @@ export async function searchConversations(
        LEFT JOIN message m ON m.conversation_id = c.id AND m.deleted_at IS NULL
        WHERE c.user_id = ?
          AND c.is_archived = ?
-         AND (c.title LIKE ? OR m.content LIKE ?)
-       ORDER BY c.is_pinned DESC, c.last_message_at DESC
+         AND (? = '' OR c.title LIKE ? OR m.content LIKE ?)
+       ORDER BY c.is_pinned DESC, c.last_message_at DESC, c.id
        LIMIT ? OFFSET ?`,
     )
-    .bind(userId, archived, pattern, pattern, limit, offset)
+    .bind(userId, archived, term, pattern, pattern, limit, offset)
     .all();
 
   return rows.results ?? [];

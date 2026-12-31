@@ -123,15 +123,32 @@ export const PATCH = withErrorHandler(
     if (!userId) throw new AppError("Unauthorized", 401, ErrorCode.AUTH_UNAUTHORIZED);
     const { id } = await params;
 
-    if (!isAiConversationId(id)) {
-      throw new AppError("Only AI conversations support metadata updates here", 400, ErrorCode.VALIDATION_INPUT);
-    }
-
     let body: { title?: unknown; isPinned?: unknown; isArchived?: unknown };
     try {
       body = await req.json();
     } catch {
       throw new AppError("Invalid JSON", 400, ErrorCode.VALIDATION_INPUT);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new AppError("Invalid payload", 400, ErrorCode.VALIDATION_INPUT);
+    }
+
+    if (!isAiConversationId(id)) {
+      if (!isChatRoomUuid(id) || typeof body.isArchived !== "boolean"
+        || body.title !== undefined || body.isPinned !== undefined) {
+        throw new AppError("Invalid expert conversation archive request", 400, ErrorCode.VALIDATION_INPUT);
+      }
+      const supabase = await createServerClientFromCookies();
+      const access = await supabase.rpc("human_chat_room_access", { p_room: id });
+      if (access.error) throw new AppError("Could not verify conversation", 503, ErrorCode.INTERNAL_SERVER);
+      if (access.data !== true) throw new AppError("Conversation not found", 404, ErrorCode.NOT_FOUND);
+
+      const archive = supabase.from("ConversationArchive");
+      const { error } = body.isArchived
+        ? await archive.upsert({ conversationId: id, userId }, { ignoreDuplicates: true, onConflict: "userId,conversationId" })
+        : await archive.delete().eq("conversationId", id).eq("userId", userId);
+      if (error) throw new AppError("Could not update archive", 503, ErrorCode.INTERNAL_SERVER);
+      return NextResponse.json({ success: true }, { headers: { "Cache-Control": "private, no-store" } });
     }
 
     const patch: { title?: string; isPinned?: boolean; isArchived?: boolean } = {};

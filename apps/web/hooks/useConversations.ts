@@ -17,6 +17,8 @@ export interface ConversationItem {
   unreadCount?: number;
   isTyping?: boolean;
   isPinned?: boolean;
+  isArchived?: boolean;
+  title?: string | null;
   lastMessageId?: string;
 }
 
@@ -33,6 +35,7 @@ export function useConversations(
   const [owner, setOwner] = useState(userId);
   const [isLoading, setIsLoading] = useState(initial.length === 0);
   const [error, setError] = useState<string | null>(null);
+  const [archiveUnavailable, setArchiveUnavailable] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const eventRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedAtRef = useRef(0);
@@ -44,12 +47,13 @@ export function useConversations(
     setConversations([]);
     setIsLoading(Boolean(userId));
     setError(null);
+    setArchiveUnavailable(false);
   }
 
-  const refresh = useCallback((): Promise<void> => {
+  const refresh = useCallback((options?: { supersede?: boolean }): Promise<void> => {
     if (!userId) return Promise.resolve();
     const active = inFlight.current;
-    if (active?.userId === userId && !active.controller.signal.aborted) return active.request;
+    if (!options?.supersede && active?.userId === userId && !active.controller.signal.aborted) return active.request;
 
     active?.controller.abort();
     const controller = new AbortController();
@@ -61,9 +65,11 @@ export function useConversations(
         if (signal.aborted) return;
         if (!res.ok) throw new Error(`Inbox request failed (${res.status})`);
         const data = await res.json();
-        if (!signal.aborted && Array.isArray(data.items)) {
+        if (!Array.isArray(data.items)) throw new Error("Invalid inbox response");
+        if (!signal.aborted) {
           setConversations((prev) => mergeConversations(prev, data.items));
-          setError(null);
+          setArchiveUnavailable(data.archiveUnavailable === true);
+          setError(data.inboxIncomplete === true ? "Some conversations could not be loaded." : null);
         }
       } catch (err) {
         if (!signal.aborted) {
@@ -184,7 +190,7 @@ export function useConversations(
     );
   }, []);
 
-  return { conversations, setConversations, refresh, markRead, isLoading, error };
+  return { conversations, setConversations, refresh, markRead, isLoading, error, archiveUnavailable };
 }
 
 function mergeConversations(
@@ -209,7 +215,7 @@ function mergeConversations(
         ...(newerPreview ? { lastMessage: prev.lastMessage, lastMessageTime: prev.lastMessageTime,
           lastMessageSenderId: prev.lastMessageSenderId, lastMessageId: prev.lastMessageId } : {}),
         unreadCount: c.unreadCount ?? prev.unreadCount,
-        isPinned: prev.isPinned ?? c.isPinned ?? false,
+        isPinned: c.isPinned ?? prev.isPinned ?? false,
         isTyping: prev.isTyping ?? false,
       };
     }
