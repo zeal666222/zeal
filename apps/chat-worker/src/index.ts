@@ -1095,24 +1095,37 @@ async function handleGetConversation(
         per_minute_rate: number; is_paid: number;
       }>()
     : null;
+  const fallbackPersona = !consultant && room.ai_consultant_id
+    ? await loadPersona(env, room.ai_consultant_id)
+    : null;
+  const resolvedConsultant = consultant ?? (fallbackPersona
+    ? {
+        id: fallbackPersona.id,
+        name: fallbackPersona.name,
+        avatar: null,
+        category: fallbackPersona.category,
+        per_minute_rate: fallbackPersona.perMinuteRate,
+        is_paid: fallbackPersona.isPaid ? 1 : 0,
+      }
+    : null);
 
   const state = describeProfile(await readSeekerProfile(env, userId));
   return Response.json(
     {
       conversationId: room.id,
       isAI: true,
-      consultantId: consultant?.id ?? room.ai_consultant_id,
-      privateKundali: privateKundaliEnabled(env, consultant?.id ?? room.ai_consultant_id),
-      sharedProfile: sharedAstrologyProfile(env, consultant?.category),
+      consultantId: resolvedConsultant?.id ?? room.ai_consultant_id,
+      privateKundali: privateKundaliEnabled(env, resolvedConsultant?.id ?? room.ai_consultant_id),
+      sharedProfile: sharedAstrologyProfile(env, resolvedConsultant?.category),
       profileSyncEnabled: env.AI_CHAT_SHARED_PROFILE === "v1",
-      consultant: consultant
+      consultant: resolvedConsultant
         ? {
-            id: consultant.id,
-            name: consultant.name,
-            avatar: consultant.avatar,
-            category: consultant.category,
-            rate: consultant.per_minute_rate ?? 0,
-            isPaid: consultant.is_paid === 1,
+            id: resolvedConsultant.id,
+            name: resolvedConsultant.name,
+            avatar: resolvedConsultant.avatar,
+            category: resolvedConsultant.category,
+            rate: resolvedConsultant.per_minute_rate ?? 0,
+            isPaid: resolvedConsultant.is_paid === 1,
           }
         : null,
       intake: {

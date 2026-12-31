@@ -27,7 +27,25 @@ export default async function ChatRoomPage({ params }: { params: Promise<{ id: s
       if (err instanceof WorkerError && err.status === 404) notFound();
       throw err;
     }
-    const consultant = room.consultant;
+    let consultant = room.consultant;
+    if (!consultant && room.consultantId) {
+      const admin = createAdminClient();
+      const { data: supConsultant } = await admin
+        .from("AIConsultant")
+        .select("id, name, avatar, category, perMinuteRate, isPaid")
+        .eq("id", room.consultantId)
+        .maybeSingle();
+      if (supConsultant) {
+        consultant = {
+          id: supConsultant.id,
+          name: supConsultant.name,
+          avatar: supConsultant.avatar ?? null,
+          category: supConsultant.category,
+          rate: Number(supConsultant.perMinuteRate ?? 0),
+          isPaid: Boolean(supConsultant.isPaid),
+        };
+      }
+    }
     return (
       <ChatInterface
         key={conversationId}

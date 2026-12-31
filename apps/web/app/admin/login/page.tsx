@@ -52,8 +52,14 @@ function Content() {
     let res;
     try {
       res = await adminLoginAction(formData);
-    } catch {
-      setError("Sign-in is temporarily unavailable. Please try again.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      console.error("[admin/login] action failed:", msg || err);
+      if (msg.includes("Server Action") || msg.includes("NEXT_ACTION")) {
+        setError("A new version was deployed. Refreshing this page will fix sign-in.");
+      } else {
+        setError("Sign-in is temporarily unavailable. Please try again.");
+      }
       setLoading(false);
       return;
     }
