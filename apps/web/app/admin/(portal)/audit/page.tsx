@@ -55,7 +55,7 @@ export default function AuditPage() {
           <ScrollText className="w-6 h-6 text-[var(--color-primary)]" /> Audit Log
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          {items.length} event{items.length !== 1 ? "s" : ""} (latest 200)
+          {isLoading ? "Loading events…" : `${items.length} event${items.length !== 1 ? "s" : ""} (latest 200)`}
         </p>
       </div>
 

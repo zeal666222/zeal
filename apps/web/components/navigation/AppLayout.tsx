@@ -66,11 +66,11 @@ export function AppLayout({
   return (
     <div className="min-h-screen-app bg-[var(--color-background)] w-full relative flex flex-col justify-between">
       <PwaLifecycleBanner />
-      <TopNavBar userId={userId} initialBalance={initialBalance} />
-      <main id="main-content" className="w-full pb-32 flex-1">
+      {!isConsultantStudio && <TopNavBar userId={userId} initialBalance={initialBalance} />}
+      <main id="main-content" className={isConsultantStudio ? "w-full flex-1" : "w-full pb-32 flex-1"}>
         {children}
       </main>
-      {footer}
+      {!isConsultantStudio && footer}
       {!hideAppNav && <BottomNavBar userId={userId} />}
     </div>
   );
