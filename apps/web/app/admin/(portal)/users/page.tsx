@@ -4,7 +4,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import { useCallback, useMemo, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Ban, CheckCircle2, Loader2, Search, Shield, Users } from "lucide-react";
 import { useChannel, channels, type BroadcastChange } from "@zeal/realtime";
@@ -51,7 +51,7 @@ export default function AdminUsersPage() {
   const [pendingAction, setPendingAction] = useState<{ userId: string; email: string; action: "PROMOTE_ADMIN" | "BAN" } | null>(null);
   const limit = 25;
 
-  const { data, isLoading, error, refetch } = useQuery<UsersResponse>({
+  const { data, isLoading, isFetching, error, refetch } = useQuery<UsersResponse>({
     queryKey: ["admin", "users", search, roleFilter, page],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -61,6 +61,7 @@ export default function AdminUsersPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
+    placeholderData: keepPreviousData,
   });
 
   const actionMutation = useMutation({
@@ -107,7 +108,7 @@ export default function AdminUsersPage() {
     return { byRole };
   }, [data?.roleCounts, users]);
 
-  if (isLoading && users.length === 0) {
+  if (isLoading && !data) {
     return (
       <div className="flex justify-center py-20">
         <Loader2 className="w-8 h-8 animate-spin text-[var(--color-primary)]" />
@@ -130,8 +131,11 @@ export default function AdminUsersPage() {
         <h1 className="text-2xl lg:text-3xl font-black text-[var(--color-foreground)] flex items-center gap-2">
           <Users className="w-6 h-6 text-[var(--color-primary)]" /> Users
         </h1>
-        <p className="text-sm text-[var(--color-muted-foreground)] mt-1">
-          {total.toLocaleString()} account{total !== 1 ? "s" : ""} on the platform
+        <p className="text-sm text-[var(--color-muted-foreground)] mt-1 flex items-center gap-2">
+          <span>
+            {total.toLocaleString()} {search || roleFilter ? "matching " : ""}account{total !== 1 ? "s" : ""}{search || roleFilter ? "" : " on the platform"}
+          </span>
+          {isFetching && <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--color-primary)]" />}
         </p>
       </div>
 
