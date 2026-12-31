@@ -106,14 +106,28 @@ export default function AdminOperationsPage() {
 
   const { data, error, refetch } = useQuery<OpsMetrics>({
     queryKey: ["admin", "ops", "metrics"],
+    initialData: () => {
+      if (typeof window === "undefined") return undefined;
+      try {
+        const raw = window.sessionStorage.getItem("zeal-admin-ops");
+        return raw ? (JSON.parse(raw) as OpsMetrics) : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    initialDataUpdatedAt: 0,
     queryFn: async () => {
       const res = await fetch("/api/admin/ops/metrics", { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json() as OpsMetrics;
       setUpdatedAt(json.ts);
+      if (typeof window !== "undefined") {
+        try { window.sessionStorage.setItem("zeal-admin-ops", JSON.stringify(json)); } catch { /* ignore */ }
+      }
       return json;
     },
-    refetchInterval: 5000,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
   });
 
   // Admin audit writes and system health ticks refresh the feed without waiting

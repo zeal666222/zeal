@@ -98,14 +98,31 @@ export default function AdminDashboardPage() {
   const [revenueHistory, setRevenueHistory] = useState<number[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data, isLoading } = useQuery<Stats>({
+  const { data, isLoading, isError, refetch: refetchStats } = useQuery<Stats>({
     queryKey: ["admin", "stats"],
+    initialData: () => {
+      if (typeof window === "undefined") return undefined;
+      try {
+        const raw = window.sessionStorage.getItem("zeal-admin-stats");
+        return raw ? (JSON.parse(raw) as Stats) : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    initialDataUpdatedAt: 0,
     queryFn: async ({ signal }) => {
       const res = await fetch("/api/admin/stats", { cache: "no-store", signal });
       if (!res.ok) throw new Error("Failed to load stats");
-      return res.json();
+      const json = (await res.json()) as Stats;
+      const rev = json.revenueToday ?? 0;
+      setRevenueHistory((prev) => (prev.at(-1) === rev ? prev : [...prev.slice(-23), rev]));
+      if (typeof window !== "undefined") {
+        try { window.sessionStorage.setItem("zeal-admin-stats", JSON.stringify(json)); } catch { /* ignore */ }
+      }
+      return json;
     },
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
   });
 
   const { data: timeseriesData } = useQuery<{ series: Array<{ day: string; revenue: number; bookings: number }> }>({
@@ -115,7 +132,8 @@ export default function AdminDashboardPage() {
       if (!res.ok) return { series: [] };
       return res.json();
     },
-    refetchInterval: 60_000,
+    refetchInterval: 120_000,
+    staleTime: 60_000,
   });
 
   const { data: alertsData } = useQuery<{ items: AlertItem[] }>({
@@ -133,7 +151,8 @@ export default function AdminDashboardPage() {
         })),
       };
     },
-    refetchInterval: 60_000,
+    refetchInterval: 120_000,
+    staleTime: 60_000,
   });
 
   const { data: activityData } = useQuery<{ events: ActivityEvent[] }>({
@@ -197,9 +216,6 @@ export default function AdminDashboardPage() {
 
   const alerts = alertsData?.items ?? [];
   const liveRevenue = data?.revenueToday ?? 0;
-  if (data && revenueHistory.at(-1) !== liveRevenue) {
-    setRevenueHistory([...revenueHistory.slice(-23), liveRevenue]);
-  }
 
   const refresh = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ["admin", "stats"] });
@@ -209,7 +225,7 @@ export default function AdminDashboardPage() {
   const handleManualRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await qc.invalidateQueries({ queryKey: ["admin"] });
+      await qc.invalidateQueries({ queryKey: ["admin"], refetchType: "active" });
     } finally {
       setTimeout(() => setRefreshing(false), 350);
     }
@@ -274,7 +290,7 @@ export default function AdminDashboardPage() {
             Enterprise command center &middot; real-time platform intelligence
           </p>
         </div>
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none -mx-1 px-1 pb-1 sm:pb-0 sm:mx-0 sm:px-0 sm:flex-wrap sm:justify-end">
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           <QuickAction href="/admin/impersonate" icon={Users} label="Impersonate" shortcut="I" />
           <QuickAction href="/admin/settings/api-keys" icon={ShieldCheck} label="API Keys" shortcut="K" />
           <QuickAction href="/admin/system" icon={Zap} label="System" shortcut="S" />
@@ -289,6 +305,22 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       </div>
+
+      {isError && (
+        <div className="rounded-2xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 flex items-center justify-between gap-3 text-xs text-rose-400">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            Failed to load live dashboard stats.
+          </span>
+          <button
+            type="button"
+            onClick={() => { void refetchStats(); }}
+            className="rounded-lg border border-rose-500/30 px-3 py-1 font-bold hover:bg-rose-500/15 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Primary KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 lg:gap-4">
@@ -685,7 +717,7 @@ function Kpi({
         {label}
       </p>
       <p className="text-2xl font-black text-foreground mt-1 font-mono tabular-nums">
-        {loading ? <span className="inline-block w-16 h-6 rounded shimmer" /> : value}
+        {loading ? "—" : value}
       </p>
       {sparkline && sparkline.length > 1 && !loading && (
         <div className="mt-2 -mx-1">

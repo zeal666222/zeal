@@ -3,7 +3,7 @@
 // Admin Users — dense table, filter pills, inline actions
 // ═══════════════════════════════════════════════════════════════════════════════
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Ban, CheckCircle2, Loader2, Search, Shield, Users } from "lucide-react";
@@ -46,16 +46,22 @@ const ROLES: Role[] = ["USER", "CLIENT_ADMIN", "SUPPORT", "ADMIN", "SUPER_ADMIN"
 export default function AdminUsersPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("");
   const [page, setPage] = useState(1);
   const [pendingAction, setPendingAction] = useState<{ userId: string; email: string; action: "PROMOTE_ADMIN" | "BAN" } | null>(null);
   const limit = 25;
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const { data, isLoading, isFetching, error, refetch } = useQuery<UsersResponse>({
-    queryKey: ["admin", "users", search, roleFilter, page],
+    queryKey: ["admin", "users", debouncedSearch, roleFilter, page],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
-      if (search) params.set("search", search);
+      if (debouncedSearch) params.set("search", debouncedSearch);
       if (roleFilter) params.set("role", roleFilter);
       const res = await fetch(`/api/admin/users?${params}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -97,16 +103,17 @@ export default function AdminUsersPage() {
   const total = data?.pagination?.total ?? 0;
   const totalPages = data?.pagination?.pages ?? 1;
 
+  const roleCounts = data?.roleCounts;
   const stats = useMemo(() => {
-    if (data?.roleCounts && Object.keys(data.roleCounts).length > 0) {
-      return { byRole: data.roleCounts };
+    if (roleCounts && Object.keys(roleCounts).length > 0) {
+      return { byRole: roleCounts };
     }
     const byRole = users.reduce<Record<string, number>>((acc, u) => {
       acc[u.role] = (acc[u.role] || 0) + 1;
       return acc;
     }, {});
     return { byRole };
-  }, [data?.roleCounts, users]);
+  }, [roleCounts, users]);
 
   if (isLoading && !data) {
     return (

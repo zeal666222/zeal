@@ -67,17 +67,23 @@ export default function ImpersonatePage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabType>("users");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [starting, setStarting] = useState<string | null>(null);
   const [previewUser, setPreviewUser] = useState<ProfilePreview | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
   // ─── Data fetching ──────────────────────────────────────────────────────────
   const { data: usersData, isLoading: usersLoading } = useQuery<{ users: UserRow[]; pagination?: { total: number } }>({
-    queryKey: ["admin", "users", "impersonate", search],
+    queryKey: ["admin", "users", "impersonate", debouncedSearch],
     queryFn: async () => {
       const params = new URLSearchParams({ limit: "200" });
-      if (search.trim()) params.set("search", search.trim());
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       const res = await fetch(`/api/admin/users?${params}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load users");
       return res.json();

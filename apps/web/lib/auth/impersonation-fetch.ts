@@ -80,7 +80,10 @@ export function impersonatedFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<Response> {
-  const headers = new Headers(init?.headers);
+  const headers = new Headers(input instanceof Request ? input.headers : undefined);
+  if (init?.headers) {
+    new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+  }
   const url = resolveRequestUrl(input);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 
