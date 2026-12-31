@@ -294,6 +294,7 @@ export default function AIAstrologerDetailPage() {
           initial={{opacity: 0, y: 12}}
           animate={{opacity: 1, y: 0}}
           transition={{delay: 0.3}}
+          className="pb-28 sm:pb-8"
         >
           <button
             onClick={handleStartChat}
