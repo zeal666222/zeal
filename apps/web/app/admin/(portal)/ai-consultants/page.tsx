@@ -107,7 +107,9 @@ export default function AdminAiConsultantsPage() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error((err as { error?: string }).error || "Save failed");
+        const rawErr = (err as { error?: string | { message?: string } }).error;
+        const msg = typeof rawErr === "string" ? rawErr : rawErr?.message || "Save failed";
+        throw new Error(msg);
       }
       setShowForm(false);
       toast({
