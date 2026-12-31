@@ -1,5 +1,10 @@
-import { BrandLoader } from "@zeal/ui";
-
 export default function Loading() {
-  return <BrandLoader variant="cards" count={6} label="Summoning the readings…" />;
+  return (
+    <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 px-4">
+      <div className="w-8 h-8 rounded-full border-2 border-[var(--color-primary)]/25 border-t-[var(--color-primary)] animate-spin" />
+      <p className="text-xs font-medium tracking-wide text-[var(--color-muted-foreground)]">
+        Loading…
+      </p>
+    </div>
+  );
 }
