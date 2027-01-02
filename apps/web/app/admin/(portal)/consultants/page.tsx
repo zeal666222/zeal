@@ -9,6 +9,7 @@ import {motion} from "framer-motion";
 import {useState} from "react";
 import { Filter, Flame, Loader2, Search, Sparkles, Star } from "lucide-react";
 import {EmptyState} from "@/components/admin/shared/EmptyState";
+import {SparksBreakdownCard} from "@/components/admin/SparksBreakdownCard";
 import {PulseGrid} from "@/components/admin/shared/PulseGrid";
 
 interface ConsultantRow {
@@ -86,6 +87,8 @@ export default function ConsultantsPage() {
         }}
         isLive
       />
+
+      <SparksBreakdownCard />
 
       {/* Filters */}
       <div className="flex flex-col md:flex-row gap-3">
