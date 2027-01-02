@@ -11,15 +11,15 @@ import { getImageUrl } from "@/lib/storage/r2";
 
 interface NavItem { icon: typeof LayoutDashboard; label: string; href: string; mobile?: boolean; }
 const NAV: NavItem[] = [
-  { icon: LayoutDashboard, label: "Pulse",       href: "/consultant/dashboard",    mobile: true },
-  { icon: Calendar,        label: "Bookings",    href: "/consultant/bookings",     mobile: true },
-  { icon: Users,           label: "Clients",     href: "/consultant/clients",      mobile: true },
-  { icon: DollarSign,      label: "Earnings",    href: "/consultant/earnings",     mobile: true },
-  { icon: Eye, label: "Visibility", href: "/consultant/visibility", mobile: false },
-  { icon: Clock,           label: "Schedule",    href: "/consultant/availability", mobile: false },
-  { icon: Sparkles,        label: "Services",    href: "/admin/consultant/services", mobile: false },
-  { icon: Palette,         label: "White-Label", href: "/consultant/settings",     mobile: false },
-  { icon: Settings,        label: "Settings",    href: "/consultant/settings",     mobile: true },
+  { icon: LayoutDashboard, label: "Pulse",       href: "/admin/consultant/dashboard",    mobile: true },
+  { icon: Calendar,        label: "Bookings",    href: "/admin/consultant/bookings",     mobile: true },
+  { icon: Users,           label: "Clients",     href: "/admin/consultant/clients",      mobile: true },
+  { icon: DollarSign,      label: "Earnings",    href: "/admin/consultant/earnings",     mobile: true },
+  { icon: Eye,             label: "Visibility",  href: "/admin/consultant/visibility",   mobile: false },
+  { icon: Clock,           label: "Schedule",    href: "/admin/consultant/availability", mobile: false },
+  { icon: Sparkles,        label: "Services",    href: "/admin/consultant/services",     mobile: false },
+  { icon: Palette,         label: "White-Label", href: "/admin/consultant/settings",     mobile: false },
+  { icon: Settings,        label: "Settings",    href: "/admin/consultant/settings",     mobile: true },
 ];
 
 interface Props {
@@ -93,7 +93,7 @@ export function WorkspaceSidebar({ user, consultant, completeness, pendingBookin
             >
               <Icon className="w-5 h-5 shrink-0" />
               <span className="text-sm font-medium flex-1">{item.label}</span>
-              {item.href === "/consultant/bookings" && pendingBookings > 0 && (
+              {item.href === "/admin/consultant/bookings" && pendingBookings > 0 && (
                 <span className="min-w-[20px] h-5 px-1.5 bg-rose-500 rounded-full text-white text-[10px] font-bold flex items-center justify-center">
                   {pendingBookings > 9 ? "9+" : pendingBookings}
                 </span>
@@ -143,7 +143,7 @@ export function WorkspaceSidebar({ user, consultant, completeness, pendingBookin
               <span className={cn("absolute -top-0.5 w-6 h-0.5 rounded-full transition-all", on ? "bg-[var(--color-primary)]" : "opacity-0")} />
               <Icon className={cn("w-5 h-5", on ? "text-[var(--color-primary)]" : "text-muted-foreground")} />
               <span className={cn("text-[9px] font-bold uppercase tracking-wider", on ? "text-[var(--color-primary)]" : "text-muted-foreground")}>{item.label}</span>
-              {item.href === "/consultant/bookings" && pendingBookings > 0 && (
+              {item.href === "/admin/consultant/bookings" && pendingBookings > 0 && (
                 <span className="absolute top-0 right-1 min-w-[16px] h-4 px-1 bg-rose-500 rounded-full text-white text-[9px] font-bold flex items-center justify-center">
                   {pendingBookings > 9 ? "9+" : pendingBookings}
                 </span>

@@ -96,7 +96,7 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
                 </li>
               ))}
             </ul>
-            <Link href="/admin/consultant/onboarding" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg">
+            <Link href="/admin/consultant/settings" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg">
               Complete profile <ChevronRight size={14} />
             </Link>
           </div>
