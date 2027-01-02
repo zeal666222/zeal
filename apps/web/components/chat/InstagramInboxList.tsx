@@ -258,7 +258,7 @@ function Inbox({ currentUserId, initialConversations }: Props) {
       </div>
 
       {/* Conversation list */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar pb-[calc(max(env(safe-area-inset-bottom),12px)+100px)] md:pb-6">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar pb-[calc(max(env(safe-area-inset-bottom),12px)+100px)] md:pb-6">
         {error && <p className="px-5 py-3 text-sm text-muted-foreground" role="status">
           {error} <button type="button" className="underline" onClick={() => void refresh()}>Retry</button>
         </p>}

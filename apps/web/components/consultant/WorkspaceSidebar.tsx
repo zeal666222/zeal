@@ -80,7 +80,7 @@ export function WorkspaceSidebar({ user, consultant, completeness, pendingBookin
         </button>
       )}
 
-      <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1 custom-scrollbar">
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 px-3 space-y-1 custom-scrollbar">
         {NAV.map((item) => {
           const Icon = item.icon;
           const on = active(item.href);
