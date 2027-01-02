@@ -27,7 +27,7 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
       .on("broadcast", { event: "incoming_request" }, (payload: any) => {
         const r = payload.payload as Incoming;
         if (r?.id) {
-          setIncoming((prev) => [r, ...prev].slice(0, 10));
+          setIncoming((prev) => [r, ...prev.filter((x) => x.id !== r.id)].slice(0, 10));
           if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.([100, 50, 100]);
         }
       }).subscribe();
@@ -96,7 +96,7 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
                 </li>
               ))}
             </ul>
-            <Link href="/consultant/onboarding" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg">
+            <Link href="/admin/consultant/onboarding" className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-emerald-500 text-white rounded-xl text-sm font-bold shadow-lg">
               Complete profile <ChevronRight size={14} />
             </Link>
           </div>
@@ -192,9 +192,9 @@ export function StudioClient({ initialProfile, completeness, subdomain, stats }:
               <MessageSquare className="text-muted-foreground" size={16} /> Quick Actions
             </h2>
             <div className="space-y-3">
-              <Quick icon={Clock} label="Set Availability" href="/consultant/availability" />
-              <Quick icon={IndianRupee} label="View Earnings" href="/consultant/earnings" />
-              <Quick icon={Users} label="My Clients" href="/consultant/clients" />
+              <Quick icon={Clock} label="Set Availability" href="/admin/consultant/availability" />
+              <Quick icon={IndianRupee} label="View Earnings" href="/admin/consultant/earnings" />
+              <Quick icon={Users} label="My Clients" href="/admin/consultant/clients" />
             </div>
           </div>
           {subdomain && (

@@ -1,6 +1,8 @@
 // ZEAL_PHASE1_V1
 import { createAdminClient } from "@zeal/database/server";
 import { normalizeMediaUrl } from "@/lib/storage";
+import { hasFreshConsultantPresence } from "@/lib/services/human-directory-eligibility";
+import { consultantPresenceCutoff } from "@/lib/services/consultant-presence";
 import { HomeClient } from "./HomeClient";
 import { HomeFooter } from "./HomeFooter";
 
@@ -28,7 +30,7 @@ async function fetchHomeData() {
     .select(`
       id, category, rating, "sparkScore", "perMinuteRate", specialties,
       languages, "totalConsultations",
-      user:User!userId(id, name, username, avatar, is_online)
+      user:User!userId(id, name, username, avatar, is_online, lastSeenAt)
     `, withCount ? { count: "exact" } : undefined)
     .eq("status", "VERIFIED")
     .eq("isActive", true)
@@ -88,7 +90,21 @@ async function fetchHomeData() {
   warnOnQueryError("category count", catCountRes.error);
 
   const aiConsultants = aiRes.data ?? [];
-  const experts = expertsRes.data ?? [];
+  const cutoff = consultantPresenceCutoff();
+  const experts = (expertsRes.data ?? []).map((ex: { user?: { is_online?: boolean | null; lastSeenAt?: string | null } | Array<{ is_online?: boolean | null; lastSeenAt?: string | null }> | null } & Record<string, unknown>) => {
+    const u = Array.isArray(ex.user) ? ex.user[0] : ex.user;
+    if (!u) return ex;
+    return {
+      ...ex,
+      user: {
+        ...u,
+        is_online: hasFreshConsultantPresence(
+          { is_online: u.is_online ?? null, lastSeenAt: (u as { lastSeenAt?: string | null }).lastSeenAt ?? null },
+          cutoff,
+        ),
+      },
+    };
+  });
   const posts = (postsRes.data ?? [])
     .filter((p: { author?: unknown }) => Boolean(p.author))
     .map((p: { mediaUrls?: string[] | null }) =>
