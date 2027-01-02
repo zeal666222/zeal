@@ -41,7 +41,7 @@ export function TodaySchedule({ bookings, loading }: TodayScheduleProps) {
  <Calendar className="w-4 h-4 text-[var(--color-primary)]" /> Today&apos;s Schedule
  </h2>
  <Link
- href="/consultant/bookings"
+ href="/admin/consultant/bookings"
  className="text-xs text-[var(--color-primary)] hover:underline"
  >
  View all →

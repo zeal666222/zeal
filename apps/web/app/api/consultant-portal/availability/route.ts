@@ -9,8 +9,19 @@ const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sun
 const TimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const BlockSchema = z.object({ start: TimeSchema, end: TimeSchema })
   .refine((b) => b.end > b.start, { message: "end must be after start" });
+const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const AvailabilityMapSchema = z.object({
+  monday: z.array(BlockSchema).max(10).optional(),
+  tuesday: z.array(BlockSchema).max(10).optional(),
+  wednesday: z.array(BlockSchema).max(10).optional(),
+  thursday: z.array(BlockSchema).max(10).optional(),
+  friday: z.array(BlockSchema).max(10).optional(),
+  saturday: z.array(BlockSchema).max(10).optional(),
+  sunday: z.array(BlockSchema).max(10).optional(),
+  blockedDates: z.array(DateSchema).max(365).optional(),
+});
 const AvailabilitySchema = z.object({
-  availability: z.partialRecord(z.enum(DAYS), z.array(BlockSchema).max(10)).optional(),
+  availability: AvailabilityMapSchema.optional(),
   bufferMinutes: z.number().int().min(0).max(120).optional(),
 }).strict();
 

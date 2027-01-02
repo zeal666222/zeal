@@ -41,7 +41,7 @@ export function PendingRequests({ count, loading }: PendingRequestsProps) {
  </div>
 
  <Link
- href="/consultant/bookings?filter=pending"
+ href="/admin/consultant/bookings?filter=pending"
  className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-[var(--color-surface-sunken)] hover:bg-[var(--color-primary-muted)] dark:hover:bg-gray-700 transition-colors"
  >
  <span className="text-sm font-medium text-muted-foreground">

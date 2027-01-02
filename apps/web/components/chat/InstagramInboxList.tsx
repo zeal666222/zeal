@@ -222,7 +222,7 @@ function Inbox({ currentUserId, initialConversations }: Props) {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 p-1 bg-surface-raised rounded-xl border border-border overflow-x-auto hide-scrollbar">
+        <div className="flex flex-wrap gap-1 p-1 bg-surface-raised rounded-xl border border-border">
           {TABS.filter((tab) => tab.key !== "unread" || hasUnreadCounts || activeTab === "unread").map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
@@ -593,7 +593,7 @@ function EmptyState({ tab, hasQuery, onBrowseExperts }: { tab: TabKey; hasQuery:
       <p className="text-xs text-muted-foreground mt-1 max-w-[220px]">{msg.desc}</p>
       {tab === "human"
         ? <button type="button" onClick={onBrowseExperts} className={browseClass}>Browse Consultants</button>
-        : <Link href="/explore" className={browseClass}>Browse Consultants</Link>}
+        : <Link href="/explore#consultants" className={browseClass}>Browse Consultants</Link>}
     </div>
   );
 }
