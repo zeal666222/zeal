@@ -118,7 +118,7 @@ export function AppShell({
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 min-h-0 overflow-y-auto py-2 px-2 space-y-0.5">
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-2 px-2 space-y-0.5 custom-scrollbar">
         {NAV.map((item) => {
           const Icon = item.icon;
           const on = isActive(item.href);
